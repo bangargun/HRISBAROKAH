@@ -129,6 +129,7 @@ model Outlet {
   coachingSessions     CoachingSession[]
   legalDocumentsTarget LegalDocument[]           @relation("LegalDocTargetOutlet")
   registrations        EmployeeRegistration[]
+  payrollSetting       OutletPayrollSetting?
 }
 
 model Department {
@@ -528,6 +529,25 @@ model PayrollSetting {
   kasbonMaxPercent       Int      @default(50)
   // Insentif KPI nilai A (>= 90)
   kpiIncentiveGradeA     Decimal  @default(100000) @db.Decimal(12, 2)
+  updatedAt              DateTime @updatedAt
+  updatedById            String?
+}
+
+/// Angka gaji khusus satu cabang. Cabang tanpa baris ini memakai PayrollSetting "default" (Standar).
+model OutletPayrollSetting {
+  outletId               String   @id
+  outlet                 Outlet   @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  basicSalaryProbation   Decimal  @db.Decimal(12, 2)
+  basicSalaryRegular     Decimal  @db.Decimal(12, 2)
+  probationMonths        Int
+  mealAllowancePerDay    Decimal  @db.Decimal(12, 2)
+  latePenaltyPerMinute   Decimal  @db.Decimal(12, 2)
+  tenureAllowanceMonth7  Decimal  @db.Decimal(12, 2)
+  tenureAllowanceMonth13 Decimal  @db.Decimal(12, 2)
+  tenureAllowanceMonth19 Decimal  @db.Decimal(12, 2)
+  tenureAllowanceStep    Decimal  @db.Decimal(12, 2)
+  kasbonMaxPercent       Int
+  kpiIncentiveGradeA     Decimal  @db.Decimal(12, 2)
   updatedAt              DateTime @updatedAt
   updatedById            String?
 }

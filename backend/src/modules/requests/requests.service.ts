@@ -32,9 +32,9 @@ export class RequestsService {
   ) {}
 
   async kasbonLimit(userId: string) {
-    const profile = await this.prisma.employeeProfile.findUnique({ where: { userId }, select: { joinDate: true } });
+    const profile = await this.prisma.employeeProfile.findUnique({ where: { userId }, select: { joinDate: true, outletId: true } });
     if (!profile) throw new NotFoundException('Profil karyawan tidak ditemukan');
-    return this.payroll.kasbonLimit(profile.joinDate);
+    return this.payroll.kasbonLimit(profile.joinDate, profile.outletId);
   }
 
   async createKasbon(userId: string, dto: CreateKasbonDto) {
@@ -65,7 +65,7 @@ export class RequestsService {
     const neededDate = toDateOnly(parseDateParam(dto.neededDate));
 
     // Di atas batas persen gaji pokok: langsung tercatat ditolak dengan keterangan, tidak masuk antrean
-    const limit = await this.payroll.kasbonLimit(profile.joinDate);
+    const limit = await this.payroll.kasbonLimit(profile.joinDate, profile.outletId);
     const overLimit = dto.amount > limit.maxAmount;
     const rupiah = (n: number) => `Rp ${Math.round(n).toLocaleString('id-ID')}`;
 

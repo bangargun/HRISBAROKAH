@@ -1,12 +1,13 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Edit2, ExternalLink, Loader2, Plus, RefreshCw } from 'lucide-react';
+import { Edit2, ExternalLink, Loader2, Plus, RefreshCw, Wallet } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
 import HolidayList from '@/components/HolidayList';
 import OutletDevicesPanel from '@/components/OutletDevicesPanel';
+import PayrollSettingsModule from '@/components/PayrollSettingsModule';
 
 type DayKey = 'weekday' | 'weekend' | 'holiday';
 
@@ -61,6 +62,8 @@ interface ManagerOption {
 const CREATORS = ['SUPER_ADMIN', 'HR_ADMIN'];
 const EDITORS = ['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER'];
 const STATUS_CHANGERS = ['SUPER_ADMIN', 'HR_ADMIN'];
+// Angka gaji bersifat rahasia: sama dengan @Roles PayrollController
+const PAYROLL_EDITORS = ['SUPER_ADMIN', 'HR_ADMIN', 'FINANCE_ADMIN'];
 
 const DAYS: { key: DayKey; label: string }[] = [
   { key: 'weekday', label: 'Weekday (Sen–Jum)' },
@@ -105,6 +108,8 @@ export default function OutletMasterModule() {
   const canCreate = CREATORS.includes(role);
   const canEdit = EDITORS.includes(role);
   const canChangeStatus = STATUS_CHANGERS.includes(role);
+  const canSetPayroll = PAYROLL_EDITORS.includes(role);
+  const [payrollOf, setPayrollOf] = useState<Outlet | null>(null);
 
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [loading, setLoading] = useState(true);
@@ -305,6 +310,11 @@ export default function OutletMasterModule() {
                           >
                             <Edit2 className="h-3.5 w-3.5" aria-hidden /> Ubah
                           </button>
+                          {canSetPayroll && (
+                            <button type="button" onClick={() => setPayrollOf(o)} className="btn btn-sm btn-secondary">
+                              <Wallet className="h-3.5 w-3.5" aria-hidden /> Gaji
+                            </button>
+                          )}
                           {canChangeStatus && (
                             <button
                               type="button"
@@ -326,6 +336,12 @@ export default function OutletMasterModule() {
       </div>
 
       <HolidayList />
+
+      {payrollOf && (
+        <Dialog wide title={`Pengaturan gaji · ${payrollOf.name}`} onClose={() => setPayrollOf(null)}>
+          <PayrollSettingsModule outletId={payrollOf.id} />
+        </Dialog>
+      )}
 
       {form && <OutletFormDialog initial={form} onCancel={() => setForm(null)} onSave={save} />}
 

@@ -5,6 +5,7 @@ import { OutletHours, dayTypeFor, holidaysBetween, workWindow } from '../../comm
 import {
   businessDateString,
   businessDateTime,
+  addDays,
   businessToday,
   monthDateRange,
   parseDateParam,
@@ -87,6 +88,18 @@ export class AttendanceService {
     const activeBreak = attendance?.breaks.find((b) => b.endBreak === null) || null;
     const workingOutlet = await this.workingOutletToday(profile.id);
 
+    // Jadwal hari ini: jam dari jam kerja cabang bertugas sesuai jenis hari. scheduled null =
+    // cabang belum menyusun jadwal hari ini sama sekali (tidak bisa dibedakan dari libur).
+    const ymd = businessDateString();
+    const dayType = dayTypeFor(ymd, await holidaysBetween(this.prisma, ymd, ymd));
+    const window = workWindow(workingOutlet, dayType);
+    const [mine, outletHasSchedules] = await Promise.all([
+      this.prisma.shiftSchedule.findUnique({ where: { employeeId_date: { employeeId: profile.id, date: today } }, select: { id: true } }),
+      this.prisma.shiftSchedule.count({
+        where: { date: today, OR: [{ outletId: workingOutlet.id }, { outletId: null, employee: { outletId: workingOutlet.id } }] },
+      }),
+    ]);
+
     return {
       outlet: profile.outlet,
       workingOutletName: workingOutlet.name,
@@ -94,6 +107,17 @@ export class AttendanceService {
       attendance: attendance || null,
       isOnBreak: !!activeBreak,
       currentBreak: activeBreak,
+      schedule: {
+        scheduled: mine ? true : outletHasSchedules ? false : null,
+        dayType,
+        workStart: window.start,
+        workEnd: window.end,
+        workStartAt: businessDateTime(ymd, window.start),
+        // Jam pulang lewat tengah malam (mis. 09:00-01:00) jatuh di hari berikutnya
+        workEndAt: businessDateTime(window.end > window.start ? ymd : addDays(ymd, 1), window.end),
+        breakLimitMins: workingOutlet.breakLimitMins,
+        lateGraceMins: LATE_GRACE_MINUTES,
+      },
     };
   }
 

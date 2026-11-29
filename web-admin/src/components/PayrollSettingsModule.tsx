@@ -52,22 +52,46 @@ const SECTIONS: { title: string; fields: { key: Key; label: string; unit: 'rp' |
 
 const stampFmt = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-export default function PayrollSettingsModule() {
+interface OutletSettings {
+  outletId: string;
+  outletName: string;
+  custom: boolean;
+  settings: Settings;
+}
+
+const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
+
+/**
+ * Angka aturan gaji. Tanpa `outletId`: Standar (dipakai cabang yang belum diatur) plus tabel
+ * perbandingan cabang. Dengan `outletId`: angka khusus cabang itu, atau Standar bila belum diatur.
+ */
+export default function PayrollSettingsModule({ outletId, onChanged }: { outletId?: string; onChanged?: () => void }) {
   const [saved, setSaved] = useState<Settings | null>(null);
   const [form, setForm] = useState<Record<Key, string> | null>(null);
+  const [custom, setCustom] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [overviewKey, setOverviewKey] = useState(0);
+  const url = outletId ? `/payroll/settings/outlets/${outletId}` : '/payroll/settings';
 
   function apply(s: Settings) {
     setSaved(s);
     setForm(Object.fromEntries(SECTIONS.flatMap((sec) => sec.fields.map((f) => [f.key, String(s[f.key])]))) as Record<Key, string>);
   }
+  function applyResponse(r: Settings | OutletSettings) {
+    if ('settings' in r) {
+      setCustom(r.custom);
+      apply(r.settings);
+    } else {
+      apply(r);
+    }
+  }
 
   useEffect(() => {
-    apiFetch<Settings>('/payroll/settings')
-      .then(apply)
+    apiFetch<Settings | OutletSettings>(url)
+      .then(applyResponse)
       .catch((e) => setNotice({ kind: 'error', text: (e as Error).message }));
-  }, []);
+  }, [url]);
 
   const changed = !!saved && !!form && (Object.keys(form) as Key[]).some((k) => Number(form[k]) !== saved[k]);
 
@@ -77,9 +101,28 @@ export default function PayrollSettingsModule() {
     setSaving(true);
     setNotice(null);
     try {
-      const body = Object.fromEntries((Object.keys(form) as Key[]).filter((k) => Number(form[k]) !== saved[k]).map((k) => [k, Number(form[k])]));
-      apply(await apiFetch<Settings>('/payroll/settings', { method: 'PUT', body: JSON.stringify(body) }));
+      // Cabang yang pertama kali diatur menyimpan semua angka (salinan Standar + perubahan)
+      const keys = (Object.keys(form) as Key[]).filter((k) => (outletId && !custom) || Number(form[k]) !== saved[k]);
+      const body = Object.fromEntries(keys.map((k) => [k, Number(form[k])]));
+      applyResponse(await apiFetch<Settings | OutletSettings>(url, { method: 'PUT', body: JSON.stringify(body) }));
       setNotice({ kind: 'ok', text: 'Aturan gaji disimpan. Berlaku untuk perhitungan berikutnya; gaji yang sudah final tidak berubah.' });
+      setOverviewKey((k) => k + 1);
+      onChanged?.();
+    } catch (err) {
+      setNotice({ kind: 'error', text: (err as Error).message });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function resetToStandard() {
+    if (!outletId) return;
+    setSaving(true);
+    setNotice(null);
+    try {
+      applyResponse(await apiFetch<OutletSettings>(url, { method: 'DELETE' }));
+      setNotice({ kind: 'ok', text: 'Cabang ini kembali memakai angka Standar.' });
+      onChanged?.();
     } catch (err) {
       setNotice({ kind: 'error', text: (err as Error).message });
     } finally {
@@ -98,11 +141,20 @@ export default function PayrollSettingsModule() {
   }
 
   return (
+    <>
     <form onSubmit={submit} className="max-w-3xl space-y-4 text-sm">
-      <p className="text-slate-600">
-        Angka ini dipakai saat menghitung draf gaji. Mengubahnya tidak mengubah gaji yang sudah final; hitung ulang draf
-        yang masih berjalan agar memakai angka baru.
-      </p>
+      {outletId ? (
+        <p className={custom ? 'text-slate-600' : 'alert-warning'}>
+          {custom
+            ? 'Cabang ini memakai angka gaji sendiri. Dipakai untuk hitung gaji, insentif KPI, gaji berjalan di aplikasi kru dan batas kasbon kru cabang ini.'
+            : 'Cabang ini masih memakai angka Standar (di bawah). Ubah lalu simpan untuk memberi cabang ini angka sendiri.'}
+        </p>
+      ) : (
+        <p className="text-slate-600">
+          <b>Standar</b>: dipakai semua cabang yang belum punya pengaturan gaji sendiri. Angka khusus cabang diatur di menu Cabang →
+          tombol Gaji. Mengubah angka tidak mengubah gaji yang sudah final; hitung ulang draf yang masih berjalan agar memakai angka baru.
+        </p>
+      )}
 
       {SECTIONS.map((sec) => (
         <fieldset key={sec.title} className="card p-4">
@@ -146,6 +198,11 @@ export default function PayrollSettingsModule() {
       <div className="flex items-center justify-between gap-3">
         <span className="text-xs text-slate-500">Terakhir diubah {saved && stampFmt.format(new Date(saved.updatedAt))}</span>
         <div className="flex gap-2">
+          {outletId && custom && !changed && (
+            <button type="button" disabled={saving} onClick={resetToStandard} className="btn btn-ghost">
+              Kembalikan ke standar
+            </button>
+          )}
           {changed && (
             <button type="button" onClick={() => saved && apply(saved)} className="btn btn-ghost">
               Batalkan
@@ -157,10 +214,73 @@ export default function PayrollSettingsModule() {
             className="btn btn-primary px-4"
           >
             {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-            Simpan aturan
+            {outletId && !custom ? 'Simpan untuk cabang ini' : 'Simpan aturan'}
           </button>
         </div>
       </div>
     </form>
+    {!outletId && <OutletComparison key={overviewKey} />}
+    </>
+  );
+}
+
+/** Tabel angka gaji yang berlaku di tiap cabang aktif. */
+function OutletComparison() {
+  const [data, setData] = useState<{ standard: Settings; outlets: OutletSettings[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    apiFetch<{ standard: Settings; outlets: OutletSettings[] }>('/payroll/settings/outlets')
+      .then(setData)
+      .catch((e) => setError((e as Error).message));
+  }, []);
+  const cols: { key: Key; label: string; fmt: (n: number) => string }[] = [
+    { key: 'basicSalaryProbation', label: 'Pokok percobaan', fmt: (n) => rupiah.format(n) },
+    { key: 'basicSalaryRegular', label: 'Pokok tetap', fmt: (n) => rupiah.format(n) },
+    { key: 'probationMonths', label: 'Percobaan', fmt: (n) => `${n} bln` },
+    { key: 'mealAllowancePerDay', label: 'Uang makan', fmt: (n) => rupiah.format(n) },
+    { key: 'latePenaltyPerMinute', label: 'Telat/menit', fmt: (n) => rupiah.format(n) },
+    { key: 'kasbonMaxPercent', label: 'Kasbon', fmt: (n) => `${n}%` },
+    { key: 'kpiIncentiveGradeA', label: 'Insentif A', fmt: (n) => rupiah.format(n) },
+  ];
+  return (
+    <section className="mt-6 max-w-5xl space-y-2 text-sm" aria-labelledby="outlet-payroll-compare">
+      <h3 id="outlet-payroll-compare" className="font-semibold text-slate-900">Angka gaji tiap cabang</h3>
+      {error && <p role="alert" className="alert-error">{error}</p>}
+      <div className="card overflow-x-auto">
+        <table className="w-full min-w-[760px] text-left">
+          <thead className="table-head">
+            <tr>
+              <th scope="col" className="px-3 py-2">Cabang</th>
+              {cols.map((c) => <th key={c.key} scope="col" className="px-3 py-2 text-right">{c.label}</th>)}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {!data ? (
+              <tr><td colSpan={cols.length + 1} className="px-3 py-4 text-slate-500">Memuat…</td></tr>
+            ) : data.outlets.length === 0 ? (
+              <tr><td colSpan={cols.length + 1} className="empty-state">Belum ada cabang aktif.</td></tr>
+            ) : (
+              data.outlets.map((o) => (
+                <tr key={o.outletId}>
+                  <td className="px-3 py-2">
+                    <div className="font-medium text-slate-900">{o.outletName}</div>
+                    <span className={o.custom ? 'badge badge-info' : 'badge badge-neutral'}>{o.custom ? 'Khusus cabang' : 'Standar'}</span>
+                  </td>
+                  {cols.map((c) => (
+                    <td
+                      key={c.key}
+                      className={`px-3 py-2 text-right tabular-nums ${o.custom && o.settings[c.key] !== data.standard[c.key] ? 'font-semibold text-sky-800' : 'text-slate-700'}`}
+                    >
+                      {c.fmt(o.settings[c.key])}
+                    </td>
+                  ))}
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-slate-500">Angka tebal berbeda dari Standar.</p>
+    </section>
   );
 }

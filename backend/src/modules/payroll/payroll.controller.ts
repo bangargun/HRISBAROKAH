@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -22,6 +22,31 @@ export class PayrollController {
   @Put('settings')
   async updateSettings(@CurrentUser('id') userId: string, @Body() dto: UpdatePayrollSettingsDto) {
     return this.payrollService.updateSettings(userId, dto);
+  }
+
+  /** Angka gaji per cabang: tabel perbandingan, lalu satu cabang (khusus atau Standar). */
+  @Get('settings/outlets')
+  async outletOverview() {
+    return this.payrollService.outletSettingsOverview();
+  }
+
+  @Get('settings/outlets/:outletId')
+  async outletSettings(@Param('outletId', ParseUUIDPipe) outletId: string) {
+    return this.payrollService.outletSettings(outletId);
+  }
+
+  @Put('settings/outlets/:outletId')
+  async updateOutletSettings(
+    @CurrentUser('id') userId: string,
+    @Param('outletId', ParseUUIDPipe) outletId: string,
+    @Body() dto: UpdatePayrollSettingsDto,
+  ) {
+    return this.payrollService.updateOutletSettings(userId, outletId, dto);
+  }
+
+  @Delete('settings/outlets/:outletId')
+  async resetOutletSettings(@Param('outletId', ParseUUIDPipe) outletId: string) {
+    return this.payrollService.resetOutletSettings(outletId);
   }
 
   @Get()

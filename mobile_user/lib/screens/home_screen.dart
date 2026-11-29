@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import '../services/api_service.dart';
 import 'kasbon_screen.dart';
 import 'requests_screen.dart';
@@ -22,6 +21,7 @@ import 'prayer_screen.dart';
 import 'knowledge_screen.dart';
 import 'quran_screen.dart';
 import '../widgets/ticker_bar.dart';
+import '../widgets/today_card.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -33,7 +33,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   bool _isLoading = true;
   Map<String, dynamic>? _attendanceData;
-  String _currentTime = '';
+  DateTime _now = DateTime.now();
   Timer? _timer;
   String? _role;
   int _unread = 0;
@@ -94,7 +94,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _updateTime() {
     final now = DateTime.now();
     setState(() {
-      _currentTime = DateFormat('HH:mm:ss').format(now);
+      _now = now;
     });
   }
 
@@ -140,13 +140,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final outlet = _attendanceData?['outlet'];
-    final att = _attendanceData?['attendance'];
     final outletName = (_attendanceData?['workingOutletName'] ?? outlet?['name'] ?? '').toString();
-
-    final hasClockedIn = att != null && att['clockInTime'] != null;
-    final hasClockedOut = att != null && att['clockOutTime'] != null;
-
-    final todayFormatted = DateFormat('EEEE, d MMMM yyyy', 'id_ID').format(DateTime.now());
 
     return Scaffold(
       backgroundColor: const Color(0xFFF1F5F9),
@@ -260,45 +254,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           const SizedBox(height: 14),
 
-                          // Clock Digital & Tanggal Card
-                          Container(
-                            padding: const EdgeInsets.all(20),
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [Color(0xFF1E293B), Color(0xFF0F172A)],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Column(
-                              children: [
-                                Text(todayFormatted, style: const TextStyle(color: Colors.white70, fontSize: 13)),
-                                const SizedBox(height: 6),
-                                Text(
-                                  _currentTime,
-                                  style: const TextStyle(color: Colors.white, fontSize: 38, fontWeight: FontWeight.bold, letterSpacing: 2),
-                                ),
-                                const SizedBox(height: 12),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    _timeBadge(
-                                      'Masuk',
-                                      hasClockedIn ? DateFormat('HH:mm').format(DateTime.parse(att['clockInTime']).toLocal()) : '--:--',
-                                      hasClockedIn ? Colors.green : Colors.grey,
-                                    ),
-                                    const SizedBox(width: 24),
-                                    _timeBadge(
-                                      'Pulang',
-                                      hasClockedOut ? DateFormat('HH:mm').format(DateTime.parse(att['clockOutTime']).toLocal()) : '--:--',
-                                      hasClockedOut ? Colors.green : Colors.grey,
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
+                          TodayCard(data: _attendanceData, now: _now),
                           const SizedBox(height: 16),
 
                           _tabletNotice(outletName),
@@ -411,29 +367,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ],
             ),
-    );
-  }
-
-  Widget _timeBadge(String title, String time, Color color) {
-    return Column(
-      children: [
-        Text(title, style: const TextStyle(color: Colors.white70, fontSize: 11)),
-        const SizedBox(height: 2),
-        Row(
-          children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              time,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
-            ),
-          ],
-        ),
-      ],
     );
   }
 

@@ -18,16 +18,69 @@ const ymd = (d: Date) => d.toISOString().slice(0, 10);
 export class PayrollService {
   constructor(private prisma: PrismaService) {}
 
+  /** Pengaturan Standar: dipakai cabang yang belum punya pengaturan sendiri. */
   async getSettings() {
     return this.toRules(await this.settingsRow());
   }
 
+  /** Angka gaji yang berlaku di satu cabang: milik cabang itu, atau Standar. */
+  async rulesFor(outletId: string) {
+    const row = await this.prisma.outletPayrollSetting.findUnique({ where: { outletId } });
+    return row ? this.toRules(row) : this.getSettings();
+  }
+
+  /** Semua cabang aktif dengan angka yang berlaku (untuk tabel perbandingan). */
+  async outletSettingsOverview() {
+    const [standard, outlets] = await Promise.all([
+      this.getSettings(),
+      this.prisma.outlet.findMany({
+        where: { isActive: true },
+        select: { id: true, name: true, payrollSetting: true },
+        orderBy: { name: 'asc' },
+      }),
+    ]);
+    return {
+      standard,
+      outlets: outlets.map((o) => ({
+        outletId: o.id,
+        outletName: o.name,
+        custom: !!o.payrollSetting,
+        settings: o.payrollSetting ? this.toRules(o.payrollSetting) : standard,
+      })),
+    };
+  }
+
+  async outletSettings(outletId: string) {
+    const outlet = await this.outletOrThrow(outletId);
+    const row = await this.prisma.outletPayrollSetting.findUnique({ where: { outletId } });
+    return { outletId, outletName: outlet.name, custom: !!row, settings: row ? this.toRules(row) : await this.getSettings() };
+  }
+
+  /** Simpan angka khusus cabang. Pertama kali: angka Standar disalin lalu ditimpa isian. */
+  async updateOutletSettings(actorId: string, outletId: string, dto: UpdatePayrollSettingsDto) {
+    await this.outletOrThrow(outletId);
+    const { updatedAt, ...standard } = await this.getSettings();
+    await this.prisma.outletPayrollSetting.upsert({
+      where: { outletId },
+      create: { outletId, ...standard, ...dto, updatedById: actorId },
+      update: { ...dto, updatedById: actorId },
+    });
+    return this.outletSettings(outletId);
+  }
+
+  /** Hapus pengaturan khusus: cabang kembali memakai Standar. */
+  async resetOutletSettings(outletId: string) {
+    await this.outletOrThrow(outletId);
+    await this.prisma.outletPayrollSetting.deleteMany({ where: { outletId } });
+    return this.outletSettings(outletId);
+  }
+
   /**
    * Batas kasbon karyawan: persen "Batas kasbon" dari gaji pokok penuh sesuai masa kerja hari ini
-   * (gaji pokok masa percobaan atau tetap, sama dengan rumus gaji).
+   * (gaji pokok masa percobaan atau tetap, sama dengan rumus gaji), memakai angka cabang asalnya.
    */
-  async kasbonLimit(joinDate: Date) {
-    const rules = await this.getSettings();
+  async kasbonLimit(joinDate: Date, outletId: string) {
+    const rules = await this.rulesFor(outletId);
     const months = completedMonths(ymd(joinDate), businessDateString());
     const basicSalary = months < rules.probationMonths ? rules.basicSalaryProbation : rules.basicSalaryRegular;
     return { basicSalary, percent: rules.kasbonMaxPercent, maxAmount: Math.floor((basicSalary * rules.kasbonMaxPercent) / 100) };
@@ -157,7 +210,7 @@ export class PayrollService {
     );
 
     const [rules, attendance, schedules, leaves, kasbons, surveys] = await Promise.all([
-      this.getSettings(),
+      this.rulesFor(outlet.id),
       this.prisma.attendance.findMany({
         where: { employeeId: { in: ids }, date: { gte: start, lte: end }, clockInTime: { not: null } },
         select: { employeeId: true, date: true, lateMinutes: true, status: true, breaks: { select: { isOverLimit: true } } },
@@ -294,7 +347,7 @@ export class PayrollService {
     return {
       outlet: { id: outlet.id, name: outlet.name },
       period,
-      incentiveGradeA: (await this.getSettings()).kpiIncentiveGradeA,
+      incentiveGradeA: (await this.rulesFor(outlet.id)).kpiIncentiveGradeA,
       rows: results
         .map(({ employee, result }) => ({
           employee: { id: employee.id, fullName: employee.fullName },
@@ -362,7 +415,7 @@ export class PayrollService {
     return this.prisma.payrollSetting.upsert({ where: { id: SETTINGS_ID }, create: { id: SETTINGS_ID }, update: {} });
   }
 
-  private toRules(row: Awaited<ReturnType<PayrollService['settingsRow']>>): PayrollRules & { updatedAt: Date } {
+  private toRules(row: Omit<Awaited<ReturnType<PayrollService['settingsRow']>>, 'id'>): PayrollRules & { updatedAt: Date } {
     return {
       basicSalaryProbation: Number(row.basicSalaryProbation),
       basicSalaryRegular: Number(row.basicSalaryRegular),
