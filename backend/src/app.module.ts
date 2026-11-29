@@ -24,6 +24,9 @@ import { TrainingModule } from './modules/training/training.module';
 import { HealthModule } from './modules/health/health.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { SopModule } from './modules/sop/sop.module';
+import { ReligionModule } from './modules/religion/religion.module';
+import { KnowledgeModule } from './modules/knowledge/knowledge.module';
+import { InboxModule } from './modules/inbox/inbox.module';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { StripSecretsInterceptor } from './common/interceptors/strip-secrets.interceptor';
 
@@ -54,6 +57,9 @@ import { StripSecretsInterceptor } from './common/interceptors/strip-secrets.int
     HealthModule,
     NotificationsModule,
     SopModule,
+    ReligionModule,
+    KnowledgeModule,
+    InboxModule,
   ],
   controllers: [],
   providers: [{ provide: APP_INTERCEPTOR, useClass: StripSecretsInterceptor }],

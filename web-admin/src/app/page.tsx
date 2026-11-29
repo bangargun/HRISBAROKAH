@@ -15,9 +15,12 @@ import EmployeeListModule from '@/components/EmployeeListModule';
 import BankChangesModule from '@/components/BankChangesModule';
 import RegistrationsModule from '@/components/RegistrationsModule';
 import CorrectionsModule from '@/components/CorrectionsModule';
+import TabletMonitorModule from '@/components/TabletMonitorModule';
 import DailyAttendanceModule from '@/components/DailyAttendanceModule';
 import AttendanceReviewModule from '@/components/AttendanceReviewModule';
 import CrewAppPreview from '@/components/CrewAppPreview';
+import AnnouncementsModule from '@/components/AnnouncementsModule';
+import KnowledgeModule from '@/components/KnowledgeModule';
 import KpiModule from '@/components/KpiModule';
 import InspectionsModule from '@/components/InspectionsModule';
 import Survey360Module from '@/components/Survey360Module';
@@ -36,8 +39,6 @@ import {
   FileText,
   ShieldAlert,
   GraduationCap,
-  Volume2,
-  VolumeX,
   CheckCircle2,
   FileCheck2,
   Plus,
@@ -136,9 +137,6 @@ export default function AdminDashboard() {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
   };
-
-  // State Interaktif Aplikasi Kru Resto (Portal Mobile Staf)
-  const [kruActiveStaffId] = useState<string>('STF-01');
 
   // Time Clock State
   const [timeClockStatus] = useState<'not_clocked' | 'clocked_in'>('not_clocked');
@@ -709,145 +707,6 @@ export default function AdminDashboard() {
 
 
 
-  // =========================================================================
-  // SISTEM ALARM PENGINGAT WAKTU SHOLAT OTOMATIS BERBASIS LOKASI OUTLET
-  // =========================================================================
-  type PrayerKey = 'shubuh' | 'dzuhur' | 'ashar' | 'maghrib' | 'isya';
-
-  interface OutletPrayerSchedule {
-    shubuh: string;
-    dzuhur: string;
-    ashar: string;
-    maghrib: string;
-    isya: string;
-    timezone: string;
-  }
-
-  interface PrayerAlarmInfo {
-    active: boolean;
-    type: 'PRE_10_MIN' | 'ADHAN';
-    prayerKey: PrayerKey;
-    prayerLabel: string;
-    prayerTime: string;
-    outletName: string;
-    cityLabel: string;
-    soundMuted: boolean;
-  }
-
-  const getPrayerTimesByOutlet = (outletNameOrCity: string): { schedule: OutletPrayerSchedule; cityLabel: string } => {
-    const lower = (outletNameOrCity || '').toLowerCase();
-    if (lower.includes('tebing') || lower.includes('medan') || lower.includes('sumut')) {
-      return {
-        schedule: { shubuh: '04:58', dzuhur: '12:18', ashar: '15:32', maghrib: '18:22', isya: '19:31', timezone: 'WIB' },
-        cityLabel: 'Tebing Tinggi (Sumut)',
-      };
-    }
-    if (lower.includes('surabaya') || lower.includes('jatim')) {
-      return {
-        schedule: { shubuh: '04:06', dzuhur: '11:27', ashar: '14:40', maghrib: '17:33', isya: '18:43', timezone: 'WIB' },
-        cityLabel: 'Surabaya (Jawa Timur)',
-      };
-    }
-    if (lower.includes('bali') || lower.includes('denpasar')) {
-      return {
-        schedule: { shubuh: '04:55', dzuhur: '12:15', ashar: '15:28', maghrib: '18:21', isya: '19:32', timezone: 'WITA' },
-        cityLabel: 'Denpasar (Bali)',
-      };
-    }
-    if (lower.includes('makassar') || lower.includes('sulsel')) {
-      return {
-        schedule: { shubuh: '04:38', dzuhur: '11:58', ashar: '15:12', maghrib: '18:04', isya: '19:14', timezone: 'WITA' },
-        cityLabel: 'Makassar (Sulawesi Selatan)',
-      };
-    }
-    if (lower.includes('bandung') || lower.includes('jabar')) {
-      return {
-        schedule: { shubuh: '04:30', dzuhur: '11:48', ashar: '15:02', maghrib: '17:54', isya: '19:04', timezone: 'WIB' },
-        cityLabel: 'Bandung (Jawa Barat)',
-      };
-    }
-    // Default DKI Jakarta / Jabodetabek (Senopati, PIK, dll)
-    return {
-      schedule: { shubuh: '04:32', dzuhur: '11:51', ashar: '15:04', maghrib: '17:56', isya: '19:06', timezone: 'WIB' },
-      cityLabel: 'DKI Jakarta & Sekitarnya',
-    };
-  };
-
-  const playPrayerChime = (type: 'PRE_10_MIN' | 'ADHAN') => {
-    if (typeof window === 'undefined') return;
-    try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      if (type === 'PRE_10_MIN') {
-        const notes = [659.25, 830.61, 987.77];
-        notes.forEach((freq, idx) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.28);
-          gain.gain.setValueAtTime(0.001, ctx.currentTime + idx * 0.28);
-          gain.gain.exponentialRampToValueAtTime(0.28, ctx.currentTime + idx * 0.28 + 0.04);
-          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + idx * 0.28 + 0.5);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(ctx.currentTime + idx * 0.28);
-          osc.stop(ctx.currentTime + idx * 0.28 + 0.6);
-        });
-      } else {
-        const adhanNotes = [
-          { f: 440.0, d: 0.5, t: 0.0 },
-          { f: 554.37, d: 0.6, t: 0.5 },
-          { f: 659.25, d: 1.1, t: 1.1 },
-          { f: 554.37, d: 0.7, t: 2.2 },
-          { f: 440.0, d: 1.3, t: 2.9 },
-        ];
-        adhanNotes.forEach((n) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(n.f, ctx.currentTime + n.t);
-          gain.gain.setValueAtTime(0.001, ctx.currentTime + n.t);
-          gain.gain.exponentialRampToValueAtTime(0.32, ctx.currentTime + n.t + 0.08);
-          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + n.t + n.d);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(ctx.currentTime + n.t);
-          osc.stop(ctx.currentTime + n.t + n.d + 0.1);
-        });
-      }
-    } catch {
-      // Audio might be silenced by browser policy
-    }
-  };
-
-  const [prayerAlarmState, setPrayerAlarmState] = useState<PrayerAlarmInfo | null>(null);
-  const [prayerSoundMuted, setPrayerSoundMuted] = useState<boolean>(false);
-  const [kruPrayerTurnActive, setKruPrayerTurnActive] = useState<boolean>(false);
-  const [, setKruPrayerTurnMinutesRemaining] = useState<number>(15);
-  const [, setKruPrayerTurnCurrentName] = useState<string>('Dzuhur');
-  const lastTriggeredPrayerRef = useRef<string>('');
-
-  // Countdown Timer Giliran Sholat (15 Menit)
-  useEffect(() => {
-    let intv: NodeJS.Timeout | null = null;
-    if (kruPrayerTurnActive) {
-      intv = setInterval(() => {
-        setKruPrayerTurnMinutesRemaining((prev) => {
-          if (prev <= 1) {
-            setKruPrayerTurnActive(false);
-            showToast('Waktu giliran sholat selesai (15 Menit). Silakan kembali ke station dan infokan rekan berikutnya!');
-            return 15;
-          }
-          return prev - 1;
-        });
-      }, 60000);
-    }
-    return () => {
-      if (intv) clearInterval(intv);
-    };
-  }, [kruPrayerTurnActive]);
-
   const [survey360StaffResponses] = useState<Record<string, {
     completed: boolean;
     averageScore: number;
@@ -917,27 +776,6 @@ export default function AdminDashboard() {
     }
   }, [payrollStaffList]);
 
-  interface KruDirectoryStaffItem {
-    id: string;
-    name: string;
-    nik: string;
-    role: string;
-    department: string;
-    outlet: string;
-    shift: string;
-    breakSlot: string;
-    breakStatus: string;
-    clockInTime: string;
-    clockInStatus: string;
-    positionKey: string;
-    tenureStatus: 'MAGANG_3_HARI' | 'UNDER_3_MONTHS' | 'OVER_3_MONTHS' | 'SENIOR_6_MONTHS';
-    isMarried: boolean;
-    kasbonLimit: number;
-    avatar: string;
-    phone: string;
-    device: string;
-    joinDate: string;
-  }
 
   // ==============================================================
   // MASTER DATA KARYAWAN & SINKRONISASI DATABASE POSTGRESQL
@@ -1170,28 +1008,6 @@ export default function AdminDashboard() {
     reloadEmployees();
   }, [reloadEmployees]);
 
-  // Kru Directory yang Diturunkan Secara Dinamis dari Data Riil Karyawan
-  const kruStaffDirectory: KruDirectoryStaffItem[] = employeesMasterList.map((emp) => ({
-    id: emp.id,
-    name: emp.fullName,
-    nik: emp.id,
-    role: emp.positionTitle,
-    department: emp.department,
-    outlet: emp.outlet,
-    shift: 'Shift Reguler Resto',
-    breakSlot: 'Kloter Istirahat',
-    breakStatus: 'Standby di Station',
-    clockInTime: '-',
-    clockInStatus: 'BELUM_ABSEN',
-    positionKey: emp.positionKey,
-    tenureStatus: 'OVER_3_MONTHS' as const,
-    isMarried: emp.isMarried,
-    kasbonLimit: 1500000,
-    avatar: emp.avatar || emp.fullName.slice(0, 2).toUpperCase(),
-    phone: emp.phone,
-    device: 'Android Smartphone',
-    joinDate: emp.joinDate,
-  }));
 
   // Multi-Outlet Filter Data & Full Configuration (SOP Barokah Grup 2026)
   interface OutletConfig {
@@ -1280,6 +1096,7 @@ export default function AdminDashboard() {
         { id: 'work-schedule', label: 'Jadwal Kerja' },
         { id: 'attendance-review', label: 'Perlu ditinjau', badge: reviewCount },
         { id: 'attendance-corrections', label: 'Koreksi Absen' },
+        { id: 'tablet-monitor', label: 'Pantau Tablet' },
       ],
     },
     payroll: {
@@ -1351,6 +1168,12 @@ export default function AdminDashboard() {
       icon: Smartphone,
       subTabs: [
         { id: 'kru-app', label: 'Aplikasi HP' },
+        ...(canReviewBank
+          ? [
+              { id: 'announcements', label: 'Pengumuman' },
+              { id: 'knowledge', label: 'Knowledge' },
+            ]
+          : []),
       ],
     },
     permissions: {
@@ -1628,98 +1451,7 @@ export default function AdminDashboard() {
   // Modal State: Koreksi Presensi Admin
 
 
-  const fallbackKruStaff: KruDirectoryStaffItem = {
-    id: '-',
-    name: 'Belum Ada Kru Terdaftar',
-    nik: '-',
-    role: 'Staf Restoran',
-    department: 'Operasional',
-    outlet: 'Semua Cabang',
-    shift: 'Belum Ada Shift',
-    breakSlot: '-',
-    breakStatus: 'Standby',
-    clockInTime: '-',
-    clockInStatus: 'BELUM_ABSEN',
-    positionKey: 'waiters',
-    tenureStatus: 'UNDER_3_MONTHS',
-    isMarried: false,
-    kasbonLimit: 0,
-    avatar: 'HR',
-    phone: '-',
-    device: '-',
-    joinDate: '2026-01-01',
-  };
-  const currentKruStaff = kruStaffDirectory.find((s) => s.id === kruActiveStaffId) || kruStaffDirectory[0] || fallbackKruStaff;
 
-  // Otomatis Pengecekan Waktu Sholat Berdasarkan Lokasi Outlet
-  useEffect(() => {
-    const checkSchedule = () => {
-      const now = new Date();
-      const currentH = now.getHours();
-      const currentM = now.getMinutes();
-      const dateKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}_${currentH}:${currentM}`;
-
-      const { schedule, cityLabel } = getPrayerTimesByOutlet(currentKruStaff.outlet);
-
-      const prayerConfigs: { key: PrayerKey; label: string; time: string; hasPreAlarm: boolean }[] = [
-        { key: 'shubuh', label: 'Shubuh', time: schedule.shubuh, hasPreAlarm: false },
-        { key: 'dzuhur', label: 'Dzuhur', time: schedule.dzuhur, hasPreAlarm: true },
-        { key: 'ashar', label: 'Ashar', time: schedule.ashar, hasPreAlarm: true },
-        { key: 'maghrib', label: 'Maghrib', time: schedule.maghrib, hasPreAlarm: true },
-        { key: 'isya', label: 'Isya', time: schedule.isya, hasPreAlarm: false },
-      ];
-
-      for (const p of prayerConfigs) {
-        const [pH, pM] = p.time.split(':').map(Number);
-        const diffMinutes = (pH * 60 + pM) - (currentH * 60 + currentM);
-
-        // KONDISI 1: 10 Menit Sebelum Sholat Masuk (Khusus Dzuhur, Ashar, Maghrib)
-        if (diffMinutes === 10 && p.hasPreAlarm) {
-          const triggerKey = `${dateKey}_${p.key}_PRE_10`;
-          if (lastTriggeredPrayerRef.current !== triggerKey) {
-            lastTriggeredPrayerRef.current = triggerKey;
-            setPrayerAlarmState({
-              active: true,
-              type: 'PRE_10_MIN',
-              prayerKey: p.key,
-              prayerLabel: p.label,
-              prayerTime: `${p.time} ${schedule.timezone}`,
-              outletName: currentKruStaff.outlet,
-              cityLabel,
-              soundMuted: prayerSoundMuted,
-            });
-            if (!prayerSoundMuted) playPrayerChime('PRE_10_MIN');
-          }
-          break;
-        }
-
-        // KONDISI 2: Tepat Masuk Waktu Sholat (0 Menit) -> Kumandang Azan
-        // Dzuhur, Ashar, Maghrib + Azan; Isya & Shubuh Azan Saja
-        if (diffMinutes === 0) {
-          const triggerKey = `${dateKey}_${p.key}_ADHAN`;
-          if (lastTriggeredPrayerRef.current !== triggerKey) {
-            lastTriggeredPrayerRef.current = triggerKey;
-            setPrayerAlarmState({
-              active: true,
-              type: 'ADHAN',
-              prayerKey: p.key,
-              prayerLabel: p.label,
-              prayerTime: `${p.time} ${schedule.timezone}`,
-              outletName: currentKruStaff.outlet,
-              cityLabel,
-              soundMuted: prayerSoundMuted,
-            });
-            if (!prayerSoundMuted) playPrayerChime('ADHAN');
-          }
-          break;
-        }
-      }
-    };
-
-    checkSchedule();
-    const intv = setInterval(checkSchedule, 20000);
-    return () => clearInterval(intv);
-  }, [currentKruStaff.outlet, prayerSoundMuted]);
 
   // Peran tampilan mengikuti akun yang login; hak akses sebenarnya tetap dicek backend
   const sessionRole = getSessionUser()?.role;
@@ -1849,6 +1581,8 @@ export default function AdminDashboard() {
                 <AttendanceReviewModule onChanged={refreshReviewCount} />
               ) : activeSubTab === 'attendance-corrections' ? (
                 <CorrectionsModule showToast={showToast} />
+              ) : activeSubTab === 'tablet-monitor' ? (
+                <TabletMonitorModule />
               ) : (
                 <DailyAttendanceModule requests={adminRequests.requests} />
               )}
@@ -1858,7 +1592,14 @@ export default function AdminDashboard() {
           {/* ========================================================= */}
           {/* MENU KHUSUS: APLIKASI KRU RESTO (PORTAL MOBILE DI WEB)     */}
           {/* ========================================================= */}
-          {activeMenu === 'kru-portal' && <CrewAppPreview />}
+          {activeMenu === 'kru-portal' &&
+            (activeSubTab === 'announcements' && canReviewBank ? (
+              <AnnouncementsModule showToast={showToast} />
+            ) : activeSubTab === 'knowledge' && canReviewBank ? (
+              <KnowledgeModule showToast={showToast} />
+            ) : (
+              <CrewAppPreview />
+            ))}
 
           {/* ========================================================= */}
           {/* TAB 2: PAYROLL & KASBON                                   */}
@@ -2315,88 +2056,6 @@ export default function AdminDashboard() {
 
 
 
-      {/* ========================================================= */}
-      {/* MODAL ALARM PENGINGAT WAKTU SHOLAT & ADZAN OTOMATIS OUTLET */}
-      {/* ========================================================= */}
-      {prayerAlarmState && prayerAlarmState.active && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border-2 border-amber-500/80 rounded-lg max-w-md w-full p-6 text-white shadow-xl relative overflow-hidden space-y-4">
-            {/* Background glowing circle */}
-            <div className="absolute -top-12 -right-12 w-40 h-40 bg-amber-500/20 rounded-full blur-2xl pointer-events-none"></div>
-
-            {/* Header Alarm */}
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <span className={`w-3 h-3 rounded-full ${prayerAlarmState.type === 'ADHAN' ? 'bg-emerald-400 animate-ping' : 'bg-amber-400 animate-bounce'}`}></span>
-                <span className="text-xs font-semibold  text-amber-400">
-                  {prayerAlarmState.type === 'PRE_10_MIN' ? 'Peringatan T-10 Menit Pra-Sholat' : 'Kumandang Azan Waktu Sholat'}
-                </span>
-              </div>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setPrayerSoundMuted(!prayerSoundMuted)}
-                  className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white transition"
-                  title={prayerSoundMuted ? 'Nyalakan Audio' : 'Heningkan Audio'}
-                >
-                  {prayerSoundMuted ? <VolumeX className="h-4 w-4 text-rose-400" /> : <Volume2 className="h-4 w-4 text-emerald-400 animate-pulse" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPrayerAlarmState(null)}
-                  className="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white transition"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Content Body */}
-            <div className="text-center space-y-2 py-2">
-              <div className="w-16 h-16 mx-auto rounded-lg bg-ink flex items-center justify-center text-3xl shadow-sm ring-4 ring-amber-500/30">
-                🕌
-              </div>
-              <h3 className="text-xl font-semibold text-white">
-                {prayerAlarmState.type === 'PRE_10_MIN'
-                  ? `Waktu Sholat ${prayerAlarmState.prayerLabel} Masuk 10 Menit Lagi`
-                  : `Waktu Sholat ${prayerAlarmState.prayerLabel} Telah Masuk!`}
-              </h3>
-              <div className="inline-block px-3 py-1 bg-amber-500/20 border border-amber-400/40 rounded-full text-xs font-semibold text-amber-300 font-mono">
-                {prayerAlarmState.cityLabel} • {prayerAlarmState.prayerTime}
-              </div>
-              <p className="text-xs text-slate-300 leading-relaxed max-w-sm mx-auto">
-                {prayerAlarmState.type === 'PRE_10_MIN'
-                  ? `Segera bersiap-siap, ambil wudhu, dan atur rolling giliran sholat dengan rekan tim station agar operasional resto tetap tertib terjaga.`
-                  : `Hayya 'alas-Shalah, mari tunaikan sholat ${prayerAlarmState.prayerLabel}. Lakukan pergantian station dengan tertib.`}
-              </p>
-            </div>
-
-            {/* Action Buttons */}
-            <div className="space-y-2 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setKruPrayerTurnActive(true);
-                  setKruPrayerTurnMinutesRemaining(15);
-                  setKruPrayerTurnCurrentName(prayerAlarmState.prayerLabel);
-                  setPrayerAlarmState(null);
-                  showToast(`Giliran sholat ${prayerAlarmState.prayerLabel} dimulai! Timer 15 menit berjalan.`);
-                }}
-                className="w-full py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs rounded-xl shadow-sm transition flex items-center justify-center gap-2"
-              >
-                <span>Ambil Wudhu &amp; Mulai Giliran Sholat (Timer 15 Menit)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setPrayerAlarmState(null)}
-                className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs rounded-xl transition"
-              >
-                Tutup &amp; Heningkan Alarm
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
 
 

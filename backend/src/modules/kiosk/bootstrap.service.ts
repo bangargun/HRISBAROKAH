@@ -1,8 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { liveAnnouncementWhere } from '../inbox/inbox.where';
 import { FaceRecognitionService } from '../face/face-recognition.service';
-import { businessDateString, monthDateRange, toDateOnly } from '../../common/utils/business-date.util';
+import { businessDateString, monthDateRange, toDateOnly, addDays } from '../../common/utils/business-date.util';
 import { OutletHours, holidaysBetween } from '../../common/utils/work-hours.util';
 import { OPEN_ATTENDANCE_MAX_MS, isOpen } from './kiosk.rules';
 import { LEAVE_TYPES } from '../requests/requests.service';
@@ -14,7 +15,6 @@ const GUEST_WINDOW_DAYS = 3; // tamu terjadwal: hari ini .. hari ini + 3
 const HOLIDAY_WINDOW_DAYS = 7;
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
-const addDays = (date: string, n: number) => ymd(new Date(toDateOnly(date).getTime() + n * 86_400_000));
 const diffMinutes = (a: Date, b: Date) => Math.max(0, Math.round((b.getTime() - a.getTime()) / 60_000));
 // 5 desimal cukup untuk kemiripan kosinus dan memangkas ukuran paket ~3x
 const round5 = (v: number) => Math.round(v * 1e5) / 1e5;
@@ -33,6 +33,8 @@ export interface BootstrapPayload {
   matchThreshold: number;
   outlet: { id: string; name: string; hours: OutletHours; breakLimitMins: number };
   holidays: string[];
+  // Judul pengumuman yang berjalan di papan tablet
+  ticker: string[];
   roster: {
     employeeId: string;
     fullName: string;
@@ -170,6 +172,15 @@ export class BootstrapService {
           shifts: shiftsByEmployee.get(r.id) ?? [],
         };
       }),
+      // Pengumuman HR yang sedang tayang di teks berjalan papan tablet
+      ticker: (
+        await this.prisma.inboxMessage.findMany({
+          where: { ...liveAnnouncementWhere(outletId, now), ticker: true },
+          select: { title: true },
+          orderBy: { startsAt: 'desc' },
+          take: 10,
+        })
+      ).map((t) => t.title),
       directory: directoryRows.map((r) => ({ employeeId: r.id, fullName: r.fullName, homeOutletName: r.outlet.name })),
       today: todayRows,
       recap: recapRows,

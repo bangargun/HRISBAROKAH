@@ -58,6 +58,8 @@ export interface BootstrapPayload {
   matchThreshold: number;
   outlet: { id: string; name: string; hours: OutletHours; breakLimitMins: number };
   holidays: string[];
+  // Pengumuman HR di teks berjalan (bootstrap lama tanpa field ini dianggap kosong)
+  ticker?: string[];
   roster: BootstrapRosterEntry[];
   directory: { employeeId: string; fullName: string; homeOutletName: string }[];
   today: BootstrapTodayRow[];

@@ -158,7 +158,7 @@ checks.push(['rekening: HR diberi tahu (dengan tanda nama berbeda), kru menerima
   assert.equal(toHr.reply_markup.inline_keyboard[0][0].url, 'https://hris.test/?menu=employees&tab=bank-changes');
   const pending = (await http('GET', '/bank-changes?status=PENDING', { token: admin })).body.find((c) => c.employee.fullName === crew.name);
   await http('POST', `/bank-changes/${pending.id}/approve`, { token: admin });
-  assert.ok(await messageTo(7002, 'Rekening gaji diganti ke BCA 1234567'));
+  assert.ok(await messageTo(7002, 'Gaji berikutnya dibayar ke BCA 1234567'));
 }]);
 
 checks.push(['Telegram gagal tidak menggagalkan pengajuan; chat yang memblokir bot diputus', async ({ admin, outlet }) => {

@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { Prisma, SurveyRespondentRole, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, assertOutletAccess } from '../../common/utils/outlet-scope.util';
-import { businessDateString, toDateOnly } from '../../common/utils/business-date.util';
+import { businessDateString, toDateOnly, addDays } from '../../common/utils/business-date.util';
 import { payrollPeriod } from '../payroll/payroll.calculator';
 import { SURVEY_360_QUESTIONS } from './survey360.questions';
 import { SubmitSurvey360Dto } from './survey360.dto';
@@ -11,7 +11,6 @@ import { SubmitSurvey360Dto } from './survey360.dto';
 const OPEN_DAYS_BEFORE = 7;
 const CLOSE_DAYS_BEFORE = 3;
 
-const addDays = (ymd: string, n: number) => new Date(toDateOnly(ymd).getTime() + n * 86_400_000).toISOString().slice(0, 10);
 
 /** Periode gaji yang memuat hari ini, beserta jendela survei 360° periode itu. */
 export function surveyWindow(cutoffDay: number, today = businessDateString()) {

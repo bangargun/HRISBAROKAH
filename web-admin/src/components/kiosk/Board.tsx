@@ -20,10 +20,12 @@ export interface BoardProps {
   now: Date; // jam server menurut tablet
   onAbsen: () => void;
   onOtherOutlet: () => void;
+  /** Tampilan pantauan di web admin: tombol absen mati, tinggi mengikuti bingkai */
+  preview?: boolean;
 }
 
 /** Papan hari ini: siapa sudah masuk, istirahat, pulang, belum datang, terlambat; tombol absen. */
-export default function Board({ config, sync, bootstrap, queued, now, onAbsen, onOtherOutlet }: BoardProps) {
+export default function Board({ config, sync, bootstrap, queued, now, onAbsen, onOtherOutlet, preview = false }: BoardProps) {
   const online = sync?.online ?? false;
   const lastSync = sync?.lastSync ?? config.lastSyncAt ?? null;
   const pending = sync?.pending ?? 0;
@@ -39,7 +41,7 @@ export default function Board({ config, sync, bootstrap, queued, now, onAbsen, o
   );
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className={`flex flex-col ${preview ? 'min-h-full' : 'min-h-screen'}`}>
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-700 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-4">
           <img src="/logo-barokah.jpg" alt="Barokah Group" width={100} height={40} className="h-10 w-auto rounded" />
@@ -74,11 +76,11 @@ export default function Board({ config, sync, bootstrap, queued, now, onAbsen, o
           <p className="mt-2 text-base text-slate-300 sm:text-lg">{dateFmt.format(now)}</p>
           {bootstrap ? (
             <div className="mt-8 flex w-full max-w-md flex-col gap-3">
-              <button type="button" onClick={onAbsen} className={`${btnPrimary} min-h-20 text-2xl sm:min-h-20`}>
+              <button type="button" onClick={onAbsen} disabled={preview} className={`${btnPrimary} min-h-20 text-2xl sm:min-h-20`}>
                 <ScanFace className="h-7 w-7" aria-hidden />
                 Tekan untuk absen
               </button>
-              <button type="button" onClick={onOtherOutlet} className={btnSecondary}>
+              <button type="button" onClick={onOtherOutlet} disabled={preview} className={btnSecondary}>
                 <Users className="h-5 w-5" aria-hidden />
                 Saya dari cabang lain
               </button>
@@ -107,6 +109,20 @@ export default function Board({ config, sync, bootstrap, queued, now, onAbsen, o
           </section>
         )}
       </main>
+      {bootstrap?.ticker && bootstrap.ticker.length > 0 && <Ticker items={bootstrap.ticker} />}
+    </div>
+  );
+}
+
+/** Pengumuman HR berjalan di bawah papan. Tanpa animasi bila pengguna memilih gerakan dikurangi. */
+function Ticker({ items }: { items: string[] }) {
+  const text = items.join('   •   ');
+  return (
+    <div className="overflow-hidden border-t border-ink-700 bg-brand-400 py-2 text-ink" role="marquee" aria-label="Pengumuman">
+      <div className="ticker-track whitespace-nowrap text-base font-semibold">
+        <span className="px-8">{text}</span>
+        <span className="px-8" aria-hidden>{text}</span>
+      </div>
     </div>
   );
 }

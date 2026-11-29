@@ -86,3 +86,8 @@ export function businessDateTime(ymd: string, hhmm: string): Date {
 export function daysBetween(from: string, to: string): number {
   return Math.round((toDateOnly(to).getTime() - toDateOnly(from).getTime()) / 86_400_000);
 }
+
+/** Tanggal kalender YYYY-MM-DD ditambah n hari. */
+export function addDays(ymd: string, n: number): string {
+  return new Date(toDateOnly(ymd).getTime() + n * 86_400_000).toISOString().slice(0, 10);
+}

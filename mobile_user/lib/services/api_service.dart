@@ -127,6 +127,26 @@ class ApiService {
       '$baseUrl${(await _postJson('/sop/$id/link', 'Gagal membuka SOP'))['path']}';
   static Future<void> markSopRead(String id) async => _postJson('/sop/$id/read', 'Gagal menyimpan tanda baca');
 
+  // Kotak masuk: pesan dan pengumuman; ringkasan = { unread, ticker: [{id, title}] }
+  static Future<List<dynamic>> getInbox() async => (await _getJson('/inbox/my', 'Gagal memuat kotak masuk')) as List<dynamic>;
+  static Future<Map<String, dynamic>> getInboxSummary() async =>
+      (await _getJson('/inbox/my/summary', 'Gagal memuat kotak masuk')) as Map<String, dynamic>;
+  static Future<void> markInboxRead(String id) async => _postJson('/inbox/$id/read', 'Gagal menandai dibaca');
+
+  // Jadwal sholat cabang (hari ini dan besok)
+  static Future<Map<String, dynamic>> getPrayerTimes() async =>
+      (await _getJson('/prayer-times/my', 'Gagal memuat jadwal sholat')) as Map<String, dynamic>;
+
+  // Knowledge
+  static Future<List<dynamic>> getKnowledge() async => (await _getJson('/knowledge/my', 'Gagal memuat Knowledge')) as List<dynamic>;
+  static Future<Map<String, dynamic>> getKnowledgeArticle(String id) async =>
+      (await _getJson('/knowledge/my/$id', 'Gagal memuat artikel')) as Map<String, dynamic>;
+
+  // Al-Qur'an (teks + terjemahan)
+  static Future<List<dynamic>> getSurahs() async => (await _getJson('/quran', 'Gagal memuat daftar surah')) as List<dynamic>;
+  static Future<Map<String, dynamic>> getSurah(int number) async =>
+      (await _getJson('/quran/$number', 'Gagal memuat surah')) as Map<String, dynamic>;
+
   // Requests: Ajukan Cuti/Sakit
   static Future<Map<String, dynamic>> submitGeneralRequest({
     required String type,

@@ -139,3 +139,16 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Teks berjalan pengumuman (papan tablet absen): isi digandakan, geser setengah lebar lalu ulang */
+@keyframes ticker-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.ticker-track {
+  display: inline-flex;
+  animation: ticker-scroll 30s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticker-track { animation: none; }
+}

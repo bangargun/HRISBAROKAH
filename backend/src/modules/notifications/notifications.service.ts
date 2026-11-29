@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { RequestStatus, RequestType, UserRole } from '@prisma/client';
+import { InboxKind, RequestStatus, RequestType, UserRole } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BUSINESS_TIMEZONE } from '../../common/utils/business-date.util';
@@ -123,9 +123,24 @@ export class NotificationsService {
     }
   }
 
-  /** Jalankan kejadian tanpa menunggu dan tanpa pernah menggagalkan pemanggil. */
+  /**
+   * Pesan untuk kru: disimpan di kotak masuk aplikasi kru (selalu, walau Telegram belum dihubungkan
+   * atau bot belum dipasang) lalu dikirim ke Telegram bila terhubung. Tidak pernah melempar.
+   */
+  async crewMessage(userId: string, title: string, body: string) {
+    try {
+      await this.prisma.inboxMessage.create({ data: { kind: InboxKind.PERSONAL, userId, title, body } });
+    } catch (err) {
+      this.logger.warn(`Kotak masuk gagal: ${(err as Error).message}`);
+    }
+    await this.notify([userId], `${title}\n${body}`, this.crewLink());
+  }
+
+  /**
+   * Jalankan kejadian tanpa menunggu dan tanpa pernah menggagalkan pemanggil. Tetap berjalan tanpa
+   * bot Telegram karena pesan untuk kru juga masuk kotak masuk; `notify` sendiri diam tanpa bot.
+   */
   fire(task: () => Promise<unknown>) {
-    if (!this.telegram.enabled) return;
     void task().catch((err) => this.logger.warn(`Notifikasi gagal: ${(err as Error).message}`));
   }
 
@@ -206,7 +221,7 @@ export class NotificationsService {
       return;
     }
     if (r.status === RequestStatus.APPROVED) {
-      await this.notify([r.employee.userId], `✅ Pengajuan disetujui\n${summary}`, this.crewLink());
+      await this.crewMessage(r.employee.userId, '✅ Pengajuan disetujui', summary);
       if (r.type === RequestType.KASBON) {
         await this.notify(
           await this.admins([UserRole.FINANCE_ADMIN]),
@@ -218,11 +233,11 @@ export class NotificationsService {
     }
     if (r.status === RequestStatus.REJECTED) {
       const note = r.hrNotes ?? r.managerNotes ?? '-';
-      await this.notify([r.employee.userId], `❌ Pengajuan ditolak\n${summary}\nAlasan: ${note}`, this.crewLink());
+      await this.crewMessage(r.employee.userId, '❌ Pengajuan ditolak', `${summary}\nAlasan: ${note}`);
       return;
     }
     if (r.status === RequestStatus.DISBURSED) {
-      await this.notify([r.employee.userId], `💸 Kasbon sudah dicairkan\n${summary}`, this.crewLink());
+      await this.crewMessage(r.employee.userId, '💸 Kasbon sudah dicairkan', summary);
     }
   }
 
@@ -261,12 +276,10 @@ export class NotificationsService {
     });
     if (!c || c.status === 'PENDING') return;
     const account = `${c.bankName} ${c.bankAccountNumber}`;
-    await this.notify(
-      [c.employee.userId],
-      c.status === 'APPROVED'
-        ? `✅ Rekening gaji diganti ke ${account}`
-        : `❌ Perubahan rekening ke ${account} ditolak\nAlasan: ${c.note ?? '-'}`,
-      this.crewLink(),
+    await this.crewMessage(
+      c.employee.userId,
+      c.status === 'APPROVED' ? '✅ Rekening gaji diganti' : '❌ Perubahan rekening ditolak',
+      c.status === 'APPROVED' ? `Gaji berikutnya dibayar ke ${account}` : `Rekening ${account}\nAlasan: ${c.note ?? '-'}`,
     );
   }
 

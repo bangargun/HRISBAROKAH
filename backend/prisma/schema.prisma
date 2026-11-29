@@ -189,6 +189,10 @@ model User {
   trainingSessionsCreated TrainingSession[]         @relation("TrainingSessionCreatedBy")
   bankChangesReviewed     BankAccountChange[]       @relation("BankChangeReviewedBy")
   registrationsReviewed   EmployeeRegistration[]    @relation("RegistrationReviewedBy")
+  knowledgeWritten        KnowledgeArticle[]        @relation("KnowledgeCreatedBy")
+  inboxMessages           InboxMessage[]            @relation("InboxRecipient")
+  inboxSent               InboxMessage[]            @relation("InboxCreatedBy")
+  inboxReads              InboxRead[]
   telegramLink            TelegramLink?
   telegramLinkCodes       TelegramLinkCode[]
 }
@@ -1361,4 +1365,78 @@ model EmployeeRegistration {
 
   @@index([status])
   @@index([nik])
+}
+
+// ==========================================
+// KNOWLEDGE, AL-QUR'AN, KOTAK MASUK
+// ==========================================
+
+/// Artikel pengetahuan untuk kru, ditulis HR di web admin.
+model KnowledgeArticle {
+  id          String   @id @default(uuid())
+  title       String
+  category    String
+  // Teks sederhana: paragraf dipisah baris kosong, "- " untuk daftar, **tebal**
+  body        String
+  // Gambar sampul (path publik /uploads/knowledge/...)
+  coverUrl    String?
+  isPublished Boolean  @default(true)
+  createdById String
+  createdBy   User     @relation("KnowledgeCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isPublished, category])
+}
+
+/// Salinan surah Al-Qur'an (teks Arab, latin, terjemahan Kemenag) dari equran.id.
+model QuranSurah {
+  number    Int      @id
+  name      String
+  nameLatin String
+  meaning   String
+  ayahCount Int
+  place     String
+  // [{ n, arab, latin, id }]; kosong sampai surah ini pertama kali dibuka
+  ayahs     Json?
+  fetchedAt DateTime @default(now())
+}
+
+enum InboxKind {
+  ANNOUNCEMENT
+  PERSONAL
+}
+
+/// Pesan kotak masuk aplikasi kru: pengumuman HR (sasaran cabang) atau pesan pribadi dari sistem.
+model InboxMessage {
+  id          String      @id @default(uuid())
+  kind        InboxKind
+  title       String
+  body        String
+  // PERSONAL: penerima
+  userId      String?
+  user        User?       @relation("InboxRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  // ANNOUNCEMENT: cabang sasaran; kosong = semua cabang
+  outletIds   String[]    @default([])
+  // Judul ikut berjalan di teks berjalan aplikasi kru dan papan tablet selama masa tayang
+  ticker      Boolean     @default(false)
+  startsAt    DateTime    @default(now())
+  endsAt      DateTime?
+  createdById String?
+  createdBy   User?       @relation("InboxCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime    @default(now())
+  reads       InboxRead[]
+
+  @@index([kind, startsAt])
+  @@index([userId, createdAt])
+}
+
+model InboxRead {
+  messageId String
+  message   InboxMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  readAt    DateTime     @default(now())
+
+  @@id([messageId, userId])
 }
