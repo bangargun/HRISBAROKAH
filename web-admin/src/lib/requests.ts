@@ -37,6 +37,7 @@ export interface AdminRequest {
     amount: string;
     tenorMonths: number;
     monthlyDeduction: string;
+    neededDate: string | null;
     disbursedAt: string | null;
   } | null;
 }

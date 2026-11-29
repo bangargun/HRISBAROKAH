@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../services/api_service.dart';
 
-/// Slip gaji kru: daftar periode yang sudah difinalkan HR, dengan rincian per periode.
+/// Slip gaji kru: gaji bulan berjalan (dihitung ulang tiap dibuka, belum final) dan daftar periode
+/// yang sudah difinalkan HR, dengan rincian per periode.
 class PayslipScreen extends StatefulWidget {
   const PayslipScreen({super.key});
 
@@ -12,6 +13,7 @@ class PayslipScreen extends StatefulWidget {
 
 class _PayslipScreenState extends State<PayslipScreen> {
   List<dynamic>? _slips;
+  Map<String, dynamic>? _current;
   String? _error;
 
   static final _rupiah = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
@@ -29,8 +31,25 @@ class _PayslipScreenState extends State<PayslipScreen> {
   Future<void> _load() async {
     setState(() => _error = null);
     try {
-      final slips = await ApiService.getMyPayslips();
-      if (mounted) setState(() => _slips = slips);
+      final res = await Future.wait([ApiService.getMyPayslips(), ApiService.getMyCurrentPayroll()]);
+      final c = res[1] as Map<String, dynamic>;
+      if (mounted) {
+        setState(() {
+          _slips = res[0] as List<dynamic>;
+          // Bentuk sama dengan slip final agar rinciannya memakai tampilan yang sama
+          _current = c['payslip'] == null
+              ? null
+              : {
+                  ...(c['payslip'] as Map<String, dynamic>),
+                  'outlet': {'name': c['outlet']},
+                  'periodYear': c['periodYear'],
+                  'periodMonth': c['periodMonth'],
+                  'periodStart': c['period']['start'],
+                  'periodEnd': c['period']['end'],
+                  'asOf': c['asOf'],
+                };
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString().replaceAll('Exception: ', ''));
     }
@@ -55,22 +74,25 @@ class _PayslipScreenState extends State<PayslipScreen> {
             ? ListView(children: [Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center))])
             : _slips == null
                 ? const Center(child: CircularProgressIndicator())
-                : _slips!.isEmpty
-                    ? ListView(children: const [
-                        Padding(
-                          padding: EdgeInsets.all(24),
+                : ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      if (_current != null) _currentCard(context, _current!),
+                      const SizedBox(height: 16),
+                      const Text('Slip final', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                      const SizedBox(height: 8),
+                      if (_slips!.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(16),
                           child: Text(
-                            'Belum ada slip gaji. Slip muncul setelah HR memfinalkan gaji periode Anda.',
+                            'Belum ada slip final. Slip muncul setelah HR memfinalkan gaji periode Anda.',
                             textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.grey),
                           ),
                         ),
-                      ])
-                    : ListView.separated(
-                        padding: const EdgeInsets.all(16),
-                        itemCount: _slips!.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
-                        itemBuilder: (context, i) {
-                          final slip = _slips![i] as Map;
+                      for (final s in _slips!) ...[
+                        Builder(builder: (context) {
+                          final slip = s as Map;
                           final paid = slip['isPaid'] == true;
                           return Card(
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -87,11 +109,42 @@ class _PayslipScreenState extends State<PayslipScreen> {
                               ),
                             ),
                           );
-                        },
-                      ),
+                        }),
+                        const SizedBox(height: 10),
+                      ],
+                    ],
+                  ),
       ),
     );
   }
+
+  Widget _currentCard(BuildContext context, Map slip) => Card(
+        color: const Color(0xFF0F172A),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _PayslipDetail(slip: slip))),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Gaji ${_period(slip)} (berjalan)', style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                const SizedBox(height: 4),
+                Text(_rupiah.format(_num(slip['netSalary'])),
+                    style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 4),
+                Text(
+                  'Perkiraan sampai ${_date(slip['asOf'])}, belum final. Berubah tiap hari sesuai absen, potongan dan kasbon.',
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+                const SizedBox(height: 8),
+                const Text('Lihat rincian ›', style: TextStyle(color: Color(0xFFE5B84B), fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ),
+        ),
+      );
 }
 
 class _PayslipDetail extends StatelessWidget {
@@ -136,7 +189,7 @@ class _PayslipDetail extends StatelessWidget {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        title: Text('Slip ${_PayslipScreenState._period(slip)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        title: Text('${slip['asOf'] != null ? 'Gaji berjalan' : 'Slip'} ${_PayslipScreenState._period(slip)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         backgroundColor: const Color(0xFF0F172A),
         foregroundColor: Colors.white,
       ),
@@ -171,6 +224,12 @@ class _PayslipDetail extends StatelessWidget {
                   const Divider(height: 24),
                   line('Gaji bersih', n(slip['netSalary']), bold: true),
                   const SizedBox(height: 8),
+                  if (slip['asOf'] != null)
+                    Text(
+                      'Perkiraan sampai ${_PayslipScreenState._date(slip['asOf'])}. Angka final mengikuti hitung gaji HR di akhir periode.',
+                      style: TextStyle(fontSize: 12, color: Colors.orange.shade900),
+                    )
+                  else
                   Text(
                     slip['isPaid'] == true && slip['paidAt'] != null
                         ? 'Dibayar ${DateFormat('d MMM yyyy', 'id_ID').format(DateTime.parse(slip['paidAt']).toLocal())}'

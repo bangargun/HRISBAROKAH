@@ -13,6 +13,10 @@ import 'attendance_pin_dialog.dart';
 import 'login_screen.dart';
 import 'face_enrollment_screen.dart';
 import 'profile_screen.dart';
+import 'attendance_history_screen.dart';
+import 'performance_screen.dart';
+import 'discipline_screen.dart';
+import 'sop_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -328,12 +332,39 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                         _quickMenuCard(
-                          icon: Icons.history_rounded,
-                          title: 'Riwayat',
+                          icon: Icons.event_available_rounded,
+                          title: 'Kehadiran',
                           color: Colors.purple,
                           onTap: () => Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (_) => const RequestsScreen(initialTab: 1)),
+                            MaterialPageRoute(builder: (_) => const AttendanceHistoryScreen()),
+                          ),
+                        ),
+                        _quickMenuCard(
+                          icon: Icons.emoji_events_rounded,
+                          title: 'Kinerja',
+                          color: Colors.amber.shade800,
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const PerformanceScreen()),
+                          ),
+                        ),
+                        _quickMenuCard(
+                          icon: Icons.gavel_rounded,
+                          title: 'Kedisiplinan',
+                          color: Colors.red,
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const DisciplineScreen()),
+                          ),
+                        ),
+                        _quickMenuCard(
+                          icon: Icons.menu_book_rounded,
+                          title: 'SOP',
+                          color: Colors.brown,
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const SopScreen()),
                           ),
                         ),
                         _quickMenuCard(

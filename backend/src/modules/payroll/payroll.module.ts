@@ -7,5 +7,6 @@ import { PayrollService } from './payroll.service';
 @Module({
   controllers: [MyPayslipsController, KpiController, PayrollController],
   providers: [PayrollService],
+  exports: [PayrollService],
 })
 export class PayrollModule {}

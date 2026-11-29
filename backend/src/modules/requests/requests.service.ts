@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PayrollService } from '../payroll/payroll.service';
 import { CreateKasbonDto, CreateGeneralRequestDto, ApprovalActionDto } from './requests.dto';
 import { Prisma, RequestStatus, RequestType } from '@prisma/client';
 import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
@@ -27,7 +28,14 @@ export class RequestsService {
   constructor(
     private prisma: PrismaService,
     private notifications: NotificationsService,
+    private payroll: PayrollService,
   ) {}
+
+  async kasbonLimit(userId: string) {
+    const profile = await this.prisma.employeeProfile.findUnique({ where: { userId }, select: { joinDate: true } });
+    if (!profile) throw new NotFoundException('Profil karyawan tidak ditemukan');
+    return this.payroll.kasbonLimit(profile.joinDate);
+  }
 
   async createKasbon(userId: string, dto: CreateKasbonDto) {
     const profile = await this.prisma.employeeProfile.findUnique({
@@ -49,16 +57,29 @@ export class RequestsService {
       throw new BadRequestException('Anda masih memiliki pinjaman kasbon yang belum lunas');
     }
 
-    const tenor = dto.tenorMonths || 1;
-    const monthly = dto.amount / tenor;
+    const today = businessDateString();
+    const latest = businessDateString(new Date(Date.now() + 60 * 86_400_000));
+    if (dto.neededDate < today || dto.neededDate > latest) {
+      throw new BadRequestException('Tanggal kebutuhan antara hari ini dan 60 hari ke depan');
+    }
+    const neededDate = toDateOnly(parseDateParam(dto.neededDate));
 
+    // Di atas batas persen gaji pokok: langsung tercatat ditolak dengan keterangan, tidak masuk antrean
+    const limit = await this.payroll.kasbonLimit(profile.joinDate);
+    const overLimit = dto.amount > limit.maxAmount;
+    const rupiah = (n: number) => `Rp ${Math.round(n).toLocaleString('id-ID')}`;
+
+    // Tenor selalu 1 bulan: dipotong sekaligus di gaji berikutnya
     const created = await this.prisma.$transaction(async (tx) => {
       const request = await tx.employeeRequest.create({
         data: {
           employeeId: profile.id,
           type: RequestType.KASBON,
-          status: RequestStatus.PENDING_STORE_MANAGER,
+          status: overLimit ? RequestStatus.REJECTED : RequestStatus.PENDING_STORE_MANAGER,
           reason: dto.reason,
+          ...(overLimit && {
+            hrNotes: `Ditolak otomatis: melebihi ${limit.percent}% gaji pokok (maksimal ${rupiah(limit.maxAmount)})`,
+          }),
         },
       });
 
@@ -67,8 +88,9 @@ export class RequestsService {
           requestId: request.id,
           employeeId: profile.id,
           amount: dto.amount,
-          tenorMonths: tenor,
-          monthlyDeduction: monthly,
+          tenorMonths: 1,
+          monthlyDeduction: dto.amount,
+          neededDate,
           remainingAmount: dto.amount,
           isFullyPaid: false,
         },
@@ -76,7 +98,7 @@ export class RequestsService {
 
       return { request, kasbon };
     });
-    this.notifications.fire(() => this.notifications.requestCreated(created.request.id));
+    if (!overLimit) this.notifications.fire(() => this.notifications.requestCreated(created.request.id));
     return created;
   }
 

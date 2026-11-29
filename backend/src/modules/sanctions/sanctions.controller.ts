@@ -12,6 +12,12 @@ import { CreateSanctionDto } from './sanctions.dto';
 export class SanctionsController {
   constructor(private service: SanctionsService) {}
 
+  /** Sanksi milik sendiri: semua peran yang login (kru di aplikasi HP). */
+  @Get('my')
+  mine(@CurrentUser('id') userId: string) {
+    return this.service.mine(userId);
+  }
+
   @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER)
   @Get()
   list(@CurrentUser() user, @Query('outletId') outletId?: string, @Query('employeeId') employeeId?: string) {

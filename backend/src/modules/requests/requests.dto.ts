@@ -23,14 +23,16 @@ export class CreateKasbonDto {
   @Max(MAX_KASBON_AMOUNT, { message: 'Nominal kasbon maksimal Rp 100.000.000' })
   amount: number;
 
-  @IsInt({ message: 'Tenor cicilan harus bilangan bulat (bulan)' })
-  @Min(1, { message: 'Tenor cicilan minimal 1 bulan' })
-  @Max(24, { message: 'Tenor cicilan maksimal 24 bulan' })
+  // Diabaikan: kasbon selalu dipotong sekaligus di gaji berikutnya (aplikasi lama masih mengirimnya)
+  @IsInt()
   @IsOptional()
   tenorMonths?: number;
 
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Tanggal kebutuhan wajib diisi (YYYY-MM-DD)' })
+  neededDate: string;
+
   @IsString()
-  @IsNotEmpty({ message: 'Alasan darurat kasbon wajib diisi' })
+  @IsNotEmpty({ message: 'Alasan kasbon wajib diisi' })
   reason: string;
 }
 

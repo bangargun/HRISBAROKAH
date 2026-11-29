@@ -9,6 +9,12 @@ import { PayrollService } from './payroll.service';
 export class MyPayslipsController {
   constructor(private payrollService: PayrollService) {}
 
+  /** Gaji dan KPI bulan berjalan, dihitung ulang setiap dibuka; peringkat KPI cabang sendiri. */
+  @Get('current')
+  current(@CurrentUser('id') userId: string) {
+    return this.payrollService.myCurrent(userId);
+  }
+
   @Get()
   list(@CurrentUser('id') userId: string) {
     return this.payrollService.myPayslips(userId);

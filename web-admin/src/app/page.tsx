@@ -1327,11 +1327,9 @@ export default function AdminDashboard() {
       title: 'SOP',
       icon: FileCheck2,
       subTabs: [
+        { id: 'sop-library', label: 'Pustaka SOP' },
         { id: 'ai-sop-generator', label: 'Template SOP' },
-        { id: 'sop-library', label: 'Resep & Standar Menu' },
         { id: 'daily-store-reports', label: 'Laporan Harian Cabang' },
-        { id: 'hygiene-rules', label: 'Higiene & Sanitasi' },
-        { id: 'signatures', label: 'Tanda Tangan SOP' },
       ],
     },
     sanctions: {
@@ -1892,7 +1890,6 @@ export default function AdminDashboard() {
               showToast={showToast}
               employeesCount={employeesMasterList.length}
               onOpenDoc={setOpenSopDoc}
-              onShowDetail={setReviewModalData}
               aiModalOpen={isAiSopModalOpen}
               onCloseAiModal={() => setIsAiSopModalOpen(false)}
             />

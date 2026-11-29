@@ -427,6 +427,8 @@ model KasbonLoan {
   remainingAmount  Decimal   @db.Decimal(12, 2)
   isFullyPaid      Boolean   @default(false)
   disbursedAt      DateTime?
+  // Tanggal uang dibutuhkan kru (kasbon lama boleh kosong)
+  neededDate       DateTime? @db.Date
 
   deductions KasbonDeductionHistory[]
   createdAt  DateTime                 @default(now())
@@ -533,9 +535,13 @@ model SopDocument {
   id         String         @id @default(uuid())
   title      String
   category   String
+  // Path PDF relatif terhadap storage/ privat
   contentUrl String
   version    Int            @default(1)
   isActive   Boolean        @default(true)
+  // Ukuran berkas (byte) dan nama asli untuk tampilan
+  fileSize   Int?
+  fileName   String?
   signatures SopSignature[]
   createdAt  DateTime       @default(now())
 }

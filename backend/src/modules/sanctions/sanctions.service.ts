@@ -42,6 +42,34 @@ export class SanctionsService {
     });
   }
 
+  /** Surat teguran / SP milik karyawan yang login (aplikasi HP), dengan status masih berlaku. */
+  async mine(userId: string) {
+    const profile = await this.prisma.employeeProfile.findUnique({ where: { userId }, select: { id: true } });
+    if (!profile) throw new NotFoundException('Profil karyawan tidak ditemukan');
+    const today = businessToday();
+    const rows = await this.prisma.sanction.findMany({
+      where: { employeeId: profile.id },
+      select: {
+        id: true,
+        type: true,
+        letterNumber: true,
+        incidentDate: true,
+        category: true,
+        violationDesc: true,
+        actionTaken: true,
+        validUntil: true,
+        createdAt: true,
+      },
+      orderBy: { incidentDate: 'desc' },
+    });
+    return rows.map((r) => ({
+      ...r,
+      incidentDate: r.incidentDate.toISOString().slice(0, 10),
+      validUntil: r.validUntil.toISOString().slice(0, 10),
+      active: r.validUntil >= today,
+    }));
+  }
+
   async create(actor: AuthUser, dto: CreateSanctionDto) {
     const employee = await this.prisma.employeeProfile.findUnique({
       where: { id: dto.employeeId },

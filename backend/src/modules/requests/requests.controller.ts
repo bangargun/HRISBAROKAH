@@ -12,6 +12,11 @@ import { RequestStatus, RequestType, UserRole } from '@prisma/client';
 export class RequestsController {
   constructor(private requestsService: RequestsService) {}
 
+  @Get('kasbon/limit')
+  async kasbonLimit(@CurrentUser('id') userId: string) {
+    return this.requestsService.kasbonLimit(userId);
+  }
+
   @Post('kasbon')
   async createKasbon(@CurrentUser('id') userId: string, @Body() dto: CreateKasbonDto) {
     return this.requestsService.createKasbon(userId, dto);

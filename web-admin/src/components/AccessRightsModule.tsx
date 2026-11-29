@@ -56,6 +56,7 @@ const MODULE_LABEL: Record<string, string> = {
   'bank-changes': 'Persetujuan perubahan rekening',
   registration: 'Formulir data karyawan (link publik)',
   registrations: 'Pemeriksaan formulir data karyawan',
+  sop: 'Pustaka SOP (PDF) dan tanda sudah dibaca',
   health: 'Cek kesehatan server (pemantauan)',
   telegram: 'Webhook bot Telegram',
   'me/telegram': 'Hubungkan Telegram (akun sendiri)',

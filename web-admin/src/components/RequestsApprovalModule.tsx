@@ -279,9 +279,16 @@ function RequestRow({
         {req.kasbonLoan ? (
           <>
             <div className="font-medium tabular-nums text-slate-900">{rupiah.format(Number(req.kasbonLoan.amount))}</div>
-            <div className="text-xs text-slate-500">
-              {req.kasbonLoan.tenorMonths}× cicilan {rupiah.format(Number(req.kasbonLoan.monthlyDeduction))}
-            </div>
+            {req.kasbonLoan.neededDate && (
+              <div className="text-xs text-slate-500">Dibutuhkan {formatDate(req.kasbonLoan.neededDate.slice(0, 10) + 'T00:00:00')}</div>
+            )}
+            {req.kasbonLoan.tenorMonths > 1 ? (
+              <div className="text-xs text-slate-500">
+                {req.kasbonLoan.tenorMonths}× cicilan {rupiah.format(Number(req.kasbonLoan.monthlyDeduction))}
+              </div>
+            ) : (
+              <div className="text-xs text-slate-500">Dipotong sekaligus di gaji berikutnya</div>
+            )}
           </>
         ) : (
           periodText(req)

@@ -77,26 +77,55 @@ class ApiService {
   // Requests: Ajukan Kasbon
   static Future<Map<String, dynamic>> submitKasbon({
     required double amount,
-    required int tenorMonths,
+    required String neededDate,
     required String reason,
   }) async {
-    final url = Uri.parse('$baseUrl/requests/kasbon');
     final response = await http.post(
-      url,
+      Uri.parse('$baseUrl/requests/kasbon'),
       headers: await _headers(),
-      body: jsonEncode({
-        'amount': amount,
-        'tenorMonths': tenorMonths,
-        'reason': reason,
-      }),
+      body: jsonEncode({'amount': amount, 'neededDate': neededDate, 'reason': reason}),
     );
     final data = jsonDecode(response.body);
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      return data;
-    } else {
-      throw Exception(data['message'] ?? 'Gagal mengajukan kasbon');
-    }
+    if (response.statusCode == 200 || response.statusCode == 201) return data;
+    throw Exception(_errorMessage(data, 'Gagal mengajukan kasbon'));
   }
+
+  /// GET JSON milik kru yang login; galat server jadi Exception berpesan.
+  static Future<dynamic> _getJson(String path, String fallback) async {
+    final response = await http.get(Uri.parse('$baseUrl$path'), headers: await _headers());
+    final data = jsonDecode(response.body);
+    if (response.statusCode == 200) return data;
+    throw Exception(_errorMessage(data, fallback));
+  }
+
+  static Future<dynamic> _postJson(String path, String fallback) async {
+    final response = await http.post(Uri.parse('$baseUrl$path'), headers: await _headers());
+    final data = jsonDecode(response.body);
+    if (response.statusCode == 200 || response.statusCode == 201) return data;
+    throw Exception(_errorMessage(data, fallback));
+  }
+
+  // Batas kasbon: { basicSalary, percent, maxAmount }
+  static Future<Map<String, dynamic>> getKasbonLimit() async =>
+      (await _getJson('/requests/kasbon/limit', 'Gagal memuat batas kasbon')) as Map<String, dynamic>;
+
+  // Absen per bulan (dari tablet cabang)
+  static Future<List<dynamic>> getAttendanceHistory(int year, int month) async =>
+      (await _getJson('/attendance/history?year=$year&month=$month', 'Gagal memuat riwayat kehadiran')) as List<dynamic>;
+
+  // Gaji & KPI bulan berjalan, plus peringkat KPI cabang
+  static Future<Map<String, dynamic>> getMyCurrentPayroll() async =>
+      (await _getJson('/payroll/my/current', 'Gagal menghitung gaji bulan ini')) as Map<String, dynamic>;
+
+  // Surat teguran / SP milik sendiri
+  static Future<List<dynamic>> getMySanctions() async =>
+      (await _getJson('/sanctions/my', 'Gagal memuat data kedisiplinan')) as List<dynamic>;
+
+  // SOP aktif + tanda sudah dibaca
+  static Future<List<dynamic>> getMySops() async => (await _getJson('/sop/my', 'Gagal memuat SOP')) as List<dynamic>;
+  static Future<String> getSopFileUrl(String id) async =>
+      '$baseUrl${(await _postJson('/sop/$id/link', 'Gagal membuka SOP'))['path']}';
+  static Future<void> markSopRead(String id) async => _postJson('/sop/$id/read', 'Gagal menyimpan tanda baca');
 
   // Requests: Ajukan Cuti/Sakit
   static Future<Map<String, dynamic>> submitGeneralRequest({

@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { AttendanceStatus, Prisma, PayrollStatus, RequestStatus, RequestType, ExitStatus, ExitType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { businessDateString, businessDateTime, toDateOnly } from '../../common/utils/business-date.util';
-import { PayrollRules, calculatePayroll, payrollPeriod } from './payroll.calculator';
+import { PayrollRules, calculatePayroll, completedMonths, payrollPeriod } from './payroll.calculator';
 import { PayrollPeriodDto, UpdatePayrollSettingsDto } from './payroll.dto';
 
 const SETTINGS_ID = 'default';
@@ -20,6 +20,17 @@ export class PayrollService {
 
   async getSettings() {
     return this.toRules(await this.settingsRow());
+  }
+
+  /**
+   * Batas kasbon karyawan: persen "Batas kasbon" dari gaji pokok penuh sesuai masa kerja hari ini
+   * (gaji pokok masa percobaan atau tetap, sama dengan rumus gaji).
+   */
+  async kasbonLimit(joinDate: Date) {
+    const rules = await this.getSettings();
+    const months = completedMonths(ymd(joinDate), businessDateString());
+    const basicSalary = months < rules.probationMonths ? rules.basicSalaryProbation : rules.basicSalaryRegular;
+    return { basicSalary, percent: rules.kasbonMaxPercent, maxAmount: Math.floor((basicSalary * rules.kasbonMaxPercent) / 100) };
   }
 
   async updateSettings(actorId: string, dto: UpdatePayrollSettingsDto) {
@@ -62,7 +73,53 @@ export class PayrollService {
     }));
   }
 
-  /** Membuat (ulang) draf gaji semua karyawan aktif cabang untuk periode itu. */
+  /**
+   * Perhitungan bulan berjalan untuk karyawan yang login (rumus sama dengan hitung gaji HR, data sampai
+   * hari ini, tidak disimpan) beserta urutan KPI kru satu cabang. `result` null bila karyawan tidak
+   * dihitung di cabang ini (mis. gajinya periode ini sudah difinalkan di cabang lain).
+   */
+  async myCurrent(userId: string) {
+    const profile = await this.prisma.employeeProfile.findUnique({
+      where: { userId },
+      select: { id: true, outlet: { select: { id: true, name: true, payrollCutoffDay: true } } },
+    });
+    if (!profile) throw new NotFoundException('Profil karyawan tidak ditemukan');
+    const today = businessDateString();
+    let [year, month] = today.split('-').map(Number);
+    if (today > payrollPeriod(year, month, profile.outlet.payrollCutoffDay).end) {
+      [year, month] = month === 12 ? [year + 1, 1] : [year, month + 1];
+    }
+    const { period, results } = await this.computePeriod(profile.outlet, year, month);
+    const mine = results.find((r) => r.employee.id === profile.id)?.result ?? null;
+    const sorted = [...results].sort(
+      (a, b) => Number(b.result.kpi.complete) - Number(a.result.kpi.complete) || b.result.kpi.score - a.result.kpi.score,
+    );
+    let rank = 0;
+    const ranking = sorted.map(({ employee, result }) => ({
+      // Nomor peringkat hanya untuk KPI yang lengkap; yang belum lengkap di bawah tanpa nomor
+      rank: result.kpi.complete ? ++rank : null,
+      fullName: employee.fullName,
+      score: result.kpi.score,
+      grade: result.kpi.grade,
+      isMe: employee.id === profile.id,
+    }));
+    let payslip = null;
+    if (mine) {
+      const { kasbonAllocations, kpi, kpiIncentive, ...amounts } = mine;
+      payslip = { ...amounts, bonusIncentive: kpiIncentive };
+    }
+    return {
+      outlet: profile.outlet.name,
+      periodYear: year,
+      periodMonth: month,
+      period,
+      asOf: today,
+      payslip,
+      kpi: mine ? { ...mine.kpi, incentive: mine.kpiIncentive } : null,
+      ranking,
+    };
+  }
+
   /**
    * Hitung gaji (termasuk KPI) semua karyawan cabang untuk satu periode, tanpa menyimpan.
    * Dipakai oleh generate (draf gaji) dan layar KPI agar angkanya selalu sama.

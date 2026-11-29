@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../services/api_service.dart';
 
+const _ink = Color(0xFF0F172A);
+
+/// Pengajuan kasbon: dipotong sekaligus di gaji berikutnya setelah disetujui Kepala Cabang dan HR
+/// di web admin. Nominal di atas batas persen gaji pokok tercatat langsung ditolak oleh server.
 class KasbonScreen extends StatefulWidget {
   const KasbonScreen({super.key});
 
@@ -12,106 +16,121 @@ class KasbonScreen extends StatefulWidget {
 class _KasbonScreenState extends State<KasbonScreen> {
   final _amountController = TextEditingController();
   final _reasonController = TextEditingController();
-  int _selectedTenor = 1;
+  DateTime? _neededDate;
   bool _isLoading = false;
-  List<dynamic> _requests = [];
+  List<dynamic>? _requests;
+  Map<String, dynamic>? _limit;
+  String? _loadError;
 
-  final currencyFormatter = NumberFormat.currency(
-    locale: 'id_ID',
-    symbol: 'Rp ',
-    decimalDigits: 0,
-  );
+  static final _rupiah = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
 
   @override
   void initState() {
     super.initState();
-    _loadRequests();
+    _load();
   }
 
-  Future<void> _loadRequests() async {
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _reasonController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loadError = null);
     try {
-      final list = await ApiService.getMyRequests();
+      final results = await Future.wait([ApiService.getMyRequests(), ApiService.getKasbonLimit()]);
+      if (!mounted) return;
       setState(() {
-        _requests = list.where((item) => item['type'] == 'KASBON').toList();
+        _requests = (results[0] as List).where((item) => item['type'] == 'KASBON').toList();
+        _limit = results[1] as Map<String, dynamic>;
       });
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) setState(() => _loadError = e.toString().replaceAll('Exception: ', ''));
+    }
+  }
+
+  double get _amount => double.tryParse(_amountController.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+  double get _maxAmount => (_limit?['maxAmount'] as num?)?.toDouble() ?? double.infinity;
+
+  void _snack(String text, {Color? color}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), backgroundColor: color));
+  }
+
+  Future<void> _pickDate() async {
+    final today = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _neededDate ?? today,
+      firstDate: DateTime(today.year, today.month, today.day),
+      lastDate: today.add(const Duration(days: 60)),
+      helpText: 'Tanggal uang dibutuhkan',
+    );
+    if (picked != null) setState(() => _neededDate = picked);
   }
 
   Future<void> _handleSubmit() async {
-    final amountText = _amountController.text.replaceAll(RegExp(r'[^0-9]'), '');
-    if (amountText.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Harap masukkan nominal kasbon')),
-      );
-      return;
-    }
-
-    final amount = double.parse(amountText);
-    if (amount < 100000) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nominal minimal kasbon adalah Rp 100.000')),
-      );
-      return;
-    }
-
-    if (_reasonController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Harap jelaskan alasan keperluan darurat')),
-      );
-      return;
-    }
+    if (_amount < 100000) return _snack('Nominal minimal kasbon Rp 100.000');
+    if (_neededDate == null) return _snack('Pilih tanggal uang dibutuhkan');
+    if (_reasonController.text.trim().isEmpty) return _snack('Tulis alasan pengajuan');
 
     setState(() => _isLoading = true);
     try {
-      await ApiService.submitKasbon(
-        amount: amount,
-        tenorMonths: _selectedTenor,
+      final res = await ApiService.submitKasbon(
+        amount: _amount,
+        neededDate: DateFormat('yyyy-MM-dd').format(_neededDate!),
         reason: _reasonController.text.trim(),
       );
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Pengajuan kasbon berhasil dikirim ke Store Manager & HR!'),
-            backgroundColor: Colors.green,
-          ),
-        );
-        _amountController.clear();
-        _reasonController.clear();
-        _loadRequests();
-      }
+      final rejected = res['request']?['status'] == 'REJECTED';
+      _snack(
+        rejected ? 'Pengajuan ditolak otomatis: melebihi batas kasbon' : 'Pengajuan kasbon dikirim ke Kepala Cabang',
+        color: rejected ? Colors.red : Colors.green,
+      );
+      _amountController.clear();
+      _reasonController.clear();
+      setState(() => _neededDate = null);
+      await _load();
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.toString().replaceAll('Exception: ', '')),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
+      _snack(e.toString().replaceAll('Exception: ', ''), color: Colors.red);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
+  static (String, Color) _status(String status) => switch (status) {
+        'PENDING_STORE_MANAGER' => ('Menunggu Kepala Cabang', Colors.orange),
+        'PENDING_HR' => ('Menunggu HR', Colors.blue),
+        'APPROVED' => ('Disetujui', Colors.teal),
+        'DISBURSED' => ('Sudah dicairkan', Colors.green),
+        'REJECTED' => ('Ditolak', Colors.red),
+        'CANCELLED' => ('Dibatalkan', Colors.grey),
+        _ => (status, Colors.grey),
+      };
+
+  InputDecoration _field(String hint) => InputDecoration(
+        hintText: hint,
+        filled: true,
+        fillColor: Colors.grey.shade50,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      );
+
   @override
   Widget build(BuildContext context) {
-    final double amount = double.tryParse(_amountController.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-    final double monthlyEst = amount > 0 ? (amount / _selectedTenor) : 0;
-
+    final over = _limit != null && _amount > _maxAmount;
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        title: const Text('Pengajuan Kasbon Darurat', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-        backgroundColor: const Color(0xFF0F172A),
+        title: const Text('Pengajuan Kasbon', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        backgroundColor: _ink,
         foregroundColor: Colors.white,
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
           children: [
-            // Info Box
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
@@ -119,116 +138,70 @@ class _KasbonScreenState extends State<KasbonScreen> {
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: Colors.blue.shade200),
               ),
-              child: Row(
-                children: [
-                  const Icon(Icons.info_outline, color: Colors.blue),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Kasbon akan dipotong otomatis dari gaji bulanan Anda setelah disetujui Store Manager dan HR.',
-                      style: TextStyle(fontSize: 12, color: Colors.blue.shade900),
-                    ),
-                  ),
-                ],
+              child: Text(
+                'Kasbon dipotong sekaligus dari gaji berikutnya setelah disetujui Kepala Cabang dan HR.'
+                '${_limit != null ? ' Batas kasbon Anda ${_rupiah.format(_maxAmount)} (${_limit!['percent']}% gaji pokok).' : ''}',
+                style: TextStyle(fontSize: 13, color: Colors.blue.shade900),
               ),
             ),
             const SizedBox(height: 16),
-
-            // Form Input
             Card(
               elevation: 1,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               child: Padding(
-                padding: const EdgeInsets.all(16.0),
+                padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Nominal Kasbon', style: TextStyle(fontWeight: FontWeight.bold)),
+                    const Text('Nominal kasbon', style: TextStyle(fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _amountController,
                       keyboardType: TextInputType.number,
                       onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(
-                        prefixText: 'Rp ',
-                        hintText: '500.000',
-                        filled: true,
-                        fillColor: Colors.grey.shade50,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
+                      decoration: _field('500.000').copyWith(prefixText: 'Rp '),
                     ),
+                    if (over)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          'Melebihi batas ${_rupiah.format(_maxAmount)}. Bila dikirim, pengajuan otomatis ditolak.',
+                          style: TextStyle(fontSize: 12, color: Colors.red.shade700, fontWeight: FontWeight.w600),
+                        ),
+                      ),
                     const SizedBox(height: 16),
-
-                    const Text('Tenor Pemotongan Gaji', style: TextStyle(fontWeight: FontWeight.bold)),
+                    const Text('Tanggal uang dibutuhkan', style: TextStyle(fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
-                    Row(
-                      children: [1, 2, 3].map((months) {
-                        final isSelected = _selectedTenor == months;
-                        return Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4.0),
-                            child: ChoiceChip(
-                              label: Text('$months Bulan'),
-                              selected: isSelected,
-                              onSelected: (val) {
-                                if (val) setState(() => _selectedTenor = months);
-                              },
-                              selectedColor: Colors.teal.shade100,
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Estimasi cicilan
-                    if (amount > 0)
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade100,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text('Potongan Per Bulan:', style: TextStyle(fontSize: 13, color: Colors.black87)),
-                            Text(
-                              currencyFormatter.format(monthlyEst),
-                              style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.teal),
-                            ),
-                          ],
+                    InkWell(
+                      onTap: _pickDate,
+                      borderRadius: BorderRadius.circular(12),
+                      child: InputDecorator(
+                        decoration: _field('').copyWith(suffixIcon: const Icon(Icons.calendar_today, size: 18)),
+                        child: Text(
+                          _neededDate == null ? 'Pilih tanggal' : DateFormat('EEEE, d MMMM yyyy', 'id_ID').format(_neededDate!),
+                          style: TextStyle(color: _neededDate == null ? Colors.grey.shade600 : null),
                         ),
                       ),
+                    ),
                     const SizedBox(height: 16),
-
-                    const Text('Alasan Pengajuan', style: TextStyle(fontWeight: FontWeight.bold)),
+                    const Text('Alasan pengajuan', style: TextStyle(fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _reasonController,
                       maxLines: 3,
-                      decoration: InputDecoration(
-                        hintText: 'Keperluan biaya mendesak (misal: pengobatan keluarga/sekolah)...',
-                        filled: true,
-                        fillColor: Colors.grey.shade50,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
+                      decoration: _field('Misalnya: biaya berobat keluarga, biaya sekolah anak'),
                     ),
                     const SizedBox(height: 20),
-
                     SizedBox(
                       width: double.infinity,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.teal,
-                          foregroundColor: Colors.white,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _ink,
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                         onPressed: _isLoading ? null : _handleSubmit,
-                        child: _isLoading
-                            ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.white))
-                            : const Text('Kirim Pengajuan Kasbon', style: TextStyle(fontWeight: FontWeight.bold)),
+                        child: Text(_isLoading ? 'Mengirim…' : 'Kirim pengajuan kasbon'),
                       ),
                     ),
                   ],
@@ -236,77 +209,69 @@ class _KasbonScreenState extends State<KasbonScreen> {
               ),
             ),
             const SizedBox(height: 24),
-
-            // Riwayat Kasbon
-            const Text('Riwayat Pengajuan Kasbon', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            const Text('Riwayat pengajuan kasbon', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
             const SizedBox(height: 10),
-
-            if (_requests.isEmpty)
+            if (_loadError != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Column(children: [
+                  Text(_loadError!, textAlign: TextAlign.center),
+                  TextButton(onPressed: _load, child: const Text('Coba lagi')),
+                ]),
+              )
+            else if (_requests == null)
+              const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+            else if (_requests!.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 24),
-                child: Center(
-                  child: Text('Belum ada riwayat pengajuan kasbon', style: TextStyle(color: Colors.grey)),
-                ),
+                child: Center(child: Text('Belum ada pengajuan kasbon', style: TextStyle(color: Colors.grey))),
               )
             else
-              ..._requests.map((item) {
-                final status = item['status'] as String;
-                final kasbon = item['kasbonLoan'];
-                final amount = kasbon != null ? double.parse(kasbon['amount'].toString()) : 0.0;
-                final createdAt = DateTime.parse(item['createdAt']).toLocal();
+              ..._requests!.map(_historyCard),
+          ],
+        ),
+      ),
+    );
+  }
 
-                Color badgeColor = Colors.orange;
-                String statusLabel = 'Menunggu SM';
-                if (status == 'PENDING_HR') {
-                  badgeColor = Colors.blue;
-                  statusLabel = 'Menunggu HR';
-                } else if (status == 'APPROVED') {
-                  badgeColor = Colors.teal;
-                  statusLabel = 'Disetujui HR';
-                } else if (status == 'DISBURSED') {
-                  badgeColor = Colors.green;
-                  statusLabel = 'Sudah Dicairkan';
-                } else if (status == 'REJECTED') {
-                  badgeColor = Colors.red;
-                  statusLabel = 'Ditolak';
-                }
-
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  elevation: 1,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    title: Text(
-                      currencyFormatter.format(amount),
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                    ),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const SizedBox(height: 4),
-                        Text(item['reason'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis),
-                        const SizedBox(height: 2),
-                        Text(
-                          DateFormat('d MMM yyyy, HH:mm').format(createdAt),
-                          style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                        ),
-                      ],
-                    ),
-                    trailing: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: badgeColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        statusLabel,
-                        style: TextStyle(color: badgeColor, fontWeight: FontWeight.bold, fontSize: 11),
-                      ),
-                    ),
-                  ),
-                );
-              }),
+  Widget _historyCard(dynamic item) {
+    final (label, color) = _status(item['status'] as String);
+    final kasbon = item['kasbonLoan'];
+    final amount = kasbon != null ? double.parse(kasbon['amount'].toString()) : 0.0;
+    final needed = kasbon?['neededDate'] as String?;
+    final note = (item['hrNotes'] ?? item['managerNotes']) as String?;
+    final createdAt = DateTime.parse(item['createdAt']).toLocal();
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      elevation: 1,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Expanded(child: Text(_rupiah.format(amount), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
+                child: Text(label, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 11)),
+              ),
+            ]),
+            const SizedBox(height: 4),
+            Text(item['reason'] ?? '', maxLines: 2, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 4),
+            Text(
+              [
+                'Diajukan ${DateFormat('d MMM yyyy', 'id_ID').format(createdAt)}',
+                if (needed != null) 'dibutuhkan ${DateFormat('d MMM yyyy', 'id_ID').format(DateTime.parse(needed.substring(0, 10)))}',
+              ].join(' · '),
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+            ),
+            if (item['status'] == 'REJECTED' && note != null) ...[
+              const SizedBox(height: 6),
+              Text(note, style: TextStyle(fontSize: 12, color: Colors.red.shade700)),
+            ],
           ],
         ),
       ),

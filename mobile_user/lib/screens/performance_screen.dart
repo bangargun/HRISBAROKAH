@@ -1,0 +1,193 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import '../services/api_service.dart';
+
+const _ink = Color(0xFF0F172A);
+final _rupiah = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+
+Color _gradeColor(String? grade) => switch (grade) {
+      'A' => Colors.green.shade700,
+      'B' => Colors.teal,
+      'C' => Colors.orange.shade800,
+      'D' => Colors.red.shade700,
+      _ => Colors.grey,
+    };
+
+/// Penilaian kinerja (KPI) bulan berjalan dan peringkat kru di cabang yang sama.
+/// Angka sama dengan layar KPI di web admin.
+class PerformanceScreen extends StatefulWidget {
+  const PerformanceScreen({super.key});
+
+  @override
+  State<PerformanceScreen> createState() => _PerformanceScreenState();
+}
+
+class _PerformanceScreenState extends State<PerformanceScreen> {
+  Map<String, dynamic>? _data;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _error = null);
+    try {
+      final d = await ApiService.getMyCurrentPayroll();
+      if (mounted) setState(() => _data = d);
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceAll('Exception: ', ''));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _data;
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
+      appBar: AppBar(
+        title: const Text('Kinerja', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        backgroundColor: _ink,
+        foregroundColor: Colors.white,
+      ),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: _error != null
+            ? ListView(children: [
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(children: [
+                    Text(_error!, textAlign: TextAlign.center),
+                    TextButton(onPressed: _load, child: const Text('Coba lagi')),
+                  ]),
+                ),
+              ])
+            : d == null
+                ? const Center(child: CircularProgressIndicator())
+                : ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      Text(
+                        'Periode ${_date(d['period']['start'])} – ${_date(d['period']['end'])} · data sampai ${_date(d['asOf'])}',
+                        style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                      ),
+                      const SizedBox(height: 10),
+                      if (d['kpi'] == null)
+                        const Card(
+                          child: Padding(
+                            padding: EdgeInsets.all(16),
+                            child: Text('Nilai kinerja Anda belum dihitung untuk periode ini.'),
+                          ),
+                        )
+                      else
+                        _myKpi(d['kpi'] as Map),
+                      const SizedBox(height: 20),
+                      Text('Peringkat di ${d['outlet']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                      const SizedBox(height: 4),
+                      Text('Kru dengan data belum lengkap (belum ada absen atau survei 360°) ada di bawah tanpa nomor.',
+                          style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                      const SizedBox(height: 10),
+                      ...(d['ranking'] as List).map(_rankRow),
+                    ],
+                  ),
+      ),
+    );
+  }
+
+  static String _date(String ymd) => DateFormat('d MMM yyyy', 'id_ID').format(DateTime.parse(ymd));
+
+  Widget _myKpi(Map kpi) {
+    final grade = kpi['grade'] as String?;
+    final parts = <(String, String, dynamic)>[
+      ('Disiplin masuk', 'hari tepat waktu', kpi['disciplineIn']),
+      ('Disiplin istirahat', 'istirahat sesuai batas', kpi['disciplineBreak']),
+      ('Sikap', 'survei 360° rekan', kpi['attitude']),
+      ('Bebas kasbon', 'tidak ada sisa kasbon', kpi['kasbon']),
+    ];
+    return Card(
+      elevation: 1,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Container(
+                width: 64,
+                height: 64,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: _gradeColor(grade).withValues(alpha: 0.12), shape: BoxShape.circle),
+                child: Text(grade ?? '–', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: _gradeColor(grade))),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Nilai ${(kpi['score'] as num).toStringAsFixed(1)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  Text(
+                    grade == null
+                        ? 'Belum ada nilai huruf: butuh data absen dan survei 360°'
+                        : (kpi['incentive'] as num) > 0
+                            ? 'Dapat insentif ${_rupiah.format(kpi['incentive'])}'
+                            : 'Nilai A (90 ke atas) mendapat insentif',
+                    style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                  ),
+                ]),
+              ),
+            ]),
+            const Divider(height: 24),
+            for (final p in parts)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Expanded(child: Text(p.$1, style: const TextStyle(fontWeight: FontWeight.w600))),
+                    Text(p.$3 == null ? 'Belum ada data' : (p.$3 as num).toStringAsFixed(0)),
+                  ]),
+                  const SizedBox(height: 4),
+                  LinearProgressIndicator(
+                    value: p.$3 == null ? 0 : (p.$3 as num) / 100,
+                    minHeight: 6,
+                    borderRadius: BorderRadius.circular(3),
+                    backgroundColor: Colors.grey.shade200,
+                    color: _ink,
+                  ),
+                  Text(p.$2, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                ]),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _rankRow(dynamic r) {
+    final me = r['isMe'] == true;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: me ? Colors.amber.shade50 : Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: me ? Colors.amber.shade400 : Colors.grey.shade200),
+      ),
+      child: Row(children: [
+        SizedBox(
+          width: 32,
+          child: Text(r['rank'] == null ? '–' : '#${r['rank']}', style: const TextStyle(fontWeight: FontWeight.bold)),
+        ),
+        Expanded(child: Text(me ? '${r['fullName']} (Anda)' : r['fullName'], style: TextStyle(fontWeight: me ? FontWeight.bold : null))),
+        r['rank'] == null
+            ? Text('belum lengkap', style: TextStyle(fontSize: 12, color: Colors.grey.shade600))
+            : Text((r['score'] as num).toStringAsFixed(1)),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: 20,
+          child: Text(r['grade'] ?? '', style: TextStyle(fontWeight: FontWeight.bold, color: _gradeColor(r['grade']))),
+        ),
+      ]),
+    );
+  }
+}

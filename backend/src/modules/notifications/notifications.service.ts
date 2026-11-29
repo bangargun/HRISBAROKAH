@@ -168,7 +168,7 @@ export class NotificationsService {
   private describe(r: NonNullable<Awaited<ReturnType<NotificationsService['requestWithEmployee']>>>) {
     const what =
       r.type === RequestType.KASBON && r.kasbonLoan
-        ? `${rupiah(Number(r.kasbonLoan.amount))}${r.kasbonLoan.tenorMonths > 1 ? `, ${r.kasbonLoan.tenorMonths} bulan` : ''}`
+        ? `${rupiah(Number(r.kasbonLoan.amount))}${r.kasbonLoan.neededDate ? `, dibutuhkan ${day(r.kasbonLoan.neededDate)}` : ''}`
         : r.startDate
           ? `${day(r.startDate)}${r.endDate && r.totalDays && r.totalDays > 1 ? ` – ${day(r.endDate)} (${r.totalDays} hari)` : ''}`
           : '';
