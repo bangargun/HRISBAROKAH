@@ -5,7 +5,8 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { verifySession } from '@/lib/auth';
 
-const PUBLIC_PATHS = ['/login'];
+// /daftar: formulir data karyawan lewat link publik (dijaga kode link)
+const PUBLIC_PATHS = ['/login', '/daftar'];
 // Tablet absen memakai token perangkat sendiri, bukan sesi admin
 const isTabletPath = (path: string) => path === '/absen' || path.startsWith('/absen/');
 

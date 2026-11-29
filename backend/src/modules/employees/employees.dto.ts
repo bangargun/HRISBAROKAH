@@ -13,6 +13,7 @@ import {
   IsString,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
   Min,
   MinLength,
@@ -31,8 +32,69 @@ const emptyToNull = ({ value }: { value: unknown }) => {
 const DATE_PREFIX = /^\d{4}-\d{2}-\d{2}(T.*)?$/;
 /** Nilai jenis kelamin yang disimpan (sama dengan tampilan lama di web). */
 export const GENDERS = ['Laki-laki', 'Perempuan'] as const;
+export const RELIGIONS = ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu', 'Lainnya'] as const;
+export const MARITAL_STATUSES = ['Belum menikah', 'Menikah', 'Cerai hidup', 'Cerai mati'] as const;
+/** Angka dari form (teks atau angka); kosong = null. */
+const intOrNull = ({ value }: { value: unknown }) => {
+  if (value === null || value === undefined) return value;
+  if (typeof value === 'string') {
+    const t = value.trim();
+    return t === '' ? null : /^\d+$/.test(t) ? Number(t) : t;
+  }
+  return value;
+};
 
-export class CreateEmployeeDto {
+/** Data pribadi tambahan dan kontak darurat; semua boleh kosong (teks kosong = dikosongkan). */
+export class PersonalExtraDto {
+  @Transform(emptyToNull)
+  @IsString()
+  @MaxLength(60)
+  @IsOptional()
+  birthPlace?: string | null;
+
+  @Transform(emptyToNull)
+  @IsIn(RELIGIONS, { message: `Agama: ${RELIGIONS.join(', ')}` })
+  @IsOptional()
+  religion?: string | null;
+
+  @Transform(emptyToNull)
+  @IsIn(MARITAL_STATUSES, { message: `Status pernikahan: ${MARITAL_STATUSES.join(', ')}` })
+  @IsOptional()
+  maritalStatus?: string | null;
+
+  @Transform(intOrNull)
+  @IsInt({ message: 'Jumlah tanggungan harus angka' })
+  @Min(0)
+  @Max(20, { message: 'Jumlah tanggungan maksimal 20' })
+  @IsOptional()
+  dependents?: number | null;
+
+  @Transform(emptyToNull)
+  @IsString()
+  @MaxLength(300)
+  @IsOptional()
+  domicileAddress?: string | null;
+
+  @Transform(emptyToNull)
+  @IsString()
+  @MaxLength(100)
+  @IsOptional()
+  emergencyName?: string | null;
+
+  @Transform(emptyToNull)
+  @IsString()
+  @MaxLength(40)
+  @IsOptional()
+  emergencyRelation?: string | null;
+
+  @Transform(emptyToNull)
+  @IsString()
+  @MaxLength(20)
+  @IsOptional()
+  emergencyPhone?: string | null;
+}
+
+export class CreateEmployeeDto extends PersonalExtraDto {
   // Akun User
   @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
   @Matches(/^[a-z0-9._-]{3,30}$/, { message: 'Username 3-30 karakter: huruf kecil, angka, titik, garis bawah atau tanda hubung' })
@@ -118,7 +180,7 @@ export class CreateEmployeeDto {
   bankAccountHolder?: string | null;
 }
 
-export class UpdateEmployeeDto {
+export class UpdateEmployeeDto extends PersonalExtraDto {
   @Transform(trim)
   @IsString()
   @IsNotEmpty({ message: 'Nama lengkap wajib diisi' })
@@ -219,6 +281,14 @@ export class ImportEmployeeRow {
   @IsString() @IsOptional() bankName?: string;
   @IsString() @IsOptional() bankAccountNumber?: string;
   @IsString() @IsOptional() bankAccountHolder?: string;
+  @IsString() @IsOptional() birthPlace?: string;
+  @IsString() @IsOptional() religion?: string;
+  @IsString() @IsOptional() maritalStatus?: string;
+  @IsString() @IsOptional() dependents?: string;
+  @IsString() @IsOptional() domicileAddress?: string;
+  @IsString() @IsOptional() emergencyName?: string;
+  @IsString() @IsOptional() emergencyRelation?: string;
+  @IsString() @IsOptional() emergencyPhone?: string;
   /** Nomor baris di Excel, agar laporan kesalahan menunjuk baris yang benar */
   @IsInt() @Min(2) @IsOptional() excelRow?: number;
 }

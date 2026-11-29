@@ -4,6 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { businessDateString, parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
 import { BankChangeDto, UpdateMyProfileDto } from './profile.dto';
 import { NotificationsService } from '../notifications/notifications.service';
+import { pickExtra } from './employees.service';
 
 const EMPLOYEE_SUMMARY = {
   select: {
@@ -57,6 +58,14 @@ export class ProfileService {
       birthDate: p.birthDate ? businessDateString(p.birthDate) : null,
       gender: p.gender,
       address: p.address,
+      birthPlace: p.birthPlace,
+      religion: p.religion,
+      maritalStatus: p.maritalStatus,
+      dependents: p.dependents,
+      domicileAddress: p.domicileAddress,
+      emergencyName: p.emergencyName,
+      emergencyRelation: p.emergencyRelation,
+      emergencyPhone: p.emergencyPhone,
       outlet: p.outlet.name,
       position: p.position.title,
       status: p.status,
@@ -74,7 +83,7 @@ export class ProfileService {
             reviewedAt: lastChange.reviewedAt,
           }
         : null,
-      needsCompletion: !p.birthDate || !p.gender || !p.address,
+      needsCompletion: !p.birthDate || !p.gender || !p.address || !p.emergencyName || !p.emergencyPhone,
     };
   }
 
@@ -98,7 +107,7 @@ export class ProfileService {
       this.prisma.user.update({ where: { id: userId }, data: { email } }),
       this.prisma.employeeProfile.update({
         where: { id },
-        data: { phone: dto.phone, birthDate, gender: dto.gender, address: dto.address },
+        data: { phone: dto.phone, birthDate, gender: dto.gender, address: dto.address, ...pickExtra(dto) },
       }),
     ]);
     return this.myProfile(userId);

@@ -2,17 +2,17 @@
 
 import React, { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
+import { apiBlob, apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import { ROLE_LABEL } from '@/lib/navigation';
 import Dialog from '@/components/Dialog';
 
-interface OutletOption {
+export interface OutletOption {
   id: string;
   name: string;
 }
 
-interface PositionOption {
+export interface PositionOption {
   id: string;
   title: string;
   department: { name: string };
@@ -34,6 +34,15 @@ export interface EmployeeRecord {
   bankName: string | null;
   bankAccountNumber: string | null;
   bankAccountHolder: string | null;
+  birthPlace: string | null;
+  religion: string | null;
+  maritalStatus: string | null;
+  dependents: number | null;
+  domicileAddress: string | null;
+  emergencyName: string | null;
+  emergencyRelation: string | null;
+  emergencyPhone: string | null;
+  photoPath: string | null;
   hasAttendancePin?: boolean;
   user: { id: string; username: string; email: string | null; role: string; isActive: boolean };
   outlet: { id: string; name: string };
@@ -44,7 +53,9 @@ export interface EmployeeRecord {
 const BASE_ROLES = ['EMPLOYEE', 'STORE_MANAGER', 'AREA_MANAGER'];
 const ADMIN_ROLES = ['HR_ADMIN', 'FINANCE_ADMIN', 'SUPER_ADMIN'];
 const roleLabel = (r: string) => (r === 'EMPLOYEE' ? 'Kru (aplikasi HP)' : ROLE_LABEL[r] ?? r);
-const STATUSES: [string, string][] = [
+export const RELIGIONS = ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu', 'Lainnya'];
+export const MARITAL_STATUSES = ['Belum menikah', 'Menikah', 'Cerai hidup', 'Cerai mati'];
+export const STATUSES: [string, string][] = [
   ['PROBATION', 'Masa percobaan'],
   ['CONTRACT', 'Kontrak'],
   ['PERMANENT', 'Tetap'],
@@ -97,11 +108,31 @@ export default function EmployeeDialog({
     bankName: employee?.bankName ?? '',
     bankAccountNumber: employee?.bankAccountNumber ?? '',
     bankAccountHolder: employee?.bankAccountHolder ?? '',
+    birthPlace: employee?.birthPlace ?? '',
+    religion: employee?.religion ?? '',
+    maritalStatus: employee?.maritalStatus ?? '',
+    dependents: employee?.dependents?.toString() ?? '',
+    domicileAddress: employee?.domicileAddress ?? '',
+    emergencyName: employee?.emergencyName ?? '',
+    emergencyRelation: employee?.emergencyRelation ?? '',
+    emergencyPhone: employee?.emergencyPhone ?? '',
     username: '',
     password: '',
   });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Foto profil (dari formulir data karyawan): data pribadi, hanya HR & Super Admin
+  const [photo, setPhoto] = useState<string | null>(null);
+  useEffect(() => {
+    if (!employee?.photoPath || !canSetPin) return;
+    let url: string | null = null;
+    apiBlob(`/employees/${employee.id}/photo`)
+      .then((b) => setPhoto((url = URL.createObjectURL(b))))
+      .catch(() => setPhoto(null));
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [employee, canSetPin]);
 
   useEffect(() => {
     Promise.all([apiFetch<OutletOption[]>('/outlets'), apiFetch<PositionOption[]>('/employees/positions')])
@@ -170,6 +201,10 @@ export default function EmployeeDialog({
       ) : (
         <form onSubmit={submit} className="space-y-4">
           <div className="space-y-3">
+            {photo && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={photo} alt={`Foto ${employee?.fullName}`} className="float-right ml-4 h-28 w-24 rounded-md border border-slate-200 object-cover" />
+            )}
             <p className={heading}>Data karyawan</p>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block space-y-1 sm:col-span-2">
@@ -203,13 +238,57 @@ export default function EmployeeDialog({
                   <option value="Perempuan">Perempuan</option>
                 </select>
               </label>
+              <label className="block space-y-1">
+                <span className="font-medium text-slate-700">Tempat lahir</span>
+                <input maxLength={60} value={form.birthPlace} onChange={set('birthPlace')} className={field} />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-medium text-slate-700">Agama</span>
+                <select value={form.religion} onChange={set('religion')} className={field}>
+                  <option value="">Belum diisi</option>
+                  {RELIGIONS.map((r) => <option key={r}>{r}</option>)}
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className="font-medium text-slate-700">Status pernikahan</span>
+                <select value={form.maritalStatus} onChange={set('maritalStatus')} className={field}>
+                  <option value="">Belum diisi</option>
+                  {MARITAL_STATUSES.map((m) => <option key={m}>{m}</option>)}
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className="font-medium text-slate-700">Jumlah tanggungan</span>
+                <input type="number" min={0} max={20} value={form.dependents} onChange={set('dependents')} className={field} />
+              </label>
               <label className="block space-y-1 sm:col-span-2">
-                <span className="font-medium text-slate-700">Alamat</span>
+                <span className="font-medium text-slate-700">Alamat sesuai KTP</span>
                 <textarea rows={2} maxLength={300} value={form.address} onChange={set('address')} className={field} />
+              </label>
+              <label className="block space-y-1 sm:col-span-2">
+                <span className="font-medium text-slate-700">Alamat domisili</span>
+                <textarea rows={2} maxLength={300} value={form.domicileAddress} onChange={set('domicileAddress')} placeholder="Kosongkan bila sama dengan KTP" className={field} />
               </label>
               <label className="block space-y-1 sm:col-span-2">
                 <span className="font-medium text-slate-700">Email</span>
                 <input type="email" value={form.email} onChange={set('email')} autoComplete="off" className={field} />
+              </label>
+            </div>
+          </div>
+
+          <div className="space-y-3 border-t border-slate-100 pt-4">
+            <p className={heading}>Kontak darurat</p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="block space-y-1">
+                <span className="font-medium text-slate-700">Nama</span>
+                <input maxLength={100} value={form.emergencyName} onChange={set('emergencyName')} className={field} />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-medium text-slate-700">Hubungan</span>
+                <input maxLength={40} value={form.emergencyRelation} onChange={set('emergencyRelation')} placeholder="Orang tua, suami/istri…" className={field} />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-medium text-slate-700">Nomor HP</span>
+                <input maxLength={20} inputMode="tel" value={form.emergencyPhone} onChange={set('emergencyPhone')} className={field} />
               </label>
             </div>
           </div>

@@ -6,10 +6,20 @@ import { EmployeeDocumentsService } from './employee-documents.service';
 import { ProfileService } from './profile.service';
 import { MyProfileController } from './my-profile.controller';
 import { BankChangesController } from './bank-changes.controller';
+import { EmployeePhotoController, PublicRegistrationController, RegistrationsController } from './registrations.controller';
+import { RegistrationsService } from './registrations.service';
 
 @Module({
-  controllers: [EmployeeDocumentsController, EmployeesController, MyProfileController, BankChangesController],
-  providers: [EmployeesService, EmployeeDocumentsService, ProfileService],
+  controllers: [
+    EmployeeDocumentsController,
+    EmployeePhotoController,
+    EmployeesController,
+    MyProfileController,
+    BankChangesController,
+    PublicRegistrationController,
+    RegistrationsController,
+  ],
+  providers: [EmployeesService, EmployeeDocumentsService, ProfileService, RegistrationsService],
   exports: [EmployeesService],
 })
 export class EmployeesModule {}

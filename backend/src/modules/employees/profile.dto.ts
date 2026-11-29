@@ -1,11 +1,11 @@
 import { Transform } from 'class-transformer';
 import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
-import { GENDERS } from './employees.dto';
+import { GENDERS, PersonalExtraDto } from './employees.dto';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
 /** Data diri yang diisi kru sendiri dari aplikasi HP; data kepegawaian tetap milik HR. */
-export class UpdateMyProfileDto {
+export class UpdateMyProfileDto extends PersonalExtraDto {
   @Transform(trim)
   @IsString()
   @IsNotEmpty({ message: 'Nomor HP wajib diisi' })

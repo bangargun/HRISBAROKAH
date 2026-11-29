@@ -6,6 +6,8 @@ import '../services/api_service.dart';
 
 const _ink = Color(0xFF0F172A);
 const _genders = ['Laki-laki', 'Perempuan'];
+const _religions = ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu', 'Lainnya'];
+const _maritalStatuses = ['Belum menikah', 'Menikah', 'Cerai hidup', 'Cerai mati'];
 const _statusLabel = {
   'PROBATION': 'Masa percobaan',
   'CONTRACT': 'Kontrak',
@@ -33,8 +35,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _phone = TextEditingController();
   final _email = TextEditingController();
   final _address = TextEditingController();
+  final _domicile = TextEditingController();
+  final _birthPlace = TextEditingController();
+  final _dependents = TextEditingController();
+  final _emergencyName = TextEditingController();
+  final _emergencyRelation = TextEditingController();
+  final _emergencyPhone = TextEditingController();
   String? _birthDate;
   String? _gender;
+  String? _religion;
+  String? _maritalStatus;
   Map<String, dynamic>? _profile;
   String? _loadError;
   bool _saving = false;
@@ -50,6 +60,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _phone.dispose();
     _email.dispose();
     _address.dispose();
+    for (final c in [_domicile, _birthPlace, _dependents, _emergencyName, _emergencyRelation, _emergencyPhone]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -60,6 +73,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _address.text = (p['address'] ?? '') as String;
     _birthDate = p['birthDate'] as String?;
     _gender = _genders.contains(p['gender']) ? p['gender'] as String : null;
+    _domicile.text = (p['domicileAddress'] ?? '') as String;
+    _birthPlace.text = (p['birthPlace'] ?? '') as String;
+    _dependents.text = p['dependents']?.toString() ?? '';
+    _emergencyName.text = (p['emergencyName'] ?? '') as String;
+    _emergencyRelation.text = (p['emergencyRelation'] ?? '') as String;
+    _emergencyPhone.text = (p['emergencyPhone'] ?? '') as String;
+    _religion = _religions.contains(p['religion']) ? p['religion'] as String : null;
+    _maritalStatus = _maritalStatuses.contains(p['maritalStatus']) ? p['maritalStatus'] as String : null;
   }
 
   Future<void> _load() async {
@@ -100,6 +121,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
         'birthDate': _birthDate,
         'gender': _gender,
         'address': _address.text.trim(),
+        'domicileAddress': _domicile.text.trim(),
+        'birthPlace': _birthPlace.text.trim(),
+        'religion': _religion ?? '',
+        'maritalStatus': _maritalStatus ?? '',
+        'dependents': _dependents.text.trim(),
+        'emergencyName': _emergencyName.text.trim(),
+        'emergencyRelation': _emergencyRelation.text.trim(),
+        'emergencyPhone': _emergencyPhone.text.trim(),
       });
       if (!mounted) return;
       if (widget.firstTime) {
@@ -217,11 +246,57 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       const SizedBox(height: 12),
                       TextFormField(
+                        controller: _birthPlace,
+                        maxLength: 60,
+                        decoration: const InputDecoration(labelText: 'Tempat lahir', counterText: ''),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: _religion,
+                        decoration: const InputDecoration(labelText: 'Agama'),
+                        items: [for (final r in _religions) DropdownMenuItem(value: r, child: Text(r))],
+                        onChanged: (v) => setState(() => _religion = v),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(children: [
+                        Expanded(
+                          flex: 3,
+                          child: DropdownButtonFormField<String>(
+                            initialValue: _maritalStatus,
+                            decoration: const InputDecoration(labelText: 'Status pernikahan'),
+                            items: [for (final m in _maritalStatuses) DropdownMenuItem(value: m, child: Text(m))],
+                            onChanged: (v) => setState(() => _maritalStatus = v),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 2,
+                          child: TextFormField(
+                            controller: _dependents,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(labelText: 'Tanggungan'),
+                            validator: (v) {
+                              final t = (v ?? '').trim();
+                              if (t.isEmpty) return null;
+                              final n = int.tryParse(t);
+                              return n == null || n < 0 || n > 20 ? 'Angka 0-20' : null;
+                            },
+                          ),
+                        ),
+                      ]),
+                      const SizedBox(height: 12),
+                      TextFormField(
                         controller: _address,
                         maxLines: 3,
                         maxLength: 300,
-                        decoration: const InputDecoration(labelText: 'Alamat tinggal sekarang'),
+                        decoration: const InputDecoration(labelText: 'Alamat sesuai KTP'),
                         validator: (v) => (v == null || v.trim().length < 5) ? 'Isi alamat lengkap' : null,
+                      ),
+                      TextFormField(
+                        controller: _domicile,
+                        maxLines: 2,
+                        maxLength: 300,
+                        decoration: const InputDecoration(labelText: 'Alamat tinggal sekarang (kosongkan bila sama dengan KTP)'),
                       ),
                       TextFormField(
                         controller: _email,
@@ -232,6 +307,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           if (t.isEmpty) return null;
                           return RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(t) ? null : 'Format email tidak valid';
                         },
+                      ),
+                      const SizedBox(height: 20),
+                      const Text('Kontak darurat', style: TextStyle(fontWeight: FontWeight.w600)),
+                      const Text('Orang yang dihubungi bila terjadi sesuatu saat bekerja.',
+                          style: TextStyle(fontSize: 12, color: Colors.black54)),
+                      TextFormField(
+                        controller: _emergencyName,
+                        maxLength: 100,
+                        decoration: const InputDecoration(labelText: 'Nama', counterText: ''),
+                        validator: (v) => (v == null || v.trim().length < 3) ? 'Nama kontak darurat wajib diisi' : null,
+                      ),
+                      TextFormField(
+                        controller: _emergencyRelation,
+                        maxLength: 40,
+                        decoration: const InputDecoration(labelText: 'Hubungan (orang tua, suami/istri, …)', counterText: ''),
+                        validator: (v) => (v == null || v.trim().isEmpty) ? 'Hubungan wajib diisi' : null,
+                      ),
+                      TextFormField(
+                        controller: _emergencyPhone,
+                        keyboardType: TextInputType.phone,
+                        maxLength: 20,
+                        decoration: const InputDecoration(labelText: 'Nomor HP kontak darurat', counterText: ''),
+                        validator: (v) => (v == null || v.trim().length < 8) ? 'Nomor HP kontak darurat wajib diisi' : null,
                       ),
                       const SizedBox(height: 16),
                       SizedBox(

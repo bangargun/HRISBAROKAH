@@ -54,6 +54,8 @@ const MODULE_LABEL: Record<string, string> = {
   'training/my': 'Pelatihan saya (aplikasi HP)',
   'me/profile': 'Data diri & rekening (aplikasi HP)',
   'bank-changes': 'Persetujuan perubahan rekening',
+  registration: 'Formulir data karyawan (link publik)',
+  registrations: 'Pemeriksaan formulir data karyawan',
   health: 'Cek kesehatan server (pemantauan)',
   telegram: 'Webhook bot Telegram',
   'me/telegram': 'Hubungkan Telegram (akun sendiri)',

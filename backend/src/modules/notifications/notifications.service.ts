@@ -240,6 +240,20 @@ export class NotificationsService {
     );
   }
 
+  async registrationCreated(registrationId: string) {
+    const r = await this.prisma.employeeRegistration.findUnique({
+      where: { id: registrationId },
+      include: { outlet: { select: { name: true } }, position: { select: { title: true } } },
+    });
+    if (!r || r.status !== 'PENDING') return;
+    const registered = await this.prisma.employeeProfile.findUnique({ where: { nik: r.nik }, select: { id: true } });
+    await this.notify(
+      await this.admins([UserRole.HR_ADMIN]),
+      `📝 Formulir data karyawan masuk\n${r.fullName} · ${r.position.title} · ${r.outlet.name}\n${registered ? 'Karyawan terdaftar (memperbarui data)' : 'Karyawan baru'}`,
+      this.adminLink('employees', 'registrations'),
+    );
+  }
+
   async bankChangeDecided(changeId: string) {
     const c = await this.prisma.bankAccountChange.findUnique({
       where: { id: changeId },

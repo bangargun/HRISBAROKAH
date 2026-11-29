@@ -20,6 +20,8 @@ interface PositionOption {
 type ColumnKey =
   | 'fullName' | 'nik' | 'phone' | 'outlet' | 'position' | 'joinDate' | 'role' | 'status'
   | 'birthDate' | 'gender' | 'address' | 'email' | 'bankName' | 'bankAccountNumber' | 'bankAccountHolder'
+  | 'birthPlace' | 'religion' | 'maritalStatus' | 'dependents' | 'domicileAddress'
+  | 'emergencyName' | 'emergencyRelation' | 'emergencyPhone'
   | 'username' | 'password';
 type ImportRow = Record<ColumnKey, string> & { excelRow: number };
 interface ResultRow {
@@ -54,7 +56,15 @@ const COLUMNS: { key: ColumnKey; header: string; width: number; text?: boolean }
   { key: 'status', header: 'Status kerja', width: 16 },
   { key: 'birthDate', header: 'Tanggal lahir (YYYY-MM-DD)', width: 24, text: true },
   { key: 'gender', header: 'Jenis kelamin', width: 15 },
+  { key: 'birthPlace', header: 'Tempat lahir', width: 16 },
+  { key: 'religion', header: 'Agama', width: 12 },
+  { key: 'maritalStatus', header: 'Status pernikahan', width: 18 },
+  { key: 'dependents', header: 'Jumlah tanggungan', width: 12, text: true },
   { key: 'address', header: 'Alamat', width: 36 },
+  { key: 'domicileAddress', header: 'Alamat domisili', width: 36 },
+  { key: 'emergencyName', header: 'Kontak darurat (nama)', width: 24 },
+  { key: 'emergencyRelation', header: 'Hubungan kontak darurat', width: 18 },
+  { key: 'emergencyPhone', header: 'No HP kontak darurat', width: 18, text: true },
   { key: 'email', header: 'Email', width: 26 },
   { key: 'bankName', header: 'Nama bank', width: 14 },
   { key: 'bankAccountNumber', header: 'Nomor rekening', width: 20, text: true },
@@ -76,6 +86,8 @@ const STATUS_OF: Record<string, string> = {
   PROBATION: 'Masa percobaan', CONTRACT: 'Kontrak', PERMANENT: 'Tetap', DAILY_WORKER: 'Harian', INTERN: 'Magang',
 };
 const GENDER_LABELS = ['Laki-laki', 'Perempuan'];
+const RELIGION_LABELS = ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu', 'Lainnya'];
+const MARITAL_LABELS = ['Belum menikah', 'Menikah', 'Cerai hidup', 'Cerai mati'];
 
 /** Karyawan sebagaimana dikirim GET /employees (yang dipakai untuk mengisi template). */
 interface CurrentEmployee {
@@ -90,6 +102,14 @@ interface CurrentEmployee {
   bankName: string | null;
   bankAccountNumber: string | null;
   bankAccountHolder: string | null;
+  birthPlace: string | null;
+  religion: string | null;
+  maritalStatus: string | null;
+  dependents: number | null;
+  domicileAddress: string | null;
+  emergencyName: string | null;
+  emergencyRelation: string | null;
+  emergencyPhone: string | null;
   user: { username: string; email: string | null; role: string; isActive: boolean };
   outlet: { code: string; name: string };
   position: { title: string };
@@ -139,13 +159,27 @@ export default function ImportEmployeesDialog({ onClose, onImported }: { onClose
           bankName: e.bankName ?? '',
           bankAccountNumber: e.bankAccountNumber ?? '',
           bankAccountHolder: e.bankAccountHolder ?? '',
+          birthPlace: e.birthPlace ?? '',
+          religion: e.religion ?? '',
+          maritalStatus: e.maritalStatus ?? '',
+          dependents: e.dependents?.toString() ?? '',
+          domicileAddress: e.domicileAddress ?? '',
+          emergencyName: e.emergencyName ?? '',
+          emergencyRelation: e.emergencyRelation ?? '',
+          emergencyPhone: e.emergencyPhone ?? '',
           username: '',
           password: '',
         };
         ws.addRow(COLUMNS.map((c) => values[c.key]));
       }
       const roles = isSuperAdmin ? ROLE_LABELS : ROLE_LABELS.slice(0, 3);
-      const lists: [ColumnKey, string[]][] = [['role', roles], ['status', STATUS_LABELS], ['gender', GENDER_LABELS]];
+      const lists: [ColumnKey, string[]][] = [
+        ['role', roles],
+        ['status', STATUS_LABELS],
+        ['gender', GENDER_LABELS],
+        ['religion', RELIGION_LABELS],
+        ['maritalStatus', MARITAL_LABELS],
+      ];
       const lastRow = Math.max(501, current.length + 200);
       for (let r = 2; r <= lastRow; r++) {
         for (const [key, options] of lists) {
@@ -166,6 +200,10 @@ export default function ImportEmployeesDialog({ onClose, onImported }: { onClose
         ['Peran', `Kosong = Kru (karyawan baru) atau tidak diubah. Pilihan: ${roles.join(', ')}.`],
         ['Status kerja', `Kosong = Masa percobaan (karyawan baru) atau tidak diubah. Pilihan: ${STATUS_LABELS.join(', ')}.`],
         ['Jenis kelamin', 'Laki-laki atau Perempuan.'],
+        ['Agama', RELIGION_LABELS.join(', ') + '.'],
+        ['Status pernikahan', MARITAL_LABELS.join(', ') + '.'],
+        ['Jumlah tanggungan', 'Angka 0-20.'],
+        ['Alamat', 'Alamat sesuai KTP. Alamat domisili diisi bila tempat tinggal sekarang berbeda.'],
         ['Rekening', 'Nomor rekening angka saja. Rekening yang diisi di sini langsung dipakai untuk gaji.'],
         ['Username', 'Hanya untuk karyawan baru. Kosong = memakai NIK.'],
         ['Password awal', 'Hanya untuk karyawan baru. Kosong = dibuat acak; daftarnya bisa diunduh setelah impor.'],
@@ -177,7 +215,8 @@ export default function ImportEmployeesDialog({ onClose, onImported }: { onClose
         ...positions.map((p) => [p.title, p.department.name]),
       ];
       lines.forEach((l) => help.addRow(l));
-      [1, 15, 17 + outlets.length].forEach((r) => (help.getRow(r).font = { bold: true }));
+      const outletHeader = lines.findIndex((l) => l[0] === 'Kode cabang') + 1;
+      [1, outletHeader, outletHeader + outlets.length + 2].forEach((r) => (help.getRow(r).font = { bold: true }));
       await downloadWorkbook(wb, filled ? 'data-karyawan-untuk-diperbarui.xlsx' : 'template-impor-karyawan.xlsx');
     } catch (e) {
       setError((e as Error).message);

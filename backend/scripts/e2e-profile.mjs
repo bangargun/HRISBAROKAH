@@ -99,7 +99,11 @@ checks.push(['data diri kru: wajib lengkap, validasi, data kepegawaian tidak bis
   const before = await http('GET', '/me/profile', { token: crew });
   assert.deepEqual([before.status, before.body.needsCompletion, before.body.outlet, before.body.bankChange], [200, true, outlet.name, null]);
 
-  const good = { phone: '0812999', birthDate: '2000-01-31', gender: 'Perempuan', address: 'Jl. Kenanga 3', email: '' };
+  const basic = { phone: '0812999', birthDate: '2000-01-31', gender: 'Perempuan', address: 'Jl. Kenanga 3', email: '' };
+  const noContact = await http('PUT', '/me/profile', { token: crew, body: basic });
+  assert.equal(noContact.body.needsCompletion, true, 'kontak darurat wajib dilengkapi');
+  const good = { ...basic, emergencyName: 'Ibu Kru', emergencyRelation: 'Orang tua', emergencyPhone: '081211112222', religion: 'Islam', dependents: '2', domicileAddress: '' };
+  assert.equal((await http('PUT', '/me/profile', { token: crew, body: { ...good, religion: 'Bebas' } })).status, 400);
   assert.equal((await http('PUT', '/me/profile', { token: crew, body: { ...good, gender: 'X' } })).status, 400);
   assert.equal((await http('PUT', '/me/profile', { token: crew, body: { ...good, birthDate: '2099-01-01' } })).status, 400);
   assert.equal((await http('PUT', '/me/profile', { token: crew, body: { ...good, outletId: outlet.id } })).status, 400, 'field kepegawaian ditolak');
@@ -107,6 +111,7 @@ checks.push(['data diri kru: wajib lengkap, validasi, data kepegawaian tidak bis
   const after = await http('PUT', '/me/profile', { token: crew, body: good });
   assert.equal(after.status, 200, JSON.stringify(after.body));
   assert.deepEqual([after.body.needsCompletion, after.body.birthDate, after.body.phone, after.body.email], [false, '2000-01-31', '0812999', null]);
+  assert.deepEqual([after.body.religion, after.body.dependents, after.body.domicileAddress, after.body.emergencyPhone], ['Islam', 2, null, '081211112222']);
 
   const e = await employeeByNik(admin, nik);
   const put = await http('PUT', `/employees/${e.id}`, { token: admin, body: { address: 'Koreksi HR', gender: '', email: `${nik.toLowerCase()}@contoh.id` } });

@@ -13,6 +13,7 @@ import DashboardHome from '@/components/DashboardHome';
 import EmployeeDialog from '@/components/EmployeeDialog';
 import EmployeeListModule from '@/components/EmployeeListModule';
 import BankChangesModule from '@/components/BankChangesModule';
+import RegistrationsModule from '@/components/RegistrationsModule';
 import CorrectionsModule from '@/components/CorrectionsModule';
 import DailyAttendanceModule from '@/components/DailyAttendanceModule';
 import AttendanceReviewModule from '@/components/AttendanceReviewModule';
@@ -111,6 +112,18 @@ export default function AdminDashboard() {
   useEffect(() => {
     refreshBankChangeCount();
   }, [refreshBankChangeCount]);
+
+  // Formulir data karyawan dari link publik yang menunggu HR
+  const [registrationCount, setRegistrationCount] = useState(0);
+  const refreshRegistrationCount = useCallback(() => {
+    if (!['SUPER_ADMIN', 'HR_ADMIN'].includes(getSessionUser()?.role ?? '')) return;
+    apiFetch<{ count: number }>('/registrations/pending-count')
+      .then((r) => setRegistrationCount(r?.count ?? 0))
+      .catch(() => setRegistrationCount(0));
+  }, []);
+  useEffect(() => {
+    refreshRegistrationCount();
+  }, [refreshRegistrationCount]);
 
   // States: Artikel Kepemimpinan (Leader Hub) & Kuis 10 Soal
 
@@ -1250,7 +1263,12 @@ export default function AdminDashboard() {
       icon: Users,
       subTabs: [
         { id: 'employee-list', label: 'Daftar Karyawan' },
-        ...(canReviewBank ? [{ id: 'bank-changes', label: 'Perubahan Rekening', badge: bankChangeCount }] : []),
+        ...(canReviewBank
+          ? [
+              { id: 'registrations', label: 'Formulir Masuk', badge: registrationCount },
+              { id: 'bank-changes', label: 'Perubahan Rekening', badge: bankChangeCount },
+            ]
+          : []),
         { id: 'resignation-exit', label: 'Karyawan Keluar' },
       ],
     },
@@ -1929,7 +1947,16 @@ export default function AdminDashboard() {
           {/* TAB: DATA KARYAWAN RESTO (MASTER SDM BAROKAH GRUP)        */}
           {/* ========================================================= */}
           {activeMenu === 'employees' && (
-            activeSubTab === 'bank-changes' && canReviewBank ? (
+            activeSubTab === 'registrations' && canReviewBank ? (
+              <RegistrationsModule
+                showToast={showToast}
+                onChanged={() => {
+                  refreshRegistrationCount();
+                  setEmployeeListKey((k) => k + 1);
+                  reloadEmployees();
+                }}
+              />
+            ) : activeSubTab === 'bank-changes' && canReviewBank ? (
               <BankChangesModule
                 showToast={showToast}
                 onChanged={() => {

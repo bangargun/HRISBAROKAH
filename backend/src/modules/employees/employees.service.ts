@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CreateEmployeeDto, ImportEmployeeRow, UpdateEmployeeDto } from './employees.dto';
+import { CreateEmployeeDto, ImportEmployeeRow, MARITAL_STATUSES, RELIGIONS, UpdateEmployeeDto } from './employees.dto';
 import * as bcrypt from 'bcrypt';
 import { randomInt } from 'crypto';
 import { plainToInstance } from 'class-transformer';
@@ -62,10 +62,32 @@ const FIELD_LABELS = [
   ['bankName', 'Nama bank'],
   ['bankAccountNumber', 'Nomor rekening'],
   ['bankAccountHolder', 'Pemilik rekening'],
+  ['birthPlace', 'Tempat lahir'],
+  ['religion', 'Agama'],
+  ['maritalStatus', 'Status pernikahan'],
+  ['dependents', 'Jumlah tanggungan'],
+  ['domicileAddress', 'Alamat domisili'],
+  ['emergencyName', 'Kontak darurat'],
+  ['emergencyRelation', 'Hubungan kontak darurat'],
+  ['emergencyPhone', 'No HP kontak darurat'],
 ] as const;
 
+/** Kolom data pribadi tambahan yang disalin apa adanya dari DTO ke profil. */
+export const PERSONAL_EXTRA_KEYS = [
+  'birthPlace',
+  'religion',
+  'maritalStatus',
+  'dependents',
+  'domicileAddress',
+  'emergencyName',
+  'emergencyRelation',
+  'emergencyPhone',
+] as const;
+export const pickExtra = (dto: Partial<Record<(typeof PERSONAL_EXTRA_KEYS)[number], unknown>>) =>
+  Object.fromEntries(PERSONAL_EXTRA_KEYS.map((k) => [k, dto[k]])) as Prisma.EmployeeProfileUncheckedUpdateInput;
+
 /** Password awal acak 10 karakter tanpa huruf yang mirip (0/O, 1/l). */
-function randomPassword() {
+export function randomPassword() {
   const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
   return Array.from({ length: 10 }, () => chars[randomInt(chars.length)]).join('');
 }
@@ -155,13 +177,14 @@ export class EmployeesService {
     return this.prisma.$transaction((tx) => this.insertEmployee(tx, dto, hashedPassword, joinDate, birthDate));
   }
 
-  /** Simpan akun + profil karyawan (dipakai tambah satu per satu dan impor Excel). */
-  private async insertEmployee(
+  /** Simpan akun + profil karyawan (tambah satu per satu, impor Excel, formulir link). */
+  async insertEmployee(
     tx: Prisma.TransactionClient,
     dto: CreateEmployeeDto,
     passwordHash: string,
     joinDate: Date,
     birthDate?: Date,
+    photoPath?: string,
   ) {
     const user = await tx.user.create({
       data: { username: dto.username, email: dto.email, passwordHash, role: dto.role || UserRole.EMPLOYEE },
@@ -182,6 +205,8 @@ export class EmployeesService {
         bankName: dto.bankName,
         bankAccountNumber: dto.bankAccountNumber,
         bankAccountHolder: dto.bankAccountHolder,
+        ...(pickExtra(dto) as Prisma.EmployeeProfileUncheckedCreateInput),
+        photoPath,
       },
       include: {
         user: { select: { id: true, username: true, role: true } },
@@ -245,6 +270,19 @@ export class EmployeesService {
       const birthDate = dateOf(raw.birthDate, 'Tanggal lahir');
       const email = text(raw.email) ? text(raw.email).toLowerCase() : undefined;
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push(`Email "${raw.email}" tidak valid`);
+      const choice = (v: string | undefined, options: readonly string[], label: string) => {
+        if (!text(v)) return undefined;
+        const found = options.find((o) => o.toLowerCase() === norm(v));
+        if (!found) errors.push(`${label} "${v}" tidak dikenal (${options.join(', ')})`);
+        return found;
+      };
+      const religion = choice(raw.religion, RELIGIONS, 'Agama');
+      const maritalStatus = choice(raw.maritalStatus, MARITAL_STATUSES, 'Status pernikahan');
+      let dependents: number | undefined;
+      if (text(raw.dependents)) {
+        if (/^\d{1,2}$/.test(text(raw.dependents)) && Number(text(raw.dependents)) <= 20) dependents = Number(text(raw.dependents));
+        else errors.push('Jumlah tanggungan harus angka 0-20');
+      }
       const bankAccountNumber = text(raw.bankAccountNumber).replace(/[\s.-]/g, '') || undefined;
       if (bankAccountNumber && !/^\d{5,30}$/.test(bankAccountNumber)) errors.push('Nomor rekening 5-30 digit angka');
       const lengthOk = (v: string | undefined, max: number, label: string) => {
@@ -255,6 +293,11 @@ export class EmployeesService {
       lengthOk(raw.address, 300, 'Alamat');
       lengthOk(raw.bankName, 60, 'Nama bank');
       lengthOk(raw.bankAccountHolder, 100, 'Nama pemilik rekening');
+      lengthOk(raw.birthPlace, 60, 'Tempat lahir');
+      lengthOk(raw.domicileAddress, 300, 'Alamat domisili');
+      lengthOk(raw.emergencyName, 100, 'Nama kontak darurat');
+      lengthOk(raw.emergencyRelation, 40, 'Hubungan kontak darurat');
+      lengthOk(raw.emergencyPhone, 20, 'No HP kontak darurat');
 
       const fields = {
         fullName: text(raw.fullName) || undefined,
@@ -269,6 +312,14 @@ export class EmployeesService {
         bankName: text(raw.bankName) || undefined,
         bankAccountNumber,
         bankAccountHolder: text(raw.bankAccountHolder) || undefined,
+        birthPlace: text(raw.birthPlace) || undefined,
+        religion,
+        maritalStatus,
+        dependents,
+        domicileAddress: text(raw.domicileAddress) || undefined,
+        emergencyName: text(raw.emergencyName) || undefined,
+        emergencyRelation: text(raw.emergencyRelation) || undefined,
+        emergencyPhone: text(raw.emergencyPhone) || undefined,
       };
       const base = { row: raw.excelRow ?? i + 2, nik, email, errors };
 
@@ -458,6 +509,7 @@ export class EmployeesService {
           bankName: dto.bankName,
           bankAccountNumber: dto.bankAccountNumber,
           bankAccountHolder: dto.bankAccountHolder,
+          ...pickExtra(dto),
         },
         { role: roleChanges ? dto.role : undefined, email: email === employee.user.email ? undefined : email },
       ),
@@ -468,7 +520,7 @@ export class EmployeesService {
    * Simpan perubahan satu karyawan (form ubah data dan impor Excel). Kepala cabang yang pindah
    * cabang atau berganti peran dilepas dari jabatan kepala cabangnya.
    */
-  private async writeUpdate(
+  async writeUpdate(
     tx: Prisma.TransactionClient,
     employee: { id: string; userId: string; outletId: string; user: { role: UserRole } },
     data: Prisma.EmployeeProfileUncheckedUpdateInput,
@@ -540,7 +592,7 @@ export class EmployeesService {
   }
 
   /** Akun admin (HR, Keuangan, Super Admin) hanya boleh diubah oleh Super Admin. */
-  private assertCanManageAdmin(actor: AuthUser, ...roles: (UserRole | undefined)[]) {
+  assertCanManageAdmin(actor: AuthUser, ...roles: (UserRole | undefined)[]) {
     if (actor.role !== UserRole.SUPER_ADMIN && roles.some((r) => r && ADMIN_ROLES.includes(r))) {
       throw new ForbiddenException('Hanya Super Admin yang bisa mengubah akun admin');
     }
@@ -554,7 +606,7 @@ export class EmployeesService {
     });
   }
 
-  private async assertOutletAndPosition(outletId?: string, positionId?: string) {
+  async assertOutletAndPosition(outletId?: string, positionId?: string) {
     if (outletId) {
       const outlet = await this.prisma.outlet.findUnique({ where: { id: outletId } });
       if (!outlet) throw new BadRequestException('Cabang tidak ditemukan');
