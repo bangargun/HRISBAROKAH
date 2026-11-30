@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { BACKEND_API, getSessionUser, getToken } from '@/lib/auth';
+import { LIMITED_MENUS } from '@/lib/navigation';
 import { apiFetch } from '@/lib/api';
 import AccessRightsModule from '@/components/AccessRightsModule';
 import CoachingModule from '@/components/CoachingModule';
@@ -1204,10 +1205,17 @@ export default function AdminDashboard() {
     },
   };
 
+  // Peran dengan menu terbatas (mis. Asisten SPV: hanya Sidak) tidak bisa membuka menu lain
+  const limited = typeof window === 'undefined' ? undefined : LIMITED_MENUS[getSessionUser()?.role ?? ''];
   const handleMenuChange = (menuId: MainMenuId) => {
+    if (limited && menuId !== limited.menu) return;
     setActiveMenu(menuId);
-    setActiveSubTab(menuConfig[menuId].subTabs[0].id);
+    setActiveSubTab(limited ? limited.subTabs[0] : menuConfig[menuId].subTabs[0].id);
   };
+  useEffect(() => {
+    if (limited) handleMenuChange(limited.menu as MainMenuId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Menu samping di halaman lain dan tautan notifikasi membuka /?menu=<id>[&tab=<sub-tab>]
   useEffect(() => {
@@ -1216,7 +1224,7 @@ export default function AdminDashboard() {
     if (menu && menu in menuConfig) {
       handleMenuChange(menu as MainMenuId);
       const tab = params.get('tab');
-      if (tab && menuConfig[menu as MainMenuId].subTabs.some((t) => t.id === tab)) setActiveSubTab(tab);
+      if (tab && menuConfig[menu as MainMenuId].subTabs.some((t) => t.id === tab) && (!limited || limited.subTabs.includes(tab))) setActiveSubTab(tab);
       window.history.replaceState(null, '', '/');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1501,7 +1509,7 @@ export default function AdminDashboard() {
           <div className="shrink-0 border-b border-slate-200 bg-white px-4 sm:px-6">
             {moduleActions && <div className="flex flex-wrap items-center justify-end gap-2 pt-3">{moduleActions}</div>}
             <nav className="-mb-px flex gap-1 overflow-x-auto" aria-label={`Bagian ${menuConfig[activeMenu].title}`}>
-              {menuConfig[activeMenu].subTabs.map((sub) => {
+              {menuConfig[activeMenu].subTabs.filter((sub) => !limited || limited.subTabs.includes(sub.id)).map((sub) => {
                 const isSubActive = activeSubTab === sub.id;
                 return (
                   <button

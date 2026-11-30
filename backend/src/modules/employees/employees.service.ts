@@ -20,6 +20,10 @@ const ROLE_ALIASES: Record<string, UserRole> = {
   supervisor: UserRole.AREA_MANAGER,
   // Label lama, tetap diterima untuk file Excel yang dibuat sebelum diganti "Supervisor"
   'area manager': UserRole.AREA_MANAGER,
+  'asisten spv produksi': UserRole.ASST_SPV_PRODUCTION,
+  asst_spv_production: UserRole.ASST_SPV_PRODUCTION,
+  'asisten spv pelayanan': UserRole.ASST_SPV_SERVICE,
+  asst_spv_service: UserRole.ASST_SPV_SERVICE,
   area_manager: UserRole.AREA_MANAGER,
   'admin hr': UserRole.HR_ADMIN,
   hr_admin: UserRole.HR_ADMIN,

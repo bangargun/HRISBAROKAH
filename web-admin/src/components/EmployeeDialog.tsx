@@ -50,7 +50,8 @@ export interface EmployeeRecord {
 }
 
 // Sama dengan aturan backend: akun admin hanya bisa dibuat dan diubah Super Admin
-const BASE_ROLES = ['EMPLOYEE', 'STORE_MANAGER', 'AREA_MANAGER'];
+// Urut dari bawah ke atas: Kru, Kepala Cabang, Asisten SPV, Supervisor
+const BASE_ROLES = ['EMPLOYEE', 'STORE_MANAGER', 'ASST_SPV_PRODUCTION', 'ASST_SPV_SERVICE', 'AREA_MANAGER'];
 const ADMIN_ROLES = ['HR_ADMIN', 'FINANCE_ADMIN', 'SUPER_ADMIN'];
 const roleLabel = (r: string) => (r === 'EMPLOYEE' ? 'Kru (aplikasi HP)' : ROLE_LABEL[r] ?? r);
 export const RELIGIONS = ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu', 'Lainnya'];

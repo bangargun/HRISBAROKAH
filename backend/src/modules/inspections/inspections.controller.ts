@@ -7,8 +7,9 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { InspectionsService } from './inspections.service';
 import { InspectionResultDto, ScheduleInspectionDto } from './inspections.dto';
 
-// Supervisor (peran AREA_MANAGER); HR dan Super Admin juga bisa. Kepala cabang hanya melihat hasil cabangnya.
-const AUDITORS = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.AREA_MANAGER];
+// Supervisor (peran AREA_MANAGER) dan Asisten SPV Produksi/Pelayanan di semua cabang; HR dan Super Admin
+// juga bisa. Kepala cabang hanya melihat hasil cabangnya.
+const AUDITORS = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.ASST_SPV_PRODUCTION, UserRole.ASST_SPV_SERVICE];
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('inspections')

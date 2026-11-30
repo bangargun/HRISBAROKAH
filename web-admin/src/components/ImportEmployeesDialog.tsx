@@ -76,9 +76,10 @@ const colOf = (key: ColumnKey) => COLUMNS.findIndex((c) => c.key === key) + 1;
 /** Judul tanpa tanda * dan keterangan dalam kurung, huruf kecil: "Nama lengkap *" → "nama lengkap". */
 const headerKey = (h: string) => h.replace(/\(.*?\)/g, '').replace(/\*/g, '').trim().toLowerCase();
 const HEADER_TO_KEY = new Map(COLUMNS.map((c) => [headerKey(c.header), c.key]));
-const ROLE_LABELS = ['Kru', 'Kepala Cabang', 'Supervisor', 'Admin HR', 'Admin Keuangan', 'Super Admin'];
+const BASE_ROLE_LABELS = ['Kru', 'Kepala Cabang', 'Asisten SPV Produksi', 'Asisten SPV Pelayanan', 'Supervisor'];
+const ROLE_LABELS = [...BASE_ROLE_LABELS, 'Admin HR', 'Admin Keuangan', 'Super Admin'];
 const ROLE_OF: Record<string, string> = {
-  EMPLOYEE: 'Kru', STORE_MANAGER: 'Kepala Cabang', AREA_MANAGER: 'Supervisor',
+  EMPLOYEE: 'Kru', STORE_MANAGER: 'Kepala Cabang', AREA_MANAGER: 'Supervisor', ASST_SPV_PRODUCTION: 'Asisten SPV Produksi', ASST_SPV_SERVICE: 'Asisten SPV Pelayanan',
   HR_ADMIN: 'Admin HR', FINANCE_ADMIN: 'Admin Keuangan', SUPER_ADMIN: 'Super Admin',
 };
 const STATUS_LABELS = ['Masa percobaan', 'Kontrak', 'Tetap', 'Harian', 'Magang'];
@@ -172,7 +173,7 @@ export default function ImportEmployeesDialog({ onClose, onImported }: { onClose
         };
         ws.addRow(COLUMNS.map((c) => values[c.key]));
       }
-      const roles = isSuperAdmin ? ROLE_LABELS : ROLE_LABELS.slice(0, 3);
+      const roles = isSuperAdmin ? ROLE_LABELS : BASE_ROLE_LABELS;
       const lists: [ColumnKey, string[]][] = [
         ['role', roles],
         ['status', STATUS_LABELS],

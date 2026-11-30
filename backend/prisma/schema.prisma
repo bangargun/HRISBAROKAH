@@ -13,6 +13,9 @@ generator client {
 enum UserRole {
   SUPER_ADMIN
   AREA_MANAGER
+  // Asisten Supervisor: di bawah Supervisor (AREA_MANAGER), di atas Kepala Cabang; sidak semua cabang
+  ASST_SPV_PRODUCTION
+  ASST_SPV_SERVICE
   STORE_MANAGER
   HR_ADMIN
   FINANCE_ADMIN

@@ -60,7 +60,7 @@ const escapeHtml = (v: string) =>
 /** Sidak / audit supervisor ke cabang: jadwal, checklist 14 titik (100 poin), berita acara. */
 export default function InspectionsModule({ showToast }: { showToast: (msg: string) => void }) {
   const role = getSessionUser()?.role;
-  const isAuditor = role === 'SUPER_ADMIN' || role === 'HR_ADMIN' || role === 'AREA_MANAGER';
+  const isAuditor = ['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER', 'ASST_SPV_PRODUCTION', 'ASST_SPV_SERVICE'].includes(role ?? '');
 
   const [checklist, setChecklist] = useState<Checklist | null>(null);
   const [rows, setRows] = useState<Inspection[] | null>(null);

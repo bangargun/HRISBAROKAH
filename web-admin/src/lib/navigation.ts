@@ -82,5 +82,16 @@ export const ROLE_LABEL: Record<string, string> = {
   HR_ADMIN: 'Admin HR',
   FINANCE_ADMIN: 'Admin Keuangan',
   AREA_MANAGER: 'Supervisor',
+  ASST_SPV_PRODUCTION: 'Asisten SPV Produksi',
+  ASST_SPV_SERVICE: 'Asisten SPV Pelayanan',
   STORE_MANAGER: 'Kepala Cabang',
+};
+
+/**
+ * Peran yang hanya memakai sebagian web admin: menu dan sub-menu yang boleh dibuka (sama dengan
+ * @Roles di backend). Peran lain melihat semua menu.
+ */
+export const LIMITED_MENUS: Record<string, { menu: string; subTabs: string[] }> = {
+  ASST_SPV_PRODUCTION: { menu: 'performance', subTabs: ['spv-inspections'] },
+  ASST_SPV_SERVICE: { menu: 'performance', subTabs: ['spv-inspections'] },
 };

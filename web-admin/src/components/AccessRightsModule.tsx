@@ -5,18 +5,20 @@ import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { ROLE_LABEL } from '@/lib/navigation';
 
-type Role = 'SUPER_ADMIN' | 'AREA_MANAGER' | 'STORE_MANAGER' | 'HR_ADMIN' | 'FINANCE_ADMIN' | 'EMPLOYEE';
+type Role = 'SUPER_ADMIN' | 'AREA_MANAGER' | 'ASST_SPV_PRODUCTION' | 'ASST_SPV_SERVICE' | 'STORE_MANAGER' | 'HR_ADMIN' | 'FINANCE_ADMIN' | 'EMPLOYEE';
 type Rule = { kind: 'TABLET' } | { kind: 'PUBLIC' } | { kind: 'LOGGED_IN' } | { kind: 'ROLES'; roles: Role[] };
 interface Action { method: string; path: string; write: boolean; rule: Rule }
 interface Matrix { roles: Role[]; modules: { key: string; actions: Action[] }[] }
 interface RoleHolders { role: Role; users: { id: string; username: string; fullName: string | null; outletName: string | null; positionTitle: string | null }[] }
 
-/** Kolom matriks: lima peran admin, kru (aplikasi HP) dan tablet cabang. */
+/** Kolom matriks: peran web admin, kru (aplikasi HP) dan tablet cabang. */
 const COLUMNS: { key: Role | 'TABLET'; label: string }[] = [
   { key: 'SUPER_ADMIN', label: 'Super Admin' },
   { key: 'HR_ADMIN', label: 'HR' },
   { key: 'FINANCE_ADMIN', label: 'Keuangan' },
   { key: 'AREA_MANAGER', label: 'Supervisor' },
+  { key: 'ASST_SPV_PRODUCTION', label: 'Asisten SPV Produksi' },
+  { key: 'ASST_SPV_SERVICE', label: 'Asisten SPV Pelayanan' },
   { key: 'STORE_MANAGER', label: 'Kepala Cabang' },
   { key: 'EMPLOYEE', label: 'Kru (HP)' },
   { key: 'TABLET', label: 'Tablet cabang' },

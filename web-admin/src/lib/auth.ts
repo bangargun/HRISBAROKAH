@@ -4,7 +4,7 @@ const TOKEN_KEY = 'hris_backend_token';
 const USER_KEY = 'hris_backend_user';
 
 // Kru (EMPLOYEE) memakai aplikasi HP, bukan web admin
-const WEB_ADMIN_ROLES = ['SUPER_ADMIN', 'HR_ADMIN', 'FINANCE_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'];
+const WEB_ADMIN_ROLES = ['SUPER_ADMIN', 'HR_ADMIN', 'FINANCE_ADMIN', 'AREA_MANAGER', 'ASST_SPV_PRODUCTION', 'ASST_SPV_SERVICE', 'STORE_MANAGER'];
 
 export interface SessionUser {
   id: string;

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { LogOut, Menu, X } from 'lucide-react';
 import { clearSession, getSessionUser, type SessionUser } from '@/lib/auth';
-import { NAV_GROUPS, ROLE_LABEL, type NavItem } from '@/lib/navigation';
+import { LIMITED_MENUS, NAV_GROUPS, ROLE_LABEL, type NavItem } from '@/lib/navigation';
 import AccountDialog from '@/components/AccountDialog';
 
 interface Props {
@@ -137,12 +137,17 @@ export default function AppShell({ activeId, onSelect, title, counts, headerActi
         </div>
 
         <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-          {NAV_GROUPS.map((group) => (
-            <div key={group.label}>
-              <p className="mb-1 px-3 text-xs font-medium text-slate-400">{group.label}</p>
-              <div className="space-y-0.5">{group.items.map(renderItem)}</div>
-            </div>
-          ))}
+          {NAV_GROUPS.map((group) => {
+            const only = user ? LIMITED_MENUS[user.role] : undefined;
+            const items = only ? group.items.filter((i) => i.id === only.menu) : group.items;
+            if (!items.length) return null;
+            return (
+              <div key={group.label}>
+                <p className="mb-1 px-3 text-xs font-medium text-slate-400">{group.label}</p>
+                <div className="space-y-0.5">{items.map(renderItem)}</div>
+              </div>
+            );
+          })}
         </nav>
 
         <div className="flex shrink-0 items-center gap-3 border-t border-white/10 px-4 py-3">
