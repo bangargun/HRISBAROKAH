@@ -112,6 +112,9 @@
   .alert-warning {
     @apply rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900;
   }
+  .alert-success {
+    @apply rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800;
+  }
 
   /* Keadaan kosong / memuat / gagal di dalam kartu */
   .empty-state {

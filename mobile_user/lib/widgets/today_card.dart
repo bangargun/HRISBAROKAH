@@ -66,6 +66,7 @@ class TodayCard extends StatelessWidget {
     final end = s['workEnd'] as String;
     final dayType = _dayTypeLabel[s['dayType']] ?? '';
     final breakLimit = s['breakLimitMins'] as int;
+    final slot = s['breakSlot'] as Map<String, dynamic>?;
     final grace = (s['lateGraceMins'] ?? 0) as int;
 
     // Jadwal
@@ -89,29 +90,41 @@ class TodayCard extends StatelessWidget {
           : ('Belum absen', scheduled == false ? null : 'jam masuk $start', null);
     }
 
+    // Giliran istirahat yang dibagikan cabang
+    final slotText = slot == null ? null : '${slot['start']} – ${slot['end']}';
+    final slotNote = slot == null
+        ? null
+        : now.isBefore(DateTime.parse(slot['startAt']).toLocal())
+            ? 'mulai ${DateTime.parse(slot['startAt']).toLocal().difference(now).inMinutes + 1} menit lagi'
+            : now.isBefore(DateTime.parse(slot['endAt']).toLocal())
+                ? 'giliran Anda sekarang'
+                : 'giliran sudah lewat';
+
     // Istirahat
     final breaks = ((att?['breaks'] as List?) ?? const []).cast<Map<String, dynamic>>();
     var usedMins = 0;
     final breakLines = <(String, String?, Color?)>[];
     for (final b in breaks) {
       final from = DateTime.parse(b['startBreak']).toLocal();
+      final outsideNote = b['outsideRoster'] == true ? 'di luar giliran' : null;
       if (b['endBreak'] == null) {
         final mins = now.difference(from).inMinutes;
         usedMins += mins;
         final left = breakLimit - usedMins;
         breakLines.add(
           left >= 0
-              ? ('Mulai ${_hhmm(b['startBreak'])} · sedang istirahat', 'sisa $left menit', _amber)
-              : ('Mulai ${_hhmm(b['startBreak'])} · sedang istirahat', 'lewat batas ${-left} menit', _red),
+              ? ('Mulai ${_hhmm(b['startBreak'])} · sedang istirahat', ['sisa $left menit', ?outsideNote].join(' · '), _amber)
+              : ('Mulai ${_hhmm(b['startBreak'])} · sedang istirahat', ['lewat batas ${-left} menit', ?outsideNote].join(' · '), _red),
         );
       } else {
         final mins = (b['totalMinutes'] ?? DateTime.parse(b['endBreak']).difference(from).inMinutes) as int;
         usedMins += mins;
         final over = (b['overLimitMins'] ?? 0) as int;
+        final notes = [if (b['isOverLimit'] == true) 'lewat batas $over menit', ?outsideNote];
         breakLines.add((
           '${_hhmm(b['startBreak'])} – ${_hhmm(b['endBreak'])} ($mins menit)',
-          b['isOverLimit'] == true ? 'lewat batas $over menit' : null,
-          b['isOverLimit'] == true ? _red : null,
+          notes.isEmpty ? null : notes.join(' · '),
+          notes.isEmpty ? null : (b['isOverLimit'] == true ? _red : _amber),
         ));
       }
     }
@@ -124,6 +137,7 @@ class TodayCard extends StatelessWidget {
     return [
       _row(Icons.event, 'Jadwal', schedText, schedNote),
       _row(Icons.login, 'Masuk', clockIn.$1, clockIn.$2, color: clockIn.$3),
+      if (slotText != null) _row(Icons.schedule, 'Giliran', slotText, 'istirahat ${slotNote!}', color: slotNote == 'giliran Anda sekarang' ? _green : null),
       _row(
         Icons.free_breakfast_outlined,
         'Istirahat',

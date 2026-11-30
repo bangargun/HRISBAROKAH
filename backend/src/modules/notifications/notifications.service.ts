@@ -30,6 +30,18 @@ const rupiah = (n: number) => `Rp${Math.round(n).toLocaleString('id-ID')}`;
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
   private readonly lastReviewNotice = new Map<string, number>();
+  // Perintah bot dari modul lain (mis. /istirahat): menerima userId akun terhubung, mengembalikan balasan
+  private readonly commands = new Map<string, (userId: string) => Promise<string[]>>();
+
+  registerCommand(command: string, handler: (userId: string) => Promise<string[]>) {
+    this.commands.set(command, handler);
+  }
+
+  /** Apakah pesan bisa dikirim ke akun ini (bot terpasang dan akun terhubung). */
+  async canReach(userId: string) {
+    if (!this.telegram.enabled) return false;
+    return !!(await this.prisma.telegramLink.findFirst({ where: { userId, user: { isActive: true } }, select: { userId: true } }));
+  }
 
   constructor(
     private prisma: PrismaService,
@@ -97,6 +109,16 @@ export class NotificationsService {
     if (command === '/stop') {
       const removed = await this.prisma.telegramLink.deleteMany({ where: { chatId } });
       await this.telegram.send(chatId, removed.count ? 'Notifikasi HRIS dihentikan.' : 'Chat ini belum terhubung ke akun HRIS.');
+      return;
+    }
+    const handler = this.commands.get(command.split('@')[0]);
+    if (handler) {
+      const link = await this.prisma.telegramLink.findUnique({ where: { chatId }, include: { user: { select: { isActive: true } } } });
+      if (!link || !link.user.isActive) {
+        await this.telegram.send(chatId, 'Chat ini belum terhubung ke akun HRIS. Buka aplikasi HRIS → Hubungkan Telegram.');
+        return;
+      }
+      for (const reply of await handler(link.userId)) await this.telegram.send(chatId, reply);
       return;
     }
     await this.telegram.send(

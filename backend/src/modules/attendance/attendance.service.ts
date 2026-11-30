@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { BreakRosterService } from '../breaks/break-roster.service';
 import { AttendanceStatus } from '@prisma/client';
 import { OutletHours, dayTypeFor, holidaysBetween, workWindow } from '../../common/utils/work-hours.util';
 import {
@@ -17,7 +18,10 @@ const LATE_GRACE_MINUTES = Math.max(0, Number(process.env.LATE_GRACE_MINUTES ?? 
 
 @Injectable()
 export class AttendanceService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private roster: BreakRosterService,
+  ) {}
 
   private getTodayDate(): Date {
     return businessToday();
@@ -117,6 +121,8 @@ export class AttendanceService {
         workEndAt: businessDateTime(window.end > window.start ? ymd : addDays(ymd, 1), window.end),
         breakLimitMins: workingOutlet.breakLimitMins,
         lateGraceMins: LATE_GRACE_MINUTES,
+        // Giliran istirahat yang dibagikan cabang hari ini (null = cabang tidak membagi giliran / tidak dijadwalkan)
+        breakSlot: mine ? await this.roster.mySlot(profile.id, workingOutlet.id) : null,
       },
     };
   }

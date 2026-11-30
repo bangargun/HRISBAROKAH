@@ -9,6 +9,7 @@ export const FLAG_LABEL: Record<string, string> = {
   NO_FACE: 'Belum daftar wajah',
   PENDING_REVIEW: 'Menunggu tinjauan',
   BREAK_AUTO_CLOSED: 'Istirahat ditutup otomatis',
+  OUTSIDE_BREAK_ROSTER: 'Istirahat di luar giliran',
 };
 
 /** Penanda yang butuh perhatian HR diberi warna kuning; sisanya netral. */

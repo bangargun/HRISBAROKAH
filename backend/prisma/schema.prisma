@@ -94,23 +94,27 @@ model Outlet {
   manager   EmployeeProfile? @relation("OutletManager", fields: [managerId], references: [id], onDelete: SetNull)
 
   // Jam kerja kru per jenis hari (HH:mm); dipakai menghitung terlambat
-  weekdayWorkStart String         @default("09:00")
-  weekdayWorkEnd   String         @default("17:00")
-  weekendWorkStart String         @default("09:00")
-  weekendWorkEnd   String         @default("17:00")
-  holidayWorkStart String         @default("09:00")
-  holidayWorkEnd   String         @default("17:00")
+  weekdayWorkStart   String         @default("09:00")
+  weekdayWorkEnd     String         @default("17:00")
+  weekendWorkStart   String         @default("09:00")
+  weekendWorkEnd     String         @default("17:00")
+  holidayWorkStart   String         @default("09:00")
+  holidayWorkEnd     String         @default("17:00")
   // Jam buka-tutup untuk tamu per jenis hari (informasi saja)
-  weekdayOpen      String?
-  weekdayClose     String?
-  weekendOpen      String?
-  weekendClose     String?
-  holidayOpen      String?
-  holidayClose     String?
-  breakLimitMins   Int            @default(60)
+  weekdayOpen        String?
+  weekdayClose       String?
+  weekendOpen        String?
+  weekendClose       String?
+  holidayOpen        String?
+  holidayClose       String?
+  breakLimitMins     Int            @default(60)
+  // Jendela istirahat (HH:mm) dan pembagian giliran otomatis; kosong = kru bebas istirahat
+  breakWindowStart   String?
+  breakWindowEnd     String?
+  breakRosterEnabled Boolean        @default(false)
   // Cara absen kru di cabang ini: HP masing-masing atau tablet bersama
   // Tidak dipakai lagi sejak absen HP ditutup (semua cabang absen lewat tablet); dibiarkan agar data lama aman
-  attendanceMode   AttendanceMode @default(MOBILE)
+  attendanceMode     AttendanceMode @default(MOBILE)
 
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -130,6 +134,7 @@ model Outlet {
   legalDocumentsTarget LegalDocument[]           @relation("LegalDocTargetOutlet")
   registrations        EmployeeRegistration[]
   payrollSetting       OutletPayrollSetting?
+  breakRosters         BreakRoster[]
 }
 
 model Department {
@@ -274,6 +279,7 @@ model EmployeeProfile {
   trainingSessions   TrainingSessionParticipant[]
   bankChanges        BankAccountChange[]
   registrations      EmployeeRegistration[]
+  breakRosters       BreakRoster[]
 }
 
 // -------------------------------------------------------------
@@ -350,6 +356,25 @@ model AttendanceBreak {
   totalMinutes  Int?
   isOverLimit   Boolean    @default(false)
   overLimitMins Int        @default(0)
+  // Dimulai di luar giliran istirahat yang dibagikan (lihat BreakRoster)
+  outsideRoster Boolean    @default(false)
+}
+
+// Giliran istirahat kru per hari: dibagi otomatis dari jadwal, bisa dipindah Kepala Cabang/HR
+model BreakRoster {
+  id         String          @id @default(uuid())
+  outletId   String
+  outlet     Outlet          @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  date       DateTime        @db.Date
+  employeeId String
+  employee   EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  startAt    DateTime
+  endAt      DateTime
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@unique([employeeId, date])
+  @@index([outletId, date])
 }
 
 enum FaceCheckKind {

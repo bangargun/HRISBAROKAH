@@ -29,6 +29,7 @@ const MODULE_LABEL: Record<string, string> = {
   coaching: 'Pendampingan',
   'attendance-corrections': 'Koreksi absen',
   'attendance-review': 'Tinjauan absen tablet',
+  'break-roster': 'Giliran istirahat',
   auth: 'Akun & login',
   'daily-reports': 'Laporan harian cabang',
   departments: 'Departemen & jabatan',

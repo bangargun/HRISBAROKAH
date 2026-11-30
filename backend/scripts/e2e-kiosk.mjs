@@ -1089,6 +1089,26 @@ checks.push(['tablet: pengajuan cuti/izin diverifikasi wajah atau PIN; disetujui
   assert.equal(recap.requests[0].startDate, d1);
 }]);
 
+checks.push(['events: istirahat di luar giliran istirahat ditandai, di dalam giliran tidak', async (ctx) => {
+  const { out, dev } = await tabletOutlet(ctx, 'BR');
+  const inside = await enrolledCrew(ctx.admin, out.id);
+  const outside = await enrolledCrew(ctx.admin, out.id);
+  const ymd = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+  const slot = (id, fromMin, toMin) =>
+    sql(`insert into "BreakRoster"(id,"outletId",date,"employeeId","startAt","endAt","updatedAt") values (gen_random_uuid(),'${out.id}','${ymd}','${id}', (now() at time zone 'utc') + interval '${fromMin} minutes', (now() at time zone 'utc') + interval '${toMin} minutes', now())`);
+  slot(inside.id, -30, 30);
+  slot(outside.id, 120, 180);
+  const a = ev(inside.id, 'BREAK_START');
+  const b = ev(outside.id, 'BREAK_START');
+  const r = await postEvents(dev.token, [ev(inside.id, 'CLOCK_IN', { agoMin: 5 }), a, ev(outside.id, 'CLOCK_IN', { agoMin: 5 }), b]);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const flagOf = (id) => sql(`select b."outsideRoster" from "AttendanceBreak" b join "Attendance" t on t.id=b."attendanceId" where t."employeeId"='${id}'`);
+  assert.deepEqual([flagOf(inside.id), flagOf(outside.id)], ['f', 't']);
+  assert.ok(!eventRow(a.id).includes('OUTSIDE_BREAK_ROSTER'));
+  assert.ok(eventRow(b.id).includes('OUTSIDE_BREAK_ROSTER'));
+  assert.ok(eventRow(b.id).startsWith('APPLIED'), 'hanya informasi, tidak perlu ditinjau');
+}]);
+
 // ---------- runner ----------
 const isMain = import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {

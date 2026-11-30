@@ -3,6 +3,7 @@ import { UserRole } from '@prisma/client';
 import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateOutletDto, UpdateOutletDto } from './outlets.dto';
+import { assertBreakWindow } from '../breaks/break-roster.util';
 
 @Injectable()
 export class OutletsService {
@@ -59,6 +60,7 @@ export class OutletsService {
     }
 
     this.assertHours(dto);
+    assertBreakWindow({ breakLimitMins: 60, ...dto });
     // Cabang baru belum punya karyawan, jadi Kepala Cabang dipilih setelah karyawannya didaftarkan
     if (dto.managerId) throw new BadRequestException('Pilih Kepala Cabang setelah karyawannya terdaftar di cabang ini');
 
@@ -71,6 +73,7 @@ export class OutletsService {
   async update(actor: AuthUser, id: string, dto: UpdateOutletDto) {
     const current = await this.getOrThrow(id);
     this.assertHours({ ...current, ...dto });
+    assertBreakWindow({ ...current, ...dto });
     if (dto.managerId) await this.assertManager(id, dto.managerId);
     // Status aktif mengikuti aturan hapus (DELETE): hanya Super Admin dan HR
     if (dto.isActive !== undefined && actor.role !== UserRole.SUPER_ADMIN && actor.role !== UserRole.HR_ADMIN) {

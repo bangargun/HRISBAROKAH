@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { OutletsModule } from './modules/outlets/outlets.module';
+import { BreaksModule } from './modules/breaks/breaks.module';
 import { EmployeesModule } from './modules/employees/employees.module';
 import { AttendanceModule } from './modules/attendance/attendance.module';
 import { RequestsModule } from './modules/requests/requests.module';
@@ -60,6 +61,7 @@ import { StripSecretsInterceptor } from './common/interceptors/strip-secrets.int
     ReligionModule,
     KnowledgeModule,
     InboxModule,
+    BreaksModule,
   ],
   controllers: [],
   providers: [{ provide: APP_INTERCEPTOR, useClass: StripSecretsInterceptor }],

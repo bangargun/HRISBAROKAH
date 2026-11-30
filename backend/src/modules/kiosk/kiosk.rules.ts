@@ -14,6 +14,8 @@ export const FLAG_NO_FACE = 'NO_FACE';
 export const FLAG_PENDING_REVIEW = 'PENDING_REVIEW';
 // Pulang saat istirahat belum selesai: istirahat ditutup otomatis pada jam pulang
 export const FLAG_BREAK_AUTO_CLOSED = 'BREAK_AUTO_CLOSED';
+// Istirahat dimulai di luar giliran yang dibagikan cabang (informasi, tidak perlu ditinjau)
+export const FLAG_OUTSIDE_BREAK_ROSTER = 'OUTSIDE_BREAK_ROSTER';
 
 // Alasan penolakan urutan kejadian
 export const REASON_ALREADY_CLOCKED_IN = 'Sudah absen masuk';

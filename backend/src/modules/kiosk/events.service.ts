@@ -1,4 +1,5 @@
 import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BreakRosterService } from '../breaks/break-roster.service';
 import { AttendanceEventStatus, AttendanceSource, KioskEventType, KioskMethod, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { rm } from 'fs/promises';
@@ -15,6 +16,7 @@ import { KioskEventDto, KioskEventsDto } from './kiosk.dto';
 import {
   DayState,
   FLAG_BREAK_AUTO_CLOSED,
+  FLAG_OUTSIDE_BREAK_ROSTER,
   FLAG_CLOCK_CHANGED,
   FLAG_FACE_REVIEW,
   FLAG_GUEST,
@@ -335,7 +337,13 @@ export class EventsService {
       const open = row!;
       attendanceId = open.id;
       if (e.type === KioskEventType.BREAK_START) {
-        await tx.attendanceBreak.create({ data: { attendanceId, startBreak: effective } });
+        const slot = await tx.breakRoster.findUnique({
+          where: { employeeId_date: { employeeId: e.employeeId, date: toDateOnly(dateYmd) } },
+          select: { startAt: true, endAt: true },
+        });
+        const outsideRoster = BreakRosterService.outside(slot, effective);
+        if (outsideRoster) flags.add(FLAG_OUTSIDE_BREAK_ROSTER);
+        await tx.attendanceBreak.create({ data: { attendanceId, startBreak: effective, outsideRoster } });
       }
       if (e.type === KioskEventType.BREAK_END || closeBreakAt) {
         await this.closeBreak(tx, openBreak!, effective, open.outlet.breakLimitMins);

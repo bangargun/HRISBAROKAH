@@ -155,13 +155,22 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
                 ? Colors.blue
                 : Colors.green;
     final date = DateTime.parse((r['date'] as String).substring(0, 10));
+    final breaks = ((r['breaks'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final outside = breaks.where((b) => b['outsideRoster'] == true).length;
+    final over = breaks.where((b) => b['isOverLimit'] == true).length;
+    final notes = [
+      if (outside > 0) 'istirahat di luar giliran',
+      if (over > 0) 'istirahat lewat batas',
+    ];
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       elevation: 0,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Colors.grey.shade200)),
       child: ListTile(
         title: Text(DateFormat('EEEE, d MMM', 'id_ID').format(date), style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text('Masuk ${_time(r['clockInTime'])} · Pulang ${_time(r['clockOutTime'])}'),
+        subtitle: Text(
+          'Masuk ${_time(r['clockInTime'])} · Pulang ${_time(r['clockOutTime'])}${notes.isEmpty ? '' : '\n${notes.join(' · ')}'}',
+        ),
         trailing: Text(
           lateMin > 0 ? 'Terlambat\n$lateMin menit' : _statusLabel[status] ?? status,
           textAlign: TextAlign.right,

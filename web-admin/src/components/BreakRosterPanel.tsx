@@ -1,0 +1,232 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { Coffee, Loader2, RefreshCw, Send, Shuffle } from 'lucide-react';
+import { apiFetch } from '@/lib/api';
+import Dialog from '@/components/Dialog';
+
+interface RosterCrew {
+  employeeId: string;
+  fullName: string;
+  position: string;
+}
+interface RosterSlot {
+  start: string;
+  end: string;
+  crew: RosterCrew[];
+}
+export interface RosterView {
+  outletId: string;
+  outletName: string;
+  date: string;
+  enabled: boolean;
+  durationMins: number;
+  window: { start: string; end: string } | null;
+  scheduleMissing: boolean;
+  slots: RosterSlot[];
+}
+
+/** Tanggal hari ini di zona waktu bisnis (WIB), YYYY-MM-DD. */
+export const todayWib = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+
+function SlotList({ view, onMove, busy }: { view: RosterView; onMove?: (employeeId: string, start: string) => void; busy?: boolean }) {
+  if (view.scheduleMissing) {
+    return <p className="alert-warning">Jadwal kru tanggal ini belum dibuat, jadi giliran belum bisa dibagi.</p>;
+  }
+  const total = view.slots.reduce((n, s) => n + s.crew.length, 0);
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-slate-500">
+        {total} kru dijadwalkan · {view.slots.length} giliran · {view.durationMins} menit per kru
+      </p>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {view.slots.map((s) => (
+          <div key={s.start} className="rounded-lg border border-slate-200 p-3">
+            <p className="flex items-center justify-between font-semibold tabular-nums text-slate-900">
+              <span>{s.start}–{s.end}</span>
+              <span className="text-xs font-normal text-slate-500">{s.crew.length} orang</span>
+            </p>
+            {s.crew.length === 0 ? (
+              <p className="mt-1 text-xs text-slate-400">Kosong</p>
+            ) : (
+              <ul className="mt-1 space-y-1">
+                {s.crew.map((c) => (
+                  <li key={c.employeeId} className="flex items-center justify-between gap-2 text-sm">
+                    <span className="min-w-0">
+                      <span className="block truncate text-slate-800">{c.fullName}</span>
+                      <span className="block text-xs text-slate-500">{c.position}</span>
+                    </span>
+                    {onMove && (
+                      <select
+                        aria-label={`Pindahkan ${c.fullName} ke giliran`}
+                        value={s.start}
+                        disabled={busy}
+                        onChange={(e) => onMove(c.employeeId, e.target.value)}
+                        className="input w-auto px-1.5 py-1 text-xs tabular-nums"
+                      >
+                        {view.slots.map((o) => (
+                          <option key={o.start} value={o.start}>{o.start}</option>
+                        ))}
+                      </select>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Simulasi di form cabang: memakai isian yang belum disimpan, tidak menyimpan apa pun. */
+export function BreakSimulation({
+  outletId,
+  settings,
+}: {
+  outletId: string;
+  settings: { breakWindowStart: string; breakWindowEnd: string; breakLimitMins: string };
+}) {
+  const [date, setDate] = useState(todayWib());
+  const [view, setView] = useState<RosterView | null>(null);
+  const [busy, setBusy] = useState<'sim' | 'tg' | null>(null);
+  const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const ready = !!settings.breakWindowStart && !!settings.breakWindowEnd && Number(settings.breakLimitMins) > 0;
+  const body = () =>
+    JSON.stringify({
+      date,
+      breakWindowStart: settings.breakWindowStart,
+      breakWindowEnd: settings.breakWindowEnd,
+      breakLimitMins: Number(settings.breakLimitMins),
+    });
+
+  async function simulate() {
+    setBusy('sim');
+    setMessage(null);
+    try {
+      setView(await apiFetch<RosterView>(`/break-roster/${outletId}/simulate`, { method: 'POST', body: body() }));
+    } catch (e) {
+      setView(null);
+      setMessage({ kind: 'error', text: (e as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function sendTelegram() {
+    setBusy('tg');
+    setMessage(null);
+    try {
+      const r = await apiFetch<{ sent: boolean; reason?: string }>(`/break-roster/${outletId}/simulate/telegram`, { method: 'POST', body: body() });
+      setMessage(r.sent ? { kind: 'ok', text: 'Contoh pesan terkirim ke Telegram Anda (tidak dikirim ke kru).' } : { kind: 'error', text: r.reason ?? 'Tidak terkirim.' });
+    } catch (e) {
+      setMessage({ kind: 'error', text: (e as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className="space-y-3 rounded-lg bg-slate-50 p-3">
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="block space-y-1">
+          <span className="text-xs font-medium text-slate-700">Simulasikan untuk tanggal</span>
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input px-2 py-1.5" />
+        </label>
+        <button type="button" disabled={!ready || !!busy} onClick={simulate} className="btn btn-sm btn-secondary">
+          {busy === 'sim' ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Shuffle className="h-3.5 w-3.5" aria-hidden />} Simulasi
+        </button>
+        <button type="button" disabled={!ready || !!busy} onClick={sendTelegram} className="btn btn-sm btn-secondary">
+          {busy === 'tg' ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Send className="h-3.5 w-3.5" aria-hidden />} Kirim contoh ke Telegram saya
+        </button>
+      </div>
+      {!ready && <p className="text-xs text-slate-500">Isi jam mulai, jam selesai dan durasi istirahat untuk mencoba simulasi.</p>}
+      {message && <p role={message.kind === 'error' ? 'alert' : 'status'} className={message.kind === 'error' ? 'alert-error' : 'alert-success'}>{message.text}</p>}
+      {view && <SlotList view={view} />}
+      {view && <p className="text-xs text-slate-500">Simulasi tidak disimpan. Giliran sebenarnya dibagi otomatis setiap pagi pukul 07.00 setelah pengaturan disimpan.</p>}
+    </div>
+  );
+}
+
+/** Giliran istirahat tersimpan: lihat per tanggal, pindahkan kru, bagi ulang. */
+export function BreakRosterDialog({ outlet, onClose }: { outlet: { id: string; name: string }; onClose: () => void }) {
+  const [date, setDate] = useState(todayWib());
+  const [view, setView] = useState<RosterView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const past = date < todayWib();
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      setView(await apiFetch<RosterView>(`/break-roster/${outlet.id}?date=${date}`));
+    } catch (e) {
+      setView(null);
+      setError((e as Error).message);
+    }
+  }, [outlet.id, date]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function run(task: () => Promise<RosterView>) {
+    setBusy(true);
+    setError(null);
+    try {
+      setView(await task());
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const move = (employeeId: string, start: string) =>
+    run(() => apiFetch<RosterView>(`/break-roster/${outlet.id}/move`, { method: 'PUT', body: JSON.stringify({ date, employeeId, start }) }));
+  const regenerate = () =>
+    run(() => apiFetch<RosterView>(`/break-roster/${outlet.id}/regenerate`, { method: 'POST', body: JSON.stringify({ date }) }));
+
+  return (
+    <Dialog wide title={`Giliran istirahat · ${outlet.name}`} onClose={onClose}>
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="block space-y-1">
+            <span className="text-xs font-medium text-slate-700">Tanggal</span>
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input px-2 py-1.5" />
+          </label>
+          <button type="button" onClick={load} disabled={busy} className="btn btn-sm btn-ghost">
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden /> Muat ulang
+          </button>
+          {view?.enabled && !past && !view.scheduleMissing && (
+            <button type="button" onClick={regenerate} disabled={busy} className="btn btn-sm btn-secondary">
+              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Shuffle className="h-3.5 w-3.5" aria-hidden />} Bagi ulang
+            </button>
+          )}
+        </div>
+        {error && <p role="alert" className="alert-error">{error}</p>}
+        {view && !view.enabled && view.slots.length === 0 && (
+          <p className="alert-warning">
+            Pembagian giliran istirahat belum aktif di cabang ini. Atur jendela istirahat dan aktifkan lewat tombol Ubah cabang.
+          </p>
+        )}
+        {view && (view.enabled || view.slots.length > 0) && (
+          <>
+            {view.window && (
+              <p className="flex items-center gap-1.5 text-sm text-slate-700">
+                <Coffee className="h-4 w-4 text-slate-500" aria-hidden />
+                Jendela istirahat {view.window.start}–{view.window.end}
+              </p>
+            )}
+            <SlotList view={view} onMove={past ? undefined : move} busy={busy} />
+            <p className="text-xs text-slate-500">
+              Giliran dikirim setiap pagi pukul 07.00 ke Kepala Cabang dan ke kru (kotak masuk aplikasi kru dan Telegram). Kru yang dipindah atau
+              terdampak bagi ulang hari ini langsung diberi tahu. Ketik /istirahat di bot Telegram untuk melihat giliran kapan saja.
+            </p>
+          </>
+        )}
+      </div>
+    </Dialog>
+  );
+}

@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Edit2, ExternalLink, Loader2, Plus, RefreshCw, Wallet } from 'lucide-react';
+import { Coffee, Edit2, ExternalLink, Loader2, Plus, RefreshCw, Wallet } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
 import HolidayList from '@/components/HolidayList';
 import OutletDevicesPanel from '@/components/OutletDevicesPanel';
 import PayrollSettingsModule from '@/components/PayrollSettingsModule';
+import { BreakRosterDialog, BreakSimulation } from '@/components/BreakRosterPanel';
 
 type DayKey = 'weekday' | 'weekend' | 'holiday';
 
@@ -37,6 +38,9 @@ interface Outlet {
   holidayOpen: string | null;
   holidayClose: string | null;
   breakLimitMins: number;
+  breakWindowStart: string | null;
+  breakWindowEnd: string | null;
+  breakRosterEnabled: boolean;
   payrollCutoffDay: number;
   paydayDay: number;
   isActive: boolean;
@@ -48,7 +52,7 @@ type OutletForm = { id?: string } & Record<
   | 'code' | 'name' | 'brand' | 'city' | 'address' | 'managerId'
   | 'weekdayWorkStart' | 'weekdayWorkEnd' | 'weekendWorkStart' | 'weekendWorkEnd' | 'holidayWorkStart' | 'holidayWorkEnd'
   | 'weekdayOpen' | 'weekdayClose' | 'weekendOpen' | 'weekendClose' | 'holidayOpen' | 'holidayClose'
-  | 'breakLimitMins' | 'latitude' | 'longitude' | 'geofenceRadius' | 'wifiBssid' | 'payrollCutoffDay' | 'paydayDay',
+  | 'breakLimitMins' | 'breakWindowStart' | 'breakWindowEnd' | 'breakRosterEnabled' | 'latitude' | 'longitude' | 'geofenceRadius' | 'wifiBssid' | 'payrollCutoffDay' | 'paydayDay',
   string
 >;
 
@@ -62,6 +66,8 @@ interface ManagerOption {
 const CREATORS = ['SUPER_ADMIN', 'HR_ADMIN'];
 const EDITORS = ['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER'];
 const STATUS_CHANGERS = ['SUPER_ADMIN', 'HR_ADMIN'];
+// Giliran istirahat: sama dengan @Roles BreakRosterController (Kepala Cabang hanya cabangnya)
+const ROSTER_MANAGERS = ['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'];
 // Angka gaji bersifat rahasia: sama dengan @Roles PayrollController
 const PAYROLL_EDITORS = ['SUPER_ADMIN', 'HR_ADMIN', 'FINANCE_ADMIN'];
 
@@ -81,7 +87,7 @@ const EMPTY_FORM: OutletForm = {
   weekdayOpen: '10:00', weekdayClose: '22:00',
   weekendOpen: '10:00', weekendClose: '23:00',
   holidayOpen: '10:00', holidayClose: '23:00',
-  breakLimitMins: '60', latitude: '', longitude: '', geofenceRadius: '50', wifiBssid: '',
+  breakLimitMins: '60', breakWindowStart: '', breakWindowEnd: '', breakRosterEnabled: 'false', latitude: '', longitude: '', geofenceRadius: '50', wifiBssid: '',
   payrollCutoffDay: '31', paydayDay: '1',
 };
 
@@ -95,7 +101,8 @@ function toForm(o: Outlet): OutletForm {
     weekdayOpen: s(o.weekdayOpen), weekdayClose: s(o.weekdayClose),
     weekendOpen: s(o.weekendOpen), weekendClose: s(o.weekendClose),
     holidayOpen: s(o.holidayOpen), holidayClose: s(o.holidayClose),
-    breakLimitMins: s(o.breakLimitMins), latitude: s(o.latitude), longitude: s(o.longitude),
+    breakLimitMins: s(o.breakLimitMins), breakWindowStart: s(o.breakWindowStart), breakWindowEnd: s(o.breakWindowEnd),
+    breakRosterEnabled: String(o.breakRosterEnabled), latitude: s(o.latitude), longitude: s(o.longitude),
     geofenceRadius: s(o.geofenceRadius), wifiBssid: s(o.wifiBssid),
     payrollCutoffDay: s(o.payrollCutoffDay), paydayDay: s(o.paydayDay),
   };
@@ -109,7 +116,9 @@ export default function OutletMasterModule() {
   const canEdit = EDITORS.includes(role);
   const canChangeStatus = STATUS_CHANGERS.includes(role);
   const canSetPayroll = PAYROLL_EDITORS.includes(role);
+  const canRoster = ROSTER_MANAGERS.includes(role);
   const [payrollOf, setPayrollOf] = useState<Outlet | null>(null);
+  const [rosterOf, setRosterOf] = useState<Outlet | null>(null);
 
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [loading, setLoading] = useState(true);
@@ -143,6 +152,9 @@ export default function OutletMasterModule() {
       longitude: Number(f.longitude),
       geofenceRadius: Number(f.geofenceRadius),
       breakLimitMins: Number(f.breakLimitMins),
+      breakWindowStart: f.breakWindowStart || null,
+      breakWindowEnd: f.breakWindowEnd || null,
+      breakRosterEnabled: f.breakRosterEnabled === 'true',
       payrollCutoffDay: Number(f.payrollCutoffDay),
       paydayDay: Number(f.paydayDay),
     };
@@ -244,7 +256,7 @@ export default function OutletMasterModule() {
                   <th scope="col" className="px-4 py-3">Gaji</th>
                   <th scope="col" className="px-4 py-3 text-right">Karyawan</th>
                   <th scope="col" className="px-4 py-3">Status</th>
-                  {canEdit && <th scope="col" className="px-4 py-3 text-right">Aksi</th>}
+                  {(canEdit || canRoster) && <th scope="col" className="px-4 py-3 text-right">Aksi</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 align-top">
@@ -281,7 +293,11 @@ export default function OutletMasterModule() {
                           </p>
                         );
                       })}
-                      <p className="text-slate-500">Istirahat maks. {o.breakLimitMins} menit</p>
+                      <p className="text-slate-500">
+                        Istirahat {o.breakLimitMins} menit
+                        {o.breakWindowStart && o.breakWindowEnd && <> · {o.breakWindowStart}–{o.breakWindowEnd}</>}
+                        {o.breakRosterEnabled && <> · giliran otomatis</>}
+                      </p>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
                       <p>Tutup buku {dayOfMonth(o.payrollCutoffDay)}</p>
@@ -297,9 +313,15 @@ export default function OutletMasterModule() {
                         {o.isActive ? 'Aktif' : 'Nonaktif'}
                       </span>
                     </td>
-                    {canEdit && (
+                    {(canEdit || canRoster) && (
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-1.5">
+                          {canRoster && (
+                            <button type="button" onClick={() => setRosterOf(o)} className="btn btn-sm btn-secondary">
+                              <Coffee className="h-3.5 w-3.5" aria-hidden /> Istirahat
+                            </button>
+                          )}
+                          {canEdit && (
                           <button
                             type="button"
                             onClick={() => {
@@ -310,6 +332,7 @@ export default function OutletMasterModule() {
                           >
                             <Edit2 className="h-3.5 w-3.5" aria-hidden /> Ubah
                           </button>
+                          )}
                           {canSetPayroll && (
                             <button type="button" onClick={() => setPayrollOf(o)} className="btn btn-sm btn-secondary">
                               <Wallet className="h-3.5 w-3.5" aria-hidden /> Gaji
@@ -342,6 +365,8 @@ export default function OutletMasterModule() {
           <PayrollSettingsModule outletId={payrollOf.id} />
         </Dialog>
       )}
+
+      {rosterOf && <BreakRosterDialog outlet={rosterOf} onClose={() => setRosterOf(null)} />}
 
       {form && <OutletFormDialog initial={form} onCancel={() => setForm(null)} onSave={save} />}
 
@@ -545,11 +570,45 @@ function OutletFormDialog({
                 </tbody>
               </table>
             </div>
-            <label className="block max-w-xs space-y-1">
-              <span className="font-medium text-slate-700">Batas istirahat (menit)</span>
-              <input required type="number" min={0} max={240} value={data.breakLimitMins} onChange={set('breakLimitMins')} className={field} />
-            </label>
             <p className="text-xs text-slate-500">Jam kerja dipakai menghitung terlambat. Jam buka tamu hanya informasi dan boleh dikosongkan.</p>
+          </div>
+
+          <div className={section}>
+            <p className={heading}>Istirahat</p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="block space-y-1">
+                <span className="font-medium text-slate-700">Durasi istirahat (menit)</span>
+                <input required type="number" min={0} max={240} value={data.breakLimitMins} onChange={set('breakLimitMins')} className={field} />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-medium text-slate-700">Istirahat boleh mulai</span>
+                <input type="time" value={data.breakWindowStart} onChange={set('breakWindowStart')} className={time} />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-medium text-slate-700">Istirahat harus selesai</span>
+                <input type="time" value={data.breakWindowEnd} onChange={set('breakWindowEnd')} className={time} />
+              </label>
+            </div>
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                checked={data.breakRosterEnabled === 'true'}
+                onChange={(e) => setData({ ...data, breakRosterEnabled: String(e.target.checked) })}
+                className="mt-1"
+              />
+              <span>
+                <span className="font-medium text-slate-700">Bagi giliran istirahat otomatis</span>
+                <span className="block text-xs text-slate-500">
+                  Kru yang dijadwalkan masuk dibagi rata ke giliran sepanjang durasi di dalam jendela istirahat, jabatan yang sama disebar, dan
+                  urutannya bergeser setiap hari. Bila mati, kru bebas istirahat kapan saja seperti sekarang.
+                </span>
+              </span>
+            </label>
+            {isEdit && initial.id ? (
+              <BreakSimulation outletId={initial.id} settings={data} />
+            ) : (
+              <p className="text-xs text-slate-500">Simulasi giliran tersedia setelah cabang disimpan dan jadwal kru dibuat.</p>
+            )}
           </div>
 
           <div className={section}>

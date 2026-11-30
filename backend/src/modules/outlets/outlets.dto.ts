@@ -76,6 +76,13 @@ class OutletFieldsDto {
   @IsOptional()
   breakLimitMins?: number;
 
+  @Transform(emptyToNull) @ValidateIf((_, v) => v !== null && v !== undefined) @Matches(HH_MM, { message: HH_MM_MESSAGE }) @IsOptional() breakWindowStart?: string | null;
+  @Transform(emptyToNull) @ValidateIf((_, v) => v !== null && v !== undefined) @Matches(HH_MM, { message: HH_MM_MESSAGE }) @IsOptional() breakWindowEnd?: string | null;
+
+  @IsBoolean()
+  @IsOptional()
+  breakRosterEnabled?: boolean;
+
   @IsInt()
   @Min(1, { message: 'Tanggal tutup buku 1-31' })
   @Max(31, { message: 'Tanggal tutup buku 1-31' })
