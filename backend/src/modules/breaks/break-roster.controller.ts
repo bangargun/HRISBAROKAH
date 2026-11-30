@@ -9,7 +9,7 @@ import { AuthUser } from '../../common/utils/outlet-scope.util';
 import { BreakRosterService } from './break-roster.service';
 import { MoveRosterDto, RosterDateDto, SimulateRosterDto } from './break-roster.dto';
 
-/** Giliran istirahat cabang: dilihat dan diatur Kepala Cabang (cabangnya), Area Manager, HR, Super Admin. */
+/** Giliran istirahat cabang: dilihat dan diatur Kepala Cabang (cabangnya), Supervisor, HR, Super Admin. */
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER)
 @Controller('break-roster')

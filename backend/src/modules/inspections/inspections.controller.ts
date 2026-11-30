@@ -7,7 +7,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { InspectionsService } from './inspections.service';
 import { InspectionResultDto, ScheduleInspectionDto } from './inspections.dto';
 
-// Supervisor = Area Manager; HR dan Super Admin juga bisa. Kepala cabang hanya melihat hasil cabangnya.
+// Supervisor (peran AREA_MANAGER); HR dan Super Admin juga bisa. Kepala cabang hanya melihat hasil cabangnya.
 const AUDITORS = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.AREA_MANAGER];
 
 @UseGuards(JwtAuthGuard, RolesGuard)

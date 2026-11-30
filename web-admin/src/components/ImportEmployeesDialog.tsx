@@ -76,9 +76,9 @@ const colOf = (key: ColumnKey) => COLUMNS.findIndex((c) => c.key === key) + 1;
 /** Judul tanpa tanda * dan keterangan dalam kurung, huruf kecil: "Nama lengkap *" → "nama lengkap". */
 const headerKey = (h: string) => h.replace(/\(.*?\)/g, '').replace(/\*/g, '').trim().toLowerCase();
 const HEADER_TO_KEY = new Map(COLUMNS.map((c) => [headerKey(c.header), c.key]));
-const ROLE_LABELS = ['Kru', 'Kepala Cabang', 'Area Manager', 'Admin HR', 'Admin Keuangan', 'Super Admin'];
+const ROLE_LABELS = ['Kru', 'Kepala Cabang', 'Supervisor', 'Admin HR', 'Admin Keuangan', 'Super Admin'];
 const ROLE_OF: Record<string, string> = {
-  EMPLOYEE: 'Kru', STORE_MANAGER: 'Kepala Cabang', AREA_MANAGER: 'Area Manager',
+  EMPLOYEE: 'Kru', STORE_MANAGER: 'Kepala Cabang', AREA_MANAGER: 'Supervisor',
   HR_ADMIN: 'Admin HR', FINANCE_ADMIN: 'Admin Keuangan', SUPER_ADMIN: 'Super Admin',
 };
 const STATUS_LABELS = ['Masa percobaan', 'Kontrak', 'Tetap', 'Harian', 'Magang'];

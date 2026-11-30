@@ -16,7 +16,7 @@ const COLUMNS: { key: Role | 'TABLET'; label: string }[] = [
   { key: 'SUPER_ADMIN', label: 'Super Admin' },
   { key: 'HR_ADMIN', label: 'HR' },
   { key: 'FINANCE_ADMIN', label: 'Keuangan' },
-  { key: 'AREA_MANAGER', label: 'Area Manager' },
+  { key: 'AREA_MANAGER', label: 'Supervisor' },
   { key: 'STORE_MANAGER', label: 'Kepala Cabang' },
   { key: 'EMPLOYEE', label: 'Kru (HP)' },
   { key: 'TABLET', label: 'Tablet cabang' },

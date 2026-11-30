@@ -81,6 +81,6 @@ export const ROLE_LABEL: Record<string, string> = {
   SUPER_ADMIN: 'Super Admin',
   HR_ADMIN: 'Admin HR',
   FINANCE_ADMIN: 'Admin Keuangan',
-  AREA_MANAGER: 'Area Manager',
+  AREA_MANAGER: 'Supervisor',
   STORE_MANAGER: 'Kepala Cabang',
 };

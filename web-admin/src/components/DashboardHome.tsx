@@ -391,7 +391,7 @@ export default function DashboardHome({ requests, onOpen }: Props) {
           </div>
         ) : (
           <section className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
-            Data presensi harian hanya tersedia untuk HR, Area Manager dan Kepala Cabang.
+            Data presensi harian hanya tersedia untuk HR, Supervisor dan Kepala Cabang.
           </section>
         )}
       </div>

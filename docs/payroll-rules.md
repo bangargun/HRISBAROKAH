@@ -69,7 +69,7 @@ Gaji bersih = (gaji pokok + uang makan + tunjangan masa kerja) − (hari tanpa g
 2. **Finalkan**: draf dikunci. Saat itu juga cicilan kasbon dicatat dan sisa kasbon berkurang. Gaji yang sudah final tidak bisa dihitung ulang.
 3. **Tandai dibayar**: Finance menandai gaji periode itu sudah ditransfer.
 
-Yang bisa melihat dan menjalankan penggajian: Super Admin, Admin HR dan Admin Keuangan. Kepala Cabang dan Area Manager tidak.
+Yang bisa melihat dan menjalankan penggajian: Super Admin, Admin HR dan Admin Keuangan. Kepala Cabang dan Supervisor tidak.
 
 ## Belum termasuk
 
