@@ -274,6 +274,28 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
     return { sent: true };
   }
 
+  /**
+   * Jadwal istirahat hari ini untuk tablet cabang: sesi beserta kru, jam mulai/selesai dalam ISO.
+   * null bila cabang tidak membagi giliran (kru bebas istirahat).
+   */
+  async forTablet(outletId: string) {
+    const ymd = businessDateString();
+    const outlet = await this.prisma.outlet.findUnique({ where: { id: outletId } });
+    if (!outlet || !this.settingsOf(outlet).active) return null;
+    const v = await this.view(outlet, ymd, true);
+    return {
+      date: ymd,
+      durationMins: v.durationMins,
+      sessions: v.slots.map((s) => ({
+        start: s.start,
+        end: s.end,
+        startAt: businessDateTime(ymd, s.start).toISOString(),
+        endAt: businessDateTime(ymd, s.end).toISOString(),
+        crew: s.crew.map((c) => ({ employeeId: c.employeeId, fullName: c.fullName })),
+      })),
+    };
+  }
+
   /** Giliran sendiri hari ini untuk aplikasi kru (null bila cabang tidak membagi giliran). */
   async mySlot(employeeId: string, outletId: string) {
     const ymd = businessDateString();

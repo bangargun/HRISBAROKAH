@@ -53,6 +53,14 @@ export interface BootstrapRecapDay {
   workMinutes: number;
 }
 
+export interface BreakSession {
+  start: string; // HH:mm
+  end: string;
+  startAt: string; // ISO
+  endAt: string;
+  crew: { employeeId: string; fullName: string }[];
+}
+
 export interface BootstrapPayload {
   serverTime: string;
   matchThreshold: number;
@@ -60,6 +68,8 @@ export interface BootstrapPayload {
   holidays: string[];
   // Pengumuman HR di teks berjalan (bootstrap lama tanpa field ini dianggap kosong)
   ticker?: string[];
+  // Jadwal istirahat hari ini; null / tidak ada (bootstrap lama) = kru bebas istirahat
+  breakRoster?: { date: string; durationMins: number; sessions: BreakSession[] } | null;
   roster: BootstrapRosterEntry[];
   directory: { employeeId: string; fullName: string; homeOutletName: string }[];
   today: BootstrapTodayRow[];

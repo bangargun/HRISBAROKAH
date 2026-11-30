@@ -9,12 +9,13 @@ import { ReviewController } from './review.controller';
 import { ReviewService } from './review.service';
 import { AttendanceModule } from '../attendance/attendance.module';
 import { RequestsModule } from '../requests/requests.module';
+import { BreaksModule } from '../breaks/breaks.module';
 import { KioskRequestsService } from './requests.service';
 import { MonitorController } from './monitor.controller';
 import { MonitorService } from './monitor.service';
 
 @Module({
-  imports: [AttendanceModule, RequestsModule],
+  imports: [AttendanceModule, RequestsModule, BreaksModule],
   controllers: [DevicesController, KioskController, ReviewController, MonitorController],
   providers: [DevicesService, DeviceAuthGuard, BootstrapService, EventsService, ReviewService, KioskRequestsService, MonitorService],
   exports: [DevicesService, DeviceAuthGuard],

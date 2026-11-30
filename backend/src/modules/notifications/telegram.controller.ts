@@ -11,6 +11,11 @@ import { TelegramClient } from './telegram.client';
 
 interface TelegramUpdate {
   message?: { text?: string; chat?: { id: number | string; type?: string }; from?: { username?: string } };
+  callback_query?: {
+    id: string;
+    data?: string;
+    message?: { message_id: number; chat?: { id: number | string; type?: string } };
+  };
 }
 
 /** Webhook bot Telegram: hanya menerima permintaan yang membawa secret token webhook. */
@@ -33,6 +38,10 @@ export class TelegramWebhookController {
     // Hanya chat pribadi: grup tidak boleh menerima data karyawan
     if (msg?.text && msg.chat?.id !== undefined && (msg.chat.type ?? 'private') === 'private') {
       await this.notifications.handleIncoming(String(msg.chat.id), msg.text, msg.from?.username);
+    }
+    const cb = update?.callback_query;
+    if (cb?.id && cb.data && cb.message?.chat?.id !== undefined && (cb.message.chat.type ?? 'private') === 'private') {
+      await this.notifications.handleCallback(cb.id, String(cb.message.chat.id), cb.message.message_id, cb.data);
     }
     return { ok: true };
   }

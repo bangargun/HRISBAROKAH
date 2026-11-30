@@ -31,10 +31,31 @@ export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
   private readonly lastReviewNotice = new Map<string, number>();
   // Perintah bot dari modul lain (mis. /istirahat): menerima userId akun terhubung, mengembalikan balasan
-  private readonly commands = new Map<string, (userId: string) => Promise<string[]>>();
+  // (boleh kosong bila handler sudah mengirim pesannya sendiri, mis. menu bertombol)
+  private readonly commands = new Map<string, (userId: string, chatId: string) => Promise<string[]>>();
+  // Tombol menu bot: satu penangan untuk semua callback (lihat modul bot)
+  private callbackHandler?: (ctx: { userId: string; chatId: string; messageId: number; data: string }) => Promise<string | void>;
 
-  registerCommand(command: string, handler: (userId: string) => Promise<string[]>) {
+  registerCommand(command: string, handler: (userId: string, chatId: string) => Promise<string[]>) {
     this.commands.set(command, handler);
+  }
+
+  registerCallbackHandler(handler: NonNullable<NotificationsService['callbackHandler']>) {
+    this.callbackHandler = handler;
+  }
+
+  /** Tombol ditekan di chat pribadi yang terhubung. Selalu menjawab callback agar tombol berhenti berputar. */
+  async handleCallback(callbackId: string, chatId: string, messageId: number, data: string) {
+    let notice: string | undefined | void;
+    try {
+      const link = await this.prisma.telegramLink.findUnique({ where: { chatId }, include: { user: { select: { isActive: true } } } });
+      if (!link || !link.user.isActive) notice = 'Chat ini belum terhubung ke akun HRIS.';
+      else if (this.callbackHandler) notice = (await this.callbackHandler({ userId: link.userId, chatId, messageId, data })) || undefined;
+    } catch (err) {
+      this.logger.warn(`Tombol bot gagal: ${(err as Error).message}`);
+      notice = (err as { response?: { message?: string } }).response?.message ?? 'Terjadi kesalahan, coba lagi.';
+    }
+    await this.telegram.answerCallback(callbackId, notice || undefined);
   }
 
   /** Apakah pesan bisa dikirim ke akun ini (bot terpasang dan akun terhubung). */
@@ -103,7 +124,7 @@ export class NotificationsService {
         this.prisma.telegramLink.create({ data: { userId: found.userId, chatId, telegramUsername: telegramUsername ?? null } }),
       ]);
       const name = found.user.profile?.fullName ?? found.user.username;
-      await this.telegram.send(chatId, `✅ Terhubung sebagai ${name}. Notifikasi HRIS akan dikirim ke sini. Ketik /stop untuk berhenti.`);
+      await this.telegram.send(chatId, `✅ Terhubung sebagai ${name}. Notifikasi HRIS akan dikirim ke sini. Ketik /menu untuk laporan cabang, /istirahat untuk giliran istirahat, /stop untuk berhenti.`);
       return;
     }
     if (command === '/stop') {
@@ -118,12 +139,12 @@ export class NotificationsService {
         await this.telegram.send(chatId, 'Chat ini belum terhubung ke akun HRIS. Buka aplikasi HRIS → Hubungkan Telegram.');
         return;
       }
-      for (const reply of await handler(link.userId)) await this.telegram.send(chatId, reply);
+      for (const reply of await handler(link.userId, chatId)) await this.telegram.send(chatId, reply);
       return;
     }
     await this.telegram.send(
       chatId,
-      'Ini bot notifikasi HRIS Barokah Group. Untuk menghubungkan, buka aplikasi HRIS → Hubungkan Telegram.',
+      'Ini bot HRIS Barokah Group. Perintah: /menu (laporan cabang untuk atasan dan Kepala Cabang), /istirahat (giliran istirahat hari ini), /stop (berhenti). Untuk menghubungkan akun, buka aplikasi HRIS → Hubungkan Telegram.',
     );
   }
 

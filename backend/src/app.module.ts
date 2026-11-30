@@ -4,6 +4,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { OutletsModule } from './modules/outlets/outlets.module';
 import { BreaksModule } from './modules/breaks/breaks.module';
+import { BotModule } from './modules/bot/bot.module';
 import { EmployeesModule } from './modules/employees/employees.module';
 import { AttendanceModule } from './modules/attendance/attendance.module';
 import { RequestsModule } from './modules/requests/requests.module';
@@ -62,6 +63,7 @@ import { StripSecretsInterceptor } from './common/interceptors/strip-secrets.int
     KnowledgeModule,
     InboxModule,
     BreaksModule,
+    BotModule,
   ],
   controllers: [],
   providers: [{ provide: APP_INTERCEPTOR, useClass: StripSecretsInterceptor }],

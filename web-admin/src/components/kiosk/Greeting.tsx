@@ -31,6 +31,8 @@ export interface GreetingProps {
   viaPin: boolean;
   busy: boolean;
   error: string | null;
+  // Sesi istirahat kru hari ini (jadwal istirahat cabang), mis. "15:00–18:00"
+  breakSession?: string | null;
   onAction: (type: KioskEventType) => void;
   onNotMe: () => void;
   onRecap: () => void;
@@ -38,7 +40,7 @@ export interface GreetingProps {
 }
 
 /** "Halo {nama}" dengan tombol aksi yang berlaku untuk status kru saat ini. */
-export default function Greeting({ person, day, actions, viaPin, busy, error, onAction, onNotMe, onRecap, onRequest }: GreetingProps) {
+export default function Greeting({ person, day, actions, viaPin, busy, error, breakSession, onAction, onNotMe, onRecap, onRequest }: GreetingProps) {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-4 py-6 text-center">
       <div>
@@ -49,6 +51,9 @@ export default function Greeting({ person, day, actions, viaPin, busy, error, on
         )}
         <h1 className="text-3xl font-semibold text-white sm:text-4xl">Halo {person.fullName}</h1>
         <p className="mt-2 text-lg text-slate-300">{statusLine(day, !viaPin)}</p>
+        {breakSession && (day.status === 'IN' || day.status === 'OUT') && (
+          <p className="mt-1 text-base text-brand-200">Sesi istirahat Anda {breakSession}</p>
+        )}
         {viaPin && <p className="mt-1 text-sm text-slate-400">Absen dengan PIN. PIN dan wajah diperiksa server saat terkirim.</p>}
       </div>
 

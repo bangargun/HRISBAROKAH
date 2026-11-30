@@ -1,5 +1,8 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 
+/** Baris tombol di bawah pesan; `data` dikirim balik lewat callback (maks. 64 byte). */
+export type Keyboard = Array<Array<{ text: string; data: string }>>;
+
 export interface SendResult {
   ok: boolean;
   /** Chat memblokir bot / tidak ada lagi: hubungan sebaiknya diputus */
@@ -36,7 +39,7 @@ export class TelegramClient implements OnModuleInit {
       await this.call('setWebhook', {
         url: `${this.publicUrl}/api/v1/telegram/webhook`,
         secret_token: this.webhookSecret,
-        allowed_updates: ['message'],
+        allowed_updates: ['message', 'callback_query'],
       });
     }
   }
@@ -60,6 +63,36 @@ export class TelegramClient implements OnModuleInit {
     return { ok: false, gone: res.status === 403 || res.status === 400 && /chat not found/i.test(res.description) };
   }
 
+  private markup(keyboard: Keyboard) {
+    return { inline_keyboard: keyboard.map((row) => row.map((b) => ({ text: b.text, callback_data: b.data }))) };
+  }
+
+  /** Pesan dengan tombol pilihan (menu bot). */
+  async sendMenu(chatId: string, text: string, keyboard: Keyboard) {
+    if (!this.enabled) return;
+    await this.raw('sendMessage', { chat_id: chatId, text, disable_web_page_preview: true, reply_markup: this.markup(keyboard) });
+  }
+
+  /** Ganti isi pesan menu yang sudah ada (pesan tidak menumpuk saat tombol ditekan). */
+  async editMenu(chatId: string, messageId: number, text: string, keyboard: Keyboard) {
+    if (!this.enabled) return;
+    const res = await this.raw('editMessageText', {
+      chat_id: chatId,
+      message_id: messageId,
+      text,
+      disable_web_page_preview: true,
+      reply_markup: this.markup(keyboard),
+    });
+    // Isi sama persis (mis. Muat ulang tanpa perubahan) bukan kesalahan
+    if (!res.ok && !/not modified/i.test(res.description)) await this.sendMenu(chatId, text, keyboard);
+  }
+
+  /** Wajib dijawab agar tombol berhenti berputar di aplikasi Telegram. */
+  async answerCallback(callbackId: string, text?: string) {
+    if (!this.enabled) return;
+    await this.raw('answerCallbackQuery', { callback_query_id: callbackId, ...(text && { text }) });
+  }
+
   private async call<T>(method: string, body: Record<string, unknown>): Promise<T | null> {
     const res = await this.raw(method, body);
     return res.ok ? (res.result as T) : null;
@@ -74,7 +107,7 @@ export class TelegramClient implements OnModuleInit {
         signal: AbortSignal.timeout(10_000),
       });
       const data = (await r.json().catch(() => ({}))) as { ok?: boolean; result?: unknown; description?: string };
-      if (!data.ok) this.logger.warn(`Telegram ${method} gagal (${r.status}): ${data.description ?? ''}`);
+      if (!data.ok && !/not modified/i.test(data.description ?? '')) this.logger.warn(`Telegram ${method} gagal (${r.status}): ${data.description ?? ''}`);
       return { ok: !!data.ok, status: r.status, result: data.result, description: data.description ?? '' };
     } catch (err) {
       this.logger.warn(`Telegram ${method} tidak terkirim: ${(err as Error).message}`);

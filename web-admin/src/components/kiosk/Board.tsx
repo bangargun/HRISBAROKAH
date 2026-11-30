@@ -5,7 +5,7 @@ import { AlertTriangle, Loader2, ScanFace, Users } from 'lucide-react';
 import type { SyncState } from '@/lib/kiosk/sync';
 import type { StatusEvent } from '@/lib/kiosk/status';
 import { boardSummary, type BoardRow } from '@/lib/kiosk/today';
-import type { BootstrapPayload, DeviceConfig } from '@/lib/kiosk/types';
+import type { BootstrapPayload, BreakSession, DeviceConfig } from '@/lib/kiosk/types';
 import { btnPrimary, btnSecondary, dateFmt, hhmm, panel } from './ui';
 
 // Spec §5: batas antrean 7 hari / 2000 event; peringatan keras sebelum batas
@@ -106,6 +106,9 @@ export default function Board({ config, sync, bootstrap, queued, now, onAbsen, o
             <Group title="Pulang" rows={summary.done} time />
             <Group title="Belum datang" rows={summary.notYet} />
             <Group title="Terlambat" rows={summary.late} late />
+            {bootstrap?.breakRoster && bootstrap.breakRoster.sessions.length > 0 && (
+              <BreakSessions sessions={bootstrap.breakRoster.sessions} now={now} />
+            )}
           </section>
         )}
       </main>
@@ -123,6 +126,30 @@ function Ticker({ items }: { items: string[] }) {
         <span className="px-8">{text}</span>
         <span className="px-8" aria-hidden>{text}</span>
       </div>
+    </div>
+  );
+}
+
+/** Jadwal istirahat hari ini per sesi; sesi yang sedang berjalan ditandai. */
+function BreakSessions({ sessions, now }: { sessions: BreakSession[]; now: Date }) {
+  const t = now.getTime();
+  return (
+    <div className={`${panel} col-span-2 flex max-h-72 min-h-32 flex-col p-3 sm:col-span-3 landscape:md:col-span-2 landscape:xl:col-span-3`}>
+      <h2 className="text-sm font-medium text-slate-300">Jadwal istirahat hari ini</h2>
+      <ul className="mt-2 grid gap-2 overflow-y-auto text-sm sm:grid-cols-2 xl:grid-cols-3">
+        {sessions.map((s) => {
+          const current = t >= Date.parse(s.startAt) && t < Date.parse(s.endAt);
+          return (
+            <li key={s.start} className={`rounded-md p-2 ${current ? 'bg-brand-400/15 ring-1 ring-brand-400' : 'bg-ink-800'}`}>
+              <p className="flex justify-between gap-2 font-semibold tabular-nums text-white">
+                <span>{s.start}–{s.end}</span>
+                {current && <span className="text-xs font-medium text-brand-300">sekarang</span>}
+              </p>
+              <p className="mt-1 text-slate-300">{s.crew.length ? s.crew.map((c) => c.fullName).join(', ') : '-'}</p>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

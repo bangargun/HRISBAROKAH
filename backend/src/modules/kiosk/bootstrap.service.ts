@@ -7,6 +7,7 @@ import { businessDateString, monthDateRange, toDateOnly, addDays } from '../../c
 import { OutletHours, holidaysBetween } from '../../common/utils/work-hours.util';
 import { OPEN_ATTENDANCE_MAX_MS, isOpen } from './kiosk.rules';
 import { LEAVE_TYPES } from '../requests/requests.service';
+import { BreakRosterService } from '../breaks/break-roster.service';
 
 // Sama dengan employees.service: peran admin bukan kru lapangan
 const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN];
@@ -35,6 +36,13 @@ export interface BootstrapPayload {
   holidays: string[];
   // Judul pengumuman yang berjalan di papan tablet
   ticker: string[];
+  // Jadwal istirahat hari ini (null = cabang tidak membagi giliran). Tablet menolak istirahat di
+  // luar sesi kru (boleh 10 menit lebih awal) dan menampilkannya di papan.
+  breakRoster: {
+    date: string;
+    durationMins: number;
+    sessions: { start: string; end: string; startAt: string; endAt: string; crew: { employeeId: string; fullName: string }[] }[];
+  } | null;
   roster: {
     employeeId: string;
     fullName: string;
@@ -75,6 +83,7 @@ export class BootstrapService {
   constructor(
     private prisma: PrismaService,
     private face: FaceRecognitionService,
+    private breakRoster: BreakRosterService,
   ) {}
 
   async build(outletId: string): Promise<BootstrapPayload> {
@@ -181,6 +190,7 @@ export class BootstrapService {
           take: 10,
         })
       ).map((t) => t.title),
+      breakRoster: await this.breakRoster.forTablet(outletId),
       directory: directoryRows.map((r) => ({ employeeId: r.id, fullName: r.fullName, homeOutletName: r.outlet.name })),
       today: todayRows,
       recap: recapRows,

@@ -8,6 +8,7 @@ import { enqueue, recentEvents, type QueuedSummary } from '@/lib/kiosk/db';
 import { setIdleCheck } from '@/lib/kiosk/device';
 import { bestMatch, loadFace, type FaceCapture } from '@/lib/kiosk/face';
 import { allowedActions, currentDay, type CurrentDay } from '@/lib/kiosk/status';
+import { breakBlockedReason, sessionOf } from '@/lib/kiosk/breaks';
 import { syncNow, type SyncState } from '@/lib/kiosk/sync';
 import { lateMinutesAt, personFor, recapFor, type Person } from '@/lib/kiosk/today';
 import type { BootstrapPayload, BootstrapTodayRow, DeviceConfig, IdentifyResponse, KioskEventType, KioskMethod, QueuedEvent } from '@/lib/kiosk/types';
@@ -235,6 +236,14 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
   const record = useCallback(
     async (g: Greet, type: KioskEventType) => {
       if (!bootstrap || inFlight.current) return;
+      if (type === 'BREAK_START') {
+        // Jadwal istirahat cabang: di luar sesi kru ditolak (Kepala Cabang memindahkan sesi lewat bot / web)
+        const blocked = breakBlockedReason(bootstrap, g.person.employeeId, serverNow());
+        if (blocked) {
+          setStep({ kind: 'greeting', ...g, error: blocked });
+          return;
+        }
+      }
       inFlight.current = true;
       setBusy(true);
       const clockSuspect = await clockSuspectNow();
@@ -266,7 +275,7 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
         setBusy(false);
       }
     },
-    [bootstrap, config.offsetMs, refreshQueue],
+    [bootstrap, config.offsetMs, refreshQueue, serverNow],
   );
 
   if (!bootstrap || step.kind === 'board') {
@@ -346,6 +355,10 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
           viaPin={step.method === 'PIN'}
           busy={busy}
           error={step.error}
+          breakSession={(() => {
+            const s = sessionOf(bootstrap, step.person.employeeId, serverNow());
+            return s ? `${s.start}–${s.end}` : null;
+          })()}
           onAction={(type) => void record(step, type)}
           onNotMe={toBoard}
           onRecap={() => setStep({ kind: 'recap', person: step.person })}

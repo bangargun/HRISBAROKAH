@@ -9,6 +9,6 @@ import { MyTelegramController, NotificationsAdminController, TelegramWebhookCont
 @Module({
   controllers: [TelegramWebhookController, MyTelegramController, NotificationsAdminController],
   providers: [TelegramClient, NotificationsService, DigestService],
-  exports: [NotificationsService],
+  exports: [NotificationsService, TelegramClient],
 })
 export class NotificationsModule {}
