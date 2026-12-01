@@ -27,12 +27,15 @@ interface Settings {
   fineSickNoLetter: number;
   fineHalfDay: number;
   fineQuarterDay: number;
+  breakLatePenaltyPerMinute: number;
+  breakLateDailyTolerance: number;
+  breakLateMonthlyTolerance: number;
   updatedAt: string;
 }
 
 type Key = Exclude<keyof Settings, 'updatedAt'>;
 
-const SECTIONS: { title: string; fields: { key: Key; label: string; unit: 'rp' | 'bulan' | '%' | 'hari'; hint?: string }[] }[] = [
+const SECTIONS: { title: string; fields: { key: Key; label: string; unit: 'rp' | 'bulan' | '%' | 'hari' | 'menit'; hint?: string }[] }[] = [
   {
     title: 'Gaji pokok (SOP-HR-007)',
     fields: [
@@ -56,7 +59,10 @@ const SECTIONS: { title: string; fields: { key: Key; label: string; unit: 'rp' |
   {
     title: 'Potongan',
     fields: [
-      { key: 'latePenaltyPerMinute', label: 'Potongan terlambat per menit', unit: 'rp', hint: 'Isi 0 bila keterlambatan hanya dicatat' },
+      { key: 'latePenaltyPerMinute', label: 'Potongan terlambat masuk per menit', unit: 'rp', hint: 'Supervisor dan Asisten Supervisor tidak dipotong. Isi 0 bila hanya dicatat' },
+      { key: 'breakLatePenaltyPerMinute', label: 'Potongan terlambat istirahat per menit', unit: 'rp', hint: 'Untuk menit di atas toleransi' },
+      { key: 'breakLateDailyTolerance', label: 'Toleransi terlambat istirahat per hari', unit: 'menit' },
+      { key: 'breakLateMonthlyTolerance', label: 'Toleransi terlambat istirahat per periode', unit: 'menit', hint: 'Jumlah menit yang ditoleransi dalam satu periode gaji' },
       { key: 'kasbonMaxPercent', label: 'Batas cicilan kasbon', unit: '%', hint: 'Persen dari gaji pokok per bulan' },
     ],
   },
@@ -88,7 +94,11 @@ const rp = (n: number | string) => rupiah.format(Number(n) || 0);
 function DeductionGuide({ v }: { v: Record<Key, string> }) {
   const items: [string, string][] = [
     ['Hari tanpa gaji (SOP-HR-006)', 'Gaji pokok ÷ 30 per hari untuk izin, mangkir, sakit rawat jalan, sakit rawat inap hari ke-4 dst, dan off melebihi jatah.'],
-    ['Terlambat', `${rp(v.latePenaltyPerMinute)} per menit terlambat dari jam mulai shift.`],
+    ['Terlambat masuk', `${rp(v.latePenaltyPerMinute)} per menit terlambat dari jam mulai shift. Supervisor dan Asisten Supervisor tidak dipotong.`],
+    [
+      'Terlambat kembali dari istirahat',
+      `Toleransi ${v.breakLateDailyTolerance} menit per hari dan ${v.breakLateMonthlyTolerance} menit per periode; kelebihannya ${rp(v.breakLatePenaltyPerMinute)} per menit. Istirahat paling lambat dimulai 10 menit setelah sesi (lewat itu dimulai otomatis); belum menekan selesai = dianggap masih istirahat.`,
+    ],
     ['Off di akhir pekan (SOP-HR-003)', `${rp(v.weekendOffFine)} per hari Sabtu/Minggu yang diambil off; jatah off ikut berkurang.`],
     ['Off di libur nasional (SOP-HR-003)', `${rp(v.holidayOffFine)} per hari libur nasional yang diambil off; jatah off ikut berkurang.`],
     [`Off melebihi jatah ${v.offQuota} hari (SOP-HR-003/006)`, `Gaji pokok ÷ 30 per hari, ditambah denda ${rp(v.excessOffFineStaff)}/hari (staf) atau ${rp(v.excessOffFineLeader)}/hari (leader).`],
@@ -235,7 +245,7 @@ export default function PayrollSettingsModule({ outletId, onChanged }: { outletI
                     type="number"
                     required
                     min={0}
-                    max={f.unit === '%' ? 100 : f.unit === 'bulan' ? 24 : f.unit === 'hari' ? 31 : undefined}
+                    max={f.unit === '%' ? 100 : f.unit === 'bulan' ? 24 : f.unit === 'hari' ? 31 : f.unit === 'menit' ? 600 : undefined}
                     step={f.unit === 'rp' ? 1 : 1}
                     value={form[f.key]}
                     onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}

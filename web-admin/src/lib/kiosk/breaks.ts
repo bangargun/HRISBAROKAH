@@ -1,6 +1,6 @@
 // Jadwal istirahat di tablet (sama dengan BreakRosterService.outside di backend).
-import type { BootstrapPayload, BreakSession } from './types';
-import { businessDate } from './status';
+import type { BootstrapPayload, BootstrapTodayRow, BreakSession } from './types';
+import { businessDate, type CurrentDay, type StatusEvent } from './status';
 
 // Boleh mulai istirahat paling cepat 10 menit sebelum sesi
 const EARLY_TOLERANCE_MS = 10 * 60_000;
@@ -20,4 +20,31 @@ export function breakBlockedReason(bootstrap: BootstrapPayload, employeeId: stri
   if (t < Date.parse(s.startAt) - EARLY_TOLERANCE_MS) return `Belum waktunya istirahat. Sesi istirahat Anda ${s.start}–${s.end}.`;
   if (t >= Date.parse(s.endAt)) return `Sesi istirahat Anda (${s.start}–${s.end}) sudah lewat. Hubungi Kepala Cabang untuk pindah sesi.`;
   return null;
+}
+
+// Paling lambat mulai istirahat 10 menit setelah sesi dimulai (AUTO_START_AFTER_MS di backend)
+const AUTO_START_AFTER_MS = 10 * 60_000;
+
+/**
+ * Istirahat otomatis seperti BreakRosterService.autoStartAt: kru sudah masuk sebelum sesinya, belum
+ * pernah istirahat hari ini, dan sudah lewat 10 menit dari mulai sesi -> dianggap sedang istirahat
+ * sejak mulai sesi + 10 menit (server membuat catatannya; tablet menampilkannya sebelum paket baru tiba).
+ */
+export function withAutoBreak(
+  bootstrap: BootstrapPayload,
+  todayRows: BootstrapTodayRow[],
+  queued: StatusEvent[],
+  employeeId: string,
+  day: CurrentDay,
+  now: Date,
+): CurrentDay {
+  if (day.status !== 'IN' || !day.clockIn) return day;
+  const s = sessionOf(bootstrap, employeeId, now);
+  if (!s) return day;
+  const start = Date.parse(s.startAt);
+  if (day.clockIn.getTime() > start || now.getTime() < start + AUTO_START_AFTER_MS) return day;
+  const serverHadBreak = todayRows.some((r) => r.employeeId === employeeId && r.hadBreak);
+  const localBreak = queued.some((e) => e.employeeId === employeeId && (e.type === 'BREAK_START' || e.type === 'BREAK_END'));
+  if (serverHadBreak || localBreak) return day;
+  return { ...day, status: 'ON_BREAK', openBreakStart: new Date(start + AUTO_START_AFTER_MS) };
 }

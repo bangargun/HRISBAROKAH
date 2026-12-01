@@ -8,7 +8,7 @@ import { enqueue, recentEvents, type QueuedSummary } from '@/lib/kiosk/db';
 import { setIdleCheck } from '@/lib/kiosk/device';
 import { bestMatch, loadFace, type FaceCapture } from '@/lib/kiosk/face';
 import { allowedActions, currentDay, type CurrentDay } from '@/lib/kiosk/status';
-import { breakBlockedReason, sessionOf } from '@/lib/kiosk/breaks';
+import { breakBlockedReason, sessionOf, withAutoBreak } from '@/lib/kiosk/breaks';
 import { syncNow, type SyncState } from '@/lib/kiosk/sync';
 import { lateMinutesAt, personFor, recapFor, type Person } from '@/lib/kiosk/today';
 import type { BootstrapPayload, BootstrapTodayRow, DeviceConfig, IdentifyResponse, KioskEventType, KioskMethod, QueuedEvent } from '@/lib/kiosk/types';
@@ -164,7 +164,8 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
       const todayRows = serverToday
         ? [...bootstrap.today.filter((t) => t.employeeId !== id), ...serverToday.filter((t) => t.employeeId === id)]
         : bootstrap.today;
-      const day = currentDay(todayRows, rows, id, serverNow());
+      const now = serverNow();
+      const day = withAutoBreak(bootstrap, todayRows, rows, id, currentDay(todayRows, rows, id, now), now);
       setStep({ kind: 'greeting', ...g, day, error: null });
     },
     [bootstrap, queued, refreshQueue, serverNow],

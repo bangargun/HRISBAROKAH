@@ -32,6 +32,8 @@ const MODULE_LABEL: Record<string, string> = {
   'attendance-corrections': 'Koreksi absen',
   'attendance-review': 'Tinjauan absen tablet',
   'break-roster': 'Giliran istirahat',
+  'break-recap': 'Rekap istirahat',
+  'break-swaps': 'Tukar giliran istirahat',
   auth: 'Akun & login',
   'daily-reports': 'Laporan harian cabang',
   departments: 'Departemen & jabatan',

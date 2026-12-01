@@ -426,6 +426,29 @@ async function tabletOutlet(ctx, tag) {
   return { out, dev };
 }
 
+checks.push(['istirahat otomatis: lewat 10 menit dari sesi tanpa menekan Istirahat; masuk setelah sesi mulai tidak otomatis', async (ctx) => {
+  const { out, dev } = await tabletOutlet(ctx, 'AU');
+  const early = await enrolledCrew(ctx.admin, out.id, 'Masuk Awal');
+  const late = await enrolledCrew(ctx.admin, out.id, 'Masuk Telat');
+  const day = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+  const slotStart = new Date(Date.now() - 20 * MIN);
+  for (const c of [early, late]) {
+    sql(`insert into "BreakRoster"(id,"outletId",date,"employeeId","startAt","endAt","updatedAt") values (gen_random_uuid(),'${out.id}','${day}','${c.id}','${slotStart.toISOString()}','${new Date(Date.now() + 40 * MIN).toISOString()}',now())`);
+  }
+  assert.equal((await postEvents(dev.token, [ev(early.id, 'CLOCK_IN', { agoMin: 60 }), ev(late.id, 'CLOCK_IN', { agoMin: 5 })])).status, 201);
+  const end = ev(early.id, 'BREAK_END');
+  const r = await postEvents(dev.token, [end]);
+  assert.equal(r.body.results[0].status, 'APPLIED', JSON.stringify(r.body));
+  const b = sql(`select b."autoStarted"||'|'||extract(epoch from b."startBreak")::bigint||'|'||(b."endBreak" is not null) from "AttendanceBreak" b join "Attendance" a on a.id=b."attendanceId" where a."employeeId"='${early.id}'`);
+  const [auto, startSec, closed] = b.split('|');
+  assert.deepEqual([auto, closed], ['true', 'true']);
+  assert.ok(Math.abs(Number(startSec) * 1000 - (slotStart.getTime() + 10 * MIN)) < 2000, 'mulai = sesi + 10 menit');
+  const r2 = await postEvents(dev.token, [ev(late.id, 'BREAK_END')]);
+  assert.equal(r2.body.results[0].status, 'NEEDS_REVIEW', 'masuk setelah sesi mulai: tidak dimulai otomatis');
+  // Wajah uji dipakai check lain (identify mencari di semua kru): lepaskan agar tidak tertukar
+  sql(`delete from "FaceEnrollment" where "employeeId" in ('${early.id}','${late.id}')`);
+}]);
+
 checks.push(['events: CLOCK_IN wajah cocok -> APPLIED, Attendance source TABLET dari cabang tablet', async (ctx) => {
   const { out, dev } = await tabletOutlet(ctx, 'E1');
   const crew = await enrolledCrew(ctx.admin, out.id);

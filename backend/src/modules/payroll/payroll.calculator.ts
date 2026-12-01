@@ -33,6 +33,26 @@ export interface PayrollRules {
   fineSickNoLetter: number;
   fineHalfDay: number;
   fineQuarterDay: number;
+  /** Terlambat kembali dari istirahat: potongan per menit, toleransi per hari dan per periode */
+  breakLatePenaltyPerMinute: number;
+  breakLateDailyTolerance: number;
+  breakLateMonthlyTolerance: number;
+}
+
+/**
+ * Menit terlambat istirahat yang dipotong: menit di atas toleransi harian langsung dipotong; menit yang
+ * ditoleransi dijumlah, dan setelah melewati toleransi periode sisanya ikut dipotong.
+ */
+export function breakLateCharges(days: { date: string; minutes: number }[], rules: Pick<PayrollRules, 'breakLateDailyTolerance' | 'breakLateMonthlyTolerance'>) {
+  let quota = Math.max(0, rules.breakLateMonthlyTolerance);
+  return [...days]
+    .filter((d) => d.minutes > 0)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((d) => {
+      const tolerated = Math.min(d.minutes, Math.max(0, rules.breakLateDailyTolerance), quota);
+      quota -= tolerated;
+      return { date: d.date, minutes: d.minutes, tolerated, charged: d.minutes - tolerated };
+    });
 }
 
 /** Denda SOP yang dipilih HR di tombol Ubah; nominal dari aturan gaji. */
@@ -60,6 +80,8 @@ export interface PayrollBreakdown {
   isLeader: boolean;
   days: { date: string; kind: MissedKind; dayType: 'WEEKDAY' | 'WEEKEND' | 'HOLIDAY'; unpaid: boolean }[];
   late: { date: string; clockIn: string | null; minutes: number }[];
+  /** Terlambat kembali dari istirahat per hari */
+  breakLate: { date: string; minutes: number; tolerated: number; charged: number }[];
 }
 
 export interface PayrollPeriod {
@@ -73,6 +95,10 @@ export interface PayrollInput {
   endDate?: string | null;
   /** Leader (Kepala Cabang/Produksi/Layanan): denda off melebihi jatah lebih besar. */
   isLeader?: boolean;
+  /** Supervisor / Asisten Supervisor: tidak kena potongan terlambat masuk (menit tetap dicatat). */
+  exemptLatePenalty?: boolean;
+  /** Menit terlambat kembali dari istirahat per hari. */
+  breakLate?: { date: string; minutes: number }[];
   /** Tanggal libur nasional (YYYY-MM-DD) di periode ini. */
   holidays?: string[];
   /** Status perkawinan di data karyawan; hanya "Menikah" yang mendapat tunjangan keluarga. */
@@ -109,6 +135,9 @@ export interface PayrollResult {
   unpaidDeduction: number;
   offFine: number;
   offExcessDays: number;
+  breakLateMinutes: number;
+  breakLateCharged: number;
+  breakLatePenalty: number;
   breakdown: PayrollBreakdown;
   latePenalty: number;
   kasbonDeduction: number;
@@ -241,9 +270,15 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
   // Hari pengajuan yang disetujui: jenis per tanggal (yang pertama menang), dan hari sakit tak dibayar (SOP-HR-006)
   const leaveOn = new Map<string, string>();
   const unpaidSick = new Set<string>();
+  const approvedOff = new Set<string>();
   for (const l of input.approvedLeaves) {
     eachDate(l.start, l.end).forEach((d, i) => {
       if (!inEmployment(d)) return;
+      // Off yang disetujui: hari off (bukan cuti), walau jadwalnya belum dikosongkan
+      if (l.type === 'OFF') {
+        approvedOff.add(d);
+        return;
+      }
       if (!leaveOn.has(d)) leaveOn.set(d, l.type);
       // Rawat inap: 3 hari pertama dibayar; rawat jalan: tidak dibayar. Tanpa jenis (data lama): dibayar.
       if (l.type === 'SAKIT' && (l.sickType === 'RAWAT_JALAN' || (l.sickType === 'RAWAT_INAP' && i >= 3))) unpaidSick.add(d);
@@ -255,7 +290,7 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
 
   // Mangkir hanya untuk hari yang sudah lewat; hari ini belum selesai
   const scheduled = new Set(input.scheduledDates.filter(inEmployment));
-  const absent = new Set(Array.from(scheduled).filter((d) => d < input.today && !present.has(d) && !leaveOn.has(d)));
+  const absent = new Set(Array.from(scheduled).filter((d) => d < input.today && !present.has(d) && !leaveOn.has(d) && !approvedOff.has(d)));
   const absentDays = absent.size;
 
   // Off = hari tidak dijadwalkan, tidak masuk, tanpa pengajuan (hanya bila ada jadwal di periode ini)
@@ -263,7 +298,9 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
   const dayTypeOf = (d: string) => (holidays.has(d) ? 'HOLIDAY' : [0, 6].includes(new Date(ymdToUtc(d)).getUTCDay()) ? 'WEEKEND' : 'WEEKDAY') as 'WEEKDAY' | 'WEEKEND' | 'HOLIDAY';
   const employedDates = employmentDates(employedFrom, employedTo);
   const hasRoster = scheduled.size > 0;
-  const offDates = hasRoster ? employedDates.filter((d) => !scheduled.has(d) && !present.has(d) && !leaveOn.has(d)) : [];
+  const offDates = hasRoster
+    ? employedDates.filter((d) => (!scheduled.has(d) || approvedOff.has(d)) && !present.has(d) && !leaveOn.has(d))
+    : employedDates.filter((d) => approvedOff.has(d) && !present.has(d));
   const weekendOffDays = offDates.filter((d) => dayTypeOf(d) === 'WEEKEND').length;
   const holidayOffDays = offDates.filter((d) => dayTypeOf(d) === 'HOLIDAY').length;
   const offExcessDays = Math.max(0, offDates.length - rules.offQuota);
@@ -298,7 +335,11 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
   const fullFamily = input.maritalStatus === MARRIED && input.joinDate < period.start ? Math.round(rules.familyAllowance) : 0;
   const family = employedTo !== period.end ? prorate(fullFamily) : daysEmployed > 0 ? fullFamily : 0;
   const unpaidDeduction = Math.min(basicSalary, Math.round(dailyRate * (unpaidLeaveDays + absentDays + offExcessDays)));
-  const latePenalty = Math.round(rules.latePenaltyPerMinute * lateMinutes);
+  const latePenalty = input.exemptLatePenalty ? 0 : Math.round(rules.latePenaltyPerMinute * lateMinutes);
+  const breakLate = breakLateCharges((input.breakLate ?? []).filter((b) => inEmployment(b.date)), rules);
+  const breakLateMinutes = breakLate.reduce((n, b) => n + b.minutes, 0);
+  const breakLateCharged = breakLate.reduce((n, b) => n + b.charged, 0);
+  const breakLatePenalty = Math.round(breakLateCharged * rules.breakLatePenaltyPerMinute);
 
   // KPI periode ini (lihat docs/payroll-rules.md, bagian KPI)
   const onTimeDays = Array.from(present.keys()).filter((d) => !input.attendance.find((a) => a.date === d)?.late).length;
@@ -315,7 +356,7 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
   const kpiIncentive = kpi.grade === 'A' ? Math.round(rules.kpiIncentiveGradeA) : 0;
 
   const gross = basicSalary + mealAllowance + tenure + family + attendanceAllowance + kpiIncentive;
-  const beforeKasbon = Math.max(0, gross - unpaidDeduction - latePenalty - offFine);
+  const beforeKasbon = Math.max(0, gross - unpaidDeduction - latePenalty - offFine - breakLatePenalty);
 
   // Cicilan kasbon: maks persentase gaji pokok dan tidak membuat gaji minus
   let kasbonBudget = Math.min(Math.round((fullBasic * rules.kasbonMaxPercent) / 100), beforeKasbon);
@@ -345,6 +386,9 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
     unpaidDeduction,
     offFine,
     offExcessDays,
+    breakLateMinutes,
+    breakLateCharged,
+    breakLatePenalty,
     breakdown: {
       hasRoster,
       offQuota: rules.offQuota,
@@ -356,6 +400,7 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
       isLeader,
       days: missed,
       late: lateList,
+      breakLate,
     },
     latePenalty,
     kasbonDeduction,

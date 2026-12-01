@@ -19,6 +19,7 @@ export interface PayrollBreakdown {
   isLeader: boolean;
   days: { date: string; kind: MissedKind; dayType: 'WEEKDAY' | 'WEEKEND' | 'HOLIDAY'; unpaid: boolean }[];
   late: { date: string; clockIn: string | null; minutes: number }[];
+  breakLate?: { date: string; minutes: number; tolerated: number; charged: number }[];
 }
 
 /** Satu baris gaji karyawan seperti dikirim GET /payroll. */
@@ -41,6 +42,9 @@ export interface PayrollRow {
   absentDays: number;
   lateMinutes: number;
   offExcessDays: number;
+  breakLateMinutes: number;
+  breakLateCharged: number;
+  breakLatePenalty: string;
   basicSalary: string;
   mealAllowance: string;
   tenureAllowance: string;
@@ -107,7 +111,8 @@ const EARNINGS: [keyof PayrollRow, string][] = [
 ];
 const DEDUCTIONS: [keyof PayrollRow, string][] = [
   ['unpaidDeduction', 'Hari tanpa gaji'],
-  ['latePenalty', 'Terlambat'],
+  ['latePenalty', 'Terlambat masuk'],
+  ['breakLatePenalty', 'Terlambat istirahat'],
   ['offFine', 'Denda off'],
   ['sopFineDeduction', 'Denda SOP'],
   ['sanctionDeduction', 'Denda / sanksi lain'],
@@ -270,6 +275,24 @@ export function PayslipDialog({ row, outletName, onClose }: { row: PayrollRow; o
             {(b?.late ?? []).length > 0 && (
               <p className="border-t border-slate-100 pt-1 font-medium">
                 Total {row.lateMinutes} menit{Number(row.latePenalty) ? ` · −${rp(row.latePenalty)}` : ''}
+              </p>
+            )}
+            <p className="mt-3 font-semibold text-slate-900">Terlambat istirahat</p>
+            {!(b?.breakLate ?? []).length && <p className="text-slate-500">Tidak pernah terlambat kembali dari istirahat.</p>}
+            <ul>
+              {(b?.breakLate ?? []).map((l) => (
+                <li key={l.date} className="flex justify-between gap-3 py-0.5">
+                  <span className="text-slate-700">{fmtDay(l.date)}</span>
+                  <span className={`tabular-nums ${l.charged ? 'text-rose-700' : 'text-slate-900'}`}>
+                    {l.minutes} menit · {l.charged ? `${l.charged} dipotong` : 'ditoleransi'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {(b?.breakLate ?? []).length > 0 && (
+              <p className="border-t border-slate-100 pt-1 font-medium">
+                Total {row.breakLateMinutes} menit · {row.breakLateCharged} dipotong
+                {Number(row.breakLatePenalty) ? ` · −${rp(row.breakLatePenalty)}` : ''}
               </p>
             )}
           </div>

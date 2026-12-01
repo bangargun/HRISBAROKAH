@@ -105,6 +105,23 @@ class ApiService {
     throw Exception(_errorMessage(data, fallback));
   }
 
+  static Future<dynamic> _postBody(String path, Map<String, dynamic> body, String fallback) async {
+    final response = await http.post(Uri.parse('$baseUrl$path'), headers: await _headers(), body: jsonEncode(body));
+    final data = jsonDecode(response.body);
+    if (response.statusCode == 200 || response.statusCode == 201) return data;
+    throw Exception(_errorMessage(data, fallback));
+  }
+
+  // Tukar giliran istirahat: { days: [{date, mySlot, colleagues}], incoming, outgoing }
+  static Future<Map<String, dynamic>> getBreakSwaps() async =>
+      (await _getJson('/break-swaps', 'Gagal memuat giliran istirahat')) as Map<String, dynamic>;
+  static Future<Map<String, dynamic>> requestBreakSwap(String date, String targetEmployeeId) async =>
+      (await _postBody('/break-swaps', {'date': date, 'targetEmployeeId': targetEmployeeId}, 'Gagal mengirim ajakan')) as Map<String, dynamic>;
+  static Future<Map<String, dynamic>> respondBreakSwap(String id, bool accept) async =>
+      (await _postBody('/break-swaps/$id/respond', {'accept': accept}, 'Gagal menjawab ajakan')) as Map<String, dynamic>;
+  static Future<Map<String, dynamic>> cancelBreakSwap(String id) async =>
+      (await _postJson('/break-swaps/$id/cancel', 'Gagal membatalkan ajakan')) as Map<String, dynamic>;
+
   // Batas kasbon: { basicSalary, percent, maxAmount }
   static Future<Map<String, dynamic>> getKasbonLimit() async =>
       (await _getJson('/requests/kasbon/limit', 'Gagal memuat batas kasbon')) as Map<String, dynamic>;

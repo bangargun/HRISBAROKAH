@@ -14,6 +14,8 @@ export interface SlipData {
     absentDays: number;
     lateMinutes: number;
     offExcessDays: number;
+    breakLateMinutes: number;
+    breakLateCharged: number;
     kpiScore: number | null;
     kpiGrade: string | null;
     adjustmentNote: string | null;
@@ -138,7 +140,8 @@ function slipPage(doc: Doc, s: SlipData) {
       `Hari tanpa gaji: ${[r.unpaidLeaveDays && `${r.unpaidLeaveDays} izin/sakit tidak dibayar`, r.absentDays && `${r.absentDays} mangkir`, r.offExcessDays && `${r.offExcessDays} off melebihi jatah`].filter(Boolean).join(', ') || '-'}`,
       unpaidDays ? n('unpaidDeduction') : 0,
     ],
-    [`Terlambat (${r.lateMinutes} menit)`, n('latePenalty')],
+    [`Terlambat masuk (${r.lateMinutes} menit)`, n('latePenalty')],
+    [`Terlambat istirahat (${r.breakLateCharged} dari ${r.breakLateMinutes} menit dipotong)`, n('breakLatePenalty')],
     [
       `Denda off${b ? ` (${[b.weekendOffDays && `${b.weekendOffDays} akhir pekan`, b.holidayOffDays && `${b.holidayOffDays} libur nasional`, b.offExcessDays && `${b.offExcessDays} melebihi jatah`].filter(Boolean).join(', ')})` : ''}`,
       n('offFine'),
@@ -201,6 +204,20 @@ function slipPage(doc: Doc, s: SlipData) {
   }
   if (late.length) row(doc, 'Total terlambat', `${r.lateMinutes} menit${n('latePenalty') ? ` · -${rp(n('latePenalty'))}` : ''}`, { bold: true });
 
+  // Terlambat kembali dari istirahat
+  heading(doc, 'Rincian terlambat istirahat');
+  const bl = b?.breakLate ?? [];
+  if (!bl.length) note(doc, 'Tidak pernah terlambat kembali dari istirahat.');
+  for (const l of bl) {
+    row(
+      doc,
+      shortDate.format(ymdDate(l.date)),
+      `${l.minutes} menit${l.charged ? ` · ${l.charged} dipotong` : ' · ditoleransi'}`,
+      { indent: 8, color: l.charged ? RED : INK },
+    );
+  }
+  if (bl.length) row(doc, 'Total', `${r.breakLateMinutes} menit · ${r.breakLateCharged} dipotong${n('breakLatePenalty') ? ` · -${rp(n('breakLatePenalty'))}` : ''}`, { bold: true });
+
   doc.moveDown(1);
   note(doc, 'Slip ini dibuat otomatis oleh HRIS Barokah Grup. Penjelasan jenis potongan ada di halaman terakhir.');
 }
@@ -209,7 +226,11 @@ function slipPage(doc: Doc, s: SlipData) {
 export function deductionGuideItems(rules: PayrollRules): [string, string][] {
   return [
     ['Hari tanpa gaji (SOP-HR-006)', 'Gaji pokok ÷ 30 per hari untuk izin, mangkir, sakit rawat jalan, sakit rawat inap hari ke-4 dst, dan off melebihi jatah.'],
-    ['Terlambat', `${rp(rules.latePenaltyPerMinute)} per menit terlambat dari jam mulai shift.`],
+    ['Terlambat masuk', `${rp(rules.latePenaltyPerMinute)} per menit terlambat dari jam mulai shift. Supervisor dan Asisten Supervisor tidak dipotong.`],
+    [
+      'Terlambat kembali dari istirahat',
+      `Toleransi ${rules.breakLateDailyTolerance} menit per hari dan ${rules.breakLateMonthlyTolerance} menit per periode; kelebihannya ${rp(rules.breakLatePenaltyPerMinute)} per menit. Istirahat paling lambat dimulai 10 menit setelah sesi (lewat itu dimulai otomatis); belum menekan selesai = dianggap masih istirahat.`,
+    ],
     ['Off di akhir pekan (SOP-HR-003)', `${rp(rules.weekendOffFine)} per hari Sabtu/Minggu yang diambil off; jatah off ikut berkurang.`],
     ['Off di libur nasional (SOP-HR-003)', `${rp(rules.holidayOffFine)} per hari libur nasional yang diambil off; jatah off ikut berkurang.`],
     [

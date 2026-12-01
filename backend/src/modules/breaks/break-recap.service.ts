@@ -1,0 +1,183 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../../prisma/prisma.service';
+import { AuthUser, assertOutletAccess } from '../../common/utils/outlet-scope.util';
+import { BUSINESS_TIMEZONE, businessDateTime, toDateOnly } from '../../common/utils/business-date.util';
+import { holidaysBetween } from '../../common/utils/work-hours.util';
+import { breakLateCharges, payrollPeriod } from '../payroll/payroll.calculator';
+import { PayrollService } from '../payroll/payroll.service';
+import { breakLateMinutes, effectiveBreakEnd } from './break-late.util';
+
+const hhmm = (d: Date) =>
+  new Intl.DateTimeFormat('en-GB', { timeZone: BUSINESS_TIMEZONE, hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+
+/** Jam HH:mm pada tanggal absen; jam lebih awal dari `after` berarti lewat tengah malam. */
+function atTime(date: string, time: string, after?: Date) {
+  const t = businessDateTime(date, time);
+  return after && t.getTime() <= after.getTime() ? new Date(t.getTime() + 86_400_000) : t;
+}
+
+/**
+ * Rekap istirahat per cabang dan periode gaji: setiap istirahat dengan menit terlambat kembali,
+ * toleransi harian/periode dan menit yang dipotong (rumus sama dengan gaji). HR bisa mengubah atau
+ * menambah istirahat; perubahan masuk ke gaji saat draf dihitung ulang.
+ */
+@Injectable()
+export class BreakRecapService {
+  constructor(
+    private prisma: PrismaService,
+    private payroll: PayrollService,
+  ) {}
+
+  async recap(actor: AuthUser, outletId: string, year: number, month: number) {
+    assertOutletAccess(actor, outletId, 'Anda hanya bisa melihat rekap istirahat cabang Anda sendiri');
+    const outlet = await this.prisma.outlet.findUnique({ where: { id: outletId } });
+    if (!outlet) throw new NotFoundException('Cabang tidak ditemukan');
+    const period = payrollPeriod(year, month, outlet.payrollCutoffDay);
+    const [rules, holidays] = await Promise.all([this.payroll.rulesFor(outletId), holidaysBetween(this.prisma, period.start, period.end)]);
+    const attendances = await this.prisma.attendance.findMany({
+      where: { outletId, date: { gte: toDateOnly(period.start), lte: toDateOnly(period.end) }, breaks: { some: {} } },
+      include: {
+        breaks: { orderBy: { startBreak: 'asc' } },
+        employee: { select: { id: true, fullName: true, position: { select: { title: true } } } },
+      },
+      orderBy: [{ date: 'asc' }],
+    });
+    const slots = await this.prisma.breakRoster.findMany({
+      where: { outletId, date: { gte: toDateOnly(period.start), lte: toDateOnly(period.end) } },
+      select: { employeeId: true, date: true, startAt: true, endAt: true },
+    });
+    const slotOf = new Map(slots.map((s) => [`${s.employeeId}|${ymd(s.date)}`, `${hhmm(s.startAt)}–${hhmm(s.endAt)}`]));
+    const editorIds = [...new Set(attendances.flatMap((a) => a.breaks.map((b) => b.editedById).filter(Boolean) as string[]))];
+    const editors = new Map(
+      (await this.prisma.user.findMany({ where: { id: { in: editorIds } }, select: { id: true, username: true } })).map((u) => [u.id, u.username]),
+    );
+    const now = new Date();
+
+    const rows = attendances.flatMap((a) =>
+      a.breaks.map((b) => {
+        const date = ymd(a.date);
+        const end = effectiveBreakEnd(b, a.clockOutTime, date, outlet, holidays, now);
+        return {
+          breakId: b.id,
+          attendanceId: a.id,
+          employeeId: a.employeeId,
+          fullName: a.employee.fullName,
+          position: a.employee.position?.title ?? '-',
+          date,
+          session: slotOf.get(`${a.employeeId}|${date}`) ?? null,
+          start: hhmm(b.startBreak),
+          end: b.endBreak ? hhmm(b.endBreak) : null,
+          // Belum menekan selesai: dihitung sampai pulang / tutup cabang / sekarang
+          countedUntil: b.endBreak ? null : hhmm(end),
+          minutes: Math.round((end.getTime() - b.startBreak.getTime()) / 60_000),
+          lateMinutes: breakLateMinutes(b.startBreak, end, outlet.breakLimitMins),
+          autoStarted: b.autoStarted,
+          outsideRoster: b.outsideRoster,
+          edited: b.editedAt ? { at: b.editedAt, by: editors.get(b.editedById ?? '') ?? null, note: b.editNote } : null,
+          tolerated: 0,
+          charged: 0,
+        };
+      }),
+    );
+
+    // Toleransi per kru: per hari lalu per periode (sama dengan hitung gaji)
+    const byEmployee = new Map<string, typeof rows>();
+    for (const r of rows) byEmployee.set(r.employeeId, [...(byEmployee.get(r.employeeId) ?? []), r]);
+    const summary = [];
+    for (const [employeeId, list] of byEmployee) {
+      const perDay = new Map<string, number>();
+      for (const r of list) perDay.set(r.date, (perDay.get(r.date) ?? 0) + r.lateMinutes);
+      const charges = breakLateCharges([...perDay].map(([date, minutes]) => ({ date, minutes })), rules);
+      for (const c of charges) {
+        const first = list.find((r) => r.date === c.date && r.lateMinutes > 0)!;
+        first.tolerated = c.tolerated;
+        first.charged = c.charged;
+      }
+      const charged = charges.reduce((n, c) => n + c.charged, 0);
+      summary.push({
+        employeeId,
+        fullName: list[0].fullName,
+        position: list[0].position,
+        days: perDay.size,
+        lateMinutes: list.reduce((n, r) => n + r.lateMinutes, 0),
+        tolerated: charges.reduce((n, c) => n + c.tolerated, 0),
+        charged,
+        penalty: Math.round(charged * rules.breakLatePenaltyPerMinute),
+        autoStarted: list.filter((r) => r.autoStarted).length,
+      });
+    }
+    summary.sort((a, b) => b.charged - a.charged || a.fullName.localeCompare(b.fullName, 'id'));
+    rows.sort((a, b) => b.date.localeCompare(a.date) || a.fullName.localeCompare(b.fullName, 'id') || a.start.localeCompare(b.start));
+    return {
+      outlet: { id: outlet.id, name: outlet.name, breakLimitMins: outlet.breakLimitMins },
+      period,
+      rules: {
+        dailyTolerance: rules.breakLateDailyTolerance,
+        monthlyTolerance: rules.breakLateMonthlyTolerance,
+        penaltyPerMinute: rules.breakLatePenaltyPerMinute,
+      },
+      rows,
+      summary,
+    };
+  }
+
+  /** Kru cabang yang punya absen pada tanggal itu (untuk menambah istirahat yang lupa ditekan). */
+  async attendancesOn(actor: AuthUser, outletId: string, date: string) {
+    assertOutletAccess(actor, outletId, 'Anda hanya bisa melihat cabang Anda sendiri');
+    const rows = await this.prisma.attendance.findMany({
+      where: { outletId, date: toDateOnly(date), clockInTime: { not: null } },
+      include: { employee: { select: { fullName: true } } },
+      orderBy: { employee: { fullName: 'asc' } },
+    });
+    return rows.map((a) => ({
+      attendanceId: a.id,
+      fullName: a.employee.fullName,
+      clockIn: a.clockInTime ? hhmm(a.clockInTime) : null,
+      clockOut: a.clockOutTime ? hhmm(a.clockOutTime) : null,
+    }));
+  }
+
+  private times(date: string, start: string, end: string | null | undefined, clockIn: Date | null) {
+    const startAt = atTime(date, start, clockIn ? new Date(clockIn.getTime() - 60_000) : undefined);
+    const endAt = end ? atTime(date, end, startAt) : null;
+    if (endAt && endAt.getTime() - startAt.getTime() > 16 * 3_600_000) throw new BadRequestException('Jam selesai istirahat tidak masuk akal');
+    return { startAt, endAt };
+  }
+
+  private fields(startAt: Date, endAt: Date | null, limit: number) {
+    if (!endAt) return { startBreak: startAt, endBreak: null, totalMinutes: null, isOverLimit: false, overLimitMins: 0 };
+    const totalMinutes = Math.round((endAt.getTime() - startAt.getTime()) / 60_000);
+    return { startBreak: startAt, endBreak: endAt, totalMinutes, isOverLimit: totalMinutes > limit, overLimitMins: Math.max(0, totalMinutes - limit) };
+  }
+
+  async update(actor: AuthUser, breakId: string, dto: { start: string; end?: string | null; note: string }) {
+    const brk = await this.prisma.attendanceBreak.findUnique({
+      where: { id: breakId },
+      include: { attendance: { include: { outlet: { select: { breakLimitMins: true } } } } },
+    });
+    if (!brk) throw new NotFoundException('Data istirahat tidak ditemukan');
+    assertOutletAccess(actor, brk.attendance.outletId, 'Anda hanya bisa mengubah istirahat cabang Anda sendiri');
+    const { startAt, endAt } = this.times(ymd(brk.attendance.date), dto.start, dto.end, brk.attendance.clockInTime);
+    await this.prisma.attendanceBreak.update({
+      where: { id: breakId },
+      data: { ...this.fields(startAt, endAt, brk.attendance.outlet.breakLimitMins), editedById: actor.id, editedAt: new Date(), editNote: dto.note.trim() },
+    });
+    return { ok: true };
+  }
+
+  async create(actor: AuthUser, dto: { attendanceId: string; start: string; end?: string | null; note: string }) {
+    const att = await this.prisma.attendance.findUnique({
+      where: { id: dto.attendanceId },
+      include: { outlet: { select: { breakLimitMins: true } }, breaks: { where: { endBreak: null }, select: { id: true } } },
+    });
+    if (!att || !att.clockInTime) throw new NotFoundException('Absen tidak ditemukan');
+    assertOutletAccess(actor, att.outletId, 'Anda hanya bisa mengubah istirahat cabang Anda sendiri');
+    if (!dto.end && att.breaks.length) throw new BadRequestException('Kru ini masih punya istirahat yang belum selesai');
+    const { startAt, endAt } = this.times(ymd(att.date), dto.start, dto.end, att.clockInTime);
+    await this.prisma.attendanceBreak.create({
+      data: { attendanceId: att.id, ...this.fields(startAt, endAt, att.outlet.breakLimitMins), editedById: actor.id, editedAt: new Date(), editNote: dto.note.trim() },
+    });
+    return { ok: true };
+  }
+}

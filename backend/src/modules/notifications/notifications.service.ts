@@ -13,6 +13,7 @@ export const REQUEST_LABEL: Record<RequestType, string> = {
   SAKIT: 'Sakit',
   LEMBUR: 'Lembur',
   TUKAR_SHIFT: 'Tukar shift',
+  OFF: 'Off',
 };
 const LINK_TTL_MS = 15 * 60_000;
 const REVIEW_THROTTLE_MS = 2 * 60 * 60_000;

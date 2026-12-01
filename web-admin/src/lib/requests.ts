@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from './api';
 
-export type RequestType = 'KASBON' | 'CUTI_TAHUNAN' | 'CUTI_KHUSUS' | 'IZIN' | 'SAKIT' | 'LEMBUR' | 'TUKAR_SHIFT';
+export type RequestType = 'KASBON' | 'CUTI_TAHUNAN' | 'CUTI_KHUSUS' | 'IZIN' | 'SAKIT' | 'LEMBUR' | 'TUKAR_SHIFT' | 'OFF';
 export type RequestStatus =
   | 'PENDING_STORE_MANAGER'
   | 'PENDING_HR'
@@ -52,6 +52,7 @@ export const REQUEST_TYPE_LABEL: Record<RequestType, string> = {
   SAKIT: 'Sakit',
   LEMBUR: 'Lembur',
   TUKAR_SHIFT: 'Tukar Shift',
+  OFF: 'Off',
 };
 
 export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
@@ -63,7 +64,7 @@ export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
   CANCELLED: 'Dibatalkan',
 };
 
-export const LEAVE_TYPES: RequestType[] = ['CUTI_TAHUNAN', 'CUTI_KHUSUS', 'IZIN', 'SAKIT', 'LEMBUR', 'TUKAR_SHIFT'];
+export const LEAVE_TYPES: RequestType[] = ['OFF', 'CUTI_TAHUNAN', 'CUTI_KHUSUS', 'IZIN', 'SAKIT', 'LEMBUR', 'TUKAR_SHIFT'];
 
 // Peran yang boleh memproses tiap tahap; sama dengan @Roles di requests.controller.ts
 const SM_REVIEWERS = ['SUPER_ADMIN', 'STORE_MANAGER', 'AREA_MANAGER'];

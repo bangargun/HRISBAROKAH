@@ -12,8 +12,12 @@ export const REQUEST_LABEL: Record<string, string> = {
   CUTI_KHUSUS: 'Cuti khusus',
   IZIN: 'Izin',
   SAKIT: 'Sakit',
+  OFF: 'Off',
 };
-const TYPES = ['IZIN', 'SAKIT', 'CUTI_TAHUNAN', 'CUTI_KHUSUS'] as const;
+const TYPES = ['OFF', 'IZIN', 'SAKIT', 'CUTI_TAHUNAN', 'CUTI_KHUSUS'] as const;
+// Off paling lambat H-3 (OFF_MIN_NOTICE_DAYS di backend)
+const OFF_MIN_NOTICE_DAYS = 3;
+const plusDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const field = 'w-full rounded-md border border-ink-600 bg-ink-900 px-3 py-3 text-lg text-white focus:border-brand-400 focus:outline-none';
 const todayYmd = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
 
@@ -58,6 +62,10 @@ export default function RequestForm({
     e.preventDefault();
     if (endDate < startDate) {
       setError('Tanggal selesai tidak boleh sebelum tanggal mulai');
+      return;
+    }
+    if (type === 'OFF' && startDate < plusDays(todayYmd(), OFF_MIN_NOTICE_DAYS)) {
+      setError(`Off paling lambat diajukan H-${OFF_MIN_NOTICE_DAYS} (mulai ${plusDays(todayYmd(), OFF_MIN_NOTICE_DAYS)}). Bila tetap tidak masuk, dihitung mangkir.`);
       return;
     }
     if (type === 'SAKIT' && !sickType) {
@@ -158,10 +166,15 @@ export default function RequestForm({
             <p className="mt-1 text-sm text-slate-400">Rawat inap dibayar 3 hari pertama; rawat jalan tidak dibayar (SOP-HR-006).</p>
           </fieldset>
         )}
+        {type === 'OFF' && (
+          <p className="text-sm text-slate-300">
+            Off paling lambat diajukan H-{OFF_MIN_NOTICE_DAYS}. Pengajuan lebih mendadak ditolak, dan bila tetap tidak masuk dihitung mangkir.
+          </p>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block space-y-1">
             <span className="text-sm font-medium text-slate-300">Mulai</span>
-            <input required type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={field} />
+            <input required type="date" min={type === 'OFF' ? plusDays(todayYmd(), OFF_MIN_NOTICE_DAYS) : undefined} value={startDate} onChange={(e) => setStartDate(e.target.value)} className={field} />
           </label>
           <label className="block space-y-1">
             <span className="text-sm font-medium text-slate-300">Selesai</span>

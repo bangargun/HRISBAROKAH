@@ -144,13 +144,15 @@ checks.push(['jadwal istirahat: sesi 3 jam, pilih kru lewat tombol, bagi ulang, 
 
   const r = await press(ctx.adminChat, `br:${outlet.code}:t`);
   assert.match(r.text, /Sesi 3 jam/);
-  assert.match(r.text, /12:00–15:00 \(2\)/);
-  assert.match(r.text, /15:00–18:00 \(2\)/);
+  // Kru yang sakit hari ini tidak dapat giliran: 3 kru dibagi 2 sesi
+  assert.match(r.text, /12:00–15:00 \([12]\)/);
+  assert.match(r.text, /15:00–18:00 \([12]\)/);
+  assert.ok(!r.text.includes(ctx.crew[2].name), 'kru sakit tidak dapat giliran');
   assert.ok(r.buttons.some((b) => b.callback_data === `bs:${outlet.code}:t:1`));
 
   const s = await press(ctx.adminChat, `bs:${outlet.code}:t:1`);
   const crewButtons = s.buttons.filter((b) => b.callback_data.startsWith('bm:'));
-  assert.equal(crewButtons.length, 4);
+  assert.equal(crewButtons.length, 3);
   const toMove = crewButtons.find((b) => !b.text.startsWith('✅'));
   const name = toMove.text;
   const moved = await press(ctx.adminChat, toMove.callback_data);
@@ -161,7 +163,7 @@ checks.push(['jadwal istirahat: sesi 3 jam, pilih kru lewat tombol, bagi ulang, 
 
   const regen = await press(ctx.adminChat, `bg:${outlet.code}:t`);
   assert.equal(regen.answer, 'Giliran dibagi ulang');
-  assert.match(regen.text, /12:00–15:00 \(2\)/);
+  assert.match(regen.text, /12:00–15:00 \([12]\)/);
 
   const tomorrow = await press(ctx.adminChat, `br:${outlet.code}:b`);
   assert.match(tomorrow.text, /Besok/);
@@ -182,7 +184,8 @@ checks.push(['jadwal istirahat: sesi 3 jam, pilih kru lewat tombol, bagi ulang, 
   const boot = await http('GET', '/kiosk/bootstrap', { token: dev.token });
   assert.equal(boot.status, 200);
   assert.equal(boot.body.breakRoster.durationMins, 180);
-  assert.deepEqual(boot.body.breakRoster.sessions.map((x) => [x.start, x.end, x.crew.length]), [['12:00', '15:00', 2], ['15:00', '18:00', 2]]);
+  assert.deepEqual(boot.body.breakRoster.sessions.map((x) => [x.start, x.end]), [['12:00', '15:00'], ['15:00', '18:00']]);
+  assert.equal(boot.body.breakRoster.sessions.reduce((n, x) => n + x.crew.length, 0), 3);
   assert.equal(new Date(boot.body.breakRoster.sessions[0].startAt).getTime(), Date.parse(`${today}T12:00:00+07:00`));
   const other = await pairDevice(admin, ctx.outlet2.id, 'Tablet Lain');
   assert.equal((await http('GET', '/kiosk/bootstrap', { token: other.token })).body.breakRoster, null, 'cabang tanpa giliran');

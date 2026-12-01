@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { Outlet, UserRole } from '@prisma/client';
+import { Outlet, RequestStatus, RequestType, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, assertOutletAccess } from '../../common/utils/outlet-scope.util';
 import {
@@ -16,6 +16,12 @@ const SEND_FROM_HOUR = 7;
 const SEND_UNTIL_HOUR = 12;
 // Mulai istirahat sedikit lebih awal dari giliran masih dianggap sesuai giliran
 const EARLY_TOLERANCE_MS = 10 * 60_000;
+// Paling lambat mulai istirahat 10 menit setelah sesi dimulai; lewat itu dimulai otomatis
+export const AUTO_START_AFTER_MS = 10 * 60_000;
+// Supervisor tidak mendapat giliran istirahat
+const NO_ROSTER_ROLES: UserRole[] = [UserRole.AREA_MANAGER];
+// Pengajuan yang membuat kru tidak masuk pada tanggal itu
+const AWAY_TYPES: RequestType[] = [RequestType.CUTI_TAHUNAN, RequestType.CUTI_KHUSUS, RequestType.IZIN, RequestType.SAKIT, RequestType.OFF];
 const ALL_OUTLET_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.FINANCE_ADMIN];
 
 interface CrewMember {
@@ -74,6 +80,11 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async tick() {
+    try {
+      await this.autoStartDue(new Date());
+    } catch (err) {
+      this.logger.warn(`Istirahat otomatis gagal: ${(err as Error).message}`);
+    }
     const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: BUSINESS_TIMEZONE, hour: '2-digit', hour12: false }).format(new Date()));
     if (hour < SEND_FROM_HOUR || hour >= SEND_UNTIL_HOUR) return;
     try {
@@ -82,6 +93,43 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
     } catch (err) {
       this.logger.warn(`Giliran istirahat pagi gagal: ${(err as Error).message}`);
     }
+  }
+
+  /**
+   * Saat mulai istirahat otomatis: kru sudah masuk sebelum sesinya dimulai, belum istirahat hari itu,
+   * dan sudah lewat 10 menit dari mulai sesi. Null bila belum / tidak berlaku.
+   */
+  static autoStartAt(slotStart: Date, clockIn: Date | null, hadBreak: boolean, at: Date): Date | null {
+    if (!clockIn || hadBreak || clockIn.getTime() > slotStart.getTime()) return null;
+    const due = new Date(slotStart.getTime() + AUTO_START_AFTER_MS);
+    return at.getTime() >= due.getTime() ? due : null;
+  }
+
+  /** Mulai istirahat otomatis untuk kru yang lewat 10 menit dari sesinya tanpa menekan Istirahat. */
+  async autoStartDue(now: Date) {
+    const ymd = businessDateString(now);
+    const rows = await this.prisma.breakRoster.findMany({
+      where: { date: toDateOnly(ymd), startAt: { lte: new Date(now.getTime() - AUTO_START_AFTER_MS) } },
+      select: { employeeId: true, startAt: true },
+    });
+    let started = 0;
+    for (const r of rows) {
+      const att = await this.prisma.attendance.findFirst({
+        where: { employeeId: r.employeeId, date: toDateOnly(ymd), clockInTime: { not: null }, clockOutTime: null },
+        select: { id: true, clockInTime: true, _count: { select: { breaks: true } } },
+      });
+      if (!att) continue;
+      const at = BreakRosterService.autoStartAt(r.startAt, att.clockInTime, att._count.breaks > 0, now);
+      if (!at) continue;
+      // Dua proses serentak: hanya satu yang membuat (cek ulang di dalam transaksi berkunci)
+      await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${r.employeeId}))`;
+        if (await tx.attendanceBreak.count({ where: { attendanceId: att.id } })) return;
+        await tx.attendanceBreak.create({ data: { attendanceId: att.id, startBreak: at, autoStarted: true } });
+        started++;
+      });
+    }
+    return started;
   }
 
   /** Tandai hari ini sudah dikirim; false bila sudah (restart server tidak mengirim dua kali). */
@@ -102,19 +150,38 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
 
   /** Kru aktif yang dijadwalkan masuk di cabang ini pada tanggal itu, plus apakah cabang punya jadwal. */
   private async scheduledCrew(outletId: string, ymd: string) {
+    const date = toDateOnly(ymd);
+    const dayEnd = businessDateTime(ymd, '23:59');
     const rows = await this.prisma.shiftSchedule.findMany({
       where: {
-        date: toDateOnly(ymd),
+        date,
         OR: [{ outletId }, { outletId: null, employee: { outletId } }],
       },
       select: {
         employee: {
-          select: { id: true, userId: true, fullName: true, user: { select: { isActive: true } }, position: { select: { title: true } } },
+          select: {
+            id: true,
+            userId: true,
+            fullName: true,
+            user: { select: { isActive: true, role: true } },
+            position: { select: { title: true } },
+            // Cuti, izin, sakit atau off yang disetujui pada tanggal ini: tidak masuk, tidak dapat giliran
+            requests: {
+              where: {
+                status: RequestStatus.APPROVED,
+                type: { in: AWAY_TYPES },
+                startDate: { lte: dayEnd },
+                OR: [{ endDate: { gte: date } }, { endDate: null, startDate: { gte: date } }],
+              },
+              select: { id: true },
+              take: 1,
+            },
+          },
         },
       },
     });
     const crew: CrewMember[] = rows
-      .filter((r) => r.employee.user.isActive)
+      .filter((r) => r.employee.user.isActive && !NO_ROSTER_ROLES.includes(r.employee.user.role) && r.employee.requests.length === 0)
       .map((r) => ({ employeeId: r.employee.id, userId: r.employee.userId, fullName: r.employee.fullName, position: r.employee.position?.title ?? '-' }))
       .sort(byPositionThenName);
     return { crew, hasSchedules: rows.length > 0 };
@@ -294,6 +361,12 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
         crew: s.crew.map((c) => ({ employeeId: c.employeeId, fullName: c.fullName })),
       })),
     };
+  }
+
+  /** Bagi / selaraskan giliran cabang pada tanggal itu bila cabang membagi giliran (tanpa cek akses). */
+  async syncFor(outletId: string, ymd: string) {
+    const outlet = await this.prisma.outlet.findUnique({ where: { id: outletId } });
+    if (outlet && this.settingsOf(outlet).active) await this.ensure(outlet, ymd);
   }
 
   /** Giliran sendiri hari ini untuk aplikasi kru (null bila cabang tidak membagi giliran). */

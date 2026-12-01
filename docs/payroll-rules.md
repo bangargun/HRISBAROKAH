@@ -73,7 +73,15 @@ ditransfer; slip menampilkan A. gaji ditransfer, B. di luar gaji, dan total A + 
    - *Off melebihi jatah*: setiap hari off di atas jatah ikut dipotong gaji pokok ÷ 30.
    - Cuti tahunan, cuti khusus dan sakit rawat inap 3 hari pertama **tidak** memotong gaji.
    - Potongan ini tidak melebihi gaji pokok yang diterima.
-2. **Potongan terlambat** = tarif per menit × total menit terlambat di periode itu. Menit terlambat dihitung dari jam mulai shift (lihat Jadwal Kerja). Tarif awal Rp 0 sampai HR mengisinya.
+2. **Potongan terlambat masuk** = tarif per menit × total menit terlambat di periode itu. Supervisor dan Asisten Supervisor tidak dipotong (menitnya tetap dicatat).
+   **Terlambat kembali dari istirahat**: menit terlambat per hari = lama istirahat − durasi istirahat cabang. Menit di atas
+   5 per hari dipotong; menit yang ditoleransi (maks. 5/hari) dijumlah dan setelah 15 menit per periode sisanya ikut
+   dipotong; Rp 1.000 per menit. Istirahat paling lambat dimulai 10 menit setelah sesinya (lewat itu dimulai otomatis);
+   belum menekan selesai = dianggap masih istirahat sampai pulang atau jam tutup cabang. HR bisa mengubah jamnya di
+   Presensi & Shift → Rekap Istirahat.
+   **Off** diajukan paling lambat H-3; lebih mendadak ditolak, dan bila tetap tidak masuk dihitung mangkir. Off yang disetujui
+   mengosongkan jadwal hari itu dan dihitung sebagai hari off.
+   Menit terlambat dihitung dari jam mulai shift (lihat Jadwal Kerja). Tarif awal Rp 0 sampai HR mengisinya.
 3. **Denda off** (SOP-HR-003/006), dihitung dari jadwal kerja:
    - off di akhir pekan (Sabtu/Minggu) Rp 200.000/hari; off di libur nasional Rp 250.000/hari;
    - off melebihi jatah Rp 15.000/hari (staf) atau Rp 25.000/hari (leader: peran Kepala Cabang, atau

@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsInt, IsOptional, IsUUID, Matches, Max, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 
 const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const HH_MM_MESSAGE = 'Format jam harus HH:mm, misalnya 14:00';
@@ -33,4 +33,54 @@ export class SimulateRosterDto extends RosterDateDto {
   @Max(240, { message: 'Durasi istirahat maksimal 240 menit' })
   @IsOptional()
   breakLimitMins?: number;
+}
+
+export class SwapRequestDto {
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Tanggal harus berformat YYYY-MM-DD' })
+  date: string;
+
+  @IsUUID('4', { message: 'Rekan tidak valid' })
+  targetEmployeeId: string;
+}
+
+export class SwapResponseDto {
+  @IsBoolean()
+  accept: boolean;
+}
+
+export class BreakRecapQueryDto {
+  @IsUUID('4', { message: 'Cabang tidak valid' })
+  outletId: string;
+
+  @Transform(({ value }) => Number(value))
+  @IsInt()
+  @Min(2020)
+  @Max(2100)
+  year: number;
+
+  @Transform(({ value }) => Number(value))
+  @IsInt()
+  @Min(1)
+  @Max(12)
+  month: number;
+}
+
+export class BreakEditDto {
+  @Matches(HH_MM, { message: HH_MM_MESSAGE })
+  start: string;
+
+  // Kosong = belum selesai (dianggap masih istirahat)
+  @IsOptional()
+  @Matches(HH_MM, { message: HH_MM_MESSAGE })
+  end?: string | null;
+
+  @IsString()
+  @MinLength(3, { message: 'Isi catatan perubahan (minimal 3 huruf)' })
+  @MaxLength(300)
+  note: string;
+}
+
+export class BreakCreateDto extends BreakEditDto {
+  @IsUUID('4', { message: 'Absen tidak valid' })
+  attendanceId: string;
 }

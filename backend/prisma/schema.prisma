@@ -46,6 +46,8 @@ enum RequestType {
   SAKIT
   LEMBUR
   TUKAR_SHIFT
+  // Off (libur reguler), paling lambat H-3
+  OFF
 }
 
 enum SickType {
@@ -132,6 +134,7 @@ model Outlet {
   attendances          Attendance[]
   payrolls             Payroll[]
   payrollExclusions    PayrollExclusion[]
+  breakSwaps           BreakSwapRequest[]
   dailyReportPhotos    DailyReportPhoto[]
   survey360Responses   Survey360Response[]
   inspections          OutletInspection[]
@@ -270,6 +273,8 @@ model EmployeeProfile {
   kasbonLoans        KasbonLoan[]
   payrolls           Payroll[]
   payrollExclusions  PayrollExclusion[]
+  breakSwapsSent     BreakSwapRequest[]           @relation("BreakSwapRequester")
+  breakSwapsReceived BreakSwapRequest[]           @relation("BreakSwapTarget")
   sanctions          Sanction[]
   corrections        AttendanceCorrection[]
   exits              EmployeeExit[]
@@ -368,6 +373,38 @@ model AttendanceBreak {
   overLimitMins Int        @default(0)
   // Dimulai di luar giliran istirahat yang dibagikan (lihat BreakRoster)
   outsideRoster Boolean    @default(false)
+  // Dimulai otomatis: kru tidak menekan Istirahat sampai 10 menit setelah sesinya dimulai
+  autoStarted   Boolean    @default(false)
+  // Diubah / ditambah HR di Rekap Istirahat
+  editedById    String?
+  editedAt      DateTime?
+  editNote      String?
+}
+
+enum BreakSwapStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+  EXPIRED
+}
+
+/// Permintaan tukar giliran istirahat antar dua kru (cukup disetujui rekan yang diajak).
+model BreakSwapRequest {
+  id          String          @id @default(uuid())
+  outletId    String
+  outlet      Outlet          @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  date        DateTime        @db.Date
+  requesterId String
+  requester   EmployeeProfile @relation("BreakSwapRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  targetId    String
+  target      EmployeeProfile @relation("BreakSwapTarget", fields: [targetId], references: [id], onDelete: Cascade)
+  status      BreakSwapStatus @default(PENDING)
+  createdAt   DateTime        @default(now())
+  respondedAt DateTime?
+
+  @@index([targetId, status])
+  @@index([requesterId, date])
 }
 
 // Giliran istirahat kru per hari: dibagi otomatis dari jadwal, bisa dipindah Kepala Cabang/HR
@@ -531,18 +568,18 @@ model Payroll {
   lateMinutes     Int @default(0)
 
   // Pendapatan
-  basicSalary     Decimal @db.Decimal(12, 2)
-  mealAllowance   Decimal @default(0) @db.Decimal(12, 2)
-  tenureAllowance Decimal @default(0) @db.Decimal(12, 2)
+  basicSalary         Decimal @db.Decimal(12, 2)
+  mealAllowance       Decimal @default(0) @db.Decimal(12, 2)
+  tenureAllowance     Decimal @default(0) @db.Decimal(12, 2)
   // Tunjangan keluarga: karyawan berstatus Menikah, mulai gajian kedua
-  familyAllowance Decimal @default(0) @db.Decimal(12, 2)
+  familyAllowance     Decimal @default(0) @db.Decimal(12, 2)
   // Tunjangan kehadiran: jatah off reguler yang tidak diambil
   attendanceAllowance Decimal @default(0) @db.Decimal(12, 2)
-  serviceCharge   Decimal @default(0) @db.Decimal(12, 2)
-  overtimePay     Decimal @default(0) @db.Decimal(12, 2)
-  bonusIncentive  Decimal @default(0) @db.Decimal(12, 2)
+  serviceCharge       Decimal @default(0) @db.Decimal(12, 2)
+  overtimePay         Decimal @default(0) @db.Decimal(12, 2)
+  bonusIncentive      Decimal @default(0) @db.Decimal(12, 2)
   // Pendapatan manual lain (diisi HR lewat Ubah, bertahan saat hitung ulang)
-  otherEarning    Decimal @default(0) @db.Decimal(12, 2)
+  otherEarning        Decimal @default(0) @db.Decimal(12, 2)
 
   // Potongan
   unpaidDeduction     Decimal @default(0) @db.Decimal(12, 2)
@@ -555,6 +592,10 @@ model Payroll {
   // Denda off otomatis (weekend, libur nasional, melebihi jatah) dan jumlah hari off melebihi jatah
   offFine             Decimal @default(0) @db.Decimal(12, 2)
   offExcessDays       Int     @default(0)
+  // Terlambat kembali dari istirahat: total menit, menit yang dipotong, dan potongannya
+  breakLateMinutes    Int     @default(0)
+  breakLateCharged    Int     @default(0)
+  breakLatePenalty    Decimal @default(0) @db.Decimal(12, 2)
   // Denda SOP pilihan HR: [{ code, qty, amount }] dan totalnya
   sopFines            Json    @default("[]")
   sopFineDeduction    Decimal @default(0) @db.Decimal(12, 2)
@@ -589,67 +630,75 @@ model Payroll {
 
 // Angka aturan gaji yang bisa diubah HR (satu baris, id "default")
 model PayrollSetting {
-  id                     String   @id @default("default")
-  basicSalaryProbation   Decimal  @default(1000000) @db.Decimal(12, 2)
-  basicSalaryRegular     Decimal  @default(1200000) @db.Decimal(12, 2)
-  probationMonths        Int      @default(3)
-  mealAllowancePerDay    Decimal  @default(20000) @db.Decimal(12, 2)
-  latePenaltyPerMinute   Decimal  @default(0) @db.Decimal(12, 2)
-  tenureAllowanceMonth7  Decimal  @default(100000) @db.Decimal(12, 2)
-  tenureAllowanceMonth13 Decimal  @default(200000) @db.Decimal(12, 2)
-  tenureAllowanceMonth19 Decimal  @default(250000) @db.Decimal(12, 2)
-  tenureAllowanceStep    Decimal  @default(50000) @db.Decimal(12, 2)
-  kasbonMaxPercent       Int      @default(50)
+  id                        String   @id @default("default")
+  basicSalaryProbation      Decimal  @default(1000000) @db.Decimal(12, 2)
+  basicSalaryRegular        Decimal  @default(1200000) @db.Decimal(12, 2)
+  probationMonths           Int      @default(3)
+  mealAllowancePerDay       Decimal  @default(20000) @db.Decimal(12, 2)
+  latePenaltyPerMinute      Decimal  @default(0) @db.Decimal(12, 2)
+  tenureAllowanceMonth7     Decimal  @default(100000) @db.Decimal(12, 2)
+  tenureAllowanceMonth13    Decimal  @default(200000) @db.Decimal(12, 2)
+  tenureAllowanceMonth19    Decimal  @default(250000) @db.Decimal(12, 2)
+  tenureAllowanceStep       Decimal  @default(50000) @db.Decimal(12, 2)
+  kasbonMaxPercent          Int      @default(50)
   // Insentif KPI nilai A (>= 90)
-  kpiIncentiveGradeA     Decimal  @default(100000) @db.Decimal(12, 2)
+  kpiIncentiveGradeA        Decimal  @default(100000) @db.Decimal(12, 2)
   // Tunjangan keluarga per bulan (karyawan berstatus Menikah, mulai gajian kedua)
-  familyAllowance        Decimal  @default(200000) @db.Decimal(12, 2)
+  familyAllowance           Decimal  @default(200000) @db.Decimal(12, 2)
   // Kehadiran & off (SOP-HR-001/003/006)
-  offQuota                  Int     @default(2)
-  attendanceAllowancePerDay Decimal @default(75000) @db.Decimal(12, 2)
-  weekendOffFine            Decimal @default(200000) @db.Decimal(12, 2)
-  holidayOffFine            Decimal @default(250000) @db.Decimal(12, 2)
-  excessOffFineStaff        Decimal @default(15000) @db.Decimal(12, 2)
-  excessOffFineLeader       Decimal @default(25000) @db.Decimal(12, 2)
+  offQuota                  Int      @default(2)
+  attendanceAllowancePerDay Decimal  @default(75000) @db.Decimal(12, 2)
+  weekendOffFine            Decimal  @default(200000) @db.Decimal(12, 2)
+  holidayOffFine            Decimal  @default(250000) @db.Decimal(12, 2)
+  excessOffFineStaff        Decimal  @default(15000) @db.Decimal(12, 2)
+  excessOffFineLeader       Decimal  @default(25000) @db.Decimal(12, 2)
   // Denda SOP yang dipilih HR per kejadian
-  fineShortNotice           Decimal @default(50000) @db.Decimal(12, 2)
-  fineSickNoLetter          Decimal @default(50000) @db.Decimal(12, 2)
-  fineHalfDay               Decimal @default(100000) @db.Decimal(12, 2)
-  fineQuarterDay            Decimal @default(200000) @db.Decimal(12, 2)
-  updatedAt              DateTime @updatedAt
-  updatedById            String?
+  fineShortNotice           Decimal  @default(50000) @db.Decimal(12, 2)
+  fineSickNoLetter          Decimal  @default(50000) @db.Decimal(12, 2)
+  fineHalfDay               Decimal  @default(100000) @db.Decimal(12, 2)
+  fineQuarterDay            Decimal  @default(200000) @db.Decimal(12, 2)
+  // Terlambat kembali dari istirahat: toleransi per hari dan per periode, lalu potongan per menit
+  breakLatePenaltyPerMinute Decimal  @default(1000) @db.Decimal(12, 2)
+  breakLateDailyTolerance   Int      @default(5)
+  breakLateMonthlyTolerance Int      @default(15)
+  updatedAt                 DateTime @updatedAt
+  updatedById               String?
 }
 
 /// Angka gaji khusus satu cabang. Cabang tanpa baris ini memakai PayrollSetting "default" (Standar).
 model OutletPayrollSetting {
-  outletId               String   @id
-  outlet                 Outlet   @relation(fields: [outletId], references: [id], onDelete: Cascade)
-  basicSalaryProbation   Decimal  @db.Decimal(12, 2)
-  basicSalaryRegular     Decimal  @db.Decimal(12, 2)
-  probationMonths        Int
-  mealAllowancePerDay    Decimal  @db.Decimal(12, 2)
-  latePenaltyPerMinute   Decimal  @db.Decimal(12, 2)
-  tenureAllowanceMonth7  Decimal  @db.Decimal(12, 2)
-  tenureAllowanceMonth13 Decimal  @db.Decimal(12, 2)
-  tenureAllowanceMonth19 Decimal  @db.Decimal(12, 2)
-  tenureAllowanceStep    Decimal  @db.Decimal(12, 2)
-  kasbonMaxPercent       Int
-  kpiIncentiveGradeA     Decimal  @db.Decimal(12, 2)
-  familyAllowance        Decimal  @default(200000) @db.Decimal(12, 2)
+  outletId                  String   @id
+  outlet                    Outlet   @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  basicSalaryProbation      Decimal  @db.Decimal(12, 2)
+  basicSalaryRegular        Decimal  @db.Decimal(12, 2)
+  probationMonths           Int
+  mealAllowancePerDay       Decimal  @db.Decimal(12, 2)
+  latePenaltyPerMinute      Decimal  @db.Decimal(12, 2)
+  tenureAllowanceMonth7     Decimal  @db.Decimal(12, 2)
+  tenureAllowanceMonth13    Decimal  @db.Decimal(12, 2)
+  tenureAllowanceMonth19    Decimal  @db.Decimal(12, 2)
+  tenureAllowanceStep       Decimal  @db.Decimal(12, 2)
+  kasbonMaxPercent          Int
+  kpiIncentiveGradeA        Decimal  @db.Decimal(12, 2)
+  familyAllowance           Decimal  @default(200000) @db.Decimal(12, 2)
   // Kehadiran & off (SOP-HR-001/003/006)
-  offQuota                  Int     @default(2)
-  attendanceAllowancePerDay Decimal @default(75000) @db.Decimal(12, 2)
-  weekendOffFine            Decimal @default(200000) @db.Decimal(12, 2)
-  holidayOffFine            Decimal @default(250000) @db.Decimal(12, 2)
-  excessOffFineStaff        Decimal @default(15000) @db.Decimal(12, 2)
-  excessOffFineLeader       Decimal @default(25000) @db.Decimal(12, 2)
+  offQuota                  Int      @default(2)
+  attendanceAllowancePerDay Decimal  @default(75000) @db.Decimal(12, 2)
+  weekendOffFine            Decimal  @default(200000) @db.Decimal(12, 2)
+  holidayOffFine            Decimal  @default(250000) @db.Decimal(12, 2)
+  excessOffFineStaff        Decimal  @default(15000) @db.Decimal(12, 2)
+  excessOffFineLeader       Decimal  @default(25000) @db.Decimal(12, 2)
   // Denda SOP yang dipilih HR per kejadian
-  fineShortNotice           Decimal @default(50000) @db.Decimal(12, 2)
-  fineSickNoLetter          Decimal @default(50000) @db.Decimal(12, 2)
-  fineHalfDay               Decimal @default(100000) @db.Decimal(12, 2)
-  fineQuarterDay            Decimal @default(200000) @db.Decimal(12, 2)
-  updatedAt              DateTime @updatedAt
-  updatedById            String?
+  fineShortNotice           Decimal  @default(50000) @db.Decimal(12, 2)
+  fineSickNoLetter          Decimal  @default(50000) @db.Decimal(12, 2)
+  fineHalfDay               Decimal  @default(100000) @db.Decimal(12, 2)
+  fineQuarterDay            Decimal  @default(200000) @db.Decimal(12, 2)
+  // Terlambat kembali dari istirahat: toleransi per hari dan per periode, lalu potongan per menit
+  breakLatePenaltyPerMinute Decimal  @default(1000) @db.Decimal(12, 2)
+  breakLateDailyTolerance   Int      @default(5)
+  breakLateMonthlyTolerance Int      @default(15)
+  updatedAt                 DateTime @updatedAt
+  updatedById               String?
 }
 
 // -------------------------------------------------------------

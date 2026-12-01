@@ -25,6 +25,8 @@ export interface BootstrapTodayRow {
   clockIn: string | null;
   clockOut: string | null;
   openBreakStart: string | null;
+  /** Sudah pernah istirahat pada absen ini (istirahat otomatis tidak berlaku lagi) */
+  hadBreak: boolean;
   lateMinutes: number;
   here: boolean;
 }
@@ -225,7 +227,7 @@ export class BootstrapService {
     if (or.length === 0) return [];
     const rows = await this.prisma.attendance.findMany({
       where: { OR: or },
-      include: { breaks: { where: { endBreak: null }, select: { startBreak: true } } },
+      include: { breaks: { select: { startBreak: true, endBreak: true } } },
       orderBy: { clockInTime: 'asc' },
     });
     return rows
@@ -234,7 +236,8 @@ export class BootstrapService {
         employeeId: r.employeeId,
         clockIn: r.clockInTime?.toISOString() ?? null,
         clockOut: r.clockOutTime?.toISOString() ?? null,
-        openBreakStart: r.breaks[0]?.startBreak.toISOString() ?? null,
+        openBreakStart: r.breaks.find((b) => !b.endBreak)?.startBreak.toISOString() ?? null,
+        hadBreak: r.breaks.length > 0,
         lateMinutes: r.lateMinutes,
         here: r.outletId === outletId,
       }));

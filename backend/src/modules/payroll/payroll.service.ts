@@ -8,6 +8,7 @@ import { businessDateString, businessDateTime, toDateOnly } from '../../common/u
 import { PayrollRules, SOP_FINES, SopFineCode, calculatePayroll, completedMonths, payrollPeriod } from './payroll.calculator';
 import { BUSINESS_TIMEZONE } from '../../common/utils/business-date.util';
 import { holidaysBetween } from '../../common/utils/work-hours.util';
+import { breakLateMinutes, effectiveBreakEnd } from '../breaks/break-late.util';
 import { PayrollAdjustmentDto, PayrollPeriodDto, PayrollYearMonthDto, UpdatePayrollSettingsDto } from './payroll.dto';
 
 const SETTINGS_ID = 'default';
@@ -16,7 +17,11 @@ const LEAVE_TYPES: RequestType[] = [
   RequestType.CUTI_KHUSUS,
   RequestType.IZIN,
   RequestType.SAKIT,
+  // Off yang disetujui: dihitung hari off, bukan mangkir
+  RequestType.OFF,
 ];
+/** Supervisor dan Asisten Supervisor tidak kena potongan terlambat masuk. */
+const LATE_EXEMPT_ROLES = ['AREA_MANAGER', 'ASST_SPV_PRODUCTION', 'ASST_SPV_SERVICE'];
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
 /** Penyesuaian manual HR di draf gaji; bertahan saat hitung ulang. */
@@ -37,7 +42,7 @@ function manualNet(row: Amounts) {
 /** Pendapatan dan potongan satu baris gaji, untuk total. */
 export function payrollTotals(r: Record<string, unknown>) {
   const gross = ['basicSalary', 'mealAllowance', 'tenureAllowance', 'familyAllowance', 'attendanceAllowance', 'bonusIncentive', ...MANUAL_EARNINGS].reduce((n, k) => n + num(r[k]), 0);
-  const deductions = ['unpaidDeduction', 'latePenalty', 'offFine', ...MANUAL_DEDUCTIONS].reduce((n, k) => n + num(r[k]), 0);
+  const deductions = ['unpaidDeduction', 'latePenalty', 'breakLatePenalty', 'offFine', ...MANUAL_DEDUCTIONS].reduce((n, k) => n + num(r[k]), 0);
   const outside = OUTSIDE_SALARY.reduce((n, k) => n + num(r[k]), 0);
   return { gross, deductions, kasbon: num(r.kasbonDeduction), net: num(r.netSalary), outside };
 }
@@ -428,7 +433,26 @@ export class PayrollService {
       this.rulesFor(outlet.id),
       this.prisma.attendance.findMany({
         where: { employeeId: { in: ids }, date: { gte: start, lte: end }, clockInTime: { not: null } },
-        select: { employeeId: true, date: true, clockInTime: true, lateMinutes: true, status: true, breaks: { select: { isOverLimit: true } } },
+        select: {
+          employeeId: true,
+          date: true,
+          clockInTime: true,
+          clockOutTime: true,
+          lateMinutes: true,
+          status: true,
+          breaks: { select: { isOverLimit: true, startBreak: true, endBreak: true } },
+          outlet: {
+            select: {
+              breakLimitMins: true,
+              weekdayWorkStart: true,
+              weekdayWorkEnd: true,
+              weekendWorkStart: true,
+              weekendWorkEnd: true,
+              holidayWorkStart: true,
+              holidayWorkEnd: true,
+            },
+          },
+        },
       }),
       this.prisma.shiftSchedule.findMany({
         where: { employeeId: { in: ids }, date: { gte: start, lte: end } },
@@ -494,6 +518,22 @@ export class PayrollService {
           late: a.status === AttendanceStatus.LATE,
           clockIn: a.clockInTime ? clockFmt.format(a.clockInTime) : null,
         })),
+        exemptLatePenalty: LATE_EXEMPT_ROLES.includes(e.user?.role ?? ''),
+        breakLate: (attendanceBy.get(e.id) ?? [])
+          .filter((a) => a.breaks.length > 0)
+          .map((a) => ({
+            date: ymd(a.date),
+            minutes: a.breaks.reduce(
+              (n, b) =>
+                n +
+                breakLateMinutes(
+                  b.startBreak,
+                  effectiveBreakEnd(b, a.clockOutTime, ymd(a.date), a.outlet, holidays, new Date()),
+                  a.outlet.breakLimitMins,
+                ),
+              0,
+            ),
+          })),
         breakDays: (attendanceBy.get(e.id) ?? [])
           .filter((a) => a.breaks.length > 0)
           .map((a) => ({ date: ymd(a.date), overLimit: a.breaks.some((b) => b.isOverLimit) })),
@@ -680,6 +720,9 @@ export class PayrollService {
       fineSickNoLetter: Number(row.fineSickNoLetter),
       fineHalfDay: Number(row.fineHalfDay),
       fineQuarterDay: Number(row.fineQuarterDay),
+      breakLatePenaltyPerMinute: Number(row.breakLatePenaltyPerMinute),
+      breakLateDailyTolerance: row.breakLateDailyTolerance,
+      breakLateMonthlyTolerance: row.breakLateMonthlyTolerance,
       updatedAt: row.updatedAt,
     };
   }

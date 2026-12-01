@@ -43,6 +43,9 @@ export class UpdatePayrollSettingsDto {
   @IsNumber() @Min(0, money) @IsOptional() fineSickNoLetter?: number;
   @IsNumber() @Min(0, money) @IsOptional() fineHalfDay?: number;
   @IsNumber() @Min(0, money) @IsOptional() fineQuarterDay?: number;
+  @IsNumber() @Min(0, money) @IsOptional() breakLatePenaltyPerMinute?: number;
+  @IsInt() @Min(0) @Max(120) @IsOptional() breakLateDailyTolerance?: number;
+  @IsInt() @Min(0) @Max(600) @IsOptional() breakLateMonthlyTolerance?: number;
 }
 
 export class PayrollYearMonthDto {

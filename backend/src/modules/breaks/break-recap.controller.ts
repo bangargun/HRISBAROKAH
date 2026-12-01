@@ -1,0 +1,40 @@
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { parseDateParam } from '../../common/utils/business-date.util';
+import { AuthUser } from '../../common/utils/outlet-scope.util';
+import { BreakRecapService } from './break-recap.service';
+import { BreakCreateDto, BreakEditDto, BreakRecapQueryDto } from './break-roster.dto';
+
+/** Rekap istirahat: dilihat Kepala Cabang (cabangnya), Supervisor, Keuangan, HR; diubah HR dan Super Admin. */
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER)
+@Controller('break-recap')
+export class BreakRecapController {
+  constructor(private recap: BreakRecapService) {}
+
+  @Get()
+  get(@CurrentUser() user: AuthUser, @Query() q: BreakRecapQueryDto) {
+    return this.recap.recap(user, q.outletId, q.year, q.month);
+  }
+
+  @Get('attendances')
+  attendances(@CurrentUser() user: AuthUser, @Query('outletId', ParseUUIDPipe) outletId: string, @Query('date') date: string) {
+    return this.recap.attendancesOn(user, outletId, parseDateParam(date));
+  }
+
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN)
+  @Put(':breakId')
+  update(@CurrentUser() user: AuthUser, @Param('breakId', ParseUUIDPipe) breakId: string, @Body() dto: BreakEditDto) {
+    return this.recap.update(user, breakId, dto);
+  }
+
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN)
+  @Post()
+  create(@CurrentUser() user: AuthUser, @Body() dto: BreakCreateDto) {
+    return this.recap.create(user, dto);
+  }
+}

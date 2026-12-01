@@ -409,7 +409,9 @@ export default function PayrollModule() {
                       <span className={Number(r.latePenalty) ? 'text-rose-700' : 'text-slate-500'}>
                         {Number(r.latePenalty) ? `−${rp(r.latePenalty)}` : '-'}
                       </span>
-                      {r.lateMinutes > 0 && <p className="text-xs text-slate-500">{r.lateMinutes} menit</p>}
+                      {r.lateMinutes > 0 && <p className="text-xs text-slate-500">{r.lateMinutes} menit masuk</p>}
+                      {Number(r.breakLatePenalty) > 0 && <p className="text-xs text-rose-700">−{rp(r.breakLatePenalty)} istirahat</p>}
+                      {r.breakLateMinutes > 0 && <p className="text-xs text-slate-500">{r.breakLateMinutes} mnt istirahat, {r.breakLateCharged} dipotong</p>}
                     </td>
                     <td className="px-3 py-3 text-right">
                       {(() => {

@@ -18,6 +18,7 @@ import RegistrationsModule from '@/components/RegistrationsModule';
 import CorrectionsModule from '@/components/CorrectionsModule';
 import TabletMonitorModule from '@/components/TabletMonitorModule';
 import DailyAttendanceModule from '@/components/DailyAttendanceModule';
+import BreakRecapModule from '@/components/BreakRecapModule';
 import AttendanceReviewModule from '@/components/AttendanceReviewModule';
 import CrewAppPreview from '@/components/CrewAppPreview';
 import AnnouncementsModule from '@/components/AnnouncementsModule';
@@ -1097,6 +1098,7 @@ export default function AdminDashboard() {
         { id: 'work-schedule', label: 'Jadwal Kerja' },
         { id: 'attendance-review', label: 'Perlu ditinjau', badge: reviewCount },
         { id: 'attendance-corrections', label: 'Koreksi Absen' },
+        { id: 'break-recap', label: 'Rekap Istirahat' },
         { id: 'tablet-monitor', label: 'Pantau Tablet' },
       ],
     },
@@ -1589,6 +1591,8 @@ export default function AdminDashboard() {
                 <AttendanceReviewModule onChanged={refreshReviewCount} />
               ) : activeSubTab === 'attendance-corrections' ? (
                 <CorrectionsModule showToast={showToast} />
+              ) : activeSubTab === 'break-recap' ? (
+                <BreakRecapModule />
               ) : activeSubTab === 'tablet-monitor' ? (
                 <TabletMonitorModule />
               ) : (

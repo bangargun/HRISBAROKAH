@@ -11,6 +11,7 @@ import { CreateKasbonDto, CreateGeneralRequestDto, ApprovalActionDto } from './r
 import { Prisma, RequestStatus, RequestType } from '@prisma/client';
 import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
 import {
+  addDays,
   businessDateString,
   businessDateTime,
   daysBetween,
@@ -21,7 +22,9 @@ import {
 const MAX_REQUEST_DAYS = 366;
 
 /** Jenis pengajuan yang berarti kru tidak bekerja di tanggal itu (juga yang boleh diajukan dari tablet). */
-export const LEAVE_TYPES: RequestType[] = [RequestType.CUTI_TAHUNAN, RequestType.CUTI_KHUSUS, RequestType.IZIN, RequestType.SAKIT];
+export const LEAVE_TYPES: RequestType[] = [RequestType.CUTI_TAHUNAN, RequestType.CUTI_KHUSUS, RequestType.IZIN, RequestType.SAKIT, RequestType.OFF];
+/** Off paling lambat diajukan H-3 (SOP Juknis Libur); lebih mendadak ditolak dan bila tidak masuk dihitung mangkir. */
+export const OFF_MIN_NOTICE_DAYS = 3;
 
 @Injectable()
 export class RequestsService {
@@ -127,6 +130,15 @@ export class RequestsService {
       }
       startDate = businessDateTime(startYmd, '00:00');
       endDate = businessDateTime(endYmd, '00:00');
+    }
+
+    if (dto.type === RequestType.OFF) {
+      const earliest = addDays(businessDateString(), OFF_MIN_NOTICE_DAYS);
+      if (parseDateParam(dto.startDate.slice(0, 10)) < earliest) {
+        throw new BadRequestException(
+          `Pengajuan off paling lambat H-${OFF_MIN_NOTICE_DAYS} (tanggal ${earliest} atau sesudahnya). Bila tetap tidak masuk, dihitung mangkir.`,
+        );
+      }
     }
 
     if (dto.type === RequestType.SAKIT && !dto.sickType) {

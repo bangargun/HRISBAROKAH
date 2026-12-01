@@ -273,7 +273,20 @@ export class EventsService {
           orderBy: { clockInTime: 'desc' },
           include,
         });
-    const openBreak = row?.breaks[0] ?? null;
+    let openBreak = row?.breaks[0] ?? null;
+    // Istirahat otomatis (lewat 10 menit dari mulai sesi) yang belum dibuat timer server: buat dulu,
+    // supaya "Selesai istirahat" / "Pulang" berikutnya menutupnya dan "Istirahat" tidak membuat dua
+    if (!isClockIn && row?.clockInTime && !row.clockOutTime && !openBreak) {
+      const slot = await tx.breakRoster.findUnique({
+        where: { employeeId_date: { employeeId: e.employeeId, date: row.date } },
+        select: { startAt: true },
+      });
+      const hadBreak = slot ? (await tx.attendanceBreak.count({ where: { attendanceId: row.id } })) > 0 : true;
+      const autoAt = slot ? BreakRosterService.autoStartAt(slot.startAt, row.clockInTime, hadBreak, effective) : null;
+      if (autoAt) {
+        openBreak = await tx.attendanceBreak.create({ data: { attendanceId: row.id, startBreak: autoAt, autoStarted: true } });
+      }
+    }
     const state: DayState | null = row?.clockInTime
       ? { attendanceId: row.id, clockIn: row.clockInTime, clockOut: row.clockOutTime, openBreakStart: openBreak?.startBreak ?? null }
       : null;

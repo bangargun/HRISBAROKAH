@@ -25,6 +25,7 @@ class _RequestsScreenState extends State<RequestsScreen> with SingleTickerProvid
     'IZIN': 'Izin',
     'TUKAR_SHIFT': 'Tukar Jadwal',
     'LEMBUR': 'Lembur',
+    'OFF': 'Off',
   };
   late TabController _tabController;
   final _reasonController = TextEditingController();
@@ -56,7 +57,12 @@ class _RequestsScreenState extends State<RequestsScreen> with SingleTickerProvid
 
   Future<void> _pickDateRange() async {
     final today = DateUtils.dateOnly(DateTime.now());
-    final firstDate = _backdatable.contains(_selectedType) ? today.subtract(const Duration(days: 30)) : today;
+    // Off paling lambat H-3 (pengajuan lebih mendadak ditolak server)
+    final firstDate = _backdatable.contains(_selectedType)
+        ? today.subtract(const Duration(days: 30))
+        : _selectedType == 'OFF'
+            ? today.add(const Duration(days: 3))
+            : today;
     final picked = await showDateRangePicker(
       context: context,
       firstDate: firstDate,
@@ -173,6 +179,7 @@ class _RequestsScreenState extends State<RequestsScreen> with SingleTickerProvid
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                       items: const [
+                        DropdownMenuItem(value: 'OFF', child: Text('Off (paling lambat H-3)')),
                         DropdownMenuItem(value: 'CUTI_TAHUNAN', child: Text('Cuti Tahunan')),
                         DropdownMenuItem(value: 'SAKIT', child: Text('Sakit (Surat Dokter)')),
                         DropdownMenuItem(value: 'IZIN', child: Text('Izin Urusan Pribadi')),
@@ -190,6 +197,13 @@ class _RequestsScreenState extends State<RequestsScreen> with SingleTickerProvid
                         }
                       },
                     ),
+                    if (_selectedType == 'OFF') ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Off paling lambat diajukan 3 hari sebelumnya. Pengajuan lebih mendadak ditolak, dan bila tetap tidak masuk dihitung mangkir.',
+                        style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                      ),
+                    ],
                     if (_selectedType == 'SAKIT') ...[
                       const SizedBox(height: 16),
                       const Text('Jenis sakit', style: TextStyle(fontWeight: FontWeight.bold)),

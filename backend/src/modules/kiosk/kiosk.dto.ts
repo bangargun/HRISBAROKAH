@@ -112,7 +112,7 @@ export class KioskRequestDto {
   @IsUUID('4', { message: 'Karyawan tidak valid' })
   employeeId: string;
 
-  @IsIn([RequestType.CUTI_TAHUNAN, RequestType.CUTI_KHUSUS, RequestType.IZIN, RequestType.SAKIT], {
+  @IsIn([RequestType.CUTI_TAHUNAN, RequestType.CUTI_KHUSUS, RequestType.IZIN, RequestType.SAKIT, RequestType.OFF], {
     message: 'Jenis pengajuan tidak valid',
   })
   type: RequestType;

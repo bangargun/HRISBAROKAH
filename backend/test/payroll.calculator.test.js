@@ -1,7 +1,7 @@
 // Uji aturan gaji (docs/payroll-rules.md). Jalankan: npm test (build lalu node --test).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { calculatePayroll, payrollPeriod, completedMonths, tenureAllowance } = require('../dist/modules/payroll/payroll.calculator');
+const { calculatePayroll, payrollPeriod, completedMonths, tenureAllowance, breakLateCharges } = require('../dist/modules/payroll/payroll.calculator');
 
 const rules = {
   basicSalaryProbation: 1_000_000,
@@ -27,6 +27,9 @@ const rules = {
   fineSickNoLetter: 50_000,
   fineHalfDay: 100_000,
   fineQuarterDay: 200_000,
+  breakLatePenaltyPerMinute: 1_000,
+  breakLateDailyTolerance: 5,
+  breakLateMonthlyTolerance: 15,
 };
 const sop = { ...rules, offQuota: 2, attendanceAllowancePerDay: 75_000, weekendOffFine: 200_000, holidayOffFine: 250_000, excessOffFineStaff: 15_000, excessOffFineLeader: 25_000 };
 
@@ -328,4 +331,38 @@ test('sakit sesuai SOP-HR-006: rawat inap 3 hari dibayar, rawat jalan tidak diba
 test('rincian terlambat: tanggal, jam masuk dan menit', () => {
   const r = calculatePayroll(rules, { ...base, attendance: [{ date: '2026-11-03', lateMinutes: 12, clockIn: '09:12' }, { date: '2026-11-02', lateMinutes: 0 }] });
   assert.deepEqual(r.breakdown.late, [{ date: '2026-11-03', clockIn: '09:12', minutes: 12 }]);
+});
+
+test('terlambat istirahat: lebih 5 menit/hari dipotong, toleransi dijumlah sampai 15 menit/periode', () => {
+  const c = breakLateCharges(
+    [
+      { date: '2026-11-02', minutes: 8 },
+      { date: '2026-11-03', minutes: 4 },
+      { date: '2026-11-04', minutes: 5 },
+      { date: '2026-11-05', minutes: 3 },
+      { date: '2026-11-06', minutes: 0 },
+    ],
+    rules,
+  );
+  assert.deepEqual(c.map((x) => [x.tolerated, x.charged]), [[5, 3], [4, 0], [5, 0], [1, 2]]);
+  const r = calculatePayroll(rules, { ...base, breakLate: [{ date: '2026-11-02', minutes: 8 }, { date: '2026-11-03', minutes: 4 }, { date: '2026-11-04', minutes: 5 }, { date: '2026-11-05', minutes: 3 }] });
+  assert.deepEqual([r.breakLateMinutes, r.breakLateCharged, r.breakLatePenalty], [20, 5, 5_000]);
+  assert.equal(calculatePayroll(rules, base).netSalary - r.netSalary, 5_000);
+});
+
+test('Supervisor / Asisten Supervisor tidak kena potongan terlambat masuk', () => {
+  const input = { ...base, attendance: [{ date: '2026-11-03', lateMinutes: 30 }] };
+  assert.equal(calculatePayroll(rules, input).latePenalty, 30_000);
+  const spv = calculatePayroll(rules, { ...input, exemptLatePenalty: true });
+  assert.deepEqual([spv.latePenalty, spv.lateMinutes], [0, 30]);
+});
+
+test('off yang disetujui: hari off, bukan mangkir, walau masih dijadwalkan', () => {
+  const r = calculatePayroll(sop, {
+    ...base,
+    scheduledDates: roster([]),
+    attendance: allPresent([], ['2026-11-10']),
+    approvedLeaves: [{ type: 'OFF', start: '2026-11-10', end: '2026-11-10' }],
+  });
+  assert.deepEqual([r.absentDays, r.breakdown.offTaken, r.attendanceAllowance], [0, 1, 75_000]);
 });

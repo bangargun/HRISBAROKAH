@@ -37,6 +37,8 @@ export interface BootstrapTodayRow {
   clockIn: string | null;
   clockOut: string | null;
   openBreakStart: string | null;
+  // Sudah pernah istirahat pada absen ini (paket lama: tidak ada = dianggap belum)
+  hadBreak?: boolean;
   lateMinutes: number;
   // Absen tercatat di cabang tablet ini. false = absen kru roster di cabang lain (hari ini / masih
   // terbuka) agar kru yang pindah cabang bisa istirahat / pulang di sini. Tidak ada di paket lama = true.

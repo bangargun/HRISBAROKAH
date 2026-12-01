@@ -22,6 +22,7 @@ import 'knowledge_screen.dart';
 import 'quran_screen.dart';
 import '../widgets/ticker_bar.dart';
 import '../widgets/today_card.dart';
+import 'break_swap_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -255,7 +256,15 @@ class _HomeScreenState extends State<HomeScreen> {
                           const SizedBox(height: 14),
 
                           TodayCard(data: _attendanceData, now: _now),
-                          const SizedBox(height: 16),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              icon: const Icon(Icons.swap_horiz, size: 18),
+                              label: const Text('Tukar giliran istirahat'),
+                              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BreakSwapScreen())),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
 
                           _tabletNotice(outletName),
                           const SizedBox(height: 12),
