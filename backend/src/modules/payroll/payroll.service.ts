@@ -3,7 +3,7 @@ import { AttendanceStatus, Prisma, PayrollStatus, RequestStatus, RequestType, Ex
 import { PrismaService } from '../../prisma/prisma.service';
 import { businessDateString, businessDateTime, toDateOnly } from '../../common/utils/business-date.util';
 import { PayrollRules, calculatePayroll, completedMonths, payrollPeriod } from './payroll.calculator';
-import { PayrollPeriodDto, UpdatePayrollSettingsDto } from './payroll.dto';
+import { PayrollAdjustmentDto, PayrollPeriodDto, PayrollYearMonthDto, UpdatePayrollSettingsDto } from './payroll.dto';
 
 const SETTINGS_ID = 'default';
 const LEAVE_TYPES: RequestType[] = [
@@ -13,6 +13,23 @@ const LEAVE_TYPES: RequestType[] = [
   RequestType.SAKIT,
 ];
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
+
+/** Penyesuaian manual HR di draf gaji; bertahan saat hitung ulang. */
+const MANUAL_EARNINGS = ['overtimePay', 'serviceCharge', 'otherEarning'] as const;
+const MANUAL_DEDUCTIONS = ['sanctionDeduction', 'bpjsKesehatan', 'bpjsKetenagakerjaan', 'otherDeduction'] as const;
+type ManualKey = (typeof MANUAL_EARNINGS)[number] | (typeof MANUAL_DEDUCTIONS)[number];
+type Amounts = Partial<Record<ManualKey, Prisma.Decimal | number | string | null>>;
+const num = (v: unknown) => Number(v ?? 0);
+/** Selisih gaji bersih akibat penyesuaian manual (pendapatan − potongan). */
+function manualNet(row: Amounts) {
+  return MANUAL_EARNINGS.reduce((n, k) => n + num(row[k]), 0) - MANUAL_DEDUCTIONS.reduce((n, k) => n + num(row[k]), 0);
+}
+/** Pendapatan dan potongan satu baris gaji, untuk total. */
+export function payrollTotals(r: Record<string, unknown>) {
+  const gross = ['basicSalary', 'mealAllowance', 'tenureAllowance', 'familyAllowance', 'bonusIncentive', ...MANUAL_EARNINGS].reduce((n, k) => n + num(r[k]), 0);
+  const deductions = ['unpaidDeduction', 'latePenalty', ...MANUAL_DEDUCTIONS].reduce((n, k) => n + num(r[k]), 0);
+  return { gross, deductions, kasbon: num(r.kasbonDeduction), net: num(r.netSalary) };
+}
 
 @Injectable()
 export class PayrollService {
@@ -106,7 +123,101 @@ export class PayrollService {
     const period = rows.length
       ? { start: ymd(rows[0].periodStart), end: ymd(rows[0].periodEnd) }
       : payrollPeriod(dto.year, dto.month, outlet.payrollCutoffDay);
-    return { outlet: { id: outlet.id, name: outlet.name, payrollCutoffDay: outlet.payrollCutoffDay }, period, rows };
+    const excluded = await this.prisma.payrollExclusion.findMany({
+      where: { outletId: dto.outletId, periodYear: dto.year, periodMonth: dto.month },
+      include: { employee: { select: { fullName: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+    return {
+      outlet: { id: outlet.id, name: outlet.name, payrollCutoffDay: outlet.payrollCutoffDay },
+      period,
+      rows,
+      excluded: excluded.map((x) => ({ id: x.id, employeeId: x.employeeId, fullName: x.employee.fullName, createdAt: x.createdAt })),
+    };
+  }
+
+  /** Rekap gaji semua cabang aktif (dan cabang nonaktif yang punya gaji) untuk satu bulan. */
+  async overview(dto: PayrollYearMonthDto) {
+    const [outlets, rows] = await Promise.all([
+      this.prisma.outlet.findMany({ select: { id: true, name: true, isActive: true, payrollCutoffDay: true }, orderBy: { name: 'asc' } }),
+      this.prisma.payroll.findMany({ where: { periodYear: dto.year, periodMonth: dto.month } }),
+    ]);
+    const zero = () => ({ employees: 0, gross: 0, deductions: 0, kasbon: 0, net: 0 });
+    const total = zero();
+    const result = [];
+    for (const o of outlets) {
+      const mine = rows.filter((r) => r.outletId === o.id);
+      if (!o.isActive && mine.length === 0) continue;
+      const sum = zero();
+      for (const r of mine) {
+        const t = payrollTotals(r);
+        sum.employees++;
+        sum.gross += t.gross;
+        sum.deductions += t.deductions;
+        sum.kasbon += t.kasbon;
+        sum.net += t.net;
+      }
+      for (const k of Object.keys(total) as (keyof typeof total)[]) total[k] += sum[k];
+      const status =
+        mine.length === 0 ? 'NONE' : mine.some((r) => r.status === PayrollStatus.DRAFT) ? 'DRAFT' : mine.every((r) => r.isPaid) ? 'PAID' : 'FINALIZED';
+      const period = mine.length
+        ? { start: ymd(mine[0].periodStart), end: ymd(mine[0].periodEnd) }
+        : payrollPeriod(dto.year, dto.month, o.payrollCutoffDay);
+      result.push({ outlet: { id: o.id, name: o.name }, period, status, ...sum });
+    }
+    return { year: dto.year, month: dto.month, total, outlets: result };
+  }
+
+  private async draftOrThrow(id: string) {
+    const row = await this.prisma.payroll.findUnique({ where: { id } });
+    if (!row) throw new NotFoundException('Gaji tidak ditemukan');
+    if (row.status !== PayrollStatus.DRAFT) throw new ConflictException('Gaji yang sudah final tidak bisa diubah atau dihapus');
+    return row;
+  }
+
+  /** Simpan penyesuaian manual satu draf; gaji bersih dihitung dari angka otomatis + penyesuaian. */
+  async adjust(id: string, dto: PayrollAdjustmentDto) {
+    const row = await this.draftOrThrow(id);
+    const note = dto.adjustmentNote?.trim() || null;
+    const { adjustmentNote, ...amounts } = dto;
+    if (manualNet(amounts) !== 0 || Object.values(amounts).some((v) => v > 0)) {
+      if (!note) throw new BadRequestException('Isi catatan penyesuaian, misalnya "lembur 17 Agustus"');
+    }
+    const net = Number(row.netSalary) - manualNet(row) + manualNet(amounts);
+    if (net < 0) throw new BadRequestException('Potongan melebihi gaji: gaji bersih akan minus');
+    const res = await this.prisma.payroll.updateMany({
+      where: { id, status: PayrollStatus.DRAFT, updatedAt: row.updatedAt },
+      data: { ...amounts, adjustmentNote: note, netSalary: net },
+    });
+    if (res.count === 0) throw new ConflictException('Draf berubah saat disimpan. Muat ulang lalu coba lagi.');
+    return this.list({ outletId: row.outletId, year: row.periodYear, month: row.periodMonth });
+  }
+
+  /** Keluarkan karyawan dari draf periode ini; tidak ikut saat hitung ulang sampai dikembalikan. */
+  async exclude(actorId: string, id: string) {
+    const row = await this.draftOrThrow(id);
+    await this.prisma.$transaction([
+      this.prisma.payrollExclusion.upsert({
+        where: { employeeId_periodYear_periodMonth: { employeeId: row.employeeId, periodYear: row.periodYear, periodMonth: row.periodMonth } },
+        create: { employeeId: row.employeeId, outletId: row.outletId, periodYear: row.periodYear, periodMonth: row.periodMonth, createdById: actorId },
+        update: { outletId: row.outletId, createdById: actorId },
+      }),
+      this.prisma.payroll.deleteMany({ where: { id, status: PayrollStatus.DRAFT } }),
+    ]);
+    return this.list({ outletId: row.outletId, year: row.periodYear, month: row.periodMonth });
+  }
+
+  /** Kembalikan karyawan yang dikeluarkan; bila periode cabang belum final, draf dihitung ulang. */
+  async restore(exclusionId: string) {
+    const x = await this.prisma.payrollExclusion.findUnique({ where: { id: exclusionId } });
+    if (!x) throw new NotFoundException('Data tidak ditemukan');
+    const dto = { outletId: x.outletId, year: x.periodYear, month: x.periodMonth };
+    if (await this.prisma.payroll.count({ where: { outletId: x.outletId, periodYear: x.periodYear, periodMonth: x.periodMonth, status: PayrollStatus.FINALIZED } })) {
+      throw new ConflictException('Gaji periode ini sudah final; karyawan tidak bisa dikembalikan');
+    }
+    await this.prisma.payrollExclusion.delete({ where: { id: exclusionId } });
+    const drafts = await this.prisma.payroll.count({ where: { outletId: x.outletId, periodYear: x.periodYear, periodMonth: x.periodMonth } });
+    return drafts ? this.generate(dto) : this.list(dto);
   }
 
   /** Slip gaji karyawan yang login: 12 periode terakhir yang sudah difinalkan (draf tidak ditampilkan). */
@@ -313,10 +424,28 @@ export class PayrollService {
 
     const { start, end, employees, finalizedElsewhere, results } = await this.computePeriod(outlet, dto.year, dto.month);
     const ids = employees.map((e) => e.id);
-    const data: Prisma.PayrollCreateManyInput[] = results.map(({ employee: e, result: r }) => {
+    const [excluded, previous] = await Promise.all([
+      this.prisma.payrollExclusion.findMany({ where: { employeeId: { in: ids }, periodYear: dto.year, periodMonth: dto.month }, select: { employeeId: true } }),
+      this.prisma.payroll.findMany({ where: { employeeId: { in: ids }, periodYear: dto.year, periodMonth: dto.month, status: PayrollStatus.DRAFT } }),
+    ]);
+    const skip = new Set(excluded.map((x) => x.employeeId));
+    // Penyesuaian manual draf lama dibawa ke hasil hitung ulang
+    const manualOf = new Map(
+      previous.map((p) => [
+        p.employeeId,
+        {
+          ...(Object.fromEntries([...MANUAL_EARNINGS, ...MANUAL_DEDUCTIONS].map((k) => [k, Number(p[k])])) as Record<ManualKey, number>),
+          adjustmentNote: p.adjustmentNote,
+        },
+      ]),
+    );
+    const data: Prisma.PayrollCreateManyInput[] = results.filter(({ employee: e }) => !skip.has(e.id)).map(({ employee: e, result: r }) => {
       const { kasbonAllocations, kpi, kpiIncentive, ...amounts } = r;
+      const manual = manualOf.get(e.id);
       return {
         ...amounts,
+        ...manual,
+        netSalary: Math.max(0, amounts.netSalary + (manual ? manualNet(manual) : 0)),
         bonusIncentive: kpiIncentive,
         kpiScore: kpi.score,
         kpiGrade: kpi.grade,

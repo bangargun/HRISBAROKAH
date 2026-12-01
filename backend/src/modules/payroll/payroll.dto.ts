@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsInt, IsNumber, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import { IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 
 export class PayrollPeriodDto {
   @IsUUID('4', { message: 'Cabang tidak valid' })
@@ -33,4 +33,21 @@ export class UpdatePayrollSettingsDto {
   @IsInt() @Min(0) @Max(100, { message: 'Batas kasbon 0-100%' }) @IsOptional() kasbonMaxPercent?: number;
   @IsNumber() @Min(0, money) @IsOptional() kpiIncentiveGradeA?: number;
   @IsNumber() @Min(0, money) @IsOptional() familyAllowance?: number;
+}
+
+export class PayrollYearMonthDto {
+  @Type(() => Number) @IsInt() @Min(2020) @Max(2100) year: number;
+  @Type(() => Number) @IsInt() @Min(1, { message: 'Bulan harus 1-12' }) @Max(12, { message: 'Bulan harus 1-12' }) month: number;
+}
+
+/** Penyesuaian manual satu baris draf gaji. */
+export class PayrollAdjustmentDto {
+  @IsNumber() @Min(0, money) overtimePay: number;
+  @IsNumber() @Min(0, money) serviceCharge: number;
+  @IsNumber() @Min(0, money) otherEarning: number;
+  @IsNumber() @Min(0, money) sanctionDeduction: number;
+  @IsNumber() @Min(0, money) bpjsKesehatan: number;
+  @IsNumber() @Min(0, money) bpjsKetenagakerjaan: number;
+  @IsNumber() @Min(0, money) otherDeduction: number;
+  @IsOptional() @IsString() @MaxLength(500) adjustmentNote?: string | null;
 }

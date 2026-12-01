@@ -164,6 +164,7 @@ class _PayslipDetail extends StatelessWidget {
       ('Lembur', n(slip['overtimePay'])),
       ('Service charge', n(slip['serviceCharge'])),
       ('Bonus / insentif', n(slip['bonusIncentive'])),
+      ('Pendapatan lain', n(slip['otherEarning'])),
     ].where((e) => e.$1 == 'Gaji pokok' || e.$2 != 0).toList();
     final deductions = <(String, double)>[
       ('Potongan tidak masuk (${slip['unpaidLeaveDays']} hari)', n(slip['unpaidDeduction'])),
@@ -172,6 +173,7 @@ class _PayslipDetail extends StatelessWidget {
       ('Denda / sanksi', n(slip['sanctionDeduction'])),
       ('BPJS Kesehatan', n(slip['bpjsKesehatan'])),
       ('BPJS Ketenagakerjaan', n(slip['bpjsKetenagakerjaan'])),
+      ('Potongan lain', n(slip['otherDeduction'])),
     ].where((e) => e.$2 != 0).toList();
 
     Widget line(String label, double value, {bool minus = false, bool bold = false}) => Padding(
@@ -224,6 +226,11 @@ class _PayslipDetail extends StatelessWidget {
                   ],
                   const Divider(height: 24),
                   line('Gaji bersih', n(slip['netSalary']), bold: true),
+                  if ((slip['adjustmentNote'] ?? '').toString().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text('Catatan: ${slip['adjustmentNote']}', style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                    ),
                   const SizedBox(height: 8),
                   if (slip['asOf'] != null)
                     Text(

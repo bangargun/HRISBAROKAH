@@ -126,6 +126,7 @@ model Outlet {
   employees            EmployeeProfile[]
   attendances          Attendance[]
   payrolls             Payroll[]
+  payrollExclusions    PayrollExclusion[]
   dailyReportPhotos    DailyReportPhoto[]
   survey360Responses   Survey360Response[]
   inspections          OutletInspection[]
@@ -263,6 +264,7 @@ model EmployeeProfile {
   requests           EmployeeRequest[]
   kasbonLoans        KasbonLoan[]
   payrolls           Payroll[]
+  payrollExclusions  PayrollExclusion[]
   sanctions          Sanction[]
   corrections        AttendanceCorrection[]
   exits              EmployeeExit[]
@@ -485,6 +487,22 @@ enum PayrollStatus {
   FINALIZED
 }
 
+/// Karyawan yang dikeluarkan HR dari gaji satu periode (tidak ikut saat hitung ulang).
+model PayrollExclusion {
+  id          String          @id @default(uuid())
+  employeeId  String
+  employee    EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  outletId    String
+  outlet      Outlet          @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  periodYear  Int
+  periodMonth Int
+  createdById String?
+  createdAt   DateTime        @default(now())
+
+  @@unique([employeeId, periodYear, periodMonth])
+  @@index([outletId, periodYear, periodMonth])
+}
+
 model Payroll {
   id          String          @id @default(uuid())
   employeeId  String
@@ -514,6 +532,8 @@ model Payroll {
   serviceCharge   Decimal @default(0) @db.Decimal(12, 2)
   overtimePay     Decimal @default(0) @db.Decimal(12, 2)
   bonusIncentive  Decimal @default(0) @db.Decimal(12, 2)
+  // Pendapatan manual lain (diisi HR lewat Ubah, bertahan saat hitung ulang)
+  otherEarning    Decimal @default(0) @db.Decimal(12, 2)
 
   // Potongan
   unpaidDeduction     Decimal @default(0) @db.Decimal(12, 2)
@@ -522,6 +542,9 @@ model Payroll {
   sanctionDeduction   Decimal @default(0) @db.Decimal(12, 2)
   bpjsKesehatan       Decimal @default(0) @db.Decimal(12, 2)
   bpjsKetenagakerjaan Decimal @default(0) @db.Decimal(12, 2)
+  otherDeduction      Decimal @default(0) @db.Decimal(12, 2)
+  // Catatan penyesuaian manual (lembur, service charge, bonus/potongan lain, denda, BPJS)
+  adjustmentNote      String?
 
   // KPI periode ini (bonusIncentive = insentif KPI nilai A)
   kpiScore Float?

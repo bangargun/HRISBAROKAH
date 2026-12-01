@@ -112,6 +112,61 @@ checks.push(['tunjangan keluarga: Menikah mulai gajian kedua, masuk draf gaji da
   assert.equal((await http('GET', '/payroll/my/current', { token: single.token })).body.payslip.familyAllowance, 0);
 }]);
 
+checks.push(['penggajian: rekap semua cabang, ubah penyesuaian, hapus dan kembalikan, final terkunci', async ({ admin }) => {
+  const outlet = await createOutlet(admin, `${Date.now().toString(36).toUpperCase()}PA`);
+  const a = await person(admin, outlet);
+  const b = await person(admin, outlet);
+  const cur = (await http('GET', '/payroll/my/current', { token: a.token })).body;
+  const period = { outletId: outlet.id, year: cur.periodYear, month: cur.periodMonth };
+  let list = (await http('POST', '/payroll/generate', { token: admin, body: period })).body;
+  const rowOf = (l, p) => l.rows.find((r) => r.employeeId === p.id);
+  const base = Number(rowOf(list, a).netSalary);
+
+  // Penyesuaian: catatan wajib, gaji bersih berubah, potongan berlebih ditolak
+  const adj = { overtimePay: 150000, serviceCharge: 50000, otherEarning: 0, sanctionDeduction: 25000, bpjsKesehatan: 0, bpjsKetenagakerjaan: 0, otherDeduction: 0 };
+  const id = rowOf(list, a).id;
+  assert.equal((await http('PUT', `/payroll/${id}/adjustments`, { token: admin, body: adj })).status, 400, 'tanpa catatan');
+  let r = await http('PUT', `/payroll/${id}/adjustments`, { token: admin, body: { ...adj, adjustmentNote: 'lembur 6 jam' } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(Number(rowOf(r.body, a).netSalary), base + 175000);
+  r = await http('PUT', `/payroll/${id}/adjustments`, { token: admin, body: { ...adj, otherDeduction: base + 999999, adjustmentNote: 'x' } });
+  assert.equal(r.status, 400, 'gaji bersih minus ditolak');
+
+  // Hitung ulang: penyesuaian bertahan
+  list = (await http('POST', '/payroll/generate', { token: admin, body: period })).body;
+  assert.deepEqual([Number(rowOf(list, a).overtimePay), rowOf(list, a).adjustmentNote, Number(rowOf(list, a).netSalary)], [150000, 'lembur 6 jam', base + 175000]);
+
+  // Rekap semua cabang
+  const ov = (await http('GET', `/payroll/overview?year=${period.year}&month=${period.month}`, { token: admin })).body;
+  const mine = ov.outlets.find((o) => o.outlet.id === outlet.id);
+  const net = list.rows.reduce((n, x) => n + Number(x.netSalary), 0);
+  assert.deepEqual([mine.employees, mine.net, mine.status], [2, net, 'DRAFT']);
+  assert.equal(ov.total.net, ov.outlets.reduce((n, o) => n + o.net, 0));
+
+  // Hapus b: tidak ikut hitung ulang; kembalikan: ikut lagi
+  list = (await http('DELETE', `/payroll/${rowOf(list, b).id}`, { token: admin })).body;
+  assert.deepEqual([rowOf(list, b), list.excluded.map((x) => x.employeeId)], [undefined, [b.id]]);
+  list = (await http('POST', '/payroll/generate', { token: admin, body: period })).body;
+  assert.equal(rowOf(list, b), undefined, 'tetap keluar setelah hitung ulang');
+  list = (await http('POST', `/payroll/exclusions/${list.excluded[0].id}/restore`, { token: admin })).body;
+  assert.ok(rowOf(list, b), 'kembali setelah dikembalikan');
+  assert.equal(list.excluded.length, 0);
+
+  // Peran lain ditolak
+  const sm = await person(admin, outlet, 'STORE_MANAGER');
+  assert.equal((await http('GET', `/payroll/overview?year=${period.year}&month=${period.month}`, { token: sm.token })).status, 403);
+  assert.equal((await http('DELETE', `/payroll/${rowOf(list, a).id}`, { token: sm.token })).status, 403);
+
+  // Final: tidak bisa diubah atau dihapus; slip kru memuat catatan
+  await http('POST', '/payroll/finalize', { token: admin, body: period });
+  list = (await http('GET', `/payroll?outletId=${outlet.id}&year=${period.year}&month=${period.month}`, { token: admin })).body;
+  assert.ok(list.rows.every((x) => x.status === 'FINALIZED'));
+  assert.equal((await http('PUT', `/payroll/${rowOf(list, a).id}/adjustments`, { token: admin, body: { ...adj, adjustmentNote: 'x' } })).status, 409);
+  assert.equal((await http('DELETE', `/payroll/${rowOf(list, a).id}`, { token: admin })).status, 409);
+  const slips = (await http('GET', '/payroll/my', { token: a.token })).body;
+  assert.equal(slips[0].adjustmentNote, 'lembur 6 jam');
+}]);
+
 const login = await http('POST', '/auth/login', { body: { username: process.env.E2E_ADMIN_USER, password: process.env.E2E_ADMIN_PASS } });
 assert.equal(login.status, 201);
 const ctx = { admin: login.body.accessToken };

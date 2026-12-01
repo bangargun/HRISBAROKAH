@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Calculator, CheckCircle2, Loader2, Lock, Wallet } from 'lucide-react';
+import { Calculator, CheckCircle2, Eye, Loader2, Lock, Pencil, RotateCcw, Trash2, Wallet } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
+import { AdjustDialog, PayrollRow, PayslipDialog, hasAdjustment, rowTotals } from '@/components/PayrollRowDialogs';
 
 interface OutletOption {
   id: string;
@@ -12,37 +13,11 @@ interface OutletOption {
   payrollCutoffDay: number;
 }
 
-interface PayrollRow {
-  id: string;
-  status: 'DRAFT' | 'FINALIZED';
-  isPaid: boolean;
-  paidAt: string | null;
-  finalizedAt: string | null;
-  updatedAt: string;
-  tenureMonths: number;
-  daysEmployed: number;
-  daysPresent: number;
-  unpaidLeaveDays: number;
-  absentDays: number;
-  lateMinutes: number;
-  basicSalary: string;
-  mealAllowance: string;
-  tenureAllowance: string;
-  familyAllowance: string;
-  bonusIncentive: string;
-  kpiScore: number | null;
-  kpiGrade: string | null;
-  unpaidDeduction: string;
-  latePenalty: string;
-  kasbonDeduction: string;
-  netSalary: string;
-  employee: { id: string; nik: string; fullName: string; position: { title: string } };
-}
-
 interface PayrollList {
   outlet: { id: string; name: string; payrollCutoffDay: number };
   period: { start: string; end: string };
   rows: PayrollRow[];
+  excluded: { id: string; employeeId: string; fullName: string; createdAt: string }[];
   skipped?: string[];
 }
 
@@ -54,6 +29,28 @@ const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'ID
 const dateFmt = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const stampFmt = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const rp = (v: string | number) => rupiah.format(Number(v));
+const ALL = 'ALL';
+
+type OverviewStatus = 'NONE' | 'DRAFT' | 'FINALIZED' | 'PAID';
+interface Overview {
+  total: { employees: number; gross: number; deductions: number; kasbon: number; net: number };
+  outlets: {
+    outlet: { id: string; name: string };
+    period: { start: string; end: string };
+    status: OverviewStatus;
+    employees: number;
+    gross: number;
+    deductions: number;
+    kasbon: number;
+    net: number;
+  }[];
+}
+const STATUS_LABEL: Record<OverviewStatus, [string, string]> = {
+  NONE: ['Belum dihitung', 'bg-slate-100 text-slate-700'],
+  DRAFT: ['Draf', 'bg-amber-50 text-amber-800'],
+  FINALIZED: ['Final', 'bg-sky-50 text-sky-800'],
+  PAID: ['Sudah dibayar', 'bg-emerald-50 text-emerald-800'],
+};
 const fmtDate = (ymd: string) => dateFmt.format(new Date(`${ymd}T00:00:00Z`));
 
 export default function PayrollModule() {
@@ -70,12 +67,17 @@ export default function PayrollModule() {
   const [busy, setBusy] = useState<'generate' | 'finalize' | 'paid' | null>(null);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [confirm, setConfirm] = useState<'finalize' | 'paid' | null>(null);
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [viewing, setViewing] = useState<PayrollRow | null>(null);
+  const [editing, setEditing] = useState<PayrollRow | null>(null);
+  const [removing, setRemoving] = useState<PayrollRow | null>(null);
+  const isAll = outletId === ALL;
 
   useEffect(() => {
     apiFetch<OutletOption[]>('/outlets')
       .then((list) => {
         setOutlets(list);
-        setOutletId((c) => c || list[0]?.id || '');
+        setOutletId((c) => c || (list.length ? ALL : ''));
         if (list.length === 0) setLoading(false);
       })
       .catch((e) => {
@@ -89,13 +91,19 @@ export default function PayrollModule() {
     if (!outletId) return;
     setLoading(true);
     try {
-      setData(await apiFetch<PayrollList>(`/payroll?${query}`));
+      if (outletId === ALL) {
+        setData(null);
+        setOverview(await apiFetch<Overview>(`/payroll/overview?year=${year}&month=${month}`));
+      } else {
+        setOverview(null);
+        setData(await apiFetch<PayrollList>(`/payroll?${query}`));
+      }
     } catch (e) {
       setNotice({ kind: 'error', text: (e as Error).message });
     } finally {
       setLoading(false);
     }
-  }, [outletId, query]);
+  }, [outletId, query, year, month]);
 
   useEffect(() => {
     load();
@@ -109,16 +117,35 @@ export default function PayrollModule() {
   const totals = useMemo(
     () =>
       rows.reduce(
-        (t, r) => ({
-          gross: t.gross + Number(r.basicSalary) + Number(r.mealAllowance) + Number(r.tenureAllowance) + Number(r.familyAllowance) + Number(r.bonusIncentive),
-          deductions: t.deductions + Number(r.unpaidDeduction) + Number(r.latePenalty) + Number(r.kasbonDeduction),
-          kasbon: t.kasbon + Number(r.kasbonDeduction),
-          net: t.net + Number(r.netSalary),
-        }),
+        (t, r) => {
+          const x = rowTotals(r);
+          return { gross: t.gross + x.gross, deductions: t.deductions + x.deductions, kasbon: t.kasbon + x.kasbon, net: t.net + x.net };
+        },
         { gross: 0, deductions: 0, kasbon: 0, net: 0 },
       ),
     [rows],
   );
+
+  async function removeRow(r: PayrollRow) {
+    setRemoving(null);
+    setNotice(null);
+    try {
+      setData(await apiFetch<PayrollList>(`/payroll/${r.id}`, { method: 'DELETE' }));
+      setNotice({ kind: 'ok', text: `${r.employee.fullName} dikeluarkan dari gaji periode ini.` });
+    } catch (e) {
+      setNotice({ kind: 'error', text: (e as Error).message });
+    }
+  }
+
+  async function restore(x: PayrollList['excluded'][number]) {
+    setNotice(null);
+    try {
+      setData(await apiFetch<PayrollList>(`/payroll/exclusions/${x.id}/restore`, { method: 'POST' }));
+      setNotice({ kind: 'ok', text: `${x.fullName} dikembalikan ke gaji periode ini.` });
+    } catch (e) {
+      setNotice({ kind: 'error', text: (e as Error).message });
+    }
+  }
 
   async function run(action: 'generate' | 'finalize' | 'paid') {
     setConfirm(null);
@@ -159,9 +186,13 @@ export default function PayrollModule() {
           <select
             id="payroll-outlet"
             value={outletId}
-            onChange={(e) => setOutletId(e.target.value)}
+            onChange={(e) => {
+              setOutletId(e.target.value);
+              setNotice(null);
+            }}
             className="input w-auto font-medium"
           >
+            {outlets.length > 0 && <option value={ALL}>Semua cabang</option>}
             {outlets.map((o) => (
               <option key={o.id} value={o.id}>{o.name}</option>
             ))}
@@ -188,14 +219,14 @@ export default function PayrollModule() {
               <option key={y} value={y}>{y}</option>
             ))}
           </select>
-          {data && (
+          {data && !isAll && (
             <span className="text-slate-600">
               Periode {fmtDate(data.period.start)} – {fmtDate(data.period.end)}
               <span className="text-slate-500"> (tutup buku tgl {data.outlet.payrollCutoffDay})</span>
             </span>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={`flex flex-wrap items-center gap-2 ${isAll ? 'hidden' : ''}`}>
           {status && (
             <span
               className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium ${
@@ -251,6 +282,10 @@ export default function PayrollModule() {
         </p>
       )}
 
+      {isAll ? (
+        <AllOutlets overview={overview} loading={loading} onOpen={setOutletId} />
+      ) : (
+      <>
       {rows.length > 0 && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[
@@ -295,6 +330,7 @@ export default function PayrollModule() {
                   <th scope="col" className="px-3 py-3 text-right">Terlambat</th>
                   <th scope="col" className="px-3 py-3 text-right">Kasbon</th>
                   <th scope="col" className="px-4 py-3 text-right">Gaji bersih</th>
+                  <th scope="col" className="px-3 py-3 text-right"><span className="sr-only">Aksi</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 tabular-nums">
@@ -351,7 +387,29 @@ export default function PayrollModule() {
                         {Number(r.kasbonDeduction) ? `−${rp(r.kasbonDeduction)}` : '-'}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right font-semibold text-slate-900">{rp(r.netSalary)}</td>
+                    <td className="px-4 py-3 text-right font-semibold text-slate-900">
+                      {rp(r.netSalary)}
+                      {hasAdjustment(r) && (
+                        <p className="text-xs font-normal text-slate-500">ada penyesuaian</p>
+                      )}
+                    </td>
+                    <td className="px-3 py-3">
+                      <div className="flex justify-end gap-1">
+                        <button type="button" onClick={() => setViewing(r)} className="btn btn-ghost h-8 w-8 p-0" title="Lihat slip" aria-label={`Lihat slip ${r.employee.fullName}`}>
+                          <Eye className="h-4 w-4" aria-hidden />
+                        </button>
+                        {r.status === 'DRAFT' && (
+                          <>
+                            <button type="button" onClick={() => setEditing(r)} className="btn btn-ghost h-8 w-8 p-0" title="Ubah" aria-label={`Ubah gaji ${r.employee.fullName}`}>
+                              <Pencil className="h-4 w-4" aria-hidden />
+                            </button>
+                            <button type="button" onClick={() => setRemoving(r)} className="btn btn-ghost h-8 w-8 p-0 text-rose-700" title="Hapus dari periode ini" aria-label={`Hapus ${r.employee.fullName} dari gaji periode ini`}>
+                              <Trash2 className="h-4 w-4" aria-hidden />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -366,6 +424,56 @@ export default function PayrollModule() {
             : `Draf dihitung ${stampFmt.format(new Date(rows[0].updatedAt))}. Hitung ulang bila absen, jadwal, pengajuan atau kasbon berubah.`}{' '}
           Rumus lengkap ada di docs/payroll-rules.md.
         </p>
+      )}
+
+      {data && data.excluded.length > 0 && (
+        <section className="rounded-lg border border-slate-200 bg-white p-4" aria-labelledby="payroll-excluded">
+          <h3 id="payroll-excluded" className="font-semibold text-slate-900">Dikeluarkan dari periode ini</h3>
+          <p className="text-slate-600">Tidak ikut dihitung sampai dikembalikan.</p>
+          <ul className="mt-2 divide-y divide-slate-100">
+            {data.excluded.map((x) => (
+              <li key={x.id} className="flex items-center justify-between gap-3 py-2">
+                <span className="text-slate-800">{x.fullName}</span>
+                {!finalized && (
+                  <button type="button" onClick={() => restore(x)} className="btn btn-secondary">
+                    <RotateCcw className="h-4 w-4" aria-hidden /> Kembalikan
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      </>
+      )}
+
+      {viewing && data && <PayslipDialog row={viewing} outletName={data.outlet.name} onClose={() => setViewing(null)} />}
+      {editing && (
+        <AdjustDialog<PayrollList>
+          row={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(list) => {
+            setData(list);
+            setNotice({ kind: 'ok', text: `Gaji ${editing.employee.fullName} diperbarui.` });
+            setEditing(null);
+          }}
+        />
+      )}
+      {removing && (
+        <Dialog title={`Hapus ${removing.employee.fullName} dari gaji periode ini?`} onClose={() => setRemoving(null)}>
+          <p className="text-slate-600">
+            Gaji {rp(removing.netSalary)} dihapus dari draf dan karyawan ini tidak ikut saat dihitung ulang. Bisa dikembalikan dari
+            daftar &quot;Dikeluarkan dari periode ini&quot; selama gaji belum final.
+          </p>
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+            <button type="button" onClick={() => setRemoving(null)} className="btn btn-ghost px-4">
+              Batal
+            </button>
+            <button type="button" onClick={() => removeRow(removing)} className="btn btn-danger px-4">
+              Hapus
+            </button>
+          </div>
+        </Dialog>
       )}
 
       {confirm && (
@@ -393,5 +501,88 @@ export default function PayrollModule() {
         </Dialog>
       )}
     </div>
+  );
+}
+
+/** Rekap gaji semua cabang untuk bulan terpilih. */
+function AllOutlets({ overview, loading, onOpen }: { overview: Overview | null; loading: boolean; onOpen: (id: string) => void }) {
+  if (!overview) {
+    return (
+      <div className="flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white p-10 text-slate-500">
+        {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null} Memuat…
+      </div>
+    );
+  }
+  const t = overview.total;
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        {[
+          { label: 'Karyawan digaji', value: String(t.employees) },
+          { label: 'Total pendapatan', value: rp(t.gross) },
+          { label: 'Total potongan', value: rp(t.deductions) },
+          { label: 'Cicilan kasbon', value: rp(t.kasbon) },
+          { label: 'Total gaji bersih', value: rp(t.net), strong: true },
+        ].map((c) => (
+          <div key={c.label} className="rounded-lg border border-slate-200 bg-white p-4">
+            <p className="text-slate-600">{c.label}</p>
+            <p className={`mt-1 text-xl tabular-nums ${c.strong ? 'font-semibold text-slate-900' : 'text-slate-800'}`}>{c.value}</p>
+          </div>
+        ))}
+      </div>
+      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <table className="w-full min-w-[820px] border-collapse text-left">
+          <thead>
+            <tr className="table-head">
+              <th scope="col" className="px-4 py-3">Cabang</th>
+              <th scope="col" className="px-3 py-3">Periode</th>
+              <th scope="col" className="px-3 py-3 text-right">Karyawan</th>
+              <th scope="col" className="px-3 py-3 text-right">Pendapatan</th>
+              <th scope="col" className="px-3 py-3 text-right">Potongan</th>
+              <th scope="col" className="px-3 py-3 text-right">Kasbon</th>
+              <th scope="col" className="px-3 py-3 text-right">Gaji bersih</th>
+              <th scope="col" className="px-4 py-3">Status</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 tabular-nums">
+            {overview.outlets.map((o) => {
+              const [label, tone] = STATUS_LABEL[o.status];
+              return (
+                <tr key={o.outlet.id}>
+                  <td className="px-4 py-3">
+                    <button type="button" onClick={() => onOpen(o.outlet.id)} className="text-left font-medium text-slate-900 underline-offset-2 hover:underline">
+                      {o.outlet.name}
+                    </button>
+                  </td>
+                  <td className="px-3 py-3 text-slate-600">
+                    {fmtDate(o.period.start)} – {fmtDate(o.period.end)}
+                  </td>
+                  <td className="px-3 py-3 text-right text-slate-700">{o.employees || '-'}</td>
+                  <td className="px-3 py-3 text-right text-slate-800">{o.employees ? rp(o.gross) : '-'}</td>
+                  <td className="px-3 py-3 text-right text-rose-700">{o.deductions ? `−${rp(o.deductions)}` : '-'}</td>
+                  <td className="px-3 py-3 text-right text-rose-700">{o.kasbon ? `−${rp(o.kasbon)}` : '-'}</td>
+                  <td className="px-3 py-3 text-right font-semibold text-slate-900">{o.employees ? rp(o.net) : '-'}</td>
+                  <td className="px-4 py-3">
+                    <span className={`inline-flex rounded-md px-2 py-1 text-xs font-medium ${tone}`}>{label}</span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr className="border-t border-slate-200 font-semibold text-slate-900">
+              <td className="px-4 py-3" colSpan={2}>Total seluruh resto</td>
+              <td className="px-3 py-3 text-right">{t.employees}</td>
+              <td className="px-3 py-3 text-right">{rp(t.gross)}</td>
+              <td className="px-3 py-3 text-right">{t.deductions ? `−${rp(t.deductions)}` : '-'}</td>
+              <td className="px-3 py-3 text-right">{t.kasbon ? `−${rp(t.kasbon)}` : '-'}</td>
+              <td className="px-3 py-3 text-right">{rp(t.net)}</td>
+              <td />
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p className="text-xs text-slate-500">Tekan nama cabang untuk menghitung, memfinalkan, atau melihat rincian gajinya.</p>
+    </>
   );
 }

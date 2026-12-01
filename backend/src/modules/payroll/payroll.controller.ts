@@ -5,7 +5,7 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { PayrollService } from './payroll.service';
-import { PayrollPeriodDto, UpdatePayrollSettingsDto } from './payroll.dto';
+import { PayrollAdjustmentDto, PayrollPeriodDto, PayrollYearMonthDto, UpdatePayrollSettingsDto } from './payroll.dto';
 
 // Gaji bersifat rahasia: hanya HR, Keuangan dan Super Admin
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -47,6 +47,29 @@ export class PayrollController {
   @Delete('settings/outlets/:outletId')
   async resetOutletSettings(@Param('outletId', ParseUUIDPipe) outletId: string) {
     return this.payrollService.resetOutletSettings(outletId);
+  }
+
+  /** Rekap semua cabang untuk satu bulan. */
+  @Get('overview')
+  async overview(@Query() dto: PayrollYearMonthDto) {
+    return this.payrollService.overview(dto);
+  }
+
+  /** Penyesuaian manual satu draf gaji. */
+  @Put(':id/adjustments')
+  async adjust(@Param('id', ParseUUIDPipe) id: string, @Body() dto: PayrollAdjustmentDto) {
+    return this.payrollService.adjust(id, dto);
+  }
+
+  /** Keluarkan karyawan dari draf periode ini. */
+  @Delete(':id')
+  async exclude(@CurrentUser('id') userId: string, @Param('id', ParseUUIDPipe) id: string) {
+    return this.payrollService.exclude(userId, id);
+  }
+
+  @Post('exclusions/:id/restore')
+  async restore(@Param('id', ParseUUIDPipe) id: string) {
+    return this.payrollService.restore(id);
   }
 
   @Get()

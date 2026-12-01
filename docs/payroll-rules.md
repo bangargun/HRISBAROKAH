@@ -67,6 +67,11 @@ Semua nominal dibulatkan ke rupiah terdekat.
 
 Gaji bersih = (gaji pokok + uang makan + tunjangan masa kerja + tunjangan keluarga + insentif KPI) − (hari tanpa gaji + terlambat) − cicilan kasbon, minimal Rp 0.
 
+Penyesuaian manual HR di draf (tombol **Ubah**): lembur, service charge dan bonus lain ditambahkan;
+denda/sanksi, BPJS Kesehatan, BPJS Ketenagakerjaan dan potongan lain dikurangkan, dengan catatan wajib.
+Gaji bersih tidak boleh minus. Penyesuaian bertahan saat hitung ulang. Karyawan yang **dihapus** dari
+draf tidak ikut dihitung ulang sampai dikembalikan.
+
 ## Alur kerja
 
 1. **Hitung**: HR/Finance memilih cabang dan bulan, lalu sistem membuat draf gaji untuk semua karyawan aktif cabang itu. Draf boleh dihitung ulang kapan saja, misalnya setelah memperbaiki absen atau jadwal.
