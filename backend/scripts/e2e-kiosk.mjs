@@ -1067,7 +1067,8 @@ checks.push(['tablet: pengajuan cuti/izin diverifikasi wajah atau PIN; disetujui
   assert.equal((await ask({ employeeId: plain.id })).status, 400, 'belum daftar wajah -> pakai PIN');
   assert.equal((await ask({ employeeId: plain.id, method: 'PIN', pin: '000000' })).status, 403, 'tanpa PIN terdaftar ditolak');
   setPin(plain.id, '246810');
-  const byPin = await ask({ employeeId: plain.id, method: 'PIN', pin: '246810', type: 'SAKIT', startDate: d1, endDate: d1 });
+  assert.equal((await ask({ employeeId: plain.id, method: 'PIN', pin: '246810', type: 'SAKIT', startDate: d1, endDate: d1 })).status, 400, 'sakit tanpa jenis ditolak');
+  const byPin = await ask({ employeeId: plain.id, method: 'PIN', pin: '246810', type: 'SAKIT', sickType: 'RAWAT_INAP', startDate: d1, endDate: d1 });
   assert.equal(byPin.status, 201, JSON.stringify(byPin.body));
   assert.equal(byPin.body.status, 'PENDING_STORE_MANAGER');
 

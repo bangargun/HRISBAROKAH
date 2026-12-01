@@ -29,6 +29,7 @@ class _RequestsScreenState extends State<RequestsScreen> with SingleTickerProvid
   late TabController _tabController;
   final _reasonController = TextEditingController();
   String _selectedType = 'CUTI_TAHUNAN';
+  String? _sickType;
   DateTime? _startDate;
   DateTime? _endDate;
   bool _isLoading = false;
@@ -79,6 +80,12 @@ class _RequestsScreenState extends State<RequestsScreen> with SingleTickerProvid
       );
       return;
     }
+    if (_selectedType == 'SAKIT' && _sickType == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pilih jenis sakit: rawat inap atau rawat jalan')),
+      );
+      return;
+    }
     if (_reasonController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Harap masukkan keterangan/alasan pengajuan')),
@@ -93,6 +100,7 @@ class _RequestsScreenState extends State<RequestsScreen> with SingleTickerProvid
         startDate: DateFormat('yyyy-MM-dd').format(_startDate!),
         endDate: DateFormat('yyyy-MM-dd').format(_endDate!),
         reason: _reasonController.text.trim(),
+        sickType: _selectedType == 'SAKIT' ? _sickType : null,
       );
 
       if (mounted) {
@@ -182,6 +190,25 @@ class _RequestsScreenState extends State<RequestsScreen> with SingleTickerProvid
                         }
                       },
                     ),
+                    if (_selectedType == 'SAKIT') ...[
+                      const SizedBox(height: 16),
+                      const Text('Jenis sakit', style: TextStyle(fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 8),
+                      SegmentedButton<String>(
+                        emptySelectionAllowed: true,
+                        segments: const [
+                          ButtonSegment(value: 'RAWAT_INAP', label: Text('Rawat inap (RS)')),
+                          ButtonSegment(value: 'RAWAT_JALAN', label: Text('Rawat jalan')),
+                        ],
+                        selected: {?_sickType},
+                        onSelectionChanged: (v) => setState(() => _sickType = v.isEmpty ? null : v.first),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Rawat inap dibayar 3 hari pertama; rawat jalan tidak dibayar (SOP-HR-006).',
+                        style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                      ),
+                    ],
                     const SizedBox(height: 16),
 
                     const Text('Tanggal', style: TextStyle(fontWeight: FontWeight.bold)),

@@ -154,6 +154,7 @@ class ApiService {
     String? endDate,
     required String reason,
     String? attachmentUrl,
+    String? sickType,
   }) async {
     final url = Uri.parse('$baseUrl/requests/general');
     final response = await http.post(
@@ -165,6 +166,7 @@ class ApiService {
         'endDate': endDate,
         'reason': reason,
         'attachmentUrl': attachmentUrl,
+        'sickType': ?sickType,
       }),
     );
     final data = jsonDecode(response.body);
@@ -187,6 +189,10 @@ class ApiService {
   }
 
   // Slip gaji saya (hanya periode yang sudah difinalkan HR)
+  /// Tautan PDF slip final (bertanda tangan, berlaku 10 menit).
+  static Future<String> getPayslipPdfUrl(String id) async =>
+      '$baseUrl${(await _postJson('/payroll/my/$id/slip-link', 'Gagal membuka slip PDF'))['path']}';
+
   static Future<List<dynamic>> getMyPayslips() async {
     final url = Uri.parse('$baseUrl/payroll/my');
     final response = await http.get(url, headers: await _headers());

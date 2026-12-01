@@ -51,21 +51,45 @@ Semua nominal dibulatkan ke rupiah terdekat.
    jatuh, termasuk masuk tepat di awal periode) belum dapat. Tidak dipotong karena tidak hadir; prorata
    hanya bila karyawan keluar di tengah periode. Memakai status perkawinan saat draf gaji dihitung.
 
+5. **Tunjangan kehadiran** (SOP Juknis Libur): Rp 75.000 × jatah off reguler (2 hari per periode) yang
+   tidak diambil. Semua hari tidak masuk (off, sakit, izin, cuti, mangkir) memakai jatah. Hanya untuk
+   karyawan yang bekerja satu periode penuh dan punya jadwal kerja di periode itu. Masuk gaji yang ditransfer.
+
+**Off** = hari dalam periode yang tidak dijadwalkan masuk (Presensi & Shift), tanpa absen masuk dan tanpa
+pengajuan. Bila karyawan tidak punya jadwal sama sekali di periode itu, semua aturan off dilewati.
+
+### Pendapatan di luar gaji
+
+Bonus bulanan dan bonus harian (total periode) diisi HR di tombol **Ubah**. Tidak ikut gaji bersih yang
+ditransfer; slip menampilkan A. gaji ditransfer, B. di luar gaji, dan total A + B.
+
 ### Potongan
 
-1. **Hari tanpa gaji** = gaji pokok ÷ 30 × (hari izin + hari mangkir).
+1. **Hari tanpa gaji** = gaji pokok ÷ 30 × (hari izin + sakit tidak dibayar + hari mangkir + off melebihi jatah).
    - *Hari izin*: tanggal di periode itu yang tercakup pengajuan **Izin** yang sudah disetujui HR.
    - *Hari mangkir*: tanggal yang dijadwalkan masuk (Jadwal Kerja), sudah lewat, tidak ada absen masuk, dan tidak tercakup pengajuan apa pun yang disetujui (cuti, sakit, izin, dan sebagainya).
-   - Cuti tahunan, cuti khusus dan sakit yang disetujui **tidak** memotong gaji.
+   - *Sakit* (SOP-HR-006): rawat inap dibayar 3 hari pertama per pengajuan, hari ke-4 dst tidak dibayar;
+     rawat jalan tidak dibayar. Pengajuan sakit wajib memilih jenisnya; pengajuan lama tanpa jenis dibayar penuh.
+   - *Off melebihi jatah*: setiap hari off di atas jatah ikut dipotong gaji pokok ÷ 30.
+   - Cuti tahunan, cuti khusus dan sakit rawat inap 3 hari pertama **tidak** memotong gaji.
    - Potongan ini tidak melebihi gaji pokok yang diterima.
 2. **Potongan terlambat** = tarif per menit × total menit terlambat di periode itu. Menit terlambat dihitung dari jam mulai shift (lihat Jadwal Kerja). Tarif awal Rp 0 sampai HR mengisinya.
-3. **Cicilan kasbon** = cicilan bulanan setiap kasbon yang sudah dicairkan dan belum lunas (maksimal sisa pinjamannya).
+3. **Denda off** (SOP-HR-003/006), dihitung dari jadwal kerja:
+   - off di akhir pekan (Sabtu/Minggu) Rp 200.000/hari; off di libur nasional Rp 250.000/hari;
+   - off melebihi jatah Rp 15.000/hari (staf) atau Rp 25.000/hari (leader: peran Kepala Cabang, atau
+     jabatan berisi "Kepala"/"Leader"), di samping potongan gaji harian.
+   - Catatan: Juknis Libur menyebut Rp 75.000/hari tambahan dan Rp 100.000/hari untuk off berturut-turut;
+     yang dipakai adalah SOP-HR-003/006 karena dirujuk kontrak kerja (keputusan 1 Desember 2026).
+4. **Denda SOP pilihan HR** (tombol Ubah, per kejadian): off mendadak < H-3 Rp 50.000; sakit di
+   weekend/libur nasional tanpa surat dokter Rp 50.000; masuk 25–50% jam kerja di weekend/libur nasional
+   Rp 100.000; masuk < 25% Rp 200.000 (dan SP1).
+5. **Cicilan kasbon** = cicilan bulanan setiap kasbon yang sudah dicairkan dan belum lunas (maksimal sisa pinjamannya).
    - Total cicilan maksimal 50% gaji pokok (SOP-HR-002/004).
    - Cicilan tidak membuat gaji bersih minus; sisa yang belum terpotong tetap tercatat sebagai sisa kasbon.
 
 ### Gaji bersih
 
-Gaji bersih = (gaji pokok + uang makan + tunjangan masa kerja + tunjangan keluarga + insentif KPI) − (hari tanpa gaji + terlambat) − cicilan kasbon, minimal Rp 0.
+Gaji bersih = (gaji pokok + uang makan + tunjangan masa kerja + tunjangan keluarga + tunjangan kehadiran + insentif KPI) − (hari tanpa gaji + terlambat + denda off) − cicilan kasbon, minimal Rp 0.
 
 Penyesuaian manual HR di draf (tombol **Ubah**): lembur, service charge dan bonus lain ditambahkan;
 denda/sanksi, BPJS Kesehatan, BPJS Ketenagakerjaan dan potongan lain dikurangkan, dengan catatan wajib.
@@ -82,9 +106,8 @@ Yang bisa melihat dan menjalankan penggajian: Super Admin, Admin HR dan Admin Ke
 
 ## Belum termasuk
 
-- Denda pelanggaran libur dan insentif libur tidak diambil (SOP-HR-003, SOP-001/006).
-- Lembur, service charge, BPJS, PPh 21.
-- Slip gaji PDF.
+- Lembur, service charge dan BPJS dihitung otomatis; saat ini diisi HR lewat tombol Ubah. PPh 21 belum.
+- Pengajuan off lewat aplikasi (untuk denda off mendadak otomatis); saat ini dipilih HR.
 - Ketentuan resign di tengah periode. Aturan "gaji berjalan hangus" di SOP lama sengaja **tidak** diotomatiskan karena berpotensi bertentangan dengan aturan pengupahan; mohon dikonfirmasi ke HR atau konsultan ketenagakerjaan.
 - Tunjangan masa kerja saat ini dibayar penuh walau karyawan tidak hadir sama sekali di periode itu, karena SOP tidak mengaitkannya dengan kehadiran. Mohon dikonfirmasi apakah ini memang dikehendaki.
 - Catatan: gaji pokok Rp 1–1,2 juta per bulan berada jauh di bawah UMK di sebagian besar daerah. Pastikan angka ini memang hanya sebagian dari total upah, atau sesuaikan di Aturan Gaji.

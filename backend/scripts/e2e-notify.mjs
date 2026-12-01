@@ -143,7 +143,7 @@ checks.push(['alur pengajuan: Kepala Cabang → HR → kru; cabang tanpa kepala 
   assert.equal(toCrew.reply_markup.inline_keyboard[0][0].url, 'https://hris.test/kru/');
 
   // Cabang 2 tanpa Kepala Cabang: ke HR
-  await http('POST', '/requests/general', { token: lone.token, body: { type: 'SAKIT', startDate: '2026-12-11', reason: 'Demam tinggi' } });
+  await http('POST', '/requests/general', { token: lone.token, body: { type: 'SAKIT', sickType: 'RAWAT_JALAN', startDate: '2026-12-11', reason: 'Demam tinggi' } });
   assert.ok(await messageTo(6002, lone.name), 'cabang tanpa kepala langsung ke HR');
 }]);
 

@@ -17,12 +17,22 @@ interface Settings {
   kasbonMaxPercent: number;
   kpiIncentiveGradeA: number;
   familyAllowance: number;
+  offQuota: number;
+  attendanceAllowancePerDay: number;
+  weekendOffFine: number;
+  holidayOffFine: number;
+  excessOffFineStaff: number;
+  excessOffFineLeader: number;
+  fineShortNotice: number;
+  fineSickNoLetter: number;
+  fineHalfDay: number;
+  fineQuarterDay: number;
   updatedAt: string;
 }
 
 type Key = Exclude<keyof Settings, 'updatedAt'>;
 
-const SECTIONS: { title: string; fields: { key: Key; label: string; unit: 'rp' | 'bulan' | '%'; hint?: string }[] }[] = [
+const SECTIONS: { title: string; fields: { key: Key; label: string; unit: 'rp' | 'bulan' | '%' | 'hari'; hint?: string }[] }[] = [
   {
     title: 'Gaji pokok (SOP-HR-007)',
     fields: [
@@ -50,7 +60,61 @@ const SECTIONS: { title: string; fields: { key: Key; label: string; unit: 'rp' |
       { key: 'kasbonMaxPercent', label: 'Batas cicilan kasbon', unit: '%', hint: 'Persen dari gaji pokok per bulan' },
     ],
   },
+  {
+    title: 'Kehadiran & off (SOP-HR-001/003/006)',
+    fields: [
+      { key: 'offQuota', label: 'Jatah off reguler per periode', unit: 'hari', hint: 'Off dihitung dari hari yang tidak dijadwalkan masuk' },
+      { key: 'attendanceAllowancePerDay', label: 'Tunjangan kehadiran per jatah off tidak diambil', unit: 'rp', hint: 'Masuk gaji; hanya karyawan yang bekerja satu periode penuh' },
+      { key: 'weekendOffFine', label: 'Denda off di akhir pekan, per hari', unit: 'rp', hint: 'Sabtu dan Minggu' },
+      { key: 'holidayOffFine', label: 'Denda off di libur nasional, per hari', unit: 'rp' },
+      { key: 'excessOffFineStaff', label: 'Denda off melebihi jatah, staf, per hari', unit: 'rp', hint: 'Ditambah potongan gaji pokok ÷ 30 per hari' },
+      { key: 'excessOffFineLeader', label: 'Denda off melebihi jatah, leader, per hari', unit: 'rp', hint: 'Kepala Cabang, atau jabatan "Kepala" / "Leader"' },
+    ],
+  },
+  {
+    title: 'Denda SOP yang dipilih HR (per kejadian)',
+    fields: [
+      { key: 'fineShortNotice', label: 'Pengajuan off mendadak (< H-3)', unit: 'rp' },
+      { key: 'fineSickNoLetter', label: 'Sakit di weekend/libur nasional tanpa surat dokter', unit: 'rp' },
+      { key: 'fineHalfDay', label: 'Masuk 25–50% jam kerja di weekend/libur nasional', unit: 'rp' },
+      { key: 'fineQuarterDay', label: 'Masuk < 25% jam kerja di weekend/libur nasional', unit: 'rp', hint: 'Terbitkan juga SP1 di menu Kedisiplinan' },
+    ],
+  },
 ];
+
+const rp = (n: number | string) => rupiah.format(Number(n) || 0);
+
+/** Penjelasan jenis potongan (mengacu SOP), memakai angka di formulir. Sama dengan halaman terakhir slip PDF. */
+function DeductionGuide({ v }: { v: Record<Key, string> }) {
+  const items: [string, string][] = [
+    ['Hari tanpa gaji (SOP-HR-006)', 'Gaji pokok ÷ 30 per hari untuk izin, mangkir, sakit rawat jalan, sakit rawat inap hari ke-4 dst, dan off melebihi jatah.'],
+    ['Terlambat', `${rp(v.latePenaltyPerMinute)} per menit terlambat dari jam mulai shift.`],
+    ['Off di akhir pekan (SOP-HR-003)', `${rp(v.weekendOffFine)} per hari Sabtu/Minggu yang diambil off; jatah off ikut berkurang.`],
+    ['Off di libur nasional (SOP-HR-003)', `${rp(v.holidayOffFine)} per hari libur nasional yang diambil off; jatah off ikut berkurang.`],
+    [`Off melebihi jatah ${v.offQuota} hari (SOP-HR-003/006)`, `Gaji pokok ÷ 30 per hari, ditambah denda ${rp(v.excessOffFineStaff)}/hari (staf) atau ${rp(v.excessOffFineLeader)}/hari (leader).`],
+    ['Pengajuan off mendadak (< H-3)', `${rp(v.fineShortNotice)} per kejadian, dipilih HR di tombol Ubah.`],
+    ['Sakit di weekend/libur nasional tanpa surat dokter', `${rp(v.fineSickNoLetter)} per kejadian, dipilih HR.`],
+    ['Masuk 25–50% jam kerja di weekend/libur nasional', `${rp(v.fineHalfDay)} per kejadian, dipilih HR.`],
+    ['Masuk < 25% jam kerja di weekend/libur nasional', `${rp(v.fineQuarterDay)} per kejadian, dipilih HR, dan SP1.`],
+    ['Cicilan kasbon (SOP-HR-002/004)', `Cicilan bulanan, paling banyak ${v.kasbonMaxPercent}% gaji pokok, dan tidak membuat gaji minus.`],
+    ['Denda / sanksi lain, BPJS, potongan lain', 'Diisi HR di tombol Ubah dengan catatan yang tampil di slip.'],
+    ['Tidak memotong gaji', 'Cuti tahunan, cuti khusus, dan sakit rawat inap 3 hari pertama yang disetujui.'],
+  ];
+  return (
+    <section className="card max-w-3xl p-4 text-sm" aria-labelledby="deduction-guide">
+      <h3 id="deduction-guide" className="font-semibold text-slate-900">Jenis potongan</h3>
+      <p className="text-slate-600">Mengacu SOP Barokah Grup. Penjelasan yang sama dicetak di halaman terakhir slip gaji PDF.</p>
+      <dl className="mt-3 divide-y divide-slate-100">
+        {items.map(([t, d]) => (
+          <div key={t} className="grid gap-1 py-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-4">
+            <dt className="font-medium text-slate-800">{t}</dt>
+            <dd className="text-slate-600">{d}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
 
 const stampFmt = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -171,7 +235,7 @@ export default function PayrollSettingsModule({ outletId, onChanged }: { outletI
                     type="number"
                     required
                     min={0}
-                    max={f.unit === '%' ? 100 : f.unit === 'bulan' ? 24 : undefined}
+                    max={f.unit === '%' ? 100 : f.unit === 'bulan' ? 24 : f.unit === 'hari' ? 31 : undefined}
                     step={f.unit === 'rp' ? 1 : 1}
                     value={form[f.key]}
                     onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
@@ -221,6 +285,9 @@ export default function PayrollSettingsModule({ outletId, onChanged }: { outletI
         </div>
       </div>
     </form>
+    <div className="mt-4">
+      <DeductionGuide v={form} />
+    </div>
     {!outletId && <OutletComparison key={overviewKey} />}
     </>
   );

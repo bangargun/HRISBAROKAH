@@ -16,7 +16,19 @@ const rules = {
   kasbonMaxPercent: 50,
   kpiIncentiveGradeA: 100_000,
   familyAllowance: 200_000,
+  // Aturan off dimatikan di uji lama (jatah besar, denda 0); diuji tersendiri di bawah
+  offQuota: 31,
+  attendanceAllowancePerDay: 0,
+  weekendOffFine: 0,
+  holidayOffFine: 0,
+  excessOffFineStaff: 0,
+  excessOffFineLeader: 0,
+  fineShortNotice: 50_000,
+  fineSickNoLetter: 50_000,
+  fineHalfDay: 100_000,
+  fineQuarterDay: 200_000,
 };
+const sop = { ...rules, offQuota: 2, attendanceAllowancePerDay: 75_000, weekendOffFine: 200_000, holidayOffFine: 250_000, excessOffFineStaff: 15_000, excessOffFineLeader: 25_000 };
 
 const nov = { start: '2026-11-01', end: '2026-11-30' };
 const base = { joinDate: '2025-01-10', period: nov, today: '2026-12-05', attendance: [], scheduledDates: [], approvedLeaves: [], kasbons: [] };
@@ -262,4 +274,58 @@ test('tunjangan keluarga: berstatus Menikah, mulai gajian kedua', () => {
   assert.equal(calculatePayroll(rules, { ...married, endDate: '2026-11-15' }).familyAllowance, 100_000);
   // Nominal mengikuti pengaturan
   assert.equal(calculatePayroll({ ...rules, familyAllowance: 250_000 }, married).familyAllowance, 250_000);
+});
+
+// November 2026: 1 Nov Minggu. Jadwal = semua hari kecuali tanggal off yang diberikan.
+const roster = (offs) => days(1, 30).filter((d) => !offs.includes(d));
+const allPresent = (offs, extra = []) => roster(offs).filter((d) => !extra.includes(d)).map((d) => ({ date: d, lateMinutes: 0 }));
+
+test('tunjangan kehadiran: Rp 75.000 per jatah off yang tidak diambil, masuk gaji', () => {
+  const none = calculatePayroll(sop, { ...base, scheduledDates: roster([]), attendance: allPresent([]) });
+  assert.deepEqual([none.attendanceAllowance, none.breakdown.unusedOff, none.offFine], [150_000, 2, 0]);
+  const one = calculatePayroll(sop, { ...base, scheduledDates: roster(['2026-11-10']), attendance: allPresent(['2026-11-10']) });
+  assert.deepEqual([one.attendanceAllowance, one.breakdown.offTaken], [75_000, 1]);
+  assert.equal(one.netSalary - calculatePayroll({ ...sop, attendanceAllowancePerDay: 0 }, { ...base, scheduledDates: roster(['2026-11-10']), attendance: allPresent(['2026-11-10']) }).netSalary, 75_000);
+  // Sakit juga memakai jatah
+  const sick = calculatePayroll(sop, {
+    ...base, scheduledDates: roster([]), attendance: allPresent([], ['2026-11-11']),
+    approvedLeaves: [{ type: 'SAKIT', start: '2026-11-11', end: '2026-11-11' }],
+  });
+  assert.equal(sick.attendanceAllowance, 75_000);
+  // Karyawan baru di tengah periode tidak dapat
+  assert.equal(calculatePayroll(sop, { ...base, joinDate: '2026-11-05', scheduledDates: roster([]), attendance: allPresent([]) }).attendanceAllowance, 0);
+  // Tanpa jadwal: aturan off dilewati
+  const noRoster = calculatePayroll(sop, base);
+  assert.deepEqual([noRoster.attendanceAllowance, noRoster.offFine, noRoster.breakdown.hasRoster], [0, 0, false]);
+});
+
+test('denda off di akhir pekan dan libur nasional', () => {
+  // 7 Nov Sabtu (weekend), 17 Nov Selasa dijadikan libur nasional
+  const r = calculatePayroll(sop, { ...base, holidays: ['2026-11-17'], scheduledDates: roster(['2026-11-07', '2026-11-17']), attendance: allPresent(['2026-11-07', '2026-11-17']) });
+  assert.deepEqual([r.breakdown.weekendOffDays, r.breakdown.holidayOffDays, r.offFine, r.attendanceAllowance], [1, 1, 450_000, 0]);
+  assert.deepEqual(r.breakdown.days.map((d) => [d.date, d.kind, d.dayType]), [['2026-11-07', 'OFF', 'WEEKEND'], ['2026-11-17', 'OFF', 'HOLIDAY']]);
+});
+
+test('off melebihi jatah: potong gaji harian dan denda staf / leader', () => {
+  const offs = ['2026-11-03', '2026-11-04', '2026-11-05', '2026-11-10'];
+  const input = { ...base, scheduledDates: roster(offs), attendance: allPresent(offs) };
+  const staff = calculatePayroll(sop, input);
+  assert.deepEqual([staff.offExcessDays, staff.unpaidDeduction, staff.offFine], [2, 80_000, 30_000]);
+  assert.equal(calculatePayroll(sop, { ...input, isLeader: true }).offFine, 50_000);
+});
+
+test('sakit sesuai SOP-HR-006: rawat inap 3 hari dibayar, rawat jalan tidak dibayar, data lama dibayar', () => {
+  const sickRun = (sickType, n) => calculatePayroll(sop, {
+    ...base, scheduledDates: roster([]), attendance: allPresent([], days(11, n)),
+    approvedLeaves: [{ type: 'SAKIT', start: '2026-11-11', end: days(11, n)[n - 1], sickType }],
+  });
+  assert.equal(sickRun('RAWAT_INAP', 5).unpaidDeduction, 80_000); // hari ke-4 dan ke-5
+  assert.equal(sickRun('RAWAT_JALAN', 2).unpaidDeduction, 80_000);
+  assert.equal(sickRun(null, 5).unpaidDeduction, 0);
+  assert.deepEqual(sickRun('RAWAT_INAP', 5).breakdown.days.map((d) => d.unpaid), [false, false, false, true, true]);
+});
+
+test('rincian terlambat: tanggal, jam masuk dan menit', () => {
+  const r = calculatePayroll(rules, { ...base, attendance: [{ date: '2026-11-03', lateMinutes: 12, clockIn: '09:12' }, { date: '2026-11-02', lateMinutes: 0 }] });
+  assert.deepEqual(r.breakdown.late, [{ date: '2026-11-03', clockIn: '09:12', minutes: 12 }]);
 });

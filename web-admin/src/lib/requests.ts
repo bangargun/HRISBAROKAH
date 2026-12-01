@@ -19,6 +19,8 @@ export interface AdminRequest {
   endDate: string | null;
   totalDays: number | null;
   reason: string;
+  /** Pengajuan sakit: rawat inap / rawat jalan (SOP-HR-006); kosong untuk data lama */
+  sickType?: 'RAWAT_INAP' | 'RAWAT_JALAN' | null;
   attachmentUrl: string | null;
   managerNotes: string | null;
   approvedAtSm: string | null;

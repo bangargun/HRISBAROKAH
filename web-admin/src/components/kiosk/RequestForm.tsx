@@ -38,6 +38,7 @@ export default function RequestForm({
   const [startDate, setStartDate] = useState(todayYmd());
   const [endDate, setEndDate] = useState(todayYmd());
   const [reason, setReason] = useState('');
+  const [sickType, setSickType] = useState<'RAWAT_INAP' | 'RAWAT_JALAN' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
@@ -59,12 +60,26 @@ export default function RequestForm({
       setError('Tanggal selesai tidak boleh sebelum tanggal mulai');
       return;
     }
+    if (type === 'SAKIT' && !sickType) {
+      setError('Pilih jenis sakit: rawat inap atau rawat jalan');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const res = await kioskFetch('/kiosk/requests', {
         method: 'POST',
-        body: JSON.stringify({ employeeId: person.employeeId, type, startDate, endDate, reason, method, photoBase64, ...(pin && { pin }) }),
+        body: JSON.stringify({
+          employeeId: person.employeeId,
+          type,
+          startDate,
+          endDate,
+          reason,
+          method,
+          photoBase64,
+          ...(pin && { pin }),
+          ...(type === 'SAKIT' && sickType && { sickType }),
+        }),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
@@ -127,6 +142,22 @@ export default function RequestForm({
             ))}
           </div>
         </fieldset>
+        {type === 'SAKIT' && (
+          <fieldset>
+            <legend className="mb-2 text-sm font-medium text-slate-300">Jenis sakit</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {([
+                ['RAWAT_INAP', 'Rawat inap (RS)'],
+                ['RAWAT_JALAN', 'Rawat jalan'],
+              ] as const).map(([v, label]) => (
+                <button key={v} type="button" aria-pressed={sickType === v} onClick={() => setSickType(v)} className={sickType === v ? btnPrimary : btnSecondary}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-sm text-slate-400">Rawat inap dibayar 3 hari pertama; rawat jalan tidak dibayar (SOP-HR-006).</p>
+          </fieldset>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block space-y-1">
             <span className="text-sm font-medium text-slate-300">Mulai</span>

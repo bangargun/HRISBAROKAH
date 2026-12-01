@@ -17,7 +17,7 @@ import {
   MaxLength,
   ValidateNested,
 } from 'class-validator';
-import { KioskEventType, KioskMethod, RequestType } from '@prisma/client';
+import { KioskEventType, KioskMethod, RequestType, SickType } from '@prisma/client';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
@@ -132,6 +132,10 @@ export class KioskRequestDto {
 
   @IsIn([KioskMethod.FACE_LOCAL, KioskMethod.FACE_SERVER, KioskMethod.PIN], { message: 'Metode tidak valid' })
   method: KioskMethod;
+
+  @IsIn([SickType.RAWAT_INAP, SickType.RAWAT_JALAN], { message: 'Pilih jenis sakit: rawat inap atau rawat jalan' })
+  @IsOptional()
+  sickType?: SickType;
 
   @IsString()
   @IsNotEmpty({ message: 'Foto wajib disertakan' })

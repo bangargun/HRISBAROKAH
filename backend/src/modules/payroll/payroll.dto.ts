@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 
 export class PayrollPeriodDto {
   @IsUUID('4', { message: 'Cabang tidak valid' })
@@ -33,6 +33,16 @@ export class UpdatePayrollSettingsDto {
   @IsInt() @Min(0) @Max(100, { message: 'Batas kasbon 0-100%' }) @IsOptional() kasbonMaxPercent?: number;
   @IsNumber() @Min(0, money) @IsOptional() kpiIncentiveGradeA?: number;
   @IsNumber() @Min(0, money) @IsOptional() familyAllowance?: number;
+  @IsInt() @Min(0) @Max(31) @IsOptional() offQuota?: number;
+  @IsNumber() @Min(0, money) @IsOptional() attendanceAllowancePerDay?: number;
+  @IsNumber() @Min(0, money) @IsOptional() weekendOffFine?: number;
+  @IsNumber() @Min(0, money) @IsOptional() holidayOffFine?: number;
+  @IsNumber() @Min(0, money) @IsOptional() excessOffFineStaff?: number;
+  @IsNumber() @Min(0, money) @IsOptional() excessOffFineLeader?: number;
+  @IsNumber() @Min(0, money) @IsOptional() fineShortNotice?: number;
+  @IsNumber() @Min(0, money) @IsOptional() fineSickNoLetter?: number;
+  @IsNumber() @Min(0, money) @IsOptional() fineHalfDay?: number;
+  @IsNumber() @Min(0, money) @IsOptional() fineQuarterDay?: number;
 }
 
 export class PayrollYearMonthDto {
@@ -49,5 +59,13 @@ export class PayrollAdjustmentDto {
   @IsNumber() @Min(0, money) bpjsKesehatan: number;
   @IsNumber() @Min(0, money) bpjsKetenagakerjaan: number;
   @IsNumber() @Min(0, money) otherDeduction: number;
+  @IsOptional() @IsNumber() @Min(0, money) monthlyBonus?: number;
+  @IsOptional() @IsNumber() @Min(0, money) dailyBonus?: number;
+  @IsOptional() @IsArray() @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => SopFineDto) sopFines?: SopFineDto[];
   @IsOptional() @IsString() @MaxLength(500) adjustmentNote?: string | null;
+}
+
+export class SopFineDto {
+  @IsString() code: string;
+  @IsInt() @Min(0) @Max(31) qty: number;
 }

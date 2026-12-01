@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
+import { Response } from 'express';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -6,6 +7,15 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { PayrollService } from './payroll.service';
 import { PayrollAdjustmentDto, PayrollPeriodDto, PayrollYearMonthDto, UpdatePayrollSettingsDto } from './payroll.dto';
+
+/** Kirim PDF slip sebagai unduhan. */
+export function sendPdf(res: Response, file: { data: Buffer; fileName: string }) {
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName)}`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.send(file.data);
+}
 
 // Gaji bersifat rahasia: hanya HR, Keuangan dan Super Admin
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -47,6 +57,17 @@ export class PayrollController {
   @Delete('settings/outlets/:outletId')
   async resetOutletSettings(@Param('outletId', ParseUUIDPipe) outletId: string) {
     return this.payrollService.resetOutletSettings(outletId);
+  }
+
+  /** Semua slip satu cabang dan periode sebagai satu PDF. */
+  @Get('slips.pdf')
+  async slipsPdf(@Query() dto: PayrollPeriodDto, @Res() res: Response) {
+    sendPdf(res, await this.payrollService.slipsPdf(dto));
+  }
+
+  @Get(':id/slip.pdf')
+  async slipPdf(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
+    sendPdf(res, await this.payrollService.slipPdf(id));
   }
 
   /** Rekap semua cabang untuk satu bulan. */

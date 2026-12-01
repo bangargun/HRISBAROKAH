@@ -167,6 +167,66 @@ checks.push(['penggajian: rekap semua cabang, ubah penyesuaian, hapus dan kembal
   assert.equal(slips[0].adjustmentNote, 'lembur 6 jam');
 }]);
 
+const pdf = async (path, token) => {
+  const res = await fetch(process.env.E2E_API + path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const buf = Buffer.from(await res.arrayBuffer());
+  return { status: res.status, type: res.headers.get('content-type'), isPdf: buf.subarray(0, 5).toString() === '%PDF-', size: buf.length };
+};
+
+checks.push(['slip PDF, denda SOP, bonus di luar gaji, denda off weekend dan tunjangan kehadiran', async ({ admin }) => {
+  const outlet = await createOutlet(admin, `${Date.now().toString(36).toUpperCase()}SL`);
+  const a = await person(admin, outlet);
+  const b = await person(admin, outlet);
+  const cur = (await http('GET', '/payroll/my/current', { token: a.token })).body;
+  const period = { outletId: outlet.id, year: cur.periodYear, month: cur.periodMonth };
+  const { start, end } = cur.period;
+  // Jadwal: a dijadwalkan setiap hari kecuali satu hari Sabtu pertama (off di akhir pekan); b setiap hari
+  const dates = [];
+  for (let t = Date.parse(`${start}T00:00:00Z`); t <= Date.parse(`${end}T00:00:00Z`); t += 86_400_000) dates.push(new Date(t).toISOString().slice(0, 10));
+  const saturday = dates.find((d) => new Date(`${d}T00:00:00Z`).getUTCDay() === 6);
+  for (const d of dates) {
+    if (d !== saturday) sql(`insert into "ShiftSchedule"(id,"employeeId",date) values (gen_random_uuid(),'${a.id}','${d}')`);
+    sql(`insert into "ShiftSchedule"(id,"employeeId",date) values (gen_random_uuid(),'${b.id}','${d}')`);
+  }
+  let list = (await http('POST', '/payroll/generate', { token: admin, body: period })).body;
+  const rowOf = (p) => list.rows.find((r) => r.employeeId === p.id);
+  assert.deepEqual([Number(rowOf(a).offFine), rowOf(a).breakdown.weekendOffDays, rowOf(a).breakdown.days.find((d) => d.kind === 'OFF')?.date], [200000, 1, saturday]);
+  // b: hari yang sudah lewat tanpa absen = mangkir, jadi jatah off terpakai; tunjangan kehadiran = sisa jatah x 75.000
+  assert.equal(Number(rowOf(b).attendanceAllowance), Math.max(0, 2 - rowOf(b).absentDays) * 75000);
+
+  // Denda SOP + bonus di luar gaji: gaji bersih hanya berkurang denda, bonus tidak ikut transfer
+  const base = Number(rowOf(a).netSalary);
+  const adj = { overtimePay: 0, serviceCharge: 0, otherEarning: 0, sanctionDeduction: 0, bpjsKesehatan: 0, bpjsKetenagakerjaan: 0, otherDeduction: 0 };
+  let r = await http('PUT', `/payroll/${rowOf(a).id}/adjustments`, {
+    token: admin,
+    body: { ...adj, sopFines: [{ code: 'SHORT_NOTICE', qty: 1 }], monthlyBonus: 300000, dailyBonus: 150000, adjustmentNote: 'off mendadak 1x; bonus' },
+  });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  list = r.body;
+  assert.deepEqual([Number(rowOf(a).netSalary), Number(rowOf(a).sopFineDeduction), Number(rowOf(a).monthlyBonus) + Number(rowOf(a).dailyBonus)], [Math.max(0, base - 50000), 50000, 450000]);
+  assert.equal((await http('PUT', `/payroll/${rowOf(a).id}/adjustments`, { token: admin, body: { ...adj, sopFines: [{ code: 'NGAWUR', qty: 1 }], adjustmentNote: 'x' } })).status, 400);
+  const ov = (await http('GET', `/payroll/overview?year=${period.year}&month=${period.month}`, { token: admin })).body;
+  assert.equal(ov.outlets.find((o) => o.outlet.id === outlet.id).outside, 450000);
+  // Bertahan saat hitung ulang
+  list = (await http('POST', '/payroll/generate', { token: admin, body: period })).body;
+  assert.deepEqual([rowOf(a).sopFines, Number(rowOf(a).monthlyBonus)], [[{ code: 'SHORT_NOTICE', qty: 1, amount: 50000 }], 300000]);
+
+  // PDF: HR satu slip dan semua slip; kru hanya slip final lewat tautan bertanda tangan
+  const one = await pdf(`/payroll/${rowOf(a).id}/slip.pdf`, admin);
+  assert.deepEqual([one.status, one.type, one.isPdf], [200, 'application/pdf', true]);
+  const all = await pdf(`/payroll/slips.pdf?outletId=${outlet.id}&year=${period.year}&month=${period.month}`, admin);
+  assert.ok(all.isPdf && all.size > one.size, 'semua slip dalam satu PDF');
+  assert.equal((await pdf(`/payroll/${rowOf(a).id}/slip.pdf`, a.token)).status, 403, 'kru tidak bisa membuka PDF HR');
+  assert.equal((await http('POST', `/payroll/my/${rowOf(a).id}/slip-link`, { token: a.token })).status, 404, 'draf belum bisa diunduh kru');
+  await http('POST', '/payroll/finalize', { token: admin, body: period });
+  const link = await http('POST', `/payroll/my/${rowOf(a).id}/slip-link`, { token: a.token });
+  assert.equal(link.status, 201, JSON.stringify(link.body));
+  assert.equal((await http('POST', `/payroll/my/${rowOf(a).id}/slip-link`, { token: b.token })).status, 404, 'slip orang lain');
+  const file = await pdf(link.body.path);
+  assert.deepEqual([file.status, file.isPdf], [200, true]);
+  assert.equal((await pdf(link.body.path.replace(/sig=[^&]+/, 'sig=palsu'))).status, 403);
+}]);
+
 const login = await http('POST', '/auth/login', { body: { username: process.env.E2E_ADMIN_USER, password: process.env.E2E_ADMIN_PASS } });
 assert.equal(login.status, 201);
 const ctx = { admin: login.body.accessToken };

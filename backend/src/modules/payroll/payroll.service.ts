@@ -1,8 +1,13 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { createHmac, timingSafeEqual } from 'crypto';
+import { renderPayslips } from './payslip-pdf';
 import { AttendanceStatus, Prisma, PayrollStatus, RequestStatus, RequestType, ExitStatus, ExitType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { businessDateString, businessDateTime, toDateOnly } from '../../common/utils/business-date.util';
-import { PayrollRules, calculatePayroll, completedMonths, payrollPeriod } from './payroll.calculator';
+import { PayrollRules, SOP_FINES, SopFineCode, calculatePayroll, completedMonths, payrollPeriod } from './payroll.calculator';
+import { BUSINESS_TIMEZONE } from '../../common/utils/business-date.util';
+import { holidaysBetween } from '../../common/utils/work-hours.util';
 import { PayrollAdjustmentDto, PayrollPeriodDto, PayrollYearMonthDto, UpdatePayrollSettingsDto } from './payroll.dto';
 
 const SETTINGS_ID = 'default';
@@ -16,7 +21,12 @@ const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
 /** Penyesuaian manual HR di draf gaji; bertahan saat hitung ulang. */
 const MANUAL_EARNINGS = ['overtimePay', 'serviceCharge', 'otherEarning'] as const;
-const MANUAL_DEDUCTIONS = ['sanctionDeduction', 'bpjsKesehatan', 'bpjsKetenagakerjaan', 'otherDeduction'] as const;
+const MANUAL_DEDUCTIONS = ['sanctionDeduction', 'sopFineDeduction', 'bpjsKesehatan', 'bpjsKetenagakerjaan', 'otherDeduction'] as const;
+/** Pendapatan di luar gaji (tidak ikut gaji bersih yang ditransfer). */
+const OUTSIDE_SALARY = ['monthlyBonus', 'dailyBonus'] as const;
+const clockFmt = new Intl.DateTimeFormat('en-GB', { timeZone: BUSINESS_TIMEZONE, hour: '2-digit', minute: '2-digit', hour12: false });
+/** Leader (Kepala Cabang/Produksi/Layanan): peran Kepala Cabang atau jabatan "Kepala" / "Leader". */
+const isLeader = (role: string | undefined, title: string | undefined) => role === 'STORE_MANAGER' || /kepala|leader/i.test(title ?? '');
 type ManualKey = (typeof MANUAL_EARNINGS)[number] | (typeof MANUAL_DEDUCTIONS)[number];
 type Amounts = Partial<Record<ManualKey, Prisma.Decimal | number | string | null>>;
 const num = (v: unknown) => Number(v ?? 0);
@@ -26,14 +36,84 @@ function manualNet(row: Amounts) {
 }
 /** Pendapatan dan potongan satu baris gaji, untuk total. */
 export function payrollTotals(r: Record<string, unknown>) {
-  const gross = ['basicSalary', 'mealAllowance', 'tenureAllowance', 'familyAllowance', 'bonusIncentive', ...MANUAL_EARNINGS].reduce((n, k) => n + num(r[k]), 0);
-  const deductions = ['unpaidDeduction', 'latePenalty', ...MANUAL_DEDUCTIONS].reduce((n, k) => n + num(r[k]), 0);
-  return { gross, deductions, kasbon: num(r.kasbonDeduction), net: num(r.netSalary) };
+  const gross = ['basicSalary', 'mealAllowance', 'tenureAllowance', 'familyAllowance', 'attendanceAllowance', 'bonusIncentive', ...MANUAL_EARNINGS].reduce((n, k) => n + num(r[k]), 0);
+  const deductions = ['unpaidDeduction', 'latePenalty', 'offFine', ...MANUAL_DEDUCTIONS].reduce((n, k) => n + num(r[k]), 0);
+  const outside = OUTSIDE_SALARY.reduce((n, k) => n + num(r[k]), 0);
+  return { gross, deductions, kasbon: num(r.kasbonDeduction), net: num(r.netSalary), outside };
 }
 
 @Injectable()
 export class PayrollService {
-  constructor(private prisma: PrismaService) {}
+  private slipSecret: string;
+
+  constructor(
+    private prisma: PrismaService,
+    config: ConfigService,
+  ) {
+    this.slipSecret = `payslip-file:${config.getOrThrow<string>('JWT_SECRET')}`;
+  }
+
+  // ---------- Slip gaji PDF ----------
+
+  private slipInclude = {
+    employee: { select: { fullName: true, nik: true, position: { select: { title: true } } } },
+    outlet: { select: { name: true } },
+  } as const;
+
+  private async pdfFor(rows: Prisma.PayrollGetPayload<{ include: PayrollService['slipInclude'] }>[]) {
+    if (!rows.length) throw new NotFoundException('Belum ada gaji untuk dibuat slipnya');
+    const rules = await this.rulesFor(rows[0].outletId);
+    return renderPayslips(
+      rows.map((r) => ({ row: r as unknown as Parameters<typeof renderPayslips>[0][number]['row'], employee: r.employee, outletName: r.outlet.name })),
+      rules,
+    );
+  }
+
+  private slipFileName(r: { periodYear: number; periodMonth: number; employee: { fullName: string } }) {
+    return `Slip Gaji ${r.employee.fullName} ${r.periodYear}-${String(r.periodMonth).padStart(2, '0')}.pdf`;
+  }
+
+  /** Slip satu karyawan (HR). */
+  async slipPdf(id: string) {
+    const row = await this.prisma.payroll.findUnique({ where: { id }, include: this.slipInclude });
+    if (!row) throw new NotFoundException('Gaji tidak ditemukan');
+    return { data: await this.pdfFor([row]), fileName: this.slipFileName(row) };
+  }
+
+  /** Semua slip satu cabang dan periode dalam satu PDF (HR). */
+  async slipsPdf(dto: PayrollPeriodDto) {
+    const outlet = await this.outletOrThrow(dto.outletId);
+    const rows = await this.prisma.payroll.findMany({
+      where: { outletId: dto.outletId, periodYear: dto.year, periodMonth: dto.month },
+      include: this.slipInclude,
+      orderBy: { employee: { fullName: 'asc' } },
+    });
+    return { data: await this.pdfFor(rows), fileName: `Slip Gaji ${outlet.name} ${dto.year}-${String(dto.month).padStart(2, '0')}.pdf` };
+  }
+
+  private signSlip(id: string, exp: number) {
+    return createHmac('sha256', this.slipSecret).update(`${id}.${exp}`).digest('base64url');
+  }
+
+  /** Tautan bertanda tangan (10 menit) untuk slip final milik karyawan yang login. */
+  async mySlipLink(userId: string, id: string) {
+    const row = await this.prisma.payroll.findFirst({ where: { id, employee: { userId }, status: PayrollStatus.FINALIZED } });
+    if (!row) throw new NotFoundException('Slip tidak ditemukan atau belum final');
+    const exp = Math.floor(Date.now() / 1000) + 10 * 60;
+    return { path: `/payroll/slip/${id}/file?exp=${exp}&sig=${this.signSlip(id, exp)}` };
+  }
+
+  async signedSlip(id: string, exp: string | undefined, sig: string | undefined) {
+    const expNum = Number(exp);
+    const given = Buffer.from(sig ?? '');
+    const expected = Buffer.from(Number.isInteger(expNum) ? this.signSlip(id, expNum) : '');
+    if (!Number.isInteger(expNum) || expNum < Date.now() / 1000 || given.length !== expected.length || !timingSafeEqual(given, expected)) {
+      throw new ForbiddenException('Tautan slip sudah kedaluwarsa. Buka lagi dari aplikasi.');
+    }
+    const row = await this.prisma.payroll.findFirst({ where: { id, status: PayrollStatus.FINALIZED }, include: this.slipInclude });
+    if (!row) throw new NotFoundException('Slip tidak ditemukan');
+    return { data: await this.pdfFor([row]), fileName: this.slipFileName(row) };
+  }
 
   /** Pengaturan Standar: dipakai cabang yang belum punya pengaturan sendiri. */
   async getSettings() {
@@ -142,7 +222,7 @@ export class PayrollService {
       this.prisma.outlet.findMany({ select: { id: true, name: true, isActive: true, payrollCutoffDay: true }, orderBy: { name: 'asc' } }),
       this.prisma.payroll.findMany({ where: { periodYear: dto.year, periodMonth: dto.month } }),
     ]);
-    const zero = () => ({ employees: 0, gross: 0, deductions: 0, kasbon: 0, net: 0 });
+    const zero = () => ({ employees: 0, gross: 0, deductions: 0, kasbon: 0, net: 0, outside: 0 });
     const total = zero();
     const result = [];
     for (const o of outlets) {
@@ -156,6 +236,7 @@ export class PayrollService {
         sum.deductions += t.deductions;
         sum.kasbon += t.kasbon;
         sum.net += t.net;
+        sum.outside += t.outside;
       }
       for (const k of Object.keys(total) as (keyof typeof total)[]) total[k] += sum[k];
       const status =
@@ -179,15 +260,35 @@ export class PayrollService {
   async adjust(id: string, dto: PayrollAdjustmentDto) {
     const row = await this.draftOrThrow(id);
     const note = dto.adjustmentNote?.trim() || null;
-    const { adjustmentNote, ...amounts } = dto;
-    if (manualNet(amounts) !== 0 || Object.values(amounts).some((v) => v > 0)) {
-      if (!note) throw new BadRequestException('Isi catatan penyesuaian, misalnya "lembur 17 Agustus"');
+    const rules = await this.rulesFor(row.outletId);
+    const seen = new Set<string>();
+    const sopFines = (dto.sopFines ?? [])
+      .filter((f) => f.qty > 0)
+      .map((f) => {
+        if (!(f.code in SOP_FINES) || seen.has(f.code)) throw new BadRequestException('Jenis denda SOP tidak dikenal');
+        seen.add(f.code);
+        const amount = Math.round(rules[SOP_FINES[f.code as SopFineCode].rule] * f.qty);
+        return { code: f.code, qty: f.qty, amount };
+      });
+    const amounts = {
+      overtimePay: dto.overtimePay,
+      serviceCharge: dto.serviceCharge,
+      otherEarning: dto.otherEarning,
+      sanctionDeduction: dto.sanctionDeduction,
+      sopFineDeduction: sopFines.reduce((n, f) => n + f.amount, 0),
+      bpjsKesehatan: dto.bpjsKesehatan,
+      bpjsKetenagakerjaan: dto.bpjsKetenagakerjaan,
+      otherDeduction: dto.otherDeduction,
+    };
+    const extras = { monthlyBonus: dto.monthlyBonus ?? 0, dailyBonus: dto.dailyBonus ?? 0 };
+    if ([...Object.values(amounts), ...Object.values(extras)].some((v) => v > 0) && !note) {
+      throw new BadRequestException('Isi catatan penyesuaian, misalnya "lembur 17 Agustus"');
     }
     const net = Number(row.netSalary) - manualNet(row) + manualNet(amounts);
     if (net < 0) throw new BadRequestException('Potongan melebihi gaji: gaji bersih akan minus');
     const res = await this.prisma.payroll.updateMany({
       where: { id, status: PayrollStatus.DRAFT, updatedAt: row.updatedAt },
-      data: { ...amounts, adjustmentNote: note, netSalary: net },
+      data: { ...amounts, ...extras, sopFines, adjustmentNote: note, netSalary: net },
     });
     if (res.count === 0) throw new ConflictException('Draf berubah saat disimpan. Muat ulang lalu coba lagi.');
     return this.list({ outletId: row.outletId, year: row.periodYear, month: row.periodMonth });
@@ -306,6 +407,8 @@ export class PayrollService {
         fullName: true,
         joinDate: true,
         maritalStatus: true,
+        position: { select: { title: true } },
+        user: { select: { role: true } },
         exits: { where: exitInPeriod, orderBy: { lastWorkingDate: 'asc' }, take: 1, select: { type: true, lastWorkingDate: true } },
       },
     });
@@ -321,11 +424,11 @@ export class PayrollService {
       ).map((p) => p.employeeId),
     );
 
-    const [rules, attendance, schedules, leaves, kasbons, surveys] = await Promise.all([
+    const [rules, attendance, schedules, leaves, kasbons, surveys, holidays] = await Promise.all([
       this.rulesFor(outlet.id),
       this.prisma.attendance.findMany({
         where: { employeeId: { in: ids }, date: { gte: start, lte: end }, clockInTime: { not: null } },
-        select: { employeeId: true, date: true, lateMinutes: true, status: true, breaks: { select: { isOverLimit: true } } },
+        select: { employeeId: true, date: true, clockInTime: true, lateMinutes: true, status: true, breaks: { select: { isOverLimit: true } } },
       }),
       this.prisma.shiftSchedule.findMany({
         where: { employeeId: { in: ids }, date: { gte: start, lte: end } },
@@ -339,7 +442,7 @@ export class PayrollService {
           startDate: { lte: businessDateTime(period.end, '23:59') },
           OR: [{ endDate: { gte: start } }, { endDate: null, startDate: { gte: start } }],
         },
-        select: { employeeId: true, type: true, startDate: true, endDate: true },
+        select: { employeeId: true, type: true, startDate: true, endDate: true, sickType: true },
       }),
       this.prisma.kasbonLoan.findMany({
         where: {
@@ -357,6 +460,7 @@ export class PayrollService {
         where: { targetId: { in: ids }, periodYear: year, periodMonth: month },
         _avg: { average: true },
       }),
+      holidaysBetween(this.prisma, period.start, period.end),
     ]);
 
     const group = <T extends { employeeId: string }>(rows: T[]) => {
@@ -380,12 +484,15 @@ export class PayrollService {
         joinDate: ymd(e.joinDate),
         endDate: exit ? ymd(exit.lastWorkingDate) : null,
         maritalStatus: e.maritalStatus,
+        isLeader: isLeader(e.user?.role, e.position?.title),
+        holidays: Array.from(holidays),
         period,
         today,
         attendance: (attendanceBy.get(e.id) ?? []).map((a) => ({
           date: ymd(a.date),
           lateMinutes: a.lateMinutes,
           late: a.status === AttendanceStatus.LATE,
+          clockIn: a.clockInTime ? clockFmt.format(a.clockInTime) : null,
         })),
         breakDays: (attendanceBy.get(e.id) ?? [])
           .filter((a) => a.breaks.length > 0)
@@ -396,6 +503,7 @@ export class PayrollService {
           .filter((l) => l.startDate)
           .map((l) => ({
             type: l.type,
+            sickType: l.sickType,
             start: businessDateString(l.startDate!),
             end: businessDateString(l.endDate ?? l.startDate!),
           })),
@@ -434,16 +542,18 @@ export class PayrollService {
       previous.map((p) => [
         p.employeeId,
         {
-          ...(Object.fromEntries([...MANUAL_EARNINGS, ...MANUAL_DEDUCTIONS].map((k) => [k, Number(p[k])])) as Record<ManualKey, number>),
+          ...(Object.fromEntries([...MANUAL_EARNINGS, ...MANUAL_DEDUCTIONS, ...OUTSIDE_SALARY].map((k) => [k, Number(p[k])])) as Record<ManualKey | (typeof OUTSIDE_SALARY)[number], number>),
+          sopFines: p.sopFines as Prisma.InputJsonValue,
           adjustmentNote: p.adjustmentNote,
         },
       ]),
     );
     const data: Prisma.PayrollCreateManyInput[] = results.filter(({ employee: e }) => !skip.has(e.id)).map(({ employee: e, result: r }) => {
-      const { kasbonAllocations, kpi, kpiIncentive, ...amounts } = r;
+      const { kasbonAllocations, kpi, kpiIncentive, breakdown, ...amounts } = r;
       const manual = manualOf.get(e.id);
       return {
         ...amounts,
+        breakdown: breakdown as unknown as Prisma.InputJsonValue,
         ...manual,
         netSalary: Math.max(0, amounts.netSalary + (manual ? manualNet(manual) : 0)),
         bonusIncentive: kpiIncentive,
@@ -560,6 +670,16 @@ export class PayrollService {
       kasbonMaxPercent: row.kasbonMaxPercent,
       kpiIncentiveGradeA: Number(row.kpiIncentiveGradeA),
       familyAllowance: Number(row.familyAllowance),
+      offQuota: row.offQuota,
+      attendanceAllowancePerDay: Number(row.attendanceAllowancePerDay),
+      weekendOffFine: Number(row.weekendOffFine),
+      holidayOffFine: Number(row.holidayOffFine),
+      excessOffFineStaff: Number(row.excessOffFineStaff),
+      excessOffFineLeader: Number(row.excessOffFineLeader),
+      fineShortNotice: Number(row.fineShortNotice),
+      fineSickNoLetter: Number(row.fineSickNoLetter),
+      fineHalfDay: Number(row.fineHalfDay),
+      fineQuarterDay: Number(row.fineQuarterDay),
       updatedAt: row.updatedAt,
     };
   }

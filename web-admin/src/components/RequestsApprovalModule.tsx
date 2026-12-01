@@ -295,6 +295,11 @@ function RequestRow({
         )}
       </td>
       <td className="max-w-xs px-3 py-3 text-slate-700">
+        {req.type === 'SAKIT' && req.sickType && (
+          <p className="text-xs font-medium text-slate-600">
+            {req.sickType === 'RAWAT_INAP' ? 'Rawat inap (3 hari pertama dibayar)' : 'Rawat jalan (tidak dibayar)'}
+          </p>
+        )}
         <p className="whitespace-pre-line">{req.reason}</p>
         {req.attachmentUrl && (
           <a href={req.attachmentUrl} target="_blank" rel="noreferrer" className="link mt-1 inline-flex items-center gap-1 text-xs">

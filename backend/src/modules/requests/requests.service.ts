@@ -129,6 +129,10 @@ export class RequestsService {
       endDate = businessDateTime(endYmd, '00:00');
     }
 
+    if (dto.type === RequestType.SAKIT && !dto.sickType) {
+      throw new BadRequestException('Pilih jenis sakit: rawat inap atau rawat jalan');
+    }
+
     // Jika cuti tahunan, validasi sisa kuota cuti
     if (dto.type === RequestType.CUTI_TAHUNAN) {
       if (profile.leaveBalance < totalDays) {
@@ -149,6 +153,7 @@ export class RequestsService {
         reason: dto.reason,
         attachmentUrl: dto.attachmentUrl,
         targetEmployeeId: dto.targetEmployeeId,
+        sickType: dto.type === RequestType.SAKIT ? dto.sickType : null,
       },
     });
     this.notifications.fire(() => this.notifications.requestCreated(request.id));

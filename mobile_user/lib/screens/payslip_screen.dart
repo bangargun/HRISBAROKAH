@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../services/api_service.dart';
 
 /// Slip gaji kru: gaji bulan berjalan (dihitung ulang tiap dibuka, belum final) dan daftar periode
@@ -160,6 +161,7 @@ class _PayslipDetail extends StatelessWidget {
       ('Gaji pokok', n(slip['basicSalary'])),
       ('Tunjangan masa kerja', n(slip['tenureAllowance'])),
       ('Tunjangan keluarga', n(slip['familyAllowance'])),
+      ('Tunjangan kehadiran (off tidak diambil)', n(slip['attendanceAllowance'])),
       ('Uang makan', n(slip['mealAllowance'])),
       ('Lembur', n(slip['overtimePay'])),
       ('Service charge', n(slip['serviceCharge'])),
@@ -169,6 +171,8 @@ class _PayslipDetail extends StatelessWidget {
     final deductions = <(String, double)>[
       ('Potongan tidak masuk (${slip['unpaidLeaveDays']} hari)', n(slip['unpaidDeduction'])),
       ('Potongan terlambat (${slip['lateMinutes']} menit)', n(slip['latePenalty'])),
+      ('Denda off (akhir pekan, libur nasional, melebihi jatah)', n(slip['offFine'])),
+      ('Denda SOP', n(slip['sopFineDeduction'])),
       ('Cicilan kasbon', n(slip['kasbonDeduction'])),
       ('Denda / sanksi', n(slip['sanctionDeduction'])),
       ('BPJS Kesehatan', n(slip['bpjsKesehatan'])),
@@ -225,7 +229,12 @@ class _PayslipDetail extends StatelessWidget {
                     for (final d in deductions) line(d.$1, d.$2, minus: true),
                   ],
                   const Divider(height: 24),
-                  line('Gaji bersih', n(slip['netSalary']), bold: true),
+                  line('A. Gaji ditransfer (gaji bersih)', n(slip['netSalary']), bold: true),
+                  if (n(slip['monthlyBonus']) + n(slip['dailyBonus']) != 0) ...[
+                    line('B. Di luar gaji: bonus bulanan', n(slip['monthlyBonus'])),
+                    line('B. Di luar gaji: bonus harian', n(slip['dailyBonus'])),
+                    line('Total pendapatan (A + B)', n(slip['netSalary']) + n(slip['monthlyBonus']) + n(slip['dailyBonus']), bold: true),
+                  ],
                   if ((slip['adjustmentNote'] ?? '').toString().isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
@@ -248,6 +257,37 @@ class _PayslipDetail extends StatelessWidget {
               ),
             ),
           ),
+          if (slip['asOf'] == null && slip['id'] != null) ...[
+            const SizedBox(height: 12),
+            Builder(
+              builder: (ctx) => ElevatedButton.icon(
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                label: const Text('Unduh slip PDF'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0F172A),
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(48),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: () async {
+                  final messenger = ScaffoldMessenger.of(ctx);
+                  try {
+                    final url = await ApiService.getPayslipPdfUrl(slip['id'].toString());
+                    final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+                    if (!ok) messenger.showSnackBar(const SnackBar(content: Text('PDF tidak bisa dibuka di HP ini')));
+                  } catch (e) {
+                    messenger.showSnackBar(SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))));
+                  }
+                },
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Slip PDF berisi rincian off, terlambat, dan jenis potongan.',
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+              textAlign: TextAlign.center,
+            ),
+          ],
         ],
       ),
     );

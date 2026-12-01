@@ -11,7 +11,7 @@ import {
   IsString,
   Min,
 } from 'class-validator';
-import { RequestType } from '@prisma/client';
+import { RequestType, SickType } from '@prisma/client';
 
 // Batas teknis agar nominal tidak melampaui kolom database; batas kebijakan diatur lewat persetujuan
 const MAX_KASBON_AMOUNT = 100_000_000;
@@ -56,6 +56,11 @@ export class CreateGeneralRequestDto {
   @IsString()
   @IsOptional()
   attachmentUrl?: string;
+
+  // Wajib untuk sakit (SOP-HR-006): rawat inap dibayar 3 hari pertama, rawat jalan tidak dibayar
+  @IsEnum(SickType, { message: 'Pilih jenis sakit: rawat inap atau rawat jalan' })
+  @IsOptional()
+  sickType?: SickType;
 
   @IsString()
   @IsOptional()

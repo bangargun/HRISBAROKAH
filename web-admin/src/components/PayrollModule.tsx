@@ -1,11 +1,11 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Calculator, CheckCircle2, Eye, Loader2, Lock, Pencil, RotateCcw, Trash2, Wallet } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
+import { Calculator, CheckCircle2, Download, Eye, Loader2, Lock, Pencil, RotateCcw, Trash2, Wallet } from 'lucide-react';
+import { apiBlob, apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
-import { AdjustDialog, PayrollRow, PayslipDialog, hasAdjustment, rowTotals } from '@/components/PayrollRowDialogs';
+import { AdjustDialog, PayrollRow, PayslipDialog, hasAdjustment, rowTotals, saveBlob } from '@/components/PayrollRowDialogs';
 
 interface OutletOption {
   id: string;
@@ -33,7 +33,7 @@ const ALL = 'ALL';
 
 type OverviewStatus = 'NONE' | 'DRAFT' | 'FINALIZED' | 'PAID';
 interface Overview {
-  total: { employees: number; gross: number; deductions: number; kasbon: number; net: number };
+  total: { employees: number; gross: number; deductions: number; kasbon: number; net: number; outside: number };
   outlets: {
     outlet: { id: string; name: string };
     period: { start: string; end: string };
@@ -43,6 +43,7 @@ interface Overview {
     deductions: number;
     kasbon: number;
     net: number;
+    outside: number;
   }[];
 }
 const STATUS_LABEL: Record<OverviewStatus, [string, string]> = {
@@ -64,7 +65,7 @@ export default function PayrollModule() {
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [data, setData] = useState<PayrollList | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState<'generate' | 'finalize' | 'paid' | null>(null);
+  const [busy, setBusy] = useState<'generate' | 'finalize' | 'paid' | 'pdf' | null>(null);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [confirm, setConfirm] = useState<'finalize' | 'paid' | null>(null);
   const [overview, setOverview] = useState<Overview | null>(null);
@@ -119,12 +120,24 @@ export default function PayrollModule() {
       rows.reduce(
         (t, r) => {
           const x = rowTotals(r);
-          return { gross: t.gross + x.gross, deductions: t.deductions + x.deductions, kasbon: t.kasbon + x.kasbon, net: t.net + x.net };
+          return { gross: t.gross + x.gross, deductions: t.deductions + x.deductions, kasbon: t.kasbon + x.kasbon, net: t.net + x.net, outside: t.outside + x.outside };
         },
-        { gross: 0, deductions: 0, kasbon: 0, net: 0 },
+        { gross: 0, deductions: 0, kasbon: 0, net: 0, outside: 0 },
       ),
     [rows],
   );
+
+  async function downloadAll() {
+    setBusy('pdf');
+    setNotice(null);
+    try {
+      saveBlob(await apiBlob(`/payroll/slips.pdf?${query}`), `Slip Gaji ${data?.outlet.name ?? ''} ${year}-${String(month).padStart(2, '0')}.pdf`);
+    } catch (e) {
+      setNotice({ kind: 'error', text: (e as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function removeRow(r: PayrollRow) {
     setRemoving(null);
@@ -248,6 +261,12 @@ export default function PayrollModule() {
               {rows.length ? 'Hitung ulang' : 'Hitung draf'}
             </button>
           )}
+          {rows.length > 0 && (
+            <button type="button" onClick={downloadAll} disabled={busy !== null} className="btn btn-secondary">
+              {busy === 'pdf' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Download className="h-4 w-4" aria-hidden />}
+              Unduh semua slip
+            </button>
+          )}
           {hasDraft && (
             <button
               type="button"
@@ -287,12 +306,13 @@ export default function PayrollModule() {
       ) : (
       <>
       {rows.length > 0 && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
           {[
             { label: 'Total pendapatan', value: totals.gross },
             { label: 'Total potongan', value: totals.deductions },
             { label: 'Cicilan kasbon', value: totals.kasbon },
-            { label: 'Total gaji bersih', value: totals.net, strong: true },
+            { label: 'Total gaji bersih (transfer)', value: totals.net, strong: true },
+            { label: 'Di luar gaji (bonus)', value: totals.outside },
           ].map((c) => (
             <div key={c.label} className="rounded-lg border border-slate-200 bg-white p-4">
               <p className="text-slate-600">{c.label}</p>
@@ -325,11 +345,14 @@ export default function PayrollModule() {
                   <th scope="col" className="px-3 py-3 text-right">Uang makan</th>
                   <th scope="col" className="px-3 py-3 text-right">Tunj. masa kerja</th>
                   <th scope="col" className="px-3 py-3 text-right">Tunj. keluarga</th>
+                  <th scope="col" className="px-3 py-3 text-right">Tunj. kehadiran</th>
                   <th scope="col" className="px-3 py-3 text-right">KPI & insentif</th>
                   <th scope="col" className="px-3 py-3 text-right">Izin & mangkir</th>
                   <th scope="col" className="px-3 py-3 text-right">Terlambat</th>
+                  <th scope="col" className="px-3 py-3 text-right">Denda</th>
                   <th scope="col" className="px-3 py-3 text-right">Kasbon</th>
                   <th scope="col" className="px-4 py-3 text-right">Gaji bersih</th>
+                  <th scope="col" className="px-3 py-3 text-right">Di luar gaji</th>
                   <th scope="col" className="px-3 py-3 text-right"><span className="sr-only">Aksi</span></th>
                 </tr>
               </thead>
@@ -355,6 +378,12 @@ export default function PayrollModule() {
                       <span className={Number(r.familyAllowance) ? 'text-slate-800' : 'text-slate-500'}>
                         {Number(r.familyAllowance) ? rp(r.familyAllowance) : '-'}
                       </span>
+                    </td>
+                    <td className="px-3 py-3 text-right">
+                      <span className={Number(r.attendanceAllowance) ? 'text-emerald-700' : 'text-slate-500'}>
+                        {Number(r.attendanceAllowance) ? rp(r.attendanceAllowance) : '-'}
+                      </span>
+                      {r.breakdown?.hasRoster && <p className="text-xs text-slate-500">off {r.breakdown.offTaken}/{r.breakdown.offQuota}</p>}
                     </td>
                     <td className="px-3 py-3 text-right">
                       <span className={Number(r.bonusIncentive) ? 'text-emerald-700' : 'text-slate-500'}>
@@ -383,6 +412,12 @@ export default function PayrollModule() {
                       {r.lateMinutes > 0 && <p className="text-xs text-slate-500">{r.lateMinutes} menit</p>}
                     </td>
                     <td className="px-3 py-3 text-right">
+                      {(() => {
+                        const fine = Number(r.offFine) + Number(r.sopFineDeduction) + Number(r.sanctionDeduction);
+                        return <span className={fine ? 'text-rose-700' : 'text-slate-500'}>{fine ? `−${rp(fine)}` : '-'}</span>;
+                      })()}
+                    </td>
+                    <td className="px-3 py-3 text-right">
                       <span className={Number(r.kasbonDeduction) ? 'text-rose-700' : 'text-slate-500'}>
                         {Number(r.kasbonDeduction) ? `−${rp(r.kasbonDeduction)}` : '-'}
                       </span>
@@ -393,6 +428,7 @@ export default function PayrollModule() {
                         <p className="text-xs font-normal text-slate-500">ada penyesuaian</p>
                       )}
                     </td>
+                    <td className="px-3 py-3 text-right text-slate-800">{rowTotals(r).outside ? rp(rowTotals(r).outside) : '-'}</td>
                     <td className="px-3 py-3">
                       <div className="flex justify-end gap-1">
                         <button type="button" onClick={() => setViewing(r)} className="btn btn-ghost h-8 w-8 p-0" title="Lihat slip" aria-label={`Lihat slip ${r.employee.fullName}`}>
@@ -516,13 +552,14 @@ function AllOutlets({ overview, loading, onOpen }: { overview: Overview | null; 
   const t = overview.total;
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {[
           { label: 'Karyawan digaji', value: String(t.employees) },
           { label: 'Total pendapatan', value: rp(t.gross) },
           { label: 'Total potongan', value: rp(t.deductions) },
           { label: 'Cicilan kasbon', value: rp(t.kasbon) },
-          { label: 'Total gaji bersih', value: rp(t.net), strong: true },
+          { label: 'Total gaji bersih (transfer)', value: rp(t.net), strong: true },
+          { label: 'Di luar gaji (bonus)', value: rp(t.outside) },
         ].map((c) => (
           <div key={c.label} className="rounded-lg border border-slate-200 bg-white p-4">
             <p className="text-slate-600">{c.label}</p>
@@ -541,6 +578,7 @@ function AllOutlets({ overview, loading, onOpen }: { overview: Overview | null; 
               <th scope="col" className="px-3 py-3 text-right">Potongan</th>
               <th scope="col" className="px-3 py-3 text-right">Kasbon</th>
               <th scope="col" className="px-3 py-3 text-right">Gaji bersih</th>
+              <th scope="col" className="px-3 py-3 text-right">Di luar gaji</th>
               <th scope="col" className="px-4 py-3">Status</th>
             </tr>
           </thead>
@@ -562,6 +600,7 @@ function AllOutlets({ overview, loading, onOpen }: { overview: Overview | null; 
                   <td className="px-3 py-3 text-right text-rose-700">{o.deductions ? `−${rp(o.deductions)}` : '-'}</td>
                   <td className="px-3 py-3 text-right text-rose-700">{o.kasbon ? `−${rp(o.kasbon)}` : '-'}</td>
                   <td className="px-3 py-3 text-right font-semibold text-slate-900">{o.employees ? rp(o.net) : '-'}</td>
+                  <td className="px-3 py-3 text-right text-slate-800">{o.outside ? rp(o.outside) : '-'}</td>
                   <td className="px-4 py-3">
                     <span className={`inline-flex rounded-md px-2 py-1 text-xs font-medium ${tone}`}>{label}</span>
                   </td>
@@ -577,6 +616,7 @@ function AllOutlets({ overview, loading, onOpen }: { overview: Overview | null; 
               <td className="px-3 py-3 text-right">{t.deductions ? `−${rp(t.deductions)}` : '-'}</td>
               <td className="px-3 py-3 text-right">{t.kasbon ? `−${rp(t.kasbon)}` : '-'}</td>
               <td className="px-3 py-3 text-right">{rp(t.net)}</td>
+              <td className="px-3 py-3 text-right">{t.outside ? rp(t.outside) : '-'}</td>
               <td />
             </tr>
           </tfoot>

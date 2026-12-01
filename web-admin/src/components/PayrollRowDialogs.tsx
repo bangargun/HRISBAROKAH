@@ -1,18 +1,37 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Loader2, Printer } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
+import React, { useEffect, useState } from 'react';
+import { Download, Loader2 } from 'lucide-react';
+import { apiBlob, apiFetch } from '@/lib/api';
 import Dialog from '@/components/Dialog';
+
+type MissedKind = 'OFF' | 'SAKIT' | 'IZIN' | 'CUTI_TAHUNAN' | 'CUTI_KHUSUS' | 'MANGKIR';
+
+/** Rincian off / tidak masuk dan terlambat yang disimpan saat gaji dihitung. */
+export interface PayrollBreakdown {
+  hasRoster: boolean;
+  offQuota: number;
+  offTaken: number;
+  weekendOffDays: number;
+  holidayOffDays: number;
+  offExcessDays: number;
+  unusedOff: number;
+  isLeader: boolean;
+  days: { date: string; kind: MissedKind; dayType: 'WEEKDAY' | 'WEEKEND' | 'HOLIDAY'; unpaid: boolean }[];
+  late: { date: string; clockIn: string | null; minutes: number }[];
+}
 
 /** Satu baris gaji karyawan seperti dikirim GET /payroll. */
 export interface PayrollRow {
   id: string;
+  outletId: string;
   status: 'DRAFT' | 'FINALIZED';
   isPaid: boolean;
   paidAt: string | null;
   finalizedAt: string | null;
   updatedAt: string;
+  periodYear: number;
+  periodMonth: number;
   periodStart: string;
   periodEnd: string;
   tenureMonths: number;
@@ -21,10 +40,12 @@ export interface PayrollRow {
   unpaidLeaveDays: number;
   absentDays: number;
   lateMinutes: number;
+  offExcessDays: number;
   basicSalary: string;
   mealAllowance: string;
   tenureAllowance: string;
   familyAllowance: string;
+  attendanceAllowance: string;
   bonusIncentive: string;
   overtimePay: string;
   serviceCharge: string;
@@ -33,36 +54,64 @@ export interface PayrollRow {
   kpiGrade: string | null;
   unpaidDeduction: string;
   latePenalty: string;
+  offFine: string;
   kasbonDeduction: string;
   sanctionDeduction: string;
+  sopFineDeduction: string;
+  sopFines: { code: string; qty: number; amount: number }[];
   bpjsKesehatan: string;
   bpjsKetenagakerjaan: string;
   otherDeduction: string;
+  monthlyBonus: string;
+  dailyBonus: string;
   adjustmentNote: string | null;
+  breakdown: PayrollBreakdown | null;
   netSalary: string;
   employee: { id: string; nik: string; fullName: string; position: { title: string } };
 }
 
 const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 const dateFmt = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const dayFmt = new Intl.DateTimeFormat('id-ID', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 export const rp = (v: string | number) => rupiah.format(Number(v));
 const fmtDate = (iso: string) => dateFmt.format(new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso));
+const fmtDay = (ymd: string) => dayFmt.format(new Date(`${ymd}T00:00:00Z`));
+
+/** Denda SOP yang dipilih HR; nominal dari Aturan Gaji (sama dengan SOP_FINES di backend). */
+export const SOP_FINES = [
+  { code: 'SHORT_NOTICE', label: 'Pengajuan off mendadak (< H-3)', rule: 'fineShortNotice' },
+  { code: 'SICK_NO_LETTER', label: 'Sakit di weekend/libur nasional tanpa surat dokter', rule: 'fineSickNoLetter' },
+  { code: 'HALF_DAY', label: 'Masuk 25–50% jam kerja di weekend/libur nasional', rule: 'fineHalfDay' },
+  { code: 'QUARTER_DAY', label: 'Masuk < 25% jam kerja di weekend/libur nasional', rule: 'fineQuarterDay' },
+] as const;
+
+const KIND_LABEL: Record<MissedKind, string> = {
+  OFF: 'Off',
+  SAKIT: 'Sakit',
+  IZIN: 'Izin',
+  CUTI_TAHUNAN: 'Cuti tahunan',
+  CUTI_KHUSUS: 'Cuti khusus',
+  MANGKIR: 'Mangkir',
+};
 
 const EARNINGS: [keyof PayrollRow, string][] = [
   ['basicSalary', 'Gaji pokok'],
   ['mealAllowance', 'Uang makan'],
   ['tenureAllowance', 'Tunjangan masa kerja'],
   ['familyAllowance', 'Tunjangan keluarga'],
+  ['attendanceAllowance', 'Tunjangan kehadiran'],
   ['bonusIncentive', 'Insentif KPI'],
   ['overtimePay', 'Lembur'],
   ['serviceCharge', 'Service charge'],
   ['otherEarning', 'Bonus lain'],
 ];
 const DEDUCTIONS: [keyof PayrollRow, string][] = [
-  ['unpaidDeduction', 'Izin & mangkir'],
+  ['unpaidDeduction', 'Hari tanpa gaji'],
   ['latePenalty', 'Terlambat'],
+  ['offFine', 'Denda off'],
+  ['sopFineDeduction', 'Denda SOP'],
+  ['sanctionDeduction', 'Denda / sanksi lain'],
   ['kasbonDeduction', 'Cicilan kasbon'],
-  ['sanctionDeduction', 'Denda / sanksi'],
   ['bpjsKesehatan', 'BPJS Kesehatan'],
   ['bpjsKetenagakerjaan', 'BPJS Ketenagakerjaan'],
   ['otherDeduction', 'Potongan lain'],
@@ -70,105 +119,216 @@ const DEDUCTIONS: [keyof PayrollRow, string][] = [
 
 /** Pendapatan dan potongan satu baris (sama dengan payrollTotals di backend). */
 export function rowTotals(r: PayrollRow) {
-  const gross = EARNINGS.reduce((n, [k]) => n + Number(r[k]), 0);
-  const deductions = DEDUCTIONS.filter(([k]) => k !== 'kasbonDeduction').reduce((n, [k]) => n + Number(r[k]), 0);
-  return { gross, deductions, kasbon: Number(r.kasbonDeduction), net: Number(r.netSalary) };
+  const gross = EARNINGS.reduce((n, [k]) => n + Number(r[k] ?? 0), 0);
+  const deductions = DEDUCTIONS.filter(([k]) => k !== 'kasbonDeduction').reduce((n, [k]) => n + Number(r[k] ?? 0), 0);
+  const outside = Number(r.monthlyBonus ?? 0) + Number(r.dailyBonus ?? 0);
+  return { gross, deductions, kasbon: Number(r.kasbonDeduction), net: Number(r.netSalary), outside };
 }
+
+const ADJUSTABLE: { key: keyof PayrollRow; label: string; minus?: boolean }[] = [
+  { key: 'overtimePay', label: 'Lembur' },
+  { key: 'serviceCharge', label: 'Service charge' },
+  { key: 'otherEarning', label: 'Bonus lain (ditransfer)' },
+  { key: 'sanctionDeduction', label: 'Denda / sanksi lain', minus: true },
+  { key: 'bpjsKesehatan', label: 'BPJS Kesehatan', minus: true },
+  { key: 'bpjsKetenagakerjaan', label: 'BPJS Ketenagakerjaan', minus: true },
+  { key: 'otherDeduction', label: 'Potongan lain', minus: true },
+];
+const OUTSIDE: { key: 'monthlyBonus' | 'dailyBonus'; label: string }[] = [
+  { key: 'monthlyBonus', label: 'Bonus bulanan' },
+  { key: 'dailyBonus', label: 'Bonus harian (total periode)' },
+];
 
 /** Baris yang punya penyesuaian manual HR. */
 export function hasAdjustment(r: PayrollRow) {
-  return Boolean(r.adjustmentNote) || ADJUSTABLE.some((a) => Number(r[a.key]));
+  return Boolean(r.adjustmentNote) || [...ADJUSTABLE.map((a) => a.key), 'sopFineDeduction', 'monthlyBonus', 'dailyBonus'].some((k) => Number(r[k as keyof PayrollRow]));
 }
 
-/** Slip gaji lengkap satu karyawan, bisa dicetak / disimpan PDF lewat browser. */
+/** Simpan Blob sebagai berkas unduhan. */
+export function saveBlob(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Slip gaji lengkap satu karyawan, dengan tombol Unduh PDF. */
 export function PayslipDialog({ row, outletName, onClose }: { row: PayrollRow; outletName: string; onClose: () => void }) {
   const t = rowTotals(row);
-  const line = (label: string, value: string, minus = false) => (
-    <div key={label} className="flex justify-between gap-4 py-1">
+  const b = row.breakdown;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const line = (label: string, value: string | number, minus = false) => (
+    <div key={label} className="flex justify-between gap-4 py-0.5">
       <span className="text-slate-700">{label}</span>
       <span className={`tabular-nums ${minus ? 'text-rose-700' : 'text-slate-900'}`}>{minus ? `−${rp(value)}` : rp(value)}</span>
     </div>
   );
+
+  async function download() {
+    setBusy(true);
+    setError(null);
+    try {
+      saveBlob(
+        await apiBlob(`/payroll/${row.id}/slip.pdf`),
+        `Slip Gaji ${row.employee.fullName} ${row.periodYear}-${String(row.periodMonth).padStart(2, '0')}.pdf`,
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <Dialog title={`Slip gaji ${row.employee.fullName}`} onClose={onClose}>
-      <div className="print-area space-y-3 text-sm">
+    <Dialog title={`Slip gaji ${row.employee.fullName}`} onClose={onClose} wide>
+      <div className="space-y-4 text-sm">
         <div>
           <p className="font-semibold text-slate-900">Barokah Grup · {outletName}</p>
           <p className="text-slate-600">
-            {row.employee.fullName} · NIK {row.employee.nik} · {row.employee.position.title}
+            {row.employee.fullName} · NIK {row.employee.nik} · {row.employee.position.title} · bulan kerja ke-{row.tenureMonths + 1}
           </p>
           <p className="text-slate-600">
             Periode {fmtDate(row.periodStart)} – {fmtDate(row.periodEnd)} ·{' '}
             {row.status === 'DRAFT' ? 'Draf' : row.isPaid ? 'Final, sudah dibayar' : 'Final'}
           </p>
         </div>
-        <p className="rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">
-          Bulan kerja ke-{row.tenureMonths + 1} · hadir {row.daysPresent} hari · izin {row.unpaidLeaveDays} · mangkir{' '}
-          {row.absentDays} · terlambat {row.lateMinutes} menit
-          {row.kpiScore !== null && ` · KPI ${row.kpiScore}${row.kpiGrade ? ` (${row.kpiGrade})` : ', belum lengkap'}`}
-        </p>
-        <div>
-          <p className="font-semibold text-slate-900">Pendapatan</p>
-          {EARNINGS.filter(([k]) => k === 'basicSalary' || Number(row[k])).map(([k, label]) => line(label, String(row[k])))}
-          <div className="flex justify-between border-t border-slate-100 pt-1 font-medium">
-            <span>Total pendapatan</span>
-            <span className="tabular-nums">{rp(t.gross)}</span>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div>
+            <p className="font-semibold text-slate-900">Pendapatan (ditransfer)</p>
+            {EARNINGS.filter(([k]) => k === 'basicSalary' || Number(row[k])).map(([k, label]) => line(label, String(row[k])))}
+            <div className="flex justify-between border-t border-slate-100 pt-1 font-medium">
+              <span>Total pendapatan</span>
+              <span className="tabular-nums">{rp(t.gross)}</span>
+            </div>
           </div>
-        </div>
-        {DEDUCTIONS.some(([k]) => Number(row[k])) && (
           <div>
             <p className="font-semibold text-slate-900">Potongan</p>
             {DEDUCTIONS.filter(([k]) => Number(row[k])).map(([k, label]) => line(label, String(row[k]), true))}
+            {(row.sopFines ?? []).map((f) => (
+              <p key={f.code} className="text-xs text-slate-500">
+                {SOP_FINES.find((x) => x.code === f.code)?.label ?? f.code} × {f.qty}: {rp(f.amount)}
+              </p>
+            ))}
+            {!DEDUCTIONS.some(([k]) => Number(row[k])) && <p className="text-slate-500">Tidak ada potongan.</p>}
           </div>
-        )}
-        <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold text-slate-900">
-          <span>Gaji bersih</span>
-          <span className="tabular-nums">{rp(row.netSalary)}</span>
         </div>
-        {row.adjustmentNote && <p className="text-xs text-slate-600">Catatan: {row.adjustmentNote}</p>}
+        <div className="rounded-md border border-slate-200 p-3">
+          <p className="font-semibold text-slate-900">Ringkasan uang yang diterima</p>
+          {line('A. Gaji yang ditransfer akhir bulan', row.netSalary)}
+          {line('B. Pendapatan di luar gaji (bonus bulanan + harian)', t.outside)}
+          <div className="flex justify-between border-t border-slate-100 pt-1 font-semibold text-slate-900">
+            <span>Total pendapatan bulan ini (A + B)</span>
+            <span className="tabular-nums">{rp(t.net + t.outside)}</span>
+          </div>
+          {row.adjustmentNote && <p className="mt-1 text-xs text-slate-600">Catatan HR: {row.adjustmentNote}</p>}
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div>
+            <p className="font-semibold text-slate-900">Off dan tidak masuk</p>
+            {!b ? (
+              <p className="text-slate-500">Hitung ulang draf untuk melihat rincian.</p>
+            ) : !b.hasRoster ? (
+              <p className="text-slate-500">Jadwal kerja periode ini belum dibuat, jadi off tidak dihitung.</p>
+            ) : (
+              <p className="text-xs text-slate-600">
+                Hadir {row.daysPresent} hari · off {b.offTaken} dari jatah {b.offQuota}
+                {b.offExcessDays > 0 && ` · ${b.offExcessDays} hari melebihi jatah`}
+              </p>
+            )}
+            <ul className="mt-1">
+              {(b?.days ?? []).map((d) => (
+                <li key={`${d.date}${d.kind}`} className="flex justify-between gap-3 py-0.5">
+                  <span className="text-slate-700">{fmtDay(d.date)}</span>
+                  <span className={d.unpaid || (d.kind === 'OFF' && d.dayType !== 'WEEKDAY') ? 'text-rose-700' : 'text-slate-700'}>
+                    {KIND_LABEL[d.kind]}
+                    {d.dayType === 'WEEKEND' ? ' · akhir pekan' : d.dayType === 'HOLIDAY' ? ' · libur nasional' : ''}
+                    {d.unpaid ? ' · tidak dibayar' : ''}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <p className="font-semibold text-slate-900">Terlambat</p>
+            {!(b?.late ?? []).length && <p className="text-slate-500">{row.lateMinutes ? `Total ${row.lateMinutes} menit.` : 'Tidak pernah terlambat.'}</p>}
+            <ul>
+              {(b?.late ?? []).map((l) => (
+                <li key={l.date} className="flex justify-between gap-3 py-0.5">
+                  <span className="text-slate-700">
+                    {fmtDay(l.date)}
+                    {l.clockIn && <span className="text-slate-500"> · masuk {l.clockIn}</span>}
+                  </span>
+                  <span className="tabular-nums text-slate-900">{l.minutes} menit</span>
+                </li>
+              ))}
+            </ul>
+            {(b?.late ?? []).length > 0 && (
+              <p className="border-t border-slate-100 pt-1 font-medium">
+                Total {row.lateMinutes} menit{Number(row.latePenalty) ? ` · −${rp(row.latePenalty)}` : ''}
+              </p>
+            )}
+          </div>
+        </div>
+        {error && (
+          <p role="alert" className="alert-error">
+            {error}
+          </p>
+        )}
       </div>
-      <div className="no-print flex justify-end gap-2 border-t border-slate-100 pt-3">
+      <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
         <button type="button" onClick={onClose} className="btn btn-ghost px-4">
           Tutup
         </button>
-        <button type="button" onClick={() => window.print()} className="btn btn-primary px-4">
-          <Printer className="h-4 w-4" aria-hidden /> Cetak
+        <button type="button" onClick={download} disabled={busy} className="btn btn-primary px-4">
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Download className="h-4 w-4" aria-hidden />} Unduh PDF
         </button>
       </div>
     </Dialog>
   );
 }
 
-const ADJUSTABLE: { key: keyof PayrollRow; label: string; minus?: boolean }[] = [
-  { key: 'overtimePay', label: 'Lembur' },
-  { key: 'serviceCharge', label: 'Service charge' },
-  { key: 'otherEarning', label: 'Bonus lain' },
-  { key: 'sanctionDeduction', label: 'Denda / sanksi', minus: true },
-  { key: 'bpjsKesehatan', label: 'BPJS Kesehatan', minus: true },
-  { key: 'bpjsKetenagakerjaan', label: 'BPJS Ketenagakerjaan', minus: true },
-  { key: 'otherDeduction', label: 'Potongan lain', minus: true },
-];
-
 /** Ubah penyesuaian manual satu draf gaji. Mengembalikan daftar gaji terbaru lewat onSaved. */
 export function AdjustDialog<T>({ row, onClose, onSaved }: { row: PayrollRow; onClose: () => void; onSaved: (list: T) => void }) {
   const [values, setValues] = useState<Record<string, string>>(
-    Object.fromEntries(ADJUSTABLE.map((a) => [a.key, String(Number(row[a.key]))])),
+    Object.fromEntries([...ADJUSTABLE, ...OUTSIDE].map((a) => [a.key, String(Number(row[a.key] ?? 0))])),
   );
+  const [fines, setFines] = useState<Record<string, string>>(
+    Object.fromEntries(SOP_FINES.map((f) => [f.code, String(row.sopFines?.find((x) => x.code === f.code)?.qty ?? 0)])),
+  );
+  const [fineRates, setFineRates] = useState<Record<string, number> | null>(null);
   const [note, setNote] = useState(row.adjustmentNote ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    apiFetch<{ settings: Record<string, number> }>(`/payroll/settings/outlets/${row.outletId}`)
+      .then((r) => setFineRates(r.settings))
+      .catch((e) => setError((e as Error).message));
+  }, [row.outletId]);
+
   const amount = (k: string) => Math.max(0, Number(values[k]) || 0);
-  const oldManual = ADJUSTABLE.reduce((n, a) => n + (a.minus ? -1 : 1) * Number(row[a.key]), 0);
-  const newManual = ADJUSTABLE.reduce((n, a) => n + (a.minus ? -1 : 1) * amount(a.key), 0);
+  const qty = (code: string) => Math.max(0, Math.floor(Number(fines[code]) || 0));
+  const fineTotal = fineRates ? SOP_FINES.reduce((n, f) => n + qty(f.code) * (fineRates[f.rule] ?? 0), 0) : Number(row.sopFineDeduction);
+  const oldManual = ADJUSTABLE.reduce((n, a) => n + (a.minus ? -1 : 1) * Number(row[a.key]), 0) - Number(row.sopFineDeduction);
+  const newManual = ADJUSTABLE.reduce((n, a) => n + (a.minus ? -1 : 1) * amount(a.key), 0) - fineTotal;
   const net = Number(row.netSalary) - oldManual + newManual;
+  const outside = OUTSIDE.reduce((n, o) => n + amount(o.key), 0);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const body = { ...Object.fromEntries(ADJUSTABLE.map((a) => [a.key, amount(a.key)])), adjustmentNote: note.trim() || null };
+      const body = {
+        ...Object.fromEntries([...ADJUSTABLE, ...OUTSIDE].map((a) => [a.key, amount(a.key)])),
+        sopFines: SOP_FINES.map((f) => ({ code: f.code, qty: qty(f.code) })).filter((f) => f.qty > 0),
+        adjustmentNote: note.trim() || null,
+      };
       onSaved(await apiFetch<T>(`/payroll/${row.id}/adjustments`, { method: 'PUT', body: JSON.stringify(body) }));
     } catch (err) {
       setError((err as Error).message);
@@ -176,7 +336,7 @@ export function AdjustDialog<T>({ row, onClose, onSaved }: { row: PayrollRow; on
     }
   }
 
-  const field = (a: (typeof ADJUSTABLE)[number]) => (
+  const money = (a: { key: string; label: string }) => (
     <label key={a.key} className="block">
       <span className="text-slate-700">{a.label}</span>
       <div className="relative mt-1">
@@ -196,19 +356,46 @@ export function AdjustDialog<T>({ row, onClose, onSaved }: { row: PayrollRow; on
   );
 
   return (
-    <Dialog title={`Ubah gaji ${row.employee.fullName}`} onClose={onClose}>
+    <Dialog title={`Ubah gaji ${row.employee.fullName}`} onClose={onClose} wide>
       <form onSubmit={save} className="space-y-4 text-sm">
         <p className="text-slate-600">
-          Gaji pokok, uang makan, tunjangan, KPI, izin, terlambat dan kasbon dihitung otomatis dari data. Isian di sini tetap
-          tersimpan saat gaji dihitung ulang.
+          Gaji pokok, uang makan, tunjangan, KPI, hari tanpa gaji, terlambat, denda off dan kasbon dihitung otomatis dari data. Isian di
+          sini tetap tersimpan saat gaji dihitung ulang.
         </p>
         <fieldset>
-          <legend className="font-semibold text-slate-900">Tambahan pendapatan</legend>
-          <div className="mt-2 grid gap-3 sm:grid-cols-3">{ADJUSTABLE.filter((a) => !a.minus).map(field)}</div>
+          <legend className="font-semibold text-slate-900">Tambahan pendapatan (ditransfer)</legend>
+          <div className="mt-2 grid gap-3 sm:grid-cols-3">{ADJUSTABLE.filter((a) => !a.minus).map(money)}</div>
         </fieldset>
         <fieldset>
-          <legend className="font-semibold text-slate-900">Potongan</legend>
-          <div className="mt-2 grid gap-3 sm:grid-cols-2">{ADJUSTABLE.filter((a) => a.minus).map(field)}</div>
+          <legend className="font-semibold text-slate-900">Denda SOP (jumlah kejadian)</legend>
+          <div className="mt-2 grid gap-2">
+            {SOP_FINES.map((f) => (
+              <label key={f.code} className="flex items-center justify-between gap-3">
+                <span className="text-slate-700">
+                  {f.label}
+                  {fineRates && <span className="text-slate-500"> · {rp(fineRates[f.rule] ?? 0)}</span>}
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  max={31}
+                  inputMode="numeric"
+                  aria-label={`${f.label}, jumlah kejadian`}
+                  value={fines[f.code]}
+                  onChange={(e) => setFines({ ...fines, [f.code]: e.target.value })}
+                  className="input w-20 tabular-nums"
+                />
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend className="font-semibold text-slate-900">Potongan lain</legend>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">{ADJUSTABLE.filter((a) => a.minus).map(money)}</div>
+        </fieldset>
+        <fieldset>
+          <legend className="font-semibold text-slate-900">Pendapatan di luar gaji (tidak ditransfer bersama gaji)</legend>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">{OUTSIDE.map(money)}</div>
         </fieldset>
         <label className="block">
           <span className="text-slate-700">Catatan</span>
@@ -222,10 +409,16 @@ export function AdjustDialog<T>({ row, onClose, onSaved }: { row: PayrollRow; on
           />
           <span className="text-xs text-slate-500">Wajib diisi bila ada penyesuaian; tampil di slip gaji.</span>
         </label>
-        <p className="flex justify-between rounded-md bg-slate-50 px-3 py-2">
-          <span className="text-slate-700">Gaji bersih menjadi</span>
-          <span className={`font-semibold tabular-nums ${net < 0 ? 'text-rose-700' : 'text-slate-900'}`}>{rp(net)}</span>
-        </p>
+        <div className="rounded-md bg-slate-50 px-3 py-2">
+          <p className="flex justify-between">
+            <span className="text-slate-700">Gaji bersih (ditransfer) menjadi</span>
+            <span className={`font-semibold tabular-nums ${net < 0 ? 'text-rose-700' : 'text-slate-900'}`}>{rp(net)}</span>
+          </p>
+          <p className="flex justify-between">
+            <span className="text-slate-700">Total pendapatan bulan ini (+ di luar gaji)</span>
+            <span className="font-semibold tabular-nums text-slate-900">{rp(net + outside)}</span>
+          </p>
+        </div>
         {error && (
           <p role="alert" className="alert-error">
             {error}

@@ -44,6 +44,7 @@ export class KioskRequestsService {
       startDate: dto.startDate,
       endDate: dto.endDate,
       reason: dto.reason,
+      sickType: dto.sickType,
     });
     return { id: request.id, type: request.type, status: request.status, startDate: request.startDate, endDate: request.endDate, totalDays: request.totalDays };
   }

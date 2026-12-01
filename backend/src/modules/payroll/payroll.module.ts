@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
 import { PayrollController } from './payroll.controller';
-import { MyPayslipsController } from './my-payslips.controller';
+import { MyPayslipsController, PayslipFileController } from './my-payslips.controller';
 import { KpiController } from './kpi.controller';
 import { PayrollService } from './payroll.service';
 
 @Module({
-  controllers: [MyPayslipsController, KpiController, PayrollController],
+  controllers: [MyPayslipsController, PayslipFileController, KpiController, PayrollController],
   providers: [PayrollService],
   exports: [PayrollService],
 })
