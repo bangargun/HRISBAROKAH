@@ -159,6 +159,7 @@ class _PayslipDetail extends StatelessWidget {
     final earnings = <(String, double)>[
       ('Gaji pokok', n(slip['basicSalary'])),
       ('Tunjangan masa kerja', n(slip['tenureAllowance'])),
+      ('Tunjangan keluarga', n(slip['familyAllowance'])),
       ('Uang makan', n(slip['mealAllowance'])),
       ('Lembur', n(slip['overtimePay'])),
       ('Service charge', n(slip['serviceCharge'])),

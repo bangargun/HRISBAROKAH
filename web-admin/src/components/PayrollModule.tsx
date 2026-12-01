@@ -28,6 +28,7 @@ interface PayrollRow {
   basicSalary: string;
   mealAllowance: string;
   tenureAllowance: string;
+  familyAllowance: string;
   bonusIncentive: string;
   kpiScore: number | null;
   kpiGrade: string | null;
@@ -109,7 +110,7 @@ export default function PayrollModule() {
     () =>
       rows.reduce(
         (t, r) => ({
-          gross: t.gross + Number(r.basicSalary) + Number(r.mealAllowance) + Number(r.tenureAllowance) + Number(r.bonusIncentive),
+          gross: t.gross + Number(r.basicSalary) + Number(r.mealAllowance) + Number(r.tenureAllowance) + Number(r.familyAllowance) + Number(r.bonusIncentive),
           deductions: t.deductions + Number(r.unpaidDeduction) + Number(r.latePenalty) + Number(r.kasbonDeduction),
           kasbon: t.kasbon + Number(r.kasbonDeduction),
           net: t.net + Number(r.netSalary),
@@ -288,6 +289,7 @@ export default function PayrollModule() {
                   <th scope="col" className="px-3 py-3 text-right">Gaji pokok</th>
                   <th scope="col" className="px-3 py-3 text-right">Uang makan</th>
                   <th scope="col" className="px-3 py-3 text-right">Tunj. masa kerja</th>
+                  <th scope="col" className="px-3 py-3 text-right">Tunj. keluarga</th>
                   <th scope="col" className="px-3 py-3 text-right">KPI & insentif</th>
                   <th scope="col" className="px-3 py-3 text-right">Izin & mangkir</th>
                   <th scope="col" className="px-3 py-3 text-right">Terlambat</th>
@@ -313,6 +315,11 @@ export default function PayrollModule() {
                     </td>
                     <td className="px-3 py-3 text-right text-slate-800">{rp(r.mealAllowance)}</td>
                     <td className="px-3 py-3 text-right text-slate-800">{rp(r.tenureAllowance)}</td>
+                    <td className="px-3 py-3 text-right">
+                      <span className={Number(r.familyAllowance) ? 'text-slate-800' : 'text-slate-500'}>
+                        {Number(r.familyAllowance) ? rp(r.familyAllowance) : '-'}
+                      </span>
+                    </td>
                     <td className="px-3 py-3 text-right">
                       <span className={Number(r.bonusIncentive) ? 'text-emerald-700' : 'text-slate-500'}>
                         {Number(r.bonusIncentive) ? rp(r.bonusIncentive) : '-'}

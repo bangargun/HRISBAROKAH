@@ -46,6 +46,10 @@ Semua nominal dibulatkan ke rupiah terdekat.
    | 13–18 | Rp 200.000 |
    | 19–24 | Rp 250.000 |
    | 25 dst. | Rp 250.000 + Rp 50.000 per 6 bulan berikutnya |
+4. **Tunjangan keluarga**: Rp 200.000 per bulan (bisa diubah di Pengaturan, per cabang) untuk karyawan
+   berstatus perkawinan **Menikah**, mulai **gajian kedua**: gajian pertama (periode tempat tanggal masuk
+   jatuh, termasuk masuk tepat di awal periode) belum dapat. Tidak dipotong karena tidak hadir; prorata
+   hanya bila karyawan keluar di tengah periode. Memakai status perkawinan saat draf gaji dihitung.
 
 ### Potongan
 
@@ -61,7 +65,7 @@ Semua nominal dibulatkan ke rupiah terdekat.
 
 ### Gaji bersih
 
-Gaji bersih = (gaji pokok + uang makan + tunjangan masa kerja) − (hari tanpa gaji + terlambat) − cicilan kasbon, minimal Rp 0.
+Gaji bersih = (gaji pokok + uang makan + tunjangan masa kerja + tunjangan keluarga + insentif KPI) − (hari tanpa gaji + terlambat) − cicilan kasbon, minimal Rp 0.
 
 ## Alur kerja
 

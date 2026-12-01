@@ -16,6 +16,8 @@ export interface PayrollRules {
   kasbonMaxPercent: number;
   /** Insentif untuk KPI nilai A */
   kpiIncentiveGradeA: number;
+  /** Tunjangan keluarga per bulan untuk karyawan berstatus Menikah */
+  familyAllowance: number;
 }
 
 export interface PayrollPeriod {
@@ -27,6 +29,8 @@ export interface PayrollInput {
   joinDate: string; // YYYY-MM-DD
   /** Hari terakhir kerja (karyawan yang keluar), YYYY-MM-DD. */
   endDate?: string | null;
+  /** Status perkawinan di data karyawan; hanya "Menikah" yang mendapat tunjangan keluarga. */
+  maritalStatus?: string | null;
   period: PayrollPeriod;
   /** Tanggal hari ini (zona bisnis); hari mangkir hanya dihitung sampai tanggal ini. */
   today: string;
@@ -54,6 +58,7 @@ export interface PayrollResult {
   basicSalary: number;
   mealAllowance: number;
   tenureAllowance: number;
+  familyAllowance: number;
   unpaidDeduction: number;
   latePenalty: number;
   kasbonDeduction: number;
@@ -103,6 +108,7 @@ export function kpiScore(parts: Omit<KpiResult, 'score' | 'grade' | 'complete'>)
   return weight ? round1(sum / weight) : 0;
 }
 
+export const MARRIED = 'Menikah';
 const UNPAID_LEAVE_TYPES = new Set(['IZIN']);
 
 function ymdToUtc(ymd: string) {
@@ -202,6 +208,9 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
   // Tunjangan masa kerja ikut prorata hanya untuk yang keluar di tengah periode (karyawan baru belum mendapatkannya)
   const fullTenure = Math.round(tenureAllowance(rules, tenureMonths));
   const tenure = employedTo !== period.end ? prorate(fullTenure) : daysEmployed > 0 ? fullTenure : 0;
+  // Tunjangan keluarga: berstatus Menikah dan bukan gajian pertama (sudah bekerja sebelum periode ini mulai)
+  const fullFamily = input.maritalStatus === MARRIED && input.joinDate < period.start ? Math.round(rules.familyAllowance) : 0;
+  const family = employedTo !== period.end ? prorate(fullFamily) : daysEmployed > 0 ? fullFamily : 0;
   const unpaidDeduction = Math.min(basicSalary, Math.round(dailyRate * (unpaidLeaveDays + absentDays)));
   const latePenalty = Math.round(rules.latePenaltyPerMinute * lateMinutes);
 
@@ -219,7 +228,7 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
   const kpi: KpiResult = { ...kpiParts, score, grade: complete ? kpiGrade(score) : null, complete };
   const kpiIncentive = kpi.grade === 'A' ? Math.round(rules.kpiIncentiveGradeA) : 0;
 
-  const gross = basicSalary + mealAllowance + tenure + kpiIncentive;
+  const gross = basicSalary + mealAllowance + tenure + family + kpiIncentive;
   const beforeKasbon = Math.max(0, gross - unpaidDeduction - latePenalty);
 
   // Cicilan kasbon: maks persentase gaji pokok dan tidak membuat gaji minus
@@ -245,6 +254,7 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
     basicSalary,
     mealAllowance,
     tenureAllowance: tenure,
+    familyAllowance: family,
     unpaidDeduction,
     latePenalty,
     kasbonDeduction,

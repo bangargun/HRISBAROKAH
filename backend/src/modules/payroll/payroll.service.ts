@@ -194,6 +194,7 @@ export class PayrollService {
         id: true,
         fullName: true,
         joinDate: true,
+        maritalStatus: true,
         exits: { where: exitInPeriod, orderBy: { lastWorkingDate: 'asc' }, take: 1, select: { type: true, lastWorkingDate: true } },
       },
     });
@@ -267,6 +268,7 @@ export class PayrollService {
       const r = calculatePayroll(rules, {
         joinDate: ymd(e.joinDate),
         endDate: exit ? ymd(exit.lastWorkingDate) : null,
+        maritalStatus: e.maritalStatus,
         period,
         today,
         attendance: (attendanceBy.get(e.id) ?? []).map((a) => ({
@@ -428,6 +430,7 @@ export class PayrollService {
       tenureAllowanceStep: Number(row.tenureAllowanceStep),
       kasbonMaxPercent: row.kasbonMaxPercent,
       kpiIncentiveGradeA: Number(row.kpiIncentiveGradeA),
+      familyAllowance: Number(row.familyAllowance),
       updatedAt: row.updatedAt,
     };
   }

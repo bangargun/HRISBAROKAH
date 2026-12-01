@@ -15,6 +15,7 @@ const rules = {
   tenureAllowanceStep: 50_000,
   kasbonMaxPercent: 50,
   kpiIncentiveGradeA: 100_000,
+  familyAllowance: 200_000,
 };
 
 const nov = { start: '2026-11-01', end: '2026-11-30' };
@@ -241,4 +242,24 @@ test('KPI nilai B ke bawah tidak dapat insentif', () => {
   assert.equal(r.kpi.score, 74.7);
   assert.equal(r.kpi.grade, 'C');
   assert.equal(r.kpiIncentive, 0);
+});
+
+test('tunjangan keluarga: berstatus Menikah, mulai gajian kedua', () => {
+  const married = { ...base, maritalStatus: 'Menikah' };
+  // Masuk di tengah periode: gajian pertama, belum dapat
+  assert.equal(calculatePayroll(rules, { ...married, joinDate: '2026-11-16' }).familyAllowance, 0);
+  // Masuk tepat di awal periode: tetap gajian pertama
+  assert.equal(calculatePayroll(rules, { ...married, joinDate: '2026-11-01' }).familyAllowance, 0);
+  // Gajian kedua: masuk 16 Okt, periode November
+  const second = calculatePayroll(rules, { ...married, joinDate: '2026-10-16' });
+  assert.equal(second.familyAllowance, 200_000);
+  const single = calculatePayroll(rules, { ...base, joinDate: '2026-10-16', maritalStatus: 'Belum menikah' });
+  assert.equal(second.netSalary - single.netSalary, 200_000);
+  for (const status of ['Belum menikah', 'Cerai hidup', 'Cerai mati', null]) {
+    assert.equal(calculatePayroll(rules, { ...base, maritalStatus: status }).familyAllowance, 0, String(status));
+  }
+  // Keluar di tengah periode: prorata sampai hari terakhir kerja (15 dari 30 hari)
+  assert.equal(calculatePayroll(rules, { ...married, endDate: '2026-11-15' }).familyAllowance, 100_000);
+  // Nominal mengikuti pengaturan
+  assert.equal(calculatePayroll({ ...rules, familyAllowance: 250_000 }, married).familyAllowance, 250_000);
 });

@@ -509,6 +509,8 @@ model Payroll {
   basicSalary     Decimal @db.Decimal(12, 2)
   mealAllowance   Decimal @default(0) @db.Decimal(12, 2)
   tenureAllowance Decimal @default(0) @db.Decimal(12, 2)
+  // Tunjangan keluarga: karyawan berstatus Menikah, mulai gajian kedua
+  familyAllowance Decimal @default(0) @db.Decimal(12, 2)
   serviceCharge   Decimal @default(0) @db.Decimal(12, 2)
   overtimePay     Decimal @default(0) @db.Decimal(12, 2)
   bonusIncentive  Decimal @default(0) @db.Decimal(12, 2)
@@ -557,6 +559,8 @@ model PayrollSetting {
   kasbonMaxPercent       Int      @default(50)
   // Insentif KPI nilai A (>= 90)
   kpiIncentiveGradeA     Decimal  @default(100000) @db.Decimal(12, 2)
+  // Tunjangan keluarga per bulan (karyawan berstatus Menikah, mulai gajian kedua)
+  familyAllowance        Decimal  @default(200000) @db.Decimal(12, 2)
   updatedAt              DateTime @updatedAt
   updatedById            String?
 }
@@ -576,6 +580,7 @@ model OutletPayrollSetting {
   tenureAllowanceStep    Decimal  @db.Decimal(12, 2)
   kasbonMaxPercent       Int
   kpiIncentiveGradeA     Decimal  @db.Decimal(12, 2)
+  familyAllowance        Decimal  @default(200000) @db.Decimal(12, 2)
   updatedAt              DateTime @updatedAt
   updatedById            String?
 }

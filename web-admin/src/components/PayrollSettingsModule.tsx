@@ -16,6 +16,7 @@ interface Settings {
   tenureAllowanceStep: number;
   kasbonMaxPercent: number;
   kpiIncentiveGradeA: number;
+  familyAllowance: number;
   updatedAt: string;
 }
 
@@ -38,6 +39,7 @@ const SECTIONS: { title: string; fields: { key: Key; label: string; unit: 'rp' |
       { key: 'tenureAllowanceMonth13', label: 'Masa kerja bulan ke-13 s.d. 18', unit: 'rp' },
       { key: 'tenureAllowanceMonth19', label: 'Masa kerja bulan ke-19 s.d. 24', unit: 'rp' },
       { key: 'tenureAllowanceStep', label: 'Tambahan per 6 bulan setelah bulan ke-24', unit: 'rp' },
+      { key: 'familyAllowance', label: 'Tunjangan keluarga per bulan', unit: 'rp', hint: 'Untuk status Menikah, mulai gajian kedua; isi 0 untuk menonaktifkan' },
       { key: 'kpiIncentiveGradeA', label: 'Insentif KPI nilai A (skor ≥ 90)', unit: 'rp', hint: 'Masuk gaji otomatis bila KPI lengkap; isi 0 untuk menonaktifkan' },
     ],
   },
@@ -240,6 +242,7 @@ function OutletComparison() {
     { key: 'mealAllowancePerDay', label: 'Uang makan', fmt: (n) => rupiah.format(n) },
     { key: 'latePenaltyPerMinute', label: 'Telat/menit', fmt: (n) => rupiah.format(n) },
     { key: 'kasbonMaxPercent', label: 'Kasbon', fmt: (n) => `${n}%` },
+    { key: 'familyAllowance', label: 'Tunj. keluarga', fmt: (n) => rupiah.format(n) },
     { key: 'kpiIncentiveGradeA', label: 'Insentif A', fmt: (n) => rupiah.format(n) },
   ];
   return (

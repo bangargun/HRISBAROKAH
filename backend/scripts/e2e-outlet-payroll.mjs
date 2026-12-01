@@ -83,6 +83,35 @@ checks.push(['hari ini: jadwal (belum dibuat / libur / masuk), terlambat, istira
   assert.deepEqual([t.attendance.lateMinutes, t.attendance.status, t.isOnBreak, t.attendance.breaks.length], [14, 'LATE', true, 1]);
 }]);
 
+checks.push(['tunjangan keluarga: Menikah mulai gajian kedua, masuk draf gaji dan gaji bersih', async ({ admin }) => {
+  const outlet = await createOutlet(admin, `${Date.now().toString(36).toUpperCase()}TK`);
+  const married = await person(admin, outlet);
+  const single = await person(admin, outlet);
+  const newcomer = await person(admin, outlet);
+  sql(`update "EmployeeProfile" set "maritalStatus"='Menikah' where id in ('${married.id}','${newcomer.id}')`);
+  sql(`update "EmployeeProfile" set "maritalStatus"='Belum menikah' where id='${single.id}'`);
+  // Pendatang baru masuk hari ini: gajian pertama
+  sql(`update "EmployeeProfile" set "joinDate"='${today}' where id='${newcomer.id}'`);
+  const settings = (await http('GET', `/payroll/settings/outlets/${outlet.id}`, { token: admin })).body.settings;
+  assert.equal(settings.familyAllowance, 200_000);
+
+  const [year, month] = today.split('-').map(Number);
+  const cur = (await http('GET', '/payroll/my/current', { token: married.token })).body;
+  const g = await http('POST', '/payroll/generate', { token: admin, body: { outletId: outlet.id, year: cur.periodYear ?? year, month: cur.periodMonth ?? month } });
+  assert.equal(g.status, 201, JSON.stringify(g.body));
+  const by = Object.fromEntries(g.body.rows.map((r) => [r.employeeId, r]));
+  assert.deepEqual([married, single, newcomer].map((p) => Number(by[p.id].familyAllowance)), [200_000, 0, 0]);
+  const m = by[married.id];
+  const parts = ['basicSalary', 'mealAllowance', 'tenureAllowance', 'familyAllowance', 'bonusIncentive'].reduce((n, k) => n + Number(m[k]), 0)
+    - ['unpaidDeduction', 'latePenalty', 'kasbonDeduction'].reduce((n, k) => n + Number(m[k]), 0);
+  assert.equal(Number(m.netSalary), Math.max(0, parts));
+
+  // Nominal khusus cabang
+  await http('PUT', `/payroll/settings/outlets/${outlet.id}`, { token: admin, body: { familyAllowance: 250_000 } });
+  assert.equal((await http('GET', '/payroll/my/current', { token: married.token })).body.payslip.familyAllowance, 250_000);
+  assert.equal((await http('GET', '/payroll/my/current', { token: single.token })).body.payslip.familyAllowance, 0);
+}]);
+
 const login = await http('POST', '/auth/login', { body: { username: process.env.E2E_ADMIN_USER, password: process.env.E2E_ADMIN_PASS } });
 assert.equal(login.status, 201);
 const ctx = { admin: login.body.accessToken };
