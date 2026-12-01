@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Award, FileSpreadsheet, FileText, Loader2, Pencil, Printer, Search, Upload } from 'lucide-react';
+import { Award, FileSpreadsheet, FileText, Loader2, Pencil, Printer, Search, Upload, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
@@ -35,6 +35,106 @@ function tenure(joinDate: string) {
   return [years ? `${years} tahun` : '', rest ? `${rest} bulan` : ''].filter(Boolean).join(' ');
 }
 
+/** Bulan penuh sejak tanggal masuk sampai hari ini. */
+function monthsSince(joinDate: string) {
+  const start = new Date(joinDate);
+  const now = new Date();
+  let months = (now.getFullYear() - start.getUTCFullYear()) * 12 + (now.getMonth() - start.getUTCMonth());
+  if (now.getDate() < start.getUTCDate()) months -= 1;
+  return months;
+}
+
+// Masa percobaan 3 bulan (SOP-HR-007); lewat dari itu status kerja perlu ditetapkan HR
+const PROBATION_MONTHS = 3;
+
+/** Data diri yang belum diisi (dipakai gaji, tunjangan keluarga, dan kontak darurat). */
+function missingData(e: EmployeeRecord) {
+  return [
+    !e.bankAccountNumber && 'rekening',
+    !e.birthDate && 'tanggal lahir',
+    !e.maritalStatus && 'status perkawinan',
+    !e.address && 'alamat',
+    !(e.emergencyName && e.emergencyPhone) && 'kontak darurat',
+  ].filter(Boolean) as string[];
+}
+
+type Insight = 'PROBATION_DUE' | 'INCOMPLETE' | 'NEW' | 'BIRTHDAY' | 'MARRIED' | `STATUS:${string}`;
+
+const INSIGHTS: Record<Exclude<Insight, `STATUS:${string}`>, { label: string; test: (e: EmployeeRecord) => boolean }> = {
+  PROBATION_DUE: { label: `Masa percobaan lewat ${PROBATION_MONTHS} bulan`, test: (e) => e.status === 'PROBATION' && monthsSince(e.joinDate) >= PROBATION_MONTHS },
+  INCOMPLETE: { label: 'Data belum lengkap', test: (e) => missingData(e).length > 0 },
+  NEW: { label: 'Masuk 30 hari terakhir', test: (e) => Date.now() - new Date(e.joinDate).getTime() < 30 * 86_400_000 },
+  BIRTHDAY: { label: 'Ulang tahun bulan ini', test: (e) => !!e.birthDate && new Date(e.birthDate).getUTCMonth() === new Date().getMonth() },
+  MARRIED: { label: 'Menikah (tunjangan keluarga)', test: (e) => e.maritalStatus === 'Menikah' },
+};
+const insightTest = (i: Insight) => (i.startsWith('STATUS:') ? (e: EmployeeRecord) => e.status === i.slice(7) : INSIGHTS[i as keyof typeof INSIGHTS].test);
+const insightLabel = (i: Insight) => (i.startsWith('STATUS:') ? `Status ${STATUS_LABEL[i.slice(7)] ?? i.slice(7)}` : INSIGHTS[i as keyof typeof INSIGHTS].label);
+
+/** Kartu ringkasan karyawan aktif (cabang terpilih). Tekan kartu untuk menyaring daftar. */
+function SummaryCards({ list, active, onPick }: { list: EmployeeRecord[]; active: Insight | null; onPick: (i: Insight | null) => void }) {
+  const count = (i: Insight) => list.filter(insightTest(i)).length;
+  const statusCounts = Object.keys(STATUS_LABEL)
+    .map((k) => [k, list.filter((e) => e.status === k).length] as const)
+    .filter(([, n]) => n > 0);
+  const missingTop = Object.entries(
+    list.flatMap(missingData).reduce<Record<string, number>>((m, k) => ({ ...m, [k]: (m[k] ?? 0) + 1 }), {}),
+  )
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 2)
+    .map(([k, n]) => `${n} tanpa ${k}`)
+    .join(' · ');
+  const cards: { id: Insight | null; title: string; value: number; sub: string; tone?: 'warn' }[] = [
+    { id: null, title: 'Karyawan aktif', value: list.length, sub: `${new Set(list.map((e) => e.outlet.id)).size} cabang` },
+    { id: 'PROBATION_DUE', title: INSIGHTS.PROBATION_DUE.label, value: count('PROBATION_DUE'), sub: 'Tetapkan status kontrak atau tetap', tone: 'warn' },
+    { id: 'INCOMPLETE', title: INSIGHTS.INCOMPLETE.label, value: count('INCOMPLETE'), sub: missingTop || 'Semua data lengkap', tone: 'warn' },
+    { id: 'NEW', title: INSIGHTS.NEW.label, value: count('NEW'), sub: 'Karyawan baru' },
+    { id: 'BIRTHDAY', title: INSIGHTS.BIRTHDAY.label, value: count('BIRTHDAY'), sub: new Intl.DateTimeFormat('id-ID', { month: 'long' }).format(new Date()) },
+    { id: 'MARRIED', title: 'Menikah', value: count('MARRIED'), sub: 'Dapat tunjangan keluarga' },
+  ];
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+        {cards.map((c) => {
+          const selected = active === c.id;
+          const warn = c.tone === 'warn' && c.value > 0;
+          return (
+            <button
+              key={c.title}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => onPick(selected ? null : c.id)}
+              className={`card p-3 text-left transition-colors hover:border-slate-400 ${selected ? 'border-brand-500 ring-1 ring-brand-500' : ''}`}
+            >
+              <p className="text-xs text-slate-600">{c.title}</p>
+              <p className={`mt-1 text-2xl font-semibold tabular-nums ${warn ? 'text-amber-700' : 'text-slate-900'}`}>{c.value}</p>
+              <p className="mt-0.5 truncate text-xs text-slate-500" title={c.sub}>{c.sub}</p>
+            </button>
+          );
+        })}
+      </div>
+      {statusCounts.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-slate-600">Status kerja:</span>
+          {statusCounts.map(([k, n]) => {
+            const id = `STATUS:${k}` as Insight;
+            return (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={active === id}
+                onClick={() => onPick(active === id ? null : id)}
+                className={`rounded-full border px-2.5 py-1 ${active === id ? 'border-brand-500 bg-brand-50 text-slate-900' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'}`}
+              >
+                {STATUS_LABEL[k]} <span className="font-semibold tabular-nums">{n}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Daftar karyawan dari database: cari, saring cabang, ubah data, aktif/nonaktifkan akun. */
 export default function EmployeeListModule({
   reloadKey,
@@ -56,6 +156,7 @@ export default function EmployeeListModule({
   const [view, setView] = useState<'active' | 'inactive'>('active');
   const [keyword, setKeyword] = useState('');
   const [outletFilter, setOutletFilter] = useState('ALL');
+  const [insight, setInsight] = useState<Insight | null>(null);
   const [editing, setEditing] = useState<EmployeeRecord | null>(null);
   const [confirming, setConfirming] = useState<EmployeeRecord | null>(null);
   const [busy, setBusy] = useState(false);
@@ -84,8 +185,9 @@ export default function EmployeeListModule({
     [inView],
   );
   const q = keyword.trim().toLowerCase();
-  const visible = inView.filter((e) => {
-    if (outletFilter !== 'ALL' && e.outlet.name !== outletFilter) return false;
+  const inOutlet = inView.filter((e) => outletFilter === 'ALL' || e.outlet.name === outletFilter);
+  const visible = inOutlet.filter((e) => {
+    if (insight && !insightTest(insight)(e)) return false;
     return !q || [e.fullName, e.nik, e.position.title, e.user.username].some((v) => v.toLowerCase().includes(q));
   });
   const inactiveCount = (employees ?? []).filter((e) => !e.user.isActive).length;
@@ -178,6 +280,7 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
                 onClick={() => {
                   setView(v);
                   setOutletFilter('ALL');
+                  setInsight(null);
                 }}
                 className="segmented-item"
               >
@@ -230,6 +333,18 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
         </div>
       </div>
 
+      {view === 'active' && employees && inOutlet.length > 0 && (
+        <SummaryCards list={inOutlet} active={insight} onPick={setInsight} />
+      )}
+      {insight && (
+        <p className="flex items-center gap-2 text-slate-700">
+          Menyaring: <span className="font-medium">{insightLabel(insight)}</span>
+          <button type="button" onClick={() => setInsight(null)} className="btn btn-ghost btn-sm">
+            <X className="h-4 w-4" aria-hidden /> Hapus saringan
+          </button>
+        </p>
+      )}
+
       <div className="card overflow-hidden">
         {loadError ? (
           <p role="alert" className="p-10 text-center text-rose-700">Gagal memuat karyawan: {loadError}</p>
@@ -270,12 +385,18 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
                       <td className="px-4 py-3">
                         <p className="font-medium text-slate-900">{emp.fullName}</p>
                         <p className="font-mono text-xs text-slate-500">NIK {emp.nik} · {emp.user.username}</p>
+                        {insight === 'INCOMPLETE' && (
+                          <p className="text-xs text-amber-700">Belum diisi: {missingData(emp).join(', ')}</p>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <p className="text-slate-800">{emp.position.title}</p>
                         <p className="text-xs text-slate-500">{emp.outlet.name}</p>
                       </td>
-                      <td className="px-4 py-3 text-slate-700">{STATUS_LABEL[emp.status] ?? emp.status}</td>
+                      <td className="px-4 py-3 text-slate-700">
+                        {STATUS_LABEL[emp.status] ?? emp.status}
+                        {INSIGHTS.PROBATION_DUE.test(emp) && <p className="text-xs text-amber-700">lewat {PROBATION_MONTHS} bulan</p>}
+                      </td>
                       <td className="px-4 py-3 text-slate-700">
                         {tenure(emp.joinDate)}
                         <p className="text-xs text-slate-500">sejak {emp.joinDate.slice(0, 10)}</p>
