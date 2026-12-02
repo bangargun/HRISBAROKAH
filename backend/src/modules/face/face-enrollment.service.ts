@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
 import { businessDateString, businessDayRange, parseDateParam } from '../../common/utils/business-date.util';
@@ -54,8 +54,29 @@ export class FaceEnrollmentService {
   /** Daftarkan ulang wajah karyawan; data wajah lama diganti. */
   async enroll(actor: AuthUser, employeeId: string, dto: EnrollFaceDto) {
     await this.getEmployeeFor(actor, employeeId);
+    await this.save(employeeId, dto.photosBase64, actor.id);
+    return this.getStatus(actor, employeeId);
+  }
 
-    const photos = dto.photosBase64.map((p) => decodePhoto(p));
+  /**
+   * Daftar wajah dari tablet oleh kru sendiri (PIN sudah diperiksa pemanggil): hanya bila belum punya
+   * wajah, dan wajahnya tidak boleh sama dengan wajah kru lain yang sudah terdaftar.
+   */
+  async enrollSelf(employeeId: string, userId: string, photosBase64: string[]) {
+    if (await this.prisma.faceEnrollment.count({ where: { employeeId } })) {
+      throw new ConflictException('Wajah Anda sudah terdaftar. Untuk mendaftar ulang, minta Kepala Cabang.');
+    }
+    const first = decodePhoto(photosBase64[0]);
+    const match = await this.identify(first.buffer).catch(() => null);
+    if (match && match.employeeId !== employeeId) {
+      throw new ConflictException('Wajah ini mirip wajah kru lain yang sudah terdaftar. Hubungi HR.');
+    }
+    await this.save(employeeId, photosBase64, userId);
+  }
+
+  /** Simpan foto wajah (pengganti data lama) setelah dicek orang yang sama di semua foto. */
+  private async save(employeeId: string, photosBase64: string[], enrolledById: string) {
+    const photos = photosBase64.map((p) => decodePhoto(p));
     const embeddings: number[][] = [];
     for (const [i, photo] of photos.entries()) {
       try {
@@ -88,7 +109,7 @@ export class FaceEnrollmentService {
           employeeId,
           embedding,
           photoPath: photoPaths[i],
-          enrolledById: actor.id,
+          enrolledById,
         })),
       }),
       this.prisma.employeeProfile.update({
@@ -97,8 +118,6 @@ export class FaceEnrollmentService {
       }),
     ]);
     await this.removeFiles(old.map((o) => o.photoPath));
-
-    return this.getStatus(actor, employeeId);
   }
 
   /** Hapus data wajah (misal karyawan resign atau menarik persetujuan). */

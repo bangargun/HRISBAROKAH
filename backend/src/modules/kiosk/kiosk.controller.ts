@@ -2,7 +2,7 @@ import { Body, Controller, Get, Ip, Post, Query, UseGuards } from '@nestjs/commo
 import { CurrentDevice, DeviceAuthGuard, DeviceContext } from './device-auth.guard';
 import { DevicesService } from './devices.service';
 import { BootstrapService } from './bootstrap.service';
-import { IdentifyDto, KioskEventsDto, KioskRequestDto, PairDeviceDto } from './kiosk.dto';
+import { IdentifyDto, KioskEventsDto, KioskFaceEnrollDto, KioskRequestDto, PairDeviceDto } from './kiosk.dto';
 import { KioskRequestsService } from './requests.service';
 import { EventsService } from './events.service';
 
@@ -57,6 +57,13 @@ export class KioskController {
     // cabang mana pun, agar tablet menawarkan Istirahat / Pulang, bukan Masuk
     const today = await this.bootstrapService.todayRows(device.outletId, [match.employeeId], { includeOutlet: false });
     return { ...match, today };
+  }
+
+  /** Kru mendaftarkan wajahnya sendiri (PIN absen sebagai bukti; hanya bila belum punya wajah). */
+  @UseGuards(DeviceAuthGuard)
+  @Post('face-enroll')
+  enrollFace(@CurrentDevice() device: DeviceContext, @Body() dto: KioskFaceEnrollDto) {
+    return this.requestsService.enrollFace(device, dto);
   }
 
   /** Pengajuan cuti / izin / sakit dari tablet (butuh internet; tidak diantrekan seperti absen). */

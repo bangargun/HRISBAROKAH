@@ -2,6 +2,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  Equals,
   IsArray,
   IsBoolean,
   IsEnum,
@@ -18,6 +19,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { KioskEventType, KioskMethod, RequestType, SickType } from '@prisma/client';
+import { MAX_ENROLL_PHOTOS, MIN_ENROLL_PHOTOS } from '../face/face.dto';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
@@ -145,4 +147,25 @@ export class KioskRequestDto {
   @Matches(/^\d{6}$/, { message: 'PIN harus 6 digit' })
   @IsOptional()
   pin?: string;
+}
+
+/** Daftar wajah sendiri di tablet: kru memilih namanya, memasukkan PIN absen, lalu 3 foto. */
+export class KioskFaceEnrollDto {
+  @IsUUID('4', { message: 'Karyawan tidak valid' })
+  employeeId: string;
+
+  @IsString()
+  @Matches(/^\d{4,8}$/, { message: 'PIN 4-8 angka' })
+  pin: string;
+
+  @IsArray()
+  @ArrayMinSize(MIN_ENROLL_PHOTOS, { message: `Minimal ${MIN_ENROLL_PHOTOS} foto wajah` })
+  @ArrayMaxSize(MAX_ENROLL_PHOTOS, { message: `Maksimal ${MAX_ENROLL_PHOTOS} foto wajah` })
+  @IsString({ each: true })
+  @MaxLength(MAX_KIOSK_PHOTO_BASE64_LENGTH, { each: true, message: 'Ukuran foto terlalu besar' })
+  photosBase64: string[];
+
+  @IsBoolean()
+  @Equals(true, { message: 'Persetujuan penyimpanan data wajah wajib dicentang' })
+  consentConfirmed: boolean;
 }

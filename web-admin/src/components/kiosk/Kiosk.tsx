@@ -15,6 +15,7 @@ import type { BootstrapPayload, BootstrapTodayRow, DeviceConfig, IdentifyRespons
 import Board from './Board';
 import Capture, { NotRecognized } from './Capture';
 import Greeting, { Recorded } from './Greeting';
+import FaceEnroll from './FaceEnroll';
 import GuestPicker, { type PickerTab } from './GuestPicker';
 import MyRecap from './MyRecap';
 import RequestForm from './RequestForm';
@@ -41,11 +42,14 @@ type Step =
   | ({ kind: 'greeting' } & Greet)
   | { kind: 'recorded'; person: Person; type: KioskEventType; at: Date; lateMinutes: number | null; canRecap: boolean }
   | { kind: 'recap'; person: Person }
-  | ({ kind: 'request' } & Greet);
+  | ({ kind: 'request' } & Greet)
+  | { kind: 'enroll' };
 
 // Layar kembali ke papan bila tidak disentuh selama ini (privasi: nama dan rekap tidak tertinggal)
 const IDLE_MS: Partial<Record<Step['kind'], number>> = {
   'capture-face': 60_000,
+  // Daftar wajah: pilih nama, PIN, persetujuan dan 3 foto
+  enroll: 180_000,
   'capture-pin': 60_000,
   'not-recognized': 30_000,
   picker: 60_000,
@@ -289,11 +293,23 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
         now={now}
         onAbsen={() => setStep({ kind: 'capture-face' })}
         onOtherOutlet={() => setStep({ kind: 'picker', tab: 'other' })}
+        onEnrollFace={() => setStep({ kind: 'enroll' })}
       />
     );
   }
 
   switch (step.kind) {
+    case 'enroll':
+      return (
+        <FaceEnroll
+          bootstrap={bootstrap}
+          onDone={(enrolled) => {
+            // Wajah baru ikut di data tablet berikutnya, supaya langsung bisa absen dengan wajah
+            if (enrolled) syncNow();
+            toBoard();
+          }}
+        />
+      );
     case 'capture-face':
       return (
         <Capture

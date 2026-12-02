@@ -426,6 +426,33 @@ async function tabletOutlet(ctx, tag) {
   return { out, dev };
 }
 
+checks.push(['daftar wajah di tablet: PIN sendiri, hanya kru cabang ini yang belum punya wajah, tidak boleh sama dengan kru lain', async (ctx) => {
+  const { out, dev } = await tabletOutlet(ctx, 'FE');
+  const other = await createOutlet(ctx.admin, `${Date.now().toString(36).toUpperCase()}FX`);
+  const crew = await createCrew(ctx.admin, out.id, 'EMPLOYEE', 'Daftar Sendiri');
+  const away = await createCrew(ctx.admin, other.id, 'EMPLOYEE', 'Cabang Lain');
+  // Kru lain yang sudah terdaftar dengan wajah A
+  const owner = await enrolledCrew(ctx.admin, other.id, 'Pemilik Wajah A');
+  const enroll = (employeeId, pin, photo = FACE_B) =>
+    http('POST', '/kiosk/face-enroll', { token: dev.token, headers: freshIp(), body: { employeeId, pin, photosBase64: [photo, photo, photo], consentConfirmed: true } });
+  assert.equal((await enroll(crew.id, '135790')).status, 400, 'PIN belum diatur');
+  setPin(crew.id, '135790');
+  setPin(away.id, '135790');
+  assert.equal((await enroll(crew.id, '000000')).status, 403, 'PIN salah');
+  assert.equal((await enroll(away.id, '135790')).status, 403, 'kru cabang lain');
+  const dup = await enroll(crew.id, '135790', FACE_A);
+  assert.equal(dup.status, 409, 'wajah sama dengan kru lain yang sudah terdaftar');
+  assert.match(dup.body.message, /kru lain/);
+  const ok = await enroll(crew.id, '135790');
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  const userId = sql(`select "userId" from "EmployeeProfile" where id='${crew.id}'`);
+  assert.equal(sql(`select count(*)||'|'||bool_and("enrolledById"='${userId}') from "FaceEnrollment" where "employeeId"='${crew.id}'`), '3|true');
+  const again = await enroll(crew.id, '135790');
+  assert.equal(again.status, 409, 'sudah punya wajah: daftar ulang lewat Kepala Cabang');
+  // Wajah B dipakai check lain sebagai "wajah asing": lepaskan
+  sql(`delete from "FaceEnrollment" where "employeeId" in ('${crew.id}','${owner.id}')`);
+}]);
+
 checks.push(['istirahat otomatis: lewat 10 menit dari sesi tanpa menekan Istirahat; masuk setelah sesi mulai tidak otomatis', async (ctx) => {
   const { out, dev } = await tabletOutlet(ctx, 'AU');
   const early = await enrolledCrew(ctx.admin, out.id, 'Masuk Awal');

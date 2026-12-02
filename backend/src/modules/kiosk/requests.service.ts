@@ -1,12 +1,15 @@
 import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
-import { KioskMethod } from '@prisma/client';
+import { KioskMethod, UserRole } from '@prisma/client';
+
+const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN];
 import { PrismaService } from '../../prisma/prisma.service';
 import { decodePhoto } from '../../common/utils/attendance-photo.util';
 import { FaceEnrollmentService } from '../face/face-enrollment.service';
 import { RequestsService } from '../requests/requests.service';
 import { DeviceContext } from './device-auth.guard';
 import { EventsService } from './events.service';
-import { KioskRequestDto } from './kiosk.dto';
+import { KioskFaceEnrollDto, KioskRequestDto } from './kiosk.dto';
+import { NotificationsService } from '../notifications/notifications.service';
 
 /**
  * Pengajuan cuti / izin / sakit dari tablet. Tablet sudah mengenali kru, tetapi server memastikan ulang:
@@ -19,7 +22,37 @@ export class KioskRequestsService {
     private faceEnrollment: FaceEnrollmentService,
     private events: EventsService,
     private requests: RequestsService,
+    private notifications: NotificationsService,
   ) {}
+
+  /**
+   * Kru mendaftarkan wajahnya sendiri di tablet cabangnya: PIN absen sendiri sebagai bukti, hanya bila
+   * belum punya wajah terdaftar. Kepala Cabang diberi tahu. Daftar ulang tetap lewat Kepala Cabang/HR.
+   */
+  async enrollFace(device: DeviceContext, dto: KioskFaceEnrollDto) {
+    const employee = await this.prisma.employeeProfile.findUnique({
+      where: { id: dto.employeeId },
+      include: { user: { select: { isActive: true, role: true } } },
+    });
+    if (!employee || !employee.user.isActive || ADMIN_ROLES.includes(employee.user.role)) {
+      throw new NotFoundException('Karyawan tidak ditemukan atau sudah nonaktif');
+    }
+    if (employee.outletId !== device.outletId) {
+      throw new ForbiddenException('Daftar wajah di tablet cabang Anda sendiri');
+    }
+    if (!employee.attendancePinHash) {
+      throw new BadRequestException('PIN absen Anda belum diatur. Minta HR mengatur PIN di Data Karyawan.');
+    }
+    const pin = await this.events.checkPin(device.deviceId, employee.attendancePinHash, dto.pin);
+    if (pin === 'budget') throw new HttpException('Terlalu banyak PIN salah, coba lagi nanti', HttpStatus.TOO_MANY_REQUESTS);
+    if (pin === 'wrong') throw new ForbiddenException('PIN salah');
+    await this.faceEnrollment.enrollSelf(employee.id, employee.userId, dto.photosBase64);
+    this.notifications.fire(async () => {
+      const managers = await this.notifications.storeManagers(device.outletId);
+      await this.notifications.notify(managers, `🙂 ${employee.fullName} mendaftarkan wajahnya di tablet cabang. Bila bukan dia, hapus wajahnya lewat menu kelola wajah dan hubungi HR.`);
+    });
+    return { enrolled: true };
+  }
 
   async create(device: DeviceContext, dto: KioskRequestDto) {
     const employee = await this.prisma.employeeProfile.findUnique({

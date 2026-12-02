@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { AlertTriangle, Loader2, ScanFace, Users } from 'lucide-react';
+import { AlertTriangle, Loader2, ScanFace, UserPlus, Users } from 'lucide-react';
 import type { SyncState } from '@/lib/kiosk/sync';
 import type { StatusEvent } from '@/lib/kiosk/status';
 import { boardSummary, type BoardRow } from '@/lib/kiosk/today';
@@ -20,12 +20,14 @@ export interface BoardProps {
   now: Date; // jam server menurut tablet
   onAbsen: () => void;
   onOtherOutlet: () => void;
+  // Daftar wajah sendiri (kru cabang ini yang belum punya wajah); tidak ada di tampilan pantau web
+  onEnrollFace?: () => void;
   /** Tampilan pantauan di web admin: tombol absen mati, tinggi mengikuti bingkai */
   preview?: boolean;
 }
 
 /** Papan hari ini: siapa sudah masuk, istirahat, pulang, belum datang, terlambat; tombol absen. */
-export default function Board({ config, sync, bootstrap, queued, now, onAbsen, onOtherOutlet, preview = false }: BoardProps) {
+export default function Board({ config, sync, bootstrap, queued, now, onAbsen, onOtherOutlet, onEnrollFace, preview = false }: BoardProps) {
   const online = sync?.online ?? false;
   const lastSync = sync?.lastSync ?? config.lastSyncAt ?? null;
   const pending = sync?.pending ?? 0;
@@ -83,6 +85,10 @@ export default function Board({ config, sync, bootstrap, queued, now, onAbsen, o
               <button type="button" onClick={onOtherOutlet} disabled={preview} className={btnSecondary}>
                 <Users className="h-5 w-5" aria-hidden />
                 Saya dari cabang lain
+              </button>
+              <button type="button" onClick={onEnrollFace} disabled={preview || !onEnrollFace} className={btnSecondary}>
+                <UserPlus className="h-5 w-5" aria-hidden />
+                Daftar wajah
               </button>
             </div>
           ) : (
