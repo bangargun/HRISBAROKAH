@@ -348,6 +348,46 @@ export class PayrollService {
    * hari ini, tidak disimpan) beserta urutan KPI kru satu cabang. `result` null bila karyawan tidak
    * dihitung di cabang ini (mis. gajinya periode ini sudah difinalkan di cabang lain).
    */
+  /**
+   * Potongan dan denda kehadiran periode berjalan untuk satu karyawan (tablet: rekap pribadi). Hanya
+   * angka kehadiran, tanpa gaji pokok/tunjangan, karena dibuka di tablet bersama.
+   */
+  async attendanceFinesFor(employeeId: string) {
+    const profile = await this.prisma.employeeProfile.findUnique({ where: { id: employeeId }, select: { userId: true, outletId: true } });
+    if (!profile) throw new NotFoundException('Profil karyawan tidak ditemukan');
+    const [cur, rules] = await Promise.all([this.myCurrent(profile.userId), this.rulesFor(profile.outletId)]);
+    const p = cur.payslip;
+    return {
+      period: cur.period,
+      asOf: cur.asOf,
+      rules: {
+        latePenaltyPerMinute: rules.latePenaltyPerMinute,
+        breakLatePenaltyPerMinute: rules.breakLatePenaltyPerMinute,
+        breakLateDailyTolerance: rules.breakLateDailyTolerance,
+        breakLateMonthlyTolerance: rules.breakLateMonthlyTolerance,
+        attendanceAllowancePerDay: rules.attendanceAllowancePerDay,
+      },
+      fines: p
+        ? {
+            daysPresent: p.daysPresent,
+            lateMinutes: p.lateMinutes,
+            latePenalty: p.latePenalty,
+            breakLateMinutes: p.breakLateMinutes,
+            breakLateCharged: p.breakLateCharged,
+            breakLatePenalty: p.breakLatePenalty,
+            unpaidLeaveDays: p.unpaidLeaveDays,
+            absentDays: p.absentDays,
+            offExcessDays: p.offExcessDays,
+            unpaidDeduction: p.unpaidDeduction,
+            offFine: p.offFine,
+            kasbonDeduction: p.kasbonDeduction,
+            attendanceAllowance: p.attendanceAllowance,
+            breakdown: p.breakdown,
+          }
+        : null,
+    };
+  }
+
   async myCurrent(userId: string) {
     const profile = await this.prisma.employeeProfile.findUnique({
       where: { userId },

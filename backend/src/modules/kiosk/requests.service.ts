@@ -8,7 +8,8 @@ import { FaceEnrollmentService } from '../face/face-enrollment.service';
 import { RequestsService } from '../requests/requests.service';
 import { DeviceContext } from './device-auth.guard';
 import { EventsService } from './events.service';
-import { KioskFaceEnrollDto, KioskRequestDto } from './kiosk.dto';
+import { KioskFaceEnrollDto, KioskRecapDto, KioskRequestDto } from './kiosk.dto';
+import { PayrollService } from '../payroll/payroll.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
 /**
@@ -23,7 +24,33 @@ export class KioskRequestsService {
     private events: EventsService,
     private requests: RequestsService,
     private notifications: NotificationsService,
+    private payroll: PayrollService,
   ) {}
+
+  /** Pastikan yang di depan tablet memang karyawan ini: PIN benar, atau wajah cocok dengan wajah terdaftar. */
+  private async verify(device: DeviceContext, employee: { id: string; attendancePinHash: string | null }, method: KioskMethod, photoBase64: string, pin?: string) {
+    if (method === KioskMethod.PIN) {
+      const res = await this.events.checkPin(device.deviceId, employee.attendancePinHash, pin);
+      if (res === 'budget') throw new HttpException('Terlalu banyak PIN salah, coba lagi nanti', HttpStatus.TOO_MANY_REQUESTS);
+      if (res === 'wrong') throw new ForbiddenException('PIN salah');
+      return;
+    }
+    const photo = decodePhoto(photoBase64, 'Foto');
+    const check = await this.faceEnrollment.scoreAgainst(employee.id, photo.buffer);
+    if (!check.enrolled) throw new BadRequestException('Wajah belum terdaftar, gunakan PIN');
+    if (check.reason) throw new ForbiddenException('Wajah tidak cocok, gunakan PIN');
+  }
+
+  /** Rekap pribadi: potongan dan denda kehadiran periode gaji berjalan (perkiraan sampai hari ini). */
+  async recap(device: DeviceContext, dto: KioskRecapDto) {
+    const employee = await this.prisma.employeeProfile.findUnique({
+      where: { id: dto.employeeId },
+      include: { user: { select: { isActive: true } } },
+    });
+    if (!employee || !employee.user.isActive) throw new NotFoundException('Karyawan tidak ditemukan atau sudah nonaktif');
+    await this.verify(device, employee, dto.method, dto.photoBase64, dto.pin);
+    return this.payroll.attendanceFinesFor(employee.id);
+  }
 
   /**
    * Kru mendaftarkan wajahnya sendiri di tablet cabangnya: PIN absen sendiri sebagai bukti, hanya bila
@@ -61,16 +88,7 @@ export class KioskRequestsService {
     });
     if (!employee || !employee.user.isActive) throw new NotFoundException('Karyawan tidak ditemukan atau sudah nonaktif');
 
-    if (dto.method === KioskMethod.PIN) {
-      const pin = await this.events.checkPin(device.deviceId, employee.attendancePinHash, dto.pin);
-      if (pin === 'budget') throw new HttpException('Terlalu banyak PIN salah, coba lagi nanti', HttpStatus.TOO_MANY_REQUESTS);
-      if (pin === 'wrong') throw new ForbiddenException('PIN salah');
-    } else {
-      const photo = decodePhoto(dto.photoBase64, 'Foto');
-      const check = await this.faceEnrollment.scoreAgainst(employee.id, photo.buffer);
-      if (!check.enrolled) throw new BadRequestException('Wajah belum terdaftar, ajukan dengan PIN');
-      if (check.reason) throw new ForbiddenException('Wajah tidak cocok, ajukan dengan PIN');
-    }
+    await this.verify(device, employee, dto.method, dto.photoBase64, dto.pin);
 
     const request = await this.requests.createForProfile(employee, {
       type: dto.type,

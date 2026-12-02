@@ -2,7 +2,7 @@ import { Body, Controller, Get, Ip, Post, Query, UseGuards } from '@nestjs/commo
 import { CurrentDevice, DeviceAuthGuard, DeviceContext } from './device-auth.guard';
 import { DevicesService } from './devices.service';
 import { BootstrapService } from './bootstrap.service';
-import { IdentifyDto, KioskEventsDto, KioskFaceEnrollDto, KioskRequestDto, PairDeviceDto } from './kiosk.dto';
+import { IdentifyDto, KioskEventsDto, KioskFaceEnrollDto, KioskRecapDto, KioskRequestDto, PairDeviceDto } from './kiosk.dto';
 import { KioskRequestsService } from './requests.service';
 import { EventsService } from './events.service';
 
@@ -57,6 +57,13 @@ export class KioskController {
     // cabang mana pun, agar tablet menawarkan Istirahat / Pulang, bukan Masuk
     const today = await this.bootstrapService.todayRows(device.outletId, [match.employeeId], { includeOutlet: false });
     return { ...match, today };
+  }
+
+  /** Rekap pribadi: potongan dan denda kehadiran periode berjalan (wajah / PIN dipastikan ulang). */
+  @UseGuards(DeviceAuthGuard)
+  @Post('recap')
+  recap(@CurrentDevice() device: DeviceContext, @Body() dto: KioskRecapDto) {
+    return this.requestsService.recap(device, dto);
   }
 
   /** Kru mendaftarkan wajahnya sendiri (PIN absen sebagai bukti; hanya bila belum punya wajah). */

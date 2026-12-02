@@ -31,6 +31,9 @@ type Greet = {
   error: string | null;
 };
 
+// Bukti identitas untuk membuka rekap & denda dari server (wajah dicocokkan ulang atau PIN)
+type RecapProof = { method: KioskMethod; photoBase64: string; pin?: string };
+
 type Step =
   | { kind: 'board' }
   | { kind: 'capture-face' }
@@ -40,8 +43,8 @@ type Step =
   | { kind: 'pin'; person: Person }
   | { kind: 'capture-pin'; person: Person; pin: string }
   | ({ kind: 'greeting' } & Greet)
-  | { kind: 'recorded'; person: Person; type: KioskEventType; at: Date; lateMinutes: number | null; canRecap: boolean }
-  | { kind: 'recap'; person: Person }
+  | ({ kind: 'recorded'; person: Person; type: KioskEventType; at: Date; lateMinutes: number | null; canRecap: boolean } & RecapProof)
+  | ({ kind: 'recap'; person: Person } & RecapProof)
   | ({ kind: 'request' } & Greet)
   | { kind: 'enroll' };
 
@@ -270,7 +273,7 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
         const at = new Date(deviceNow.getTime() + config.offsetMs);
         const lateMinutes = type === 'CLOCK_IN' ? lateMinutesAt(bootstrap, g.person.employeeId, at) : null;
         // Rekap hanya setelah wajah cocok (lokal atau server), bukan setelah PIN yang belum diperiksa
-        setStep({ kind: 'recorded', person: g.person, type, at, lateMinutes, canRecap: g.method !== 'PIN' });
+        setStep({ kind: 'recorded', person: g.person, type, at, lateMinutes, canRecap: true, method: g.method, photoBase64: g.photoBase64, pin: g.pin });
         syncNow();
         await refreshQueue().catch(() => undefined);
       } catch {
@@ -378,7 +381,7 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
           })()}
           onAction={(type) => void record(step, type)}
           onNotMe={toBoard}
-          onRecap={() => setStep({ kind: 'recap', person: step.person })}
+          onRecap={() => setStep({ kind: 'recap', person: step.person, method: step.method, photoBase64: step.photoBase64, pin: step.pin })}
           onRequest={() => setStep({ ...step, kind: 'request' })}
         />
       );
@@ -391,7 +394,7 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
           type={step.type}
           at={step.at}
           lateMinutes={step.lateMinutes}
-          onRecap={step.canRecap ? () => setStep({ kind: 'recap', person: step.person }) : null}
+          onRecap={step.canRecap ? () => setStep({ kind: 'recap', person: step.person, method: step.method, photoBase64: step.photoBase64, pin: step.pin }) : null}
           onDone={toBoard}
         />
       );
@@ -401,6 +404,7 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
           person={step.person}
           rows={recapFor(bootstrap, queued, step.person, serverNow())}
           requests={step.person.isHome ? (bootstrap.recap.find((r) => r.employeeId === step.person.employeeId)?.requests ?? []) : []}
+          proof={{ method: step.method, photoBase64: step.photoBase64, pin: step.pin }}
           onClose={toBoard}
         />
       );

@@ -169,3 +169,21 @@ export class KioskFaceEnrollDto {
   @Equals(true, { message: 'Persetujuan penyimpanan data wajah wajib dicentang' })
   consentConfirmed: boolean;
 }
+
+/** Rekap pribadi di tablet: identitas dipastikan ulang dengan wajah atau PIN. */
+export class KioskRecapDto {
+  @IsUUID('4', { message: 'Karyawan tidak valid' })
+  employeeId: string;
+
+  @IsIn([KioskMethod.FACE_LOCAL, KioskMethod.FACE_SERVER, KioskMethod.PIN], { message: 'Metode tidak valid' })
+  method: KioskMethod;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Foto wajib disertakan' })
+  @MaxLength(MAX_KIOSK_PHOTO_BASE64_LENGTH, { message: 'Ukuran foto terlalu besar' })
+  photoBase64: string;
+
+  @IsOptional()
+  @IsString()
+  pin?: string;
+}

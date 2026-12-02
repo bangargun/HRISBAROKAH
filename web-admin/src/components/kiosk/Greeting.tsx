@@ -10,7 +10,7 @@ import { btnPrimary, btnQuiet, btnSecondary, hhmm } from './ui';
 export const ACTION_LABEL: Record<KioskEventType, string> = {
   CLOCK_IN: 'Masuk',
   BREAK_START: 'Mulai istirahat',
-  BREAK_END: 'Selesai istirahat',
+  BREAK_END: 'Kembali dari istirahat',
   CLOCK_OUT: 'Pulang',
 };
 
@@ -77,15 +77,16 @@ export default function Greeting({ person, day, actions, viaPin, busy, error, br
             {ACTION_LABEL[type]}
           </button>
         ))}
-        {actions.length === 0 && !viaPin && (
-          <button type="button" onClick={onRecap} className={btnSecondary}>
-            <CalendarDays className="h-5 w-5" aria-hidden />
-            Rekap saya
-          </button>
+        {actions.includes('BREAK_START') && (
+          <p className="text-center text-sm text-slate-400">Selesai istirahat? Absen lagi di tablet, lalu tekan &quot;{ACTION_LABEL.BREAK_END}&quot;.</p>
         )}
+        <button type="button" disabled={busy} onClick={onRecap} className={btnSecondary}>
+          <CalendarDays className="h-5 w-5" aria-hidden />
+          Rekap & denda saya
+        </button>
         <button type="button" disabled={busy} onClick={onRequest} className={btnSecondary}>
           <FileText className="h-5 w-5" aria-hidden />
-          Ajukan cuti / izin
+          Ajukan off / cuti / izin
         </button>
         <button type="button" disabled={busy} onClick={onNotMe} className={btnQuiet}>
           Bukan saya

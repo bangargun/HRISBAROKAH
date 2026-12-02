@@ -426,6 +426,21 @@ async function tabletOutlet(ctx, tag) {
   return { out, dev };
 }
 
+checks.push(['rekap & denda di tablet: identitas dipastikan (PIN / wajah), hanya angka kehadiran', async (ctx) => {
+  const { out, dev } = await tabletOutlet(ctx, 'RF');
+  const crew = await createCrew(ctx.admin, out.id, 'EMPLOYEE', 'Rekap Denda');
+  setPin(crew.id, '246802');
+  const recap = (body) => http('POST', '/kiosk/recap', { token: dev.token, headers: freshIp(), body: { employeeId: crew.id, photoBase64: FACE_B, ...body } });
+  assert.equal((await recap({ method: 'PIN', pin: '000000' })).status, 403, 'PIN salah');
+  assert.equal((await recap({ method: 'FACE_LOCAL' })).status, 400, 'wajah belum terdaftar');
+  sql(`insert into "Attendance"(id,"employeeId","outletId",date,"clockInTime",status,"lateMinutes",source) values (gen_random_uuid(),'${crew.id}','${out.id}','${jakartaYmd(0)}', now() - interval '1 hour','LATE',9,'TABLET')`);
+  const ok = await recap({ method: 'PIN', pin: '246802' });
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  assert.equal(ok.body.fines.lateMinutes, 9);
+  assert.ok('breakLatePenalty' in ok.body.fines && 'offFine' in ok.body.fines && ok.body.rules.breakLateDailyTolerance === 5);
+  assert.ok(!('basicSalary' in ok.body.fines) && !('netSalary' in ok.body.fines), 'gaji tidak ditampilkan di tablet');
+}]);
+
 checks.push(['daftar wajah di tablet: PIN sendiri, hanya kru cabang ini yang belum punya wajah, tidak boleh sama dengan kru lain', async (ctx) => {
   const { out, dev } = await tabletOutlet(ctx, 'FE');
   const other = await createOutlet(ctx.admin, `${Date.now().toString(36).toUpperCase()}FX`);
