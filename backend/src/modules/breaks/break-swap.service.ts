@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { BreakSwapStatus } from '@prisma/client';
+import { BreakSwapStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BUSINESS_TIMEZONE, addDays, businessDateString, toDateOnly } from '../../common/utils/business-date.util';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -147,30 +147,12 @@ export class BreakSwapService {
       );
       return this.options(userId);
     }
-    const swapped = await this.prisma.$transaction(async (tx) => {
+    const swapped = await this.swapSlots(r.requesterId, r.targetId, r.date, async (tx) => {
       const locked = await tx.breakSwapRequest.updateMany({
         where: { id, status: BreakSwapStatus.PENDING },
         data: { status: BreakSwapStatus.ACCEPTED, respondedAt: new Date() },
       });
       if (!locked.count) throw new ConflictException('Ajakan ini sudah tidak berlaku');
-      const [a, b] = await Promise.all([
-        tx.breakRoster.findUnique({ where: { employeeId_date: { employeeId: r.requesterId, date: r.date } } }),
-        tx.breakRoster.findUnique({ where: { employeeId_date: { employeeId: r.targetId, date: r.date } } }),
-      ]);
-      if (!a || !b) throw new ConflictException('Giliran salah satu kru sudah berubah. Ajakan dibatalkan.');
-      if (Math.min(a.startAt.getTime(), b.startAt.getTime()) <= Date.now()) throw new ConflictException('Salah satu sesi sudah dimulai, tidak bisa ditukar');
-      await tx.breakRoster.update({ where: { id: a.id }, data: { startAt: b.startAt, endAt: b.endAt } });
-      await tx.breakRoster.update({ where: { id: b.id }, data: { startAt: a.startAt, endAt: a.endAt } });
-      // Ajakan lain yang melibatkan salah satu dari keduanya pada tanggal itu tidak berlaku lagi
-      await tx.breakSwapRequest.updateMany({
-        where: {
-          date: r.date,
-          status: BreakSwapStatus.PENDING,
-          OR: [{ requesterId: { in: [r.requesterId, r.targetId] } }, { targetId: { in: [r.requesterId, r.targetId] } }],
-        },
-        data: { status: BreakSwapStatus.EXPIRED, respondedAt: new Date() },
-      });
-      return { requesterNow: `${hhmm(b.startAt)}–${hhmm(b.endAt)}`, targetNow: `${hhmm(a.startAt)}–${hhmm(a.endAt)}` };
     });
     this.notifications.fire(async () => {
       await this.notifications.crewMessage(
@@ -185,6 +167,56 @@ export class BreakSwapService {
       );
     });
     return this.options(userId);
+  }
+
+  /**
+   * Tukar sesi dua kru pada tanggal itu (keduanya sudah dipastikan pemanggil). Ditolak bila salah satu
+   * sesi sudah dimulai. Ajakan lain yang melibatkan keduanya pada tanggal itu kedaluwarsa.
+   */
+  private swapSlots(aId: string, bId: string, date: Date, before?: (tx: Prisma.TransactionClient) => Promise<void>) {
+    return this.prisma.$transaction(async (tx) => {
+      if (before) await before(tx);
+      const [a, b] = await Promise.all([
+        tx.breakRoster.findUnique({ where: { employeeId_date: { employeeId: aId, date } } }),
+        tx.breakRoster.findUnique({ where: { employeeId_date: { employeeId: bId, date } } }),
+      ]);
+      if (!a || !b || a.outletId !== b.outletId) throw new ConflictException('Giliran salah satu kru sudah berubah. Coba lagi.');
+      if (a.startAt.getTime() === b.startAt.getTime()) throw new BadRequestException('Keduanya sudah di sesi yang sama');
+      if (Math.min(a.startAt.getTime(), b.startAt.getTime()) <= Date.now()) throw new ConflictException('Salah satu sesi sudah dimulai, tidak bisa ditukar');
+      await tx.breakRoster.update({ where: { id: a.id }, data: { startAt: b.startAt, endAt: b.endAt } });
+      await tx.breakRoster.update({ where: { id: b.id }, data: { startAt: a.startAt, endAt: a.endAt } });
+      await tx.breakSwapRequest.updateMany({
+        where: {
+          date,
+          status: BreakSwapStatus.PENDING,
+          OR: [{ requesterId: { in: [aId, bId] } }, { targetId: { in: [aId, bId] } }],
+        },
+        data: { status: BreakSwapStatus.EXPIRED, respondedAt: new Date() },
+      });
+      return { requesterNow: `${hhmm(b.startAt)}–${hhmm(b.endAt)}`, targetNow: `${hhmm(a.startAt)}–${hhmm(a.endAt)}`, outletId: a.outletId };
+    });
+  }
+
+  /**
+   * Tukar langsung di tablet cabang: kedua kru sudah dipastikan di depan tablet (wajah atau PIN).
+   * Hanya hari ini, keduanya harus punya giliran di cabang tablet itu.
+   */
+  async swapAtTablet(outletId: string, requesterId: string, targetId: string) {
+    if (requesterId === targetId) throw new BadRequestException('Pilih rekan lain');
+    const day = toDateOnly(businessDateString());
+    const mine = await this.prisma.breakRoster.findUnique({ where: { employeeId_date: { employeeId: requesterId, date: day } } });
+    if (!mine || mine.outletId !== outletId) throw new BadRequestException('Anda tidak punya giliran istirahat di cabang ini hari ini');
+    const result = await this.swapSlots(requesterId, targetId, day);
+    const people = await this.prisma.employeeProfile.findMany({ where: { id: { in: [requesterId, targetId] } }, select: { id: true, fullName: true, userId: true } });
+    const a = people.find((p) => p.id === requesterId)!;
+    const b = people.find((p) => p.id === targetId)!;
+    this.notifications.fire(async () => {
+      await this.notifications.crewMessage(a.userId, '🔁 Giliran istirahat ditukar', `Istirahat Anda hari ini sekarang ${result.requesterNow} (tukar dengan ${b.fullName} di tablet).`);
+      await this.notifications.crewMessage(b.userId, '🔁 Giliran istirahat ditukar', `Istirahat Anda hari ini sekarang ${result.targetNow} (tukar dengan ${a.fullName} di tablet).`);
+      const managers = await this.notifications.storeManagers(outletId);
+      await this.notifications.notify(managers, `🔁 Tukar giliran istirahat di tablet: ${a.fullName} → ${result.requesterNow}, ${b.fullName} → ${result.targetNow}.`);
+    });
+    return { requester: { fullName: a.fullName, slot: result.requesterNow }, target: { fullName: b.fullName, slot: result.targetNow } };
   }
 
   async cancel(userId: string, id: string) {

@@ -2,7 +2,7 @@ import { Body, Controller, Get, Ip, Post, Query, UseGuards } from '@nestjs/commo
 import { CurrentDevice, DeviceAuthGuard, DeviceContext } from './device-auth.guard';
 import { DevicesService } from './devices.service';
 import { BootstrapService } from './bootstrap.service';
-import { IdentifyDto, KioskEventsDto, KioskFaceEnrollDto, KioskRecapDto, KioskRequestDto, PairDeviceDto } from './kiosk.dto';
+import { IdentifyDto, KioskEventsDto, KioskBreakSwapDto, KioskFaceEnrollDto, KioskRecapDto, KioskRequestDto, PairDeviceDto } from './kiosk.dto';
 import { KioskRequestsService } from './requests.service';
 import { EventsService } from './events.service';
 
@@ -57,6 +57,13 @@ export class KioskController {
     // cabang mana pun, agar tablet menawarkan Istirahat / Pulang, bukan Masuk
     const today = await this.bootstrapService.todayRows(device.outletId, [match.employeeId], { includeOutlet: false });
     return { ...match, today };
+  }
+
+  /** Tukar giliran istirahat hari ini: kru dan rekan dipastikan di tablet ini. */
+  @UseGuards(DeviceAuthGuard)
+  @Post('break-swap')
+  breakSwap(@CurrentDevice() device: DeviceContext, @Body() dto: KioskBreakSwapDto) {
+    return this.requestsService.breakSwap(device, dto);
   }
 
   /** Rekap pribadi: potongan dan denda kehadiran periode berjalan (wajah / PIN dipastikan ulang). */

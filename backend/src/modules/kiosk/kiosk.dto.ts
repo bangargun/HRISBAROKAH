@@ -187,3 +187,32 @@ export class KioskRecapDto {
   @IsString()
   pin?: string;
 }
+
+/** Bukti kru di depan tablet: wajah (foto dicocokkan server) atau PIN absen. */
+export class KioskProofDto {
+  @IsUUID('4', { message: 'Karyawan tidak valid' })
+  employeeId: string;
+
+  @IsIn([KioskMethod.FACE_LOCAL, KioskMethod.FACE_SERVER, KioskMethod.PIN], { message: 'Metode tidak valid' })
+  method: KioskMethod;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_KIOSK_PHOTO_BASE64_LENGTH, { message: 'Ukuran foto terlalu besar' })
+  photoBase64?: string;
+
+  @IsOptional()
+  @IsString()
+  pin?: string;
+}
+
+/** Tukar giliran istirahat di tablet: yang mengajak dan rekan yang setuju, keduanya dipastikan. */
+export class KioskBreakSwapDto {
+  @ValidateNested()
+  @Type(() => KioskProofDto)
+  requester: KioskProofDto;
+
+  @ValidateNested()
+  @Type(() => KioskProofDto)
+  target: KioskProofDto;
+}

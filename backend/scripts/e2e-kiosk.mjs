@@ -426,6 +426,33 @@ async function tabletOutlet(ctx, tag) {
   return { out, dev };
 }
 
+checks.push(['tukar giliran di tablet: kedua kru dipastikan (PIN / wajah), sesi bertukar; sesi berjalan ditolak', async (ctx) => {
+  const { out, dev } = await tabletOutlet(ctx, 'TS');
+  const a = await createCrew(ctx.admin, out.id, 'EMPLOYEE', 'Tukar A');
+  const b = await createCrew(ctx.admin, out.id, 'EMPLOYEE', 'Tukar B');
+  const c = await createCrew(ctx.admin, out.id, 'EMPLOYEE', 'Tukar C');
+  for (const p of [a, b, c]) setPin(p.id, '112233');
+  const day = jakartaYmd(0);
+  const at = (min) => new Date(Date.now() + min * MIN).toISOString();
+  const slot = (id, from, to) => sql(`insert into "BreakRoster"(id,"outletId",date,"employeeId","startAt","endAt","updatedAt") values (gen_random_uuid(),'${out.id}','${day}','${id}','${at(from)}','${at(to)}',now())`);
+  slot(a.id, 60, 120);
+  slot(b.id, 120, 180);
+  slot(c.id, -10, 50);
+  const swap = (target, pinB = '112233') =>
+    http('POST', '/kiosk/break-swap', { token: dev.token, headers: freshIp(), body: { requester: { employeeId: a.id, method: 'PIN', pin: '112233' }, target: { employeeId: target, method: 'PIN', pin: pinB } } });
+  const wrong = await swap(b.id, '000000');
+  assert.equal(wrong.status, 403);
+  assert.match(wrong.body.message, /^Rekan:/);
+  assert.equal((await swap(c.id)).status, 409, 'sesi rekan sudah berjalan');
+  const ok = await swap(b.id);
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  const startOf = (id) => sql(`select extract(epoch from "startAt")::bigint from "BreakRoster" where "employeeId"='${id}'`);
+  assert.ok(Number(startOf(a.id)) > Number(startOf(b.id)), 'A sekarang di sesi B yang lebih akhir');
+  assert.ok(ok.body.requester.slot && ok.body.target.slot);
+  const noFace = await http('POST', '/kiosk/break-swap', { token: dev.token, headers: freshIp(), body: { requester: { employeeId: a.id, method: 'FACE_LOCAL' }, target: { employeeId: b.id, method: 'PIN', pin: '112233' } } });
+  assert.equal(noFace.status, 400, 'wajah tanpa foto ditolak');
+}]);
+
 checks.push(['rekap & denda di tablet: identitas dipastikan (PIN / wajah), hanya angka kehadiran', async (ctx) => {
   const { out, dev } = await tabletOutlet(ctx, 'RF');
   const crew = await createCrew(ctx.admin, out.id, 'EMPLOYEE', 'Rekap Denda');

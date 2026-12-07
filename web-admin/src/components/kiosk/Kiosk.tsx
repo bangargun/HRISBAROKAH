@@ -15,6 +15,7 @@ import type { BootstrapPayload, BootstrapTodayRow, DeviceConfig, IdentifyRespons
 import Board from './Board';
 import Capture, { NotRecognized } from './Capture';
 import Greeting, { Recorded } from './Greeting';
+import BreakSwap from './BreakSwap';
 import FaceEnroll from './FaceEnroll';
 import GuestPicker, { type PickerTab } from './GuestPicker';
 import MyRecap from './MyRecap';
@@ -46,13 +47,16 @@ type Step =
   | ({ kind: 'recorded'; person: Person; type: KioskEventType; at: Date; lateMinutes: number | null; canRecap: boolean } & RecapProof)
   | ({ kind: 'recap'; person: Person } & RecapProof)
   | ({ kind: 'request' } & Greet)
-  | { kind: 'enroll' };
+  | { kind: 'enroll' }
+  | ({ kind: 'swap' } & Greet);
 
 // Layar kembali ke papan bila tidak disentuh selama ini (privasi: nama dan rekap tidak tertinggal)
 const IDLE_MS: Partial<Record<Step['kind'], number>> = {
   'capture-face': 60_000,
   // Daftar wajah: pilih nama, PIN, persetujuan dan 3 foto
   enroll: 180_000,
+  // Tukar giliran: pilih rekan, rekan setuju dengan wajah / PIN
+  swap: 120_000,
   'capture-pin': 60_000,
   'not-recognized': 30_000,
   picker: 60_000,
@@ -111,8 +115,11 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
   const inFlight = useRef(false);
   const serverNow = useCallback(() => new Date(Date.now() + config.offsetMs), [config.offsetMs]);
   const identifyAbort = useRef<AbortController | null>(null);
+  // Kru menekan "Tukar giliran istirahat" di papan: setelah dikenali, langsung ke pilihan rekan
+  const swapIntent = useRef(false);
   const toBoard = useCallback(() => {
     identifyAbort.current?.abort();
+    swapIntent.current = false;
     setStep({ kind: 'board' });
   }, []);
 
@@ -173,7 +180,8 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
         : bootstrap.today;
       const now = serverNow();
       const day = withAutoBreak(bootstrap, todayRows, rows, id, currentDay(todayRows, rows, id, now), now);
-      setStep({ kind: 'greeting', ...g, day, error: null });
+      setStep({ kind: swapIntent.current ? 'swap' : 'greeting', ...g, day, error: null });
+      swapIntent.current = false;
     },
     [bootstrap, queued, refreshQueue, serverNow],
   );
@@ -297,11 +305,29 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
         onAbsen={() => setStep({ kind: 'capture-face' })}
         onOtherOutlet={() => setStep({ kind: 'picker', tab: 'other' })}
         onEnrollFace={() => setStep({ kind: 'enroll' })}
+        onSwapBreak={() => {
+          swapIntent.current = true;
+          setStep({ kind: 'capture-face' });
+        }}
       />
     );
   }
 
   switch (step.kind) {
+    case 'swap':
+      return (
+        <BreakSwap
+          bootstrap={bootstrap}
+          person={step.person}
+          proof={{ method: step.method, photoBase64: step.photoBase64, pin: step.pin }}
+          now={serverNow()}
+          onDone={(swapped) => {
+            // Papan dan aturan sesi di tablet memakai jadwal baru setelah sinkron
+            if (swapped) syncNow();
+            toBoard();
+          }}
+        />
+      );
     case 'enroll':
       return (
         <FaceEnroll
@@ -383,6 +409,7 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
           onNotMe={toBoard}
           onRecap={() => setStep({ kind: 'recap', person: step.person, method: step.method, photoBase64: step.photoBase64, pin: step.pin })}
           onRequest={() => setStep({ ...step, kind: 'request' })}
+          onSwap={bootstrap.breakRoster && bootstrap.breakRoster.sessions.length > 1 ? () => setStep({ ...step, kind: 'swap' }) : undefined}
         />
       );
     case 'request':

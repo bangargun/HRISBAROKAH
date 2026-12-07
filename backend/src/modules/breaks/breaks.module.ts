@@ -11,6 +11,6 @@ import { PayrollModule } from '../payroll/payroll.module';
   imports: [PayrollModule],
   controllers: [BreakRosterController, BreakSwapController, BreakRecapController],
   providers: [BreakRosterService, BreakSwapService, BreakRecapService],
-  exports: [BreakRosterService],
+  exports: [BreakRosterService, BreakSwapService],
 })
 export class BreaksModule {}

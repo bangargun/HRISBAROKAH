@@ -76,6 +76,23 @@ export interface BoardSummary {
   done: BoardRow[];
   notYet: BoardRow[];
   late: BoardRow[];
+  /** Kru cabang ini yang tidak masuk hari ini karena pengajuan yang disetujui (off, cuti, izin, sakit) */
+  away: (BoardRow & { reason: string })[];
+}
+
+const AWAY_LABEL: Record<string, string> = {
+  OFF: 'Off',
+  CUTI_TAHUNAN: 'Cuti tahunan',
+  CUTI_KHUSUS: 'Cuti khusus',
+  IZIN: 'Izin',
+  SAKIT: 'Sakit',
+};
+
+/** Pengajuan disetujui yang mencakup tanggal itu (off / cuti / izin / sakit), dari data tablet. */
+function awayReason(b: BootstrapPayload, employeeId: string, ymd: string): string | null {
+  const reqs = b.recap.find((r) => r.employeeId === employeeId)?.requests ?? [];
+  const q = reqs.find((r) => r.status === 'APPROVED' && r.type in AWAY_LABEL && r.startDate && r.startDate <= ymd && (r.endDate ?? r.startDate) >= ymd);
+  return q ? AWAY_LABEL[q.type] : null;
 }
 
 /** Lateness hari ini untuk satu kru: dari baris server bila jam masuknya sama, selain itu hitung lokal. */
@@ -92,7 +109,7 @@ export function boardSummary(b: BootstrapPayload, queued: StatusEvent[], now: Da
   const hereRows = b.today.filter((t) => t.here !== false);
   const presentHere = new Set<string>([...hereRows.map((t) => t.employeeId), ...queued.map((e) => e.employeeId)]);
   const ids = new Set<string>([...b.roster.map((r) => r.employeeId), ...Array.from(presentHere)]);
-  const out: BoardSummary = { working: [], onBreak: [], done: [], notYet: [], late: [] };
+  const out: BoardSummary = { working: [], onBreak: [], done: [], notYet: [], late: [], away: [] };
   for (const id of Array.from(ids)) {
     const day = currentDay(b.today, queued, id, now);
     if (day.status !== 'OUT' && !presentHere.has(id)) continue; // sedang / sudah absen di cabang lain
@@ -105,7 +122,9 @@ export function boardSummary(b: BootstrapPayload, queued: StatusEvent[], now: Da
       DONE: () => out.done.push(row(day.clockOut)),
       OUT: () => {
         const r = b.roster.find((x) => x.employeeId === id);
-        if (r && scheduledHere(r, today)) out.notYet.push(row(null));
+        const reason = r && !r.isGuest ? awayReason(b, id, today) : null;
+        if (reason) out.away.push({ ...row(null), reason });
+        else if (r && scheduledHere(r, today)) out.notYet.push(row(null));
       },
     };
     groups[day.status]();

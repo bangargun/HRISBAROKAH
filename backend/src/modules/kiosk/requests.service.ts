@@ -8,7 +8,8 @@ import { FaceEnrollmentService } from '../face/face-enrollment.service';
 import { RequestsService } from '../requests/requests.service';
 import { DeviceContext } from './device-auth.guard';
 import { EventsService } from './events.service';
-import { KioskFaceEnrollDto, KioskRecapDto, KioskRequestDto } from './kiosk.dto';
+import { KioskBreakSwapDto, KioskFaceEnrollDto, KioskProofDto, KioskRecapDto, KioskRequestDto } from './kiosk.dto';
+import { BreakSwapService } from '../breaks/break-swap.service';
 import { PayrollService } from '../payroll/payroll.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -25,7 +26,36 @@ export class KioskRequestsService {
     private requests: RequestsService,
     private notifications: NotificationsService,
     private payroll: PayrollService,
+    private swaps: BreakSwapService,
   ) {}
+
+  /** Kru aktif dari bukti wajah / PIN di tablet; galat bila tidak cocok. */
+  private async proven(device: DeviceContext, proof: KioskProofDto) {
+    const employee = await this.prisma.employeeProfile.findUnique({
+      where: { id: proof.employeeId },
+      include: { user: { select: { isActive: true } } },
+    });
+    if (!employee || !employee.user.isActive) throw new NotFoundException('Karyawan tidak ditemukan atau sudah nonaktif');
+    if (proof.method !== KioskMethod.PIN && !proof.photoBase64) throw new BadRequestException('Foto wajah wajib disertakan');
+    await this.verify(device, employee, proof.method, proof.photoBase64 ?? '', proof.pin);
+    return employee;
+  }
+
+  /** Tukar giliran istirahat hari ini di tablet; kedua kru dipastikan wajah atau PIN-nya. */
+  async breakSwap(device: DeviceContext, dto: KioskBreakSwapDto) {
+    const requester = await this.proven(device, dto.requester);
+    let target;
+    try {
+      target = await this.proven(device, dto.target);
+    } catch (e) {
+      // Sebutkan bahwa yang gagal adalah rekan, bukan yang mengajak
+      if (e instanceof ForbiddenException || e instanceof BadRequestException) {
+        throw new ForbiddenException(`Rekan: ${(e as Error).message}`);
+      }
+      throw e;
+    }
+    return this.swaps.swapAtTablet(device.outletId, requester.id, target.id);
+  }
 
   /** Pastikan yang di depan tablet memang karyawan ini: PIN benar, atau wajah cocok dengan wajah terdaftar. */
   private async verify(device: DeviceContext, employee: { id: string; attendancePinHash: string | null }, method: KioskMethod, photoBase64: string, pin?: string) {
