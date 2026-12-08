@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { syncNow } from '@/lib/kiosk/sync';
 import { Delete } from 'lucide-react';
 import type { Person } from '@/lib/kiosk/today';
 import { btnPrimary, btnQuiet } from './ui';
@@ -25,6 +26,10 @@ export default function PinPad({
   onCancel: () => void;
 }) {
   const [pin, setPin] = useState('');
+  // PIN yang baru dibuat HR belum ada di data tablet: minta data terbaru sekarang
+  useEffect(() => {
+    if (hasPin === false) syncNow();
+  }, [hasPin]);
   const press = (d: string) => setPin((p) => (p.length < PIN_LENGTH ? p + d : p));
   const back = () => setPin((p) => p.slice(0, -1));
   const keyClass =
@@ -39,7 +44,8 @@ export default function PinPad({
 
       {hasPin === false && (
         <p role="alert" className="text-center text-base text-amber-200">
-          Kru ini belum punya PIN absen. Minta HR membuatkan PIN, atau atur PIN di aplikasi kru menu Akun.
+          Menurut data tablet, kru ini belum punya PIN absen. Bila PIN baru saja dibuat, masukkan saja lalu tekan Lanjut; server
+          yang memeriksa. Belum punya PIN? Minta HR membuatkan, atau atur di aplikasi kru menu Akun.
         </p>
       )}
 
@@ -67,7 +73,8 @@ export default function PinPad({
         </button>
         <button
           type="button"
-          disabled={pin.length !== PIN_LENGTH || hasPin === false}
+          // Data PIN di tablet bisa tertinggal sampai sinkron berikutnya: jangan dikunci, server yang memeriksa
+          disabled={pin.length !== PIN_LENGTH}
           onClick={() => onSubmit(pin)}
           className={`${btnPrimary} min-h-16 sm:min-h-16`}
         >
