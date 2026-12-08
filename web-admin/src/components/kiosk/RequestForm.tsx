@@ -42,7 +42,7 @@ export default function RequestForm({
   const [startDate, setStartDate] = useState(todayYmd());
   const [endDate, setEndDate] = useState(todayYmd());
   const [reason, setReason] = useState('');
-  const [sickType, setSickType] = useState<'RAWAT_INAP' | 'RAWAT_JALAN' | null>(null);
+  const [sickType, setSickType] = useState<'RAWAT_INAP' | 'RAWAT_JALAN' | 'TANPA_SURAT' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
@@ -153,17 +153,18 @@ export default function RequestForm({
         {type === 'SAKIT' && (
           <fieldset>
             <legend className="mb-2 text-sm font-medium text-slate-300">Jenis sakit</legend>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               {([
-                ['RAWAT_INAP', 'Rawat inap (RS)'],
-                ['RAWAT_JALAN', 'Rawat jalan'],
+                ['RAWAT_INAP', 'Rawat inap (surat RS)'],
+                ['RAWAT_JALAN', 'Rawat jalan (surat dokter)'],
+                ['TANPA_SURAT', 'Tanpa surat'],
               ] as const).map(([v, label]) => (
                 <button key={v} type="button" aria-pressed={sickType === v} onClick={() => setSickType(v)} className={sickType === v ? btnPrimary : btnSecondary}>
                   {label}
                 </button>
               ))}
             </div>
-            <p className="mt-1 text-sm text-slate-400">Rawat inap dibayar 3 hari pertama; rawat jalan tidak dibayar (SOP-HR-006).</p>
+            <p className="mt-1 text-sm text-slate-400">Rawat inap dibayar 3 hari pertama; rawat jalan dan tanpa surat tidak dibayar (SOP-HR-006).</p>
           </fieldset>
         )}
         {type === 'OFF' && (

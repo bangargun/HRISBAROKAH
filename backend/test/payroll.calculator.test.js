@@ -324,6 +324,7 @@ test('sakit sesuai SOP-HR-006: rawat inap 3 hari dibayar, rawat jalan tidak diba
   });
   assert.equal(sickRun('RAWAT_INAP', 5).unpaidDeduction, 80_000); // hari ke-4 dan ke-5
   assert.equal(sickRun('RAWAT_JALAN', 2).unpaidDeduction, 80_000);
+  assert.equal(sickRun('TANPA_SURAT', 1).unpaidDeduction, 40_000);
   assert.equal(sickRun(null, 5).unpaidDeduction, 0);
   assert.deepEqual(sickRun('RAWAT_INAP', 5).breakdown.days.map((d) => d.unpaid), [false, false, false, true, true]);
 });
@@ -365,4 +366,11 @@ test('off yang disetujui: hari off, bukan mangkir, walau masih dijadwalkan', () 
     approvedLeaves: [{ type: 'OFF', start: '2026-11-10', end: '2026-11-10' }],
   });
   assert.deepEqual([r.absentDays, r.breakdown.offTaken, r.attendanceAllowance], [0, 1, 75_000]);
+});
+
+test('hari tanpa jadwal cabang sama sekali bukan off (jadwal belum disusun)', () => {
+  // Jadwal cabang baru dibuat mulai 16 Nov; 1-15 Nov tidak dihitung off
+  const sched = days(16, 15);
+  const r = calculatePayroll(sop, { ...base, scheduledDates: sched, rosterDates: sched, attendance: sched.map((d) => ({ date: d, lateMinutes: 0 })) });
+  assert.deepEqual([r.breakdown.offTaken, r.offFine, r.offExcessDays], [0, 0, 0]);
 });

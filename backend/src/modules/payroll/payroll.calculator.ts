@@ -114,6 +114,11 @@ export interface PayrollInput {
   surveyAverage?: number | null;
   /** Tanggal yang dijadwalkan masuk. */
   scheduledDates: string[];
+  /**
+   * Tanggal yang jadwal cabangnya sudah dibuat (ada kru yang dijadwalkan). Hari tanpa jadwal cabang sama
+   * sekali bukan off, karena jadwalnya belum disusun. Tidak diisi = semua hari dianggap sudah dijadwalkan.
+   */
+  rosterDates?: string[];
   /** Pengajuan yang sudah disetujui HR dan bersinggungan dengan periode. */
   approvedLeaves: { type: string; start: string; end: string; sickType?: string | null }[];
   /** Kasbon yang sudah dicairkan dan belum lunas, urut dari yang terlama. */
@@ -280,8 +285,8 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
         return;
       }
       if (!leaveOn.has(d)) leaveOn.set(d, l.type);
-      // Rawat inap: 3 hari pertama dibayar; rawat jalan: tidak dibayar. Tanpa jenis (data lama): dibayar.
-      if (l.type === 'SAKIT' && (l.sickType === 'RAWAT_JALAN' || (l.sickType === 'RAWAT_INAP' && i >= 3))) unpaidSick.add(d);
+      // Rawat inap: 3 hari pertama dibayar; rawat jalan dan tanpa surat: tidak dibayar. Tanpa jenis (data lama): dibayar.
+      if (l.type === 'SAKIT' && (l.sickType === 'RAWAT_JALAN' || l.sickType === 'TANPA_SURAT' || (l.sickType === 'RAWAT_INAP' && i >= 3))) unpaidSick.add(d);
     });
   }
   const unpaidLeave = new Set(Array.from(leaveOn).filter(([d, t]) => UNPAID_LEAVE_TYPES.has(t) || unpaidSick.has(d)).map(([d]) => d));
@@ -298,8 +303,9 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
   const dayTypeOf = (d: string) => (holidays.has(d) ? 'HOLIDAY' : [0, 6].includes(new Date(ymdToUtc(d)).getUTCDay()) ? 'WEEKEND' : 'WEEKDAY') as 'WEEKDAY' | 'WEEKEND' | 'HOLIDAY';
   const employedDates = employmentDates(employedFrom, employedTo);
   const hasRoster = scheduled.size > 0;
+  const rostered = input.rosterDates ? new Set(input.rosterDates) : null;
   const offDates = hasRoster
-    ? employedDates.filter((d) => (!scheduled.has(d) || approvedOff.has(d)) && !present.has(d) && !leaveOn.has(d))
+    ? employedDates.filter((d) => (approvedOff.has(d) || (!scheduled.has(d) && (!rostered || rostered.has(d)))) && !present.has(d) && !leaveOn.has(d))
     : employedDates.filter((d) => approvedOff.has(d) && !present.has(d));
   const weekendOffDays = offDates.filter((d) => dayTypeOf(d) === 'WEEKEND').length;
   const holidayOffDays = offDates.filter((d) => dayTypeOf(d) === 'HOLIDAY').length;

@@ -24,12 +24,14 @@ export interface BoardProps {
   onEnrollFace?: () => void;
   // Tukar giliran istirahat: kru dikenali dulu (wajah / PIN), lalu memilih rekan
   onSwapBreak?: () => void;
+  // Menu Rekapan (kehadiran, istirahat, off & cuti cabang); tidak ada di tampilan pantau web
+  onOpenRecap?: () => void;
   /** Tampilan pantauan di web admin: tombol absen mati, tinggi mengikuti bingkai */
   preview?: boolean;
 }
 
 /** Papan hari ini: siapa sudah masuk, istirahat, pulang, belum datang, terlambat; tombol absen. */
-export default function Board({ config, sync, bootstrap, queued, now, onAbsen, onOtherOutlet, onEnrollFace, onSwapBreak, preview = false }: BoardProps) {
+export default function Board({ config, sync, bootstrap, queued, now, onAbsen, onOtherOutlet, onEnrollFace, onSwapBreak, onOpenRecap, preview = false }: BoardProps) {
   const online = sync?.online ?? false;
   const lastSync = sync?.lastSync ?? config.lastSyncAt ?? null;
   const pending = sync?.pending ?? 0;
@@ -54,7 +56,19 @@ export default function Board({ config, sync, bootstrap, queued, now, onAbsen, o
             <p className="text-xs text-slate-400">{config.deviceName}</p>
           </div>
         </div>
-        <SyncStatus online={online} known={sync !== null} pending={pending} lastSync={lastSync} />
+        <div className="flex flex-wrap items-center gap-3">
+          <SyncStatus online={online} known={sync !== null} pending={pending} lastSync={lastSync} />
+          {onOpenRecap && (
+            <nav aria-label="Menu tablet" className="flex gap-1 rounded-lg border border-ink-700 bg-ink-900 p-1">
+              <button type="button" aria-current="page" className="min-h-12 rounded-md bg-brand-400 px-4 text-base font-semibold text-ink">
+                Dashboard
+              </button>
+              <button type="button" onClick={onOpenRecap} className="min-h-12 rounded-md px-4 text-base font-semibold text-slate-300 hover:bg-ink-700">
+                Rekapan
+              </button>
+            </nav>
+          )}
+        </div>
       </header>
 
       {queueFull && (

@@ -297,7 +297,7 @@ function RequestRow({
       <td className="max-w-xs px-3 py-3 text-slate-700">
         {req.type === 'SAKIT' && req.sickType && (
           <p className="text-xs font-medium text-slate-600">
-            {req.sickType === 'RAWAT_INAP' ? 'Rawat inap (3 hari pertama dibayar)' : 'Rawat jalan (tidak dibayar)'}
+            {req.sickType === 'RAWAT_INAP' ? 'Rawat inap, surat RS (3 hari pertama dibayar)' : req.sickType === 'TANPA_SURAT' ? 'Sakit tanpa surat (tidak dibayar)' : 'Rawat jalan, surat dokter (tidak dibayar)'}
           </p>
         )}
         <p className="whitespace-pre-line">{req.reason}</p>

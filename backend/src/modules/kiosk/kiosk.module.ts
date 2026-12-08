@@ -14,11 +14,12 @@ import { PayrollModule } from '../payroll/payroll.module';
 import { KioskRequestsService } from './requests.service';
 import { MonitorController } from './monitor.controller';
 import { MonitorService } from './monitor.service';
+import { OutletRecapService } from './outlet-recap.service';
 
 @Module({
   imports: [AttendanceModule, RequestsModule, BreaksModule, PayrollModule],
   controllers: [DevicesController, KioskController, ReviewController, MonitorController],
-  providers: [DevicesService, DeviceAuthGuard, BootstrapService, EventsService, ReviewService, KioskRequestsService, MonitorService],
+  providers: [DevicesService, DeviceAuthGuard, BootstrapService, EventsService, ReviewService, KioskRequestsService, MonitorService, OutletRecapService],
   exports: [DevicesService, DeviceAuthGuard],
 })
 export class KioskModule {}

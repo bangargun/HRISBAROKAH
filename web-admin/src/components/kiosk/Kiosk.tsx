@@ -16,6 +16,7 @@ import Board from './Board';
 import Capture, { NotRecognized } from './Capture';
 import Greeting, { Recorded } from './Greeting';
 import BreakSwap from './BreakSwap';
+import OutletRecap from './OutletRecap';
 import FaceEnroll from './FaceEnroll';
 import GuestPicker, { type PickerTab } from './GuestPicker';
 import MyRecap from './MyRecap';
@@ -48,7 +49,8 @@ type Step =
   | ({ kind: 'recap'; person: Person } & RecapProof)
   | ({ kind: 'request' } & Greet)
   | { kind: 'enroll' }
-  | ({ kind: 'swap' } & Greet);
+  | ({ kind: 'swap' } & Greet)
+  | { kind: 'outlet-recap' };
 
 // Layar kembali ke papan bila tidak disentuh selama ini (privasi: nama dan rekap tidak tertinggal)
 const IDLE_MS: Partial<Record<Step['kind'], number>> = {
@@ -294,6 +296,10 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
     [bootstrap, config.offsetMs, refreshQueue, serverNow],
   );
 
+  if (step.kind === 'outlet-recap') {
+    return <OutletRecap outletName={bootstrap?.outlet.name ?? config.outletName} deviceName={config.deviceName} onDashboard={toBoard} />;
+  }
+
   if (!bootstrap || step.kind === 'board') {
     return (
       <Board
@@ -305,6 +311,7 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
         onAbsen={() => setStep({ kind: 'capture-face' })}
         onOtherOutlet={() => setStep({ kind: 'picker', tab: 'other' })}
         onEnrollFace={() => setStep({ kind: 'enroll' })}
+        onOpenRecap={() => setStep({ kind: 'outlet-recap' })}
         onSwapBreak={() => {
           swapIntent.current = true;
           setStep({ kind: 'capture-face' });

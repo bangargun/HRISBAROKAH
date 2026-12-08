@@ -211,15 +211,16 @@ class _RequestsScreenState extends State<RequestsScreen> with SingleTickerProvid
                       SegmentedButton<String>(
                         emptySelectionAllowed: true,
                         segments: const [
-                          ButtonSegment(value: 'RAWAT_INAP', label: Text('Rawat inap (RS)')),
-                          ButtonSegment(value: 'RAWAT_JALAN', label: Text('Rawat jalan')),
+                          ButtonSegment(value: 'RAWAT_INAP', label: Text('Inap (RS)')),
+                          ButtonSegment(value: 'RAWAT_JALAN', label: Text('Jalan (surat)')),
+                          ButtonSegment(value: 'TANPA_SURAT', label: Text('Tanpa surat')),
                         ],
                         selected: {?_sickType},
                         onSelectionChanged: (v) => setState(() => _sickType = v.isEmpty ? null : v.first),
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Rawat inap dibayar 3 hari pertama; rawat jalan tidak dibayar (SOP-HR-006).',
+                        'Rawat inap (surat RS) dibayar 3 hari pertama; rawat jalan (surat dokter) dan tanpa surat tidak dibayar (SOP-HR-006).',
                         style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
                       ),
                     ],

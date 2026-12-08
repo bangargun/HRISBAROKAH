@@ -426,6 +426,35 @@ async function tabletOutlet(ctx, tag) {
   return { out, dev };
 }
 
+checks.push(['rekapan tablet: hadir tepat/telat, tidak masuk dengan alasan (sakit 3 jenis, izin, off), tanpa angka gaji', async (ctx) => {
+  const { out, dev } = await tabletOutlet(ctx, 'RK');
+  const names = ['Tepat', 'Telat', 'Inap', 'Jalan', 'TanpaSurat', 'Izin', 'Off', 'Belum'];
+  const crew = {};
+  for (const n of names) crew[n] = await createCrew(ctx.admin, out.id, 'EMPLOYEE', `Rekap ${n}`);
+  const day = jakartaYmd(0);
+  for (const n of names) sql(`insert into "ShiftSchedule"(id,"employeeId",date) values (gen_random_uuid(),'${crew[n].id}','${day}')`);
+  sql(`insert into "Attendance"(id,"employeeId","outletId",date,"clockInTime",status,"lateMinutes",source) values (gen_random_uuid(),'${crew.Tepat.id}','${out.id}','${day}',now() - interval '2 hours','PRESENT',0,'TABLET'),(gen_random_uuid(),'${crew.Telat.id}','${out.id}','${day}',now() - interval '1 hour','LATE',17,'TABLET')`);
+  const req = (n, type, sick) => sql(`insert into "EmployeeRequest"(id,"employeeId",type,status,"startDate","endDate","totalDays",reason,"sickType","updatedAt") values (gen_random_uuid(),'${crew[n].id}','${type}','APPROVED','${day}','${day}',1,'x',${sick ? `'${sick}'` : 'null'},now())`);
+  req('Inap', 'SAKIT', 'RAWAT_INAP');
+  req('Jalan', 'SAKIT', 'RAWAT_JALAN');
+  req('TanpaSurat', 'SAKIT', 'TANPA_SURAT');
+  req('Izin', 'IZIN');
+  req('Off', 'OFF');
+  const r = await http('GET', '/kiosk/outlet-recap', { token: dev.token });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const nameOf = Object.fromEntries(names.map((n) => [crew[n].id, n]));
+  const by = Object.fromEntries(r.body.attendance.today.map((x) => [nameOf[x.employeeId], x]));
+  assert.deepEqual([by.Tepat.status, by.Telat.status, by.Telat.lateMinutes], ['ON_TIME', 'LATE', 17]);
+  assert.deepEqual(['Inap', 'Jalan', 'TanpaSurat', 'Izin', 'Off'].map((n) => by[n].reason), ['SAKIT_INAP', 'SAKIT_JALAN', 'SAKIT_TANPA_SURAT', 'IZIN', 'OFF']);
+  assert.ok(['NOT_YET', 'NO_NOTICE'].includes(by.Belum.status));
+  const p = Object.fromEntries(r.body.attendance.period.map((x) => [nameOf[x.employeeId], x]));
+  // Hari tanpa jadwal sebelum hari ini dihitung off (sama dengan gaji); off disetujui hari ini menambah satu
+  assert.deepEqual([p.Telat.present, p.Telat.lateDays, p.Telat.lateMinutes, p.TanpaSurat.SAKIT_TANPA_SURAT, p.Off.OFF - p.Tepat.OFF], [1, 1, 17, 1, 1]);
+  assert.equal(r.body.leave.upcoming.length >= 5, true);
+  assert.ok(!JSON.stringify(r.body).includes('netSalary') && !JSON.stringify(r.body).includes('basicSalary'), 'tanpa angka gaji');
+  assert.equal((await http('GET', '/kiosk/outlet-recap')).status, 401, 'butuh token tablet');
+}]);
+
 checks.push(['tukar giliran di tablet: kedua kru dipastikan (PIN / wajah), sesi bertukar; sesi berjalan ditolak', async (ctx) => {
   const { out, dev } = await tabletOutlet(ctx, 'TS');
   const a = await createCrew(ctx.admin, out.id, 'EMPLOYEE', 'Tukar A');

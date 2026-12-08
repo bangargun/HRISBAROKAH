@@ -135,7 +135,7 @@ export class KioskRequestDto {
   @IsIn([KioskMethod.FACE_LOCAL, KioskMethod.FACE_SERVER, KioskMethod.PIN], { message: 'Metode tidak valid' })
   method: KioskMethod;
 
-  @IsIn([SickType.RAWAT_INAP, SickType.RAWAT_JALAN], { message: 'Pilih jenis sakit: rawat inap atau rawat jalan' })
+  @IsIn([SickType.RAWAT_INAP, SickType.RAWAT_JALAN, SickType.TANPA_SURAT], { message: 'Pilih jenis sakit: rawat inap, rawat jalan, atau tanpa surat' })
   @IsOptional()
   sickType?: SickType;
 

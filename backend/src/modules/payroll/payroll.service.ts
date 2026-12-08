@@ -537,6 +537,8 @@ export class PayrollService {
     const leavesBy = group(leaves);
     const kasbonsBy = group(kasbons);
 
+    // Tanggal yang jadwal cabangnya sudah disusun (ada kru cabang ini yang dijadwalkan)
+    const rosterDates = Array.from(new Set(schedules.map((x) => ymd(x.date))));
     const surveyOf = new Map(surveys.map((s) => [s.targetId, s._avg.average]));
     const results: { employee: (typeof employees)[number]; result: ReturnType<typeof calculatePayroll> }[] = [];
     for (const e of employees) {
@@ -579,6 +581,7 @@ export class PayrollService {
           .map((a) => ({ date: ymd(a.date), overLimit: a.breaks.some((b) => b.isOverLimit) })),
         surveyAverage: surveyOf.get(e.id) ?? null,
         scheduledDates: (schedulesBy.get(e.id) ?? []).map((s) => ymd(s.date)),
+        rosterDates,
         approvedLeaves: (leavesBy.get(e.id) ?? [])
           .filter((l) => l.startDate)
           .map((l) => ({

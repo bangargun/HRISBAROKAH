@@ -31,6 +31,11 @@ export class BreakRecapService {
 
   async recap(actor: AuthUser, outletId: string, year: number, month: number) {
     assertOutletAccess(actor, outletId, 'Anda hanya bisa melihat rekap istirahat cabang Anda sendiri');
+    return this.recapFor(outletId, year, month);
+  }
+
+  /** Rekap tanpa pemeriksaan akses: pemanggil sudah memastikan cabangnya (mis. tablet cabang itu). */
+  async recapFor(outletId: string, year: number, month: number) {
     const outlet = await this.prisma.outlet.findUnique({ where: { id: outletId } });
     if (!outlet) throw new NotFoundException('Cabang tidak ditemukan');
     const period = payrollPeriod(year, month, outlet.payrollCutoffDay);

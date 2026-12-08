@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Ip, Post, Query, UseGuards } from '@nestjs/common';
+import { OutletRecapService } from './outlet-recap.service';
 import { CurrentDevice, DeviceAuthGuard, DeviceContext } from './device-auth.guard';
 import { DevicesService } from './devices.service';
 import { BootstrapService } from './bootstrap.service';
@@ -14,6 +15,7 @@ export class KioskController {
     private bootstrapService: BootstrapService,
     private eventsService: EventsService,
     private requestsService: KioskRequestsService,
+    private outletRecaps: OutletRecapService,
   ) {}
 
   @Post('pair')
@@ -57,6 +59,13 @@ export class KioskController {
     // cabang mana pun, agar tablet menawarkan Istirahat / Pulang, bukan Masuk
     const today = await this.bootstrapService.todayRows(device.outletId, [match.employeeId], { includeOutlet: false });
     return { ...match, today };
+  }
+
+  /** Rekapan cabang di tablet: kehadiran, istirahat, off & cuti (tanpa angka gaji). */
+  @UseGuards(DeviceAuthGuard)
+  @Get('outlet-recap')
+  outletRecap(@CurrentDevice() device: DeviceContext) {
+    return this.outletRecaps.forOutlet(device.outletId);
   }
 
   /** Tukar giliran istirahat hari ini: kru dan rekan dipastikan di tablet ini. */

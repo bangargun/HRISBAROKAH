@@ -53,6 +53,8 @@ enum RequestType {
 enum SickType {
   RAWAT_INAP
   RAWAT_JALAN
+  // Sakit tanpa surat dokter: tidak dibayar seperti rawat jalan
+  TANPA_SURAT
 }
 
 enum RequestStatus {
