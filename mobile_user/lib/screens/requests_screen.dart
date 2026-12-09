@@ -4,7 +4,9 @@ import '../services/api_service.dart';
 
 class RequestsScreen extends StatefulWidget {
   final int initialTab;
-  const RequestsScreen({super.key, this.initialTab = 0});
+  /// Staf kantor libur Minggu & tanggal merah keagamaan, jadi tidak mengajukan Off
+  final bool isOffice;
+  const RequestsScreen({super.key, this.initialTab = 0, this.isOffice = false});
 
   @override
   State<RequestsScreen> createState() => _RequestsScreenState();
@@ -178,13 +180,13 @@ class _RequestsScreenState extends State<RequestsScreen> with SingleTickerProvid
                         fillColor: Colors.grey.shade50,
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      items: const [
-                        DropdownMenuItem(value: 'OFF', child: Text('Off (paling lambat H-3)')),
-                        DropdownMenuItem(value: 'CUTI_TAHUNAN', child: Text('Cuti Tahunan')),
-                        DropdownMenuItem(value: 'SAKIT', child: Text('Sakit (Surat Dokter)')),
-                        DropdownMenuItem(value: 'IZIN', child: Text('Izin Urusan Pribadi')),
-                        DropdownMenuItem(value: 'TUKAR_SHIFT', child: Text('Tukar Jadwal Shift')),
-                        DropdownMenuItem(value: 'LEMBUR', child: Text('Pengajuan Lembur')),
+                      items: [
+                        if (!widget.isOffice) const DropdownMenuItem(value: 'OFF', child: Text('Off (paling lambat H-3)')),
+                        const DropdownMenuItem(value: 'CUTI_TAHUNAN', child: Text('Cuti Tahunan')),
+                        const DropdownMenuItem(value: 'SAKIT', child: Text('Sakit (Surat Dokter)')),
+                        const DropdownMenuItem(value: 'IZIN', child: Text('Izin Urusan Pribadi')),
+                        const DropdownMenuItem(value: 'TUKAR_SHIFT', child: Text('Tukar Jadwal Shift')),
+                        const DropdownMenuItem(value: 'LEMBUR', child: Text('Pengajuan Lembur')),
                       ],
                       onChanged: (val) {
                         // Rentang tanggal yang boleh dipilih bergantung jenisnya, jadi pilih ulang

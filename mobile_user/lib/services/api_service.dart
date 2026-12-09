@@ -70,10 +70,23 @@ class ApiService {
     }
   }
 
-  // Attendance: Clock-In
-  // Attendance: Clock-Out
-  // Attendance Break: Mulai Istirahat
-  // Attendance Break: Selesai Istirahat
+  // Absen staf kantor lewat HP: wajib di dalam radius kantor dan selfie cocok dengan wajah terdaftar
+  static Future<Map<String, dynamic>> officeClock({
+    required bool clockIn,
+    required double lat,
+    required double lng,
+    required String photoBase64,
+  }) async =>
+      (await _postBody(
+        clockIn ? '/attendance/clock-in' : '/attendance/clock-out',
+        {'latitude': lat, 'longitude': lng, 'photoBase64': photoBase64},
+        clockIn ? 'Gagal absen masuk' : 'Gagal absen pulang',
+      )) as Map<String, dynamic>;
+
+  // Staf kantor mendaftarkan wajahnya sendiri (sekali; ganti wajah lewat HR)
+  static Future<void> enrollMyFace(List<String> photosBase64) async =>
+      _postBody('/face/me', {'photosBase64': photosBase64, 'consentConfirmed': true}, 'Gagal mendaftarkan wajah');
+
   // Requests: Ajukan Kasbon
   static Future<Map<String, dynamic>> submitKasbon({
     required double amount,

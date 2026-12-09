@@ -189,7 +189,8 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
 
   private settingsOf(o: Outlet | BreakSettings) {
     const s = o as BreakSettings;
-    const active = !!(s.breakRosterEnabled && s.breakWindowStart && s.breakWindowEnd);
+    // Cabang Kantor tidak punya istirahat
+    const active = !!(s.breakRosterEnabled && s.breakWindowStart && s.breakWindowEnd) && (o as Outlet).kind !== 'KANTOR';
     const slots = active ? slotsFor(s.breakWindowStart!, s.breakWindowEnd!, s.breakLimitMins) : [];
     return { active: active && slots.length > 0, slots };
   }

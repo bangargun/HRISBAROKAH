@@ -57,10 +57,10 @@ export class RequestsController {
   @Patch(':id/hr-review')
   async reviewByHr(
     @Param('id') id: string,
-    @CurrentUser('id') hrUserId: string,
+    @CurrentUser() reviewer,
     @Body() dto: ApprovalActionDto,
   ) {
-    return this.requestsService.approveOrRejectByHr(id, hrUserId, dto);
+    return this.requestsService.approveOrRejectByHr(id, reviewer, dto);
   }
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE_ADMIN)

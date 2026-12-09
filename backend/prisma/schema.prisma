@@ -127,6 +127,8 @@ model Outlet {
   // Cara absen kru di cabang ini: HP masing-masing atau tablet bersama
   // Tidak dipakai lagi sejak absen HP ditutup (semua cabang absen lewat tablet); dibiarkan agar data lama aman
   attendanceMode     AttendanceMode @default(MOBILE)
+  // Resto (aturan kru, absen tablet) atau Kantor (absen HP, jam per orang, gaji manual)
+  kind               OutletKind     @default(RESTO)
 
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -262,6 +264,10 @@ model EmployeeProfile {
 
   // PIN absen tablet (hash bcrypt), cadangan bila wajah gagal dikenali
   attendancePinHash String?
+
+  // Jam masuk/pulang pribadi (HH:mm) staf cabang Kantor; Senin-Sabtu
+  officeWorkStart String?
+  officeWorkEnd   String?
 
   // Rekening Penggajian
   bankName          String?
@@ -598,16 +604,21 @@ model Payroll {
   breakLateMinutes    Int     @default(0)
   breakLateCharged    Int     @default(0)
   breakLatePenalty    Decimal @default(0) @db.Decimal(12, 2)
+
+  // Gaji staf Kantor: komponen manual + potongan alpa
+  isOffice              Boolean @default(false)
+  transportAllowance    Decimal @default(0) @db.Decimal(12, 2)
+  officeAbsentDeduction Decimal @default(0) @db.Decimal(12, 2)
   // Denda SOP pilihan HR: [{ code, qty, amount }] dan totalnya
-  sopFines            Json    @default("[]")
-  sopFineDeduction    Decimal @default(0) @db.Decimal(12, 2)
+  sopFines              Json    @default("[]")
+  sopFineDeduction      Decimal @default(0) @db.Decimal(12, 2)
   // Pendapatan di luar gaji (tidak ditransfer bersama gaji)
-  monthlyBonus        Decimal @default(0) @db.Decimal(12, 2)
-  dailyBonus          Decimal @default(0) @db.Decimal(12, 2)
+  monthlyBonus          Decimal @default(0) @db.Decimal(12, 2)
+  dailyBonus            Decimal @default(0) @db.Decimal(12, 2)
   // Rincian off / tidak masuk dan terlambat saat dihitung (untuk slip)
-  breakdown           Json?
+  breakdown             Json?
   // Catatan penyesuaian manual (lembur, service charge, bonus/potongan lain, denda, BPJS)
-  adjustmentNote      String?
+  adjustmentNote        String?
 
   // KPI periode ini (bonusIncentive = insentif KPI nilai A)
   kpiScore Float?
@@ -663,6 +674,8 @@ model PayrollSetting {
   breakLatePenaltyPerMinute Decimal  @default(1000) @db.Decimal(12, 2)
   breakLateDailyTolerance   Int      @default(5)
   breakLateMonthlyTolerance Int      @default(15)
+  // Potongan per hari alpa staf Kantor
+  officeAbsentFine          Decimal  @default(50000) @db.Decimal(12, 2)
   updatedAt                 DateTime @updatedAt
   updatedById               String?
 }
@@ -699,6 +712,8 @@ model OutletPayrollSetting {
   breakLatePenaltyPerMinute Decimal  @default(1000) @db.Decimal(12, 2)
   breakLateDailyTolerance   Int      @default(5)
   breakLateMonthlyTolerance Int      @default(15)
+  // Potongan per hari alpa staf Kantor
+  officeAbsentFine          Decimal  @default(50000) @db.Decimal(12, 2)
   updatedAt                 DateTime @updatedAt
   updatedById               String?
 }
@@ -833,6 +848,8 @@ model PublicHoliday {
   id        String   @id @default(uuid())
   date      DateTime @unique @db.Date
   name      String
+  // Tanggal merah keagamaan: staf Kantor libur
+  religious Boolean  @default(false)
   createdAt DateTime @default(now())
 }
 
@@ -1056,6 +1073,11 @@ model EmployeeDocument {
 // -------------------------------------------------------------
 // ABSEN TABLET (KIOSK)
 // -------------------------------------------------------------
+enum OutletKind {
+  RESTO
+  KANTOR
+}
+
 enum AttendanceMode {
   MOBILE
   TABLET

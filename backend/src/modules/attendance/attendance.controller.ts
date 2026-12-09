@@ -1,4 +1,5 @@
-import { Controller, Post, Get, GoneException, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Post, Get, GoneException, Query, UseGuards } from '@nestjs/common';
+import { OfficeClockDto } from './attendance.dto';
 import { AttendanceService } from './attendance.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -18,11 +19,22 @@ export class AttendanceController {
   }
 
   /**
-   * Absen dari HP sudah ditutup: absen hanya lewat tablet cabang. Rute lama tetap menjawab
-   * dengan pesan jelas supaya aplikasi HP versi lama tidak menampilkan galat yang membingungkan.
+   * Absen HP hanya untuk staf cabang Kantor (lokasi dalam radius kantor + selfie cocok wajah).
+   * Kru resto tetap mendapat 410 "Absen hanya lewat tablet cabang".
    */
-  @Post(['clock-in', 'clock-out', 'break/start', 'break/end'])
-  phoneAttendanceClosed() {
+  @Post('clock-in')
+  async clockIn(@CurrentUser('id') userId: string, @Body() dto: OfficeClockDto) {
+    return this.attendanceService.officeClockIn(userId, dto);
+  }
+
+  @Post('clock-out')
+  async clockOut(@CurrentUser('id') userId: string, @Body() dto: OfficeClockDto) {
+    return this.attendanceService.officeClockOut(userId, dto);
+  }
+
+  /** Istirahat lewat HP ditutup untuk semua (staf Kantor tidak punya istirahat). */
+  @Post(['break/start', 'break/end'])
+  phoneBreakClosed() {
     throw new GoneException('Absen hanya lewat tablet cabang');
   }
 

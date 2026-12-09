@@ -6,7 +6,7 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { PayrollService } from './payroll.service';
-import { PayrollAdjustmentDto, PayrollPeriodDto, PayrollYearMonthDto, UpdatePayrollSettingsDto } from './payroll.dto';
+import { OfficePayrollAdjustmentDto, PayrollAdjustmentDto, PayrollPeriodDto, PayrollYearMonthDto, UpdatePayrollSettingsDto } from './payroll.dto';
 
 /** Kirim PDF slip sebagai unduhan. */
 export function sendPdf(res: Response, file: { data: Buffer; fileName: string }) {
@@ -78,14 +78,20 @@ export class PayrollController {
 
   /** Penyesuaian manual satu draf gaji. */
   @Put(':id/adjustments')
-  async adjust(@Param('id', ParseUUIDPipe) id: string, @Body() dto: PayrollAdjustmentDto) {
-    return this.payrollService.adjust(id, dto);
+  async adjust(@CurrentUser() actor, @Param('id', ParseUUIDPipe) id: string, @Body() dto: PayrollAdjustmentDto) {
+    return this.payrollService.adjust(actor, id, dto);
+  }
+
+  /** Isian manual gaji staf Kantor. */
+  @Put(':id/office')
+  async adjustOffice(@CurrentUser() actor, @Param('id', ParseUUIDPipe) id: string, @Body() dto: OfficePayrollAdjustmentDto) {
+    return this.payrollService.adjustOffice(actor, id, dto);
   }
 
   /** Keluarkan karyawan dari draf periode ini. */
   @Delete(':id')
-  async exclude(@CurrentUser('id') userId: string, @Param('id', ParseUUIDPipe) id: string) {
-    return this.payrollService.exclude(userId, id);
+  async exclude(@CurrentUser() actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.payrollService.exclude(actor, id);
   }
 
   @Post('exclusions/:id/restore')
@@ -104,8 +110,8 @@ export class PayrollController {
   }
 
   @Post('finalize')
-  async finalize(@CurrentUser('id') userId: string, @Body() dto: PayrollPeriodDto) {
-    return this.payrollService.finalize(userId, dto);
+  async finalize(@CurrentUser() actor, @Body() dto: PayrollPeriodDto) {
+    return this.payrollService.finalize(actor, dto);
   }
 
   // Menandai sudah ditransfer: urusan Keuangan

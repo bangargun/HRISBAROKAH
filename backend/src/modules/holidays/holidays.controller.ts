@@ -1,10 +1,10 @@
-import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { HolidaysService } from './holidays.service';
-import { CreateHolidayDto } from './holidays.dto';
+import { CreateHolidayDto, UpdateHolidayDto } from './holidays.dto';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('holidays')
@@ -21,6 +21,12 @@ export class HolidaysController {
   @Post()
   async create(@Body() dto: CreateHolidayDto) {
     return this.holidaysService.create(dto);
+  }
+
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN)
+  @Patch(':id')
+  async update(@Param('id') id: string, @Body() dto: UpdateHolidayDto) {
+    return this.holidaysService.update(id, dto);
   }
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN)

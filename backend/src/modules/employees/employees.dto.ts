@@ -17,6 +17,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -46,6 +47,19 @@ const intOrNull = ({ value }: { value: unknown }) => {
 
 /** Data pribadi tambahan dan kontak darurat; semua boleh kosong (teks kosong = dikosongkan). */
 export class PersonalExtraDto {
+  // Jam masuk/pulang pribadi staf cabang Kantor (HH:mm); kosong = belum diatur
+  @Transform(emptyToNull)
+  @ValidateIf((_, v) => v !== null && v !== undefined)
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'Jam masuk kantor harus HH:mm, misalnya 08:00' })
+  @IsOptional()
+  officeWorkStart?: string | null;
+
+  @Transform(emptyToNull)
+  @ValidateIf((_, v) => v !== null && v !== undefined)
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'Jam pulang kantor harus HH:mm, misalnya 16:00' })
+  @IsOptional()
+  officeWorkEnd?: string | null;
+
   @Transform(emptyToNull)
   @IsString()
   @MaxLength(60)

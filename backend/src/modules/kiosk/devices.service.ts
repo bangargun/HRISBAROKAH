@@ -25,7 +25,10 @@ export class DevicesService {
   }
 
   async createPairing(actor: AuthUser, outletId: string, deviceName: string) {
-    await this.getOutletOrThrow(outletId);
+    const outlet = await this.getOutletOrThrow(outletId);
+    if (outlet.kind === 'KANTOR') {
+      throw new BadRequestException('Cabang Kantor tidak memakai tablet: staf kantor absen lewat HP masing-masing');
+    }
     assertOutletAccess(actor, outletId, 'Anda tidak bisa mengelola tablet cabang lain');
     const expiresAt = new Date(Date.now() + CODE_TTL_MS);
 

@@ -142,3 +142,27 @@ KPI dihitung per periode gaji yang sama dengan perhitungan gaji, untuk setiap ka
 - Diisi dari aplikasi HP oleh rekan satu cabang dan kepala cabang, 15 pertanyaan sikap kerja, skala 1–5.
 - Dibuka H-7 sampai H-3 sebelum tanggal tutup buku cabang. Satu kali per rekan per periode; tidak bisa menilai diri sendiri.
 - Nama penilai tidak ditampilkan di hasil survei.
+
+## Cabang Kantor (staf admin)
+
+Cabang bertipe **Kantor** (Daftar Cabang → Tipe cabang) tidak memakai aturan resto. Desain lengkap: `docs/superpowers/specs/2026-12-09-office-attendance-design.md`.
+
+### Absensi
+
+- Staf absen masuk dan pulang lewat aplikasi HP, hanya di dalam radius lokasi kantor (Radius absen di data cabang, bawaan 50 m), dengan selfie yang dicocokkan dengan wajah terdaftar. Tidak memakai tablet.
+- Wajah didaftarkan sendiri lewat HP, sekali saja; ditolak bila mirip wajah karyawan lain. HR dan kepala cabang diberi tahu. Ganti wajah lewat HR.
+- Jam masuk dan pulang diatur per karyawan (Data Karyawan → Jam masuk/pulang kantor) dan berlaku Senin–Sabtu.
+- Libur: setiap Minggu dan tanggal merah yang ditandai **Keagamaan** di daftar Libur nasional. Libur nasional lain tetap hari kerja.
+- Terlambat hanya dicatat, tanpa denda. Tidak ada istirahat, giliran istirahat, jatah off, denda off, atau tunjangan kehadiran.
+- Pengajuan Off tidak tersedia. Sakit, cuti, dan izin yang disetujui tidak dihitung alpa. Bila kantor tidak punya kepala cabang, pengajuan langsung ke HR.
+
+### Gaji
+
+- Komponen: gaji pokok, tunjangan lama bekerja, tunjangan transportasi, insentif, dan kasbon. Semuanya diisi manual di Hitung Gaji (ikon pensil).
+- Angka bulan lalu menjadi templat draf bulan berikutnya. Draf pertama memakai gaji pokok dari aturan masa kerja; komponen lain 0. Kasbon tidak dipotong otomatis.
+- Potongan tidak masuk tanpa keterangan (alpa): Rp 50.000 per hari kerja yang sudah lewat tanpa absen masuk dan tanpa pengajuan disetujui (Aturan Gaji → Staf kantor). Tanpa prorata otomatis.
+- Gaji bersih = gaji pokok + tunjangan lama bekerja + transportasi + insentif − kasbon − potongan alpa (paling kecil 0).
+
+### Tidak mengurus data sendiri
+
+Semua admin kecuali Super Admin tidak bisa menyetujui pengajuannya sendiri, dan tidak bisa mengubah, mengeluarkan, atau memfinalkan gajinya sendiri. Periode yang memuat gaji admin tersebut difinalkan oleh admin lain.

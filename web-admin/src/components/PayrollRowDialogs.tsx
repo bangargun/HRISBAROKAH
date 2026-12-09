@@ -71,7 +71,11 @@ export interface PayrollRow {
   adjustmentNote: string | null;
   breakdown: PayrollBreakdown | null;
   netSalary: string;
-  employee: { id: string; nik: string; fullName: string; position: { title: string } };
+  /** Baris staf cabang Kantor: komponen diisi manual, potongan alpa saja */
+  isOffice: boolean;
+  transportAllowance: string;
+  officeAbsentDeduction: string;
+  employee: { id: string; userId?: string; nik: string; fullName: string; position: { title: string } };
 }
 
 const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
@@ -102,6 +106,7 @@ const EARNINGS: [keyof PayrollRow, string][] = [
   ['basicSalary', 'Gaji pokok'],
   ['mealAllowance', 'Uang makan'],
   ['tenureAllowance', 'Tunjangan masa kerja'],
+  ['transportAllowance', 'Tunjangan transportasi'],
   ['familyAllowance', 'Tunjangan keluarga'],
   ['attendanceAllowance', 'Tunjangan kehadiran'],
   ['bonusIncentive', 'Insentif KPI'],
@@ -116,6 +121,7 @@ const DEDUCTIONS: [keyof PayrollRow, string][] = [
   ['offFine', 'Denda off'],
   ['sopFineDeduction', 'Denda SOP'],
   ['sanctionDeduction', 'Denda / sanksi lain'],
+  ['officeAbsentDeduction', 'Tidak masuk tanpa keterangan'],
   ['kasbonDeduction', 'Cicilan kasbon'],
   ['bpjsKesehatan', 'BPJS Kesehatan'],
   ['bpjsKetenagakerjaan', 'BPJS Ketenagakerjaan'],
@@ -232,6 +238,12 @@ export function PayslipDialog({ row, outletName, onClose }: { row: PayrollRow; o
           </div>
           {row.adjustmentNote && <p className="mt-1 text-xs text-slate-600">Catatan HR: {row.adjustmentNote}</p>}
         </div>
+        {row.isOffice ? (
+          <p className="text-slate-600">
+            Hari kerja {row.daysEmployed} (Senin–Sabtu, di luar tanggal merah keagamaan) · hadir {row.daysPresent} · tidak masuk tanpa
+            keterangan {row.absentDays} · terlambat {row.lateMinutes} menit (dicatat, tanpa denda)
+          </p>
+        ) : (
         <div className="grid gap-4 md:grid-cols-2">
           <div>
             <p className="font-semibold text-slate-900">Off dan tidak masuk</p>
@@ -297,6 +309,7 @@ export function PayslipDialog({ row, outletName, onClose }: { row: PayrollRow; o
             )}
           </div>
         </div>
+        )}
         {error && (
           <p role="alert" className="alert-error">
             {error}
@@ -440,6 +453,97 @@ export function AdjustDialog<T>({ row, onClose, onSaved }: { row: PayrollRow; on
           <p className="flex justify-between">
             <span className="text-slate-700">Total pendapatan bulan ini (+ di luar gaji)</span>
             <span className="font-semibold tabular-nums text-slate-900">{rp(net + outside)}</span>
+          </p>
+        </div>
+        {error && (
+          <p role="alert" className="alert-error">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+          <button type="button" onClick={onClose} className="btn btn-ghost px-4">
+            Batal
+          </button>
+          <button type="submit" disabled={busy} className="btn btn-primary px-4">
+            {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Simpan
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+const OFFICE_FIELDS: { key: 'basicSalary' | 'tenureAllowance' | 'transportAllowance' | 'bonusIncentive' | 'kasbonDeduction'; label: string }[] = [
+  { key: 'basicSalary', label: 'Gaji pokok' },
+  { key: 'tenureAllowance', label: 'Tunjangan lama bekerja' },
+  { key: 'transportAllowance', label: 'Tunjangan transportasi' },
+  { key: 'bonusIncentive', label: 'Insentif' },
+  { key: 'kasbonDeduction', label: 'Kasbon (dipotong)' },
+];
+
+/** Isian manual gaji staf Kantor; nilainya jadi templat bulan berikutnya. */
+export function OfficeAdjustDialog<T>({ row, onClose, onSaved }: { row: PayrollRow; onClose: () => void; onSaved: (list: T) => void }) {
+  const [values, setValues] = useState<Record<string, string>>(Object.fromEntries(OFFICE_FIELDS.map((f) => [f.key, String(Number(row[f.key] ?? 0))])));
+  const [note, setNote] = useState(row.adjustmentNote ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const amount = (k: string) => Math.max(0, Number(values[k]) || 0);
+  const net = Math.max(
+    0,
+    OFFICE_FIELDS.reduce((n, f) => n + (f.key === 'kasbonDeduction' ? -1 : 1) * amount(f.key), 0) - Number(row.officeAbsentDeduction),
+  );
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const body = { ...Object.fromEntries(OFFICE_FIELDS.map((f) => [f.key, amount(f.key)])), adjustmentNote: note.trim() || null };
+      onSaved(await apiFetch<T>(`/payroll/${row.id}/office`, { method: 'PUT', body: JSON.stringify(body) }));
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title={`Gaji kantor ${row.employee.fullName}`} onClose={onClose}>
+      <form onSubmit={save} className="space-y-4 text-sm">
+        <p className="text-slate-600">
+          Semua angka diisi manual dan menjadi templat bulan berikutnya. Potongan tidak masuk tanpa keterangan dihitung otomatis dari absensi.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {OFFICE_FIELDS.map((f) => (
+            <label key={f.key} className="block">
+              <span className="text-slate-700">{f.label}</span>
+              <div className="relative mt-1">
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">Rp</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={1000}
+                  inputMode="numeric"
+                  aria-label={f.label}
+                  value={values[f.key]}
+                  onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
+                  className="input pl-9 tabular-nums"
+                />
+              </div>
+            </label>
+          ))}
+        </div>
+        <label className="block">
+          <span className="text-slate-700">Catatan</span>
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} className="input mt-1" />
+        </label>
+        <div className="rounded-md bg-slate-50 px-3 py-2">
+          <p className="flex justify-between">
+            <span className="text-slate-700">Tidak masuk tanpa keterangan ({row.absentDays} hari)</span>
+            <span className="tabular-nums text-rose-700">−{rp(row.officeAbsentDeduction)}</span>
+          </p>
+          <p className="flex justify-between">
+            <span className="text-slate-700">Gaji bersih menjadi</span>
+            <span className="font-semibold tabular-nums text-slate-900">{rp(net)}</span>
           </p>
         </div>
         {error && (

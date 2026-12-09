@@ -160,6 +160,7 @@ class _PayslipDetail extends StatelessWidget {
     final earnings = <(String, double)>[
       ('Gaji pokok', n(slip['basicSalary'])),
       ('Tunjangan masa kerja', n(slip['tenureAllowance'])),
+      ('Tunjangan transportasi', n(slip['transportAllowance'])),
       ('Tunjangan keluarga', n(slip['familyAllowance'])),
       ('Tunjangan kehadiran (off tidak diambil)', n(slip['attendanceAllowance'])),
       ('Uang makan', n(slip['mealAllowance'])),
@@ -173,6 +174,7 @@ class _PayslipDetail extends StatelessWidget {
       ('Potongan terlambat (${slip['lateMinutes']} menit)', n(slip['latePenalty'])),
       ('Denda off (akhir pekan, libur nasional, melebihi jatah)', n(slip['offFine'])),
       ('Denda SOP', n(slip['sopFineDeduction'])),
+      ('Tidak masuk tanpa keterangan (${slip['absentDays']} hari)', n(slip['officeAbsentDeduction'])),
       ('Cicilan kasbon', n(slip['kasbonDeduction'])),
       ('Denda / sanksi', n(slip['sanctionDeduction'])),
       ('BPJS Kesehatan', n(slip['bpjsKesehatan'])),

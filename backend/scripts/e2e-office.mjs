@@ -1,0 +1,187 @@
+// Uji absensi dan gaji cabang Kantor (staf absen lewat HP, gaji diisi manual).
+// Jalankan seperti e2e-kiosk.mjs (E2E_API, E2E_ADMIN_USER, E2E_ADMIN_PASS, E2E_DATABASE_URL).
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createOutlet, http, sql } from './e2e-kiosk.mjs';
+
+const FIXTURES = new URL('../test/fixtures/', import.meta.url);
+const FACE_A = readFileSync(new URL('face-a.jpg', FIXTURES)).toString('base64');
+const positionId = sql(`select id from "Position" limit 1`);
+// Kantor uji di -6.2, 106.8 (createOutlet); 0.01 derajat ≈ 1,1 km
+const AT_OFFICE = { latitude: -6.2001, longitude: 106.8001 };
+const FAR = { latitude: -6.21, longitude: 106.8 };
+const jkt = new Date(Date.now() + 7 * 3_600_000);
+const year = jkt.getUTCFullYear();
+const month = jkt.getUTCMonth() + 1;
+let seq = 0;
+
+async function person(admin, outletId, role = 'EMPLOYEE', extra = {}) {
+  const tag = `${Date.now().toString(36)}k${seq++}`;
+  const username = `of.${tag}`;
+  const r = await http('POST', '/employees', {
+    token: admin,
+    body: { username, password: 'of-pass-1234', role, nik: `K${tag}`, fullName: `Kantor ${tag}`, phone: '0800', outletId, positionId, joinDate: '2025-01-01', ...extra },
+  });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const login = await http('POST', '/auth/login', { body: { username, password: 'of-pass-1234' } });
+  assert.equal(login.status, 201, JSON.stringify(login.body));
+  return { id: r.body.id, userId: login.body.user.id, token: login.body.accessToken };
+}
+
+async function officeOutlet(admin) {
+  const o = await createOutlet(admin, `KT${Date.now().toString(36).toUpperCase()}`);
+  const r = await http('PUT', `/outlets/${o.id}`, { token: admin, body: { kind: 'KANTOR', breakRosterEnabled: true } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.kind, 'KANTOR');
+  assert.equal(r.body.breakRosterEnabled, false, 'kantor tidak memakai giliran istirahat');
+  return r.body;
+}
+
+// Wajah face-a dipakai banyak kru di uji lain; singkirkan dari DB uji agar staf kantor bisa memakainya
+const clearOtherFaces = (keepId) => sql(`delete from "FaceEnrollment" where "employeeId" <> '${keepId}'`);
+
+const checks = [];
+
+checks.push(['kru resto tetap ditolak absen HP (410); kantor tidak bisa dipasangi tablet', async ({ admin, resto }) => {
+  const crew = await person(admin, resto.id);
+  const r = await http('POST', '/attendance/clock-in', { token: crew.token, body: { ...AT_OFFICE, photoBase64: FACE_A } });
+  assert.equal(r.status, 410, JSON.stringify(r.body));
+  const today = await http('GET', '/attendance/today', { token: crew.token });
+  assert.equal(today.body.office.isOffice, false);
+
+  const office = await officeOutlet(admin);
+  const p = await http('POST', `/outlets/${office.id}/devices/pairing`, { token: admin, body: { deviceName: 'Tablet' } });
+  assert.equal(p.status, 400, JSON.stringify(p.body));
+}]);
+
+checks.push(['staf kantor: daftar wajah sendiri sekali, absen wajib di lokasi, masuk & pulang tercatat MOBILE', async ({ admin }) => {
+  const office = await officeOutlet(admin);
+  const staff = await person(admin, office.id, 'EMPLOYEE', { officeWorkStart: '00:00', officeWorkEnd: '23:59' });
+
+  let today = (await http('GET', '/attendance/today', { token: staff.token })).body;
+  assert.equal(today.office.isOffice, true);
+  assert.equal(today.office.workStart, '00:00');
+  assert.equal(today.office.faceEnrolled, false);
+
+  const noFace = await http('POST', '/attendance/clock-in', { token: staff.token, body: { ...AT_OFFICE, photoBase64: FACE_A } });
+  assert.equal(noFace.status, 400);
+  assert.match(noFace.body.message, /belum didaftarkan/);
+
+  clearOtherFaces(staff.id);
+  const enroll = await http('POST', '/face/me', { token: staff.token, body: { photosBase64: [FACE_A, FACE_A, FACE_A], consentConfirmed: true } });
+  assert.equal(enroll.status, 201, JSON.stringify(enroll.body));
+  const again = await http('POST', '/face/me', { token: staff.token, body: { photosBase64: [FACE_A, FACE_A, FACE_A], consentConfirmed: true } });
+  assert.equal(again.status, 409, 'daftar ulang lewat HR');
+
+  // Staf kantor lain dengan wajah yang sama ditolak
+  const twin = await person(admin, office.id);
+  const dup = await http('POST', '/face/me', { token: twin.token, body: { photosBase64: [FACE_A, FACE_A, FACE_A], consentConfirmed: true } });
+  assert.equal(dup.status, 409, JSON.stringify(dup.body));
+
+  const noLoc = await http('POST', '/attendance/clock-in', { token: staff.token, body: { photoBase64: FACE_A } });
+  assert.equal(noLoc.status, 400);
+  const far = await http('POST', '/attendance/clock-in', { token: staff.token, body: { ...FAR, photoBase64: FACE_A } });
+  assert.equal(far.status, 400);
+  assert.match(far.body.message, /m dari kantor/);
+
+  const cin = await http('POST', '/attendance/clock-in', { token: staff.token, body: { ...AT_OFFICE, photoBase64: FACE_A } });
+  assert.equal(cin.status, 201, JSON.stringify(cin.body));
+  const twice = await http('POST', '/attendance/clock-in', { token: staff.token, body: { ...AT_OFFICE, photoBase64: FACE_A } });
+  assert.equal(twice.status, 400, 'tidak bisa absen masuk dua kali');
+  const cout = await http('POST', '/attendance/clock-out', { token: staff.token, body: { ...AT_OFFICE, photoBase64: FACE_A } });
+  assert.equal(cout.status, 201, JSON.stringify(cout.body));
+
+  const row = sql(`select source||'|'||("clockOutTime" is not null)||'|'||status from "Attendance" where "employeeId"='${staff.id}'`).split('|');
+  assert.equal(row[0], 'MOBILE');
+  assert.equal(row[1], 'true');
+  if (today.office.workday) assert.equal(row[2], 'LATE', 'masuk setelah 00:00 tercatat terlambat');
+
+  // Istirahat tidak ada untuk kantor
+  assert.equal((await http('POST', '/attendance/break/start', { token: staff.token })).status, 410);
+}]);
+
+checks.push(['pengajuan staf kantor: Off ditolak, tanpa kepala cabang langsung ke HR', async ({ admin }) => {
+  const office = await officeOutlet(admin);
+  const staff = await person(admin, office.id);
+  const d = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+  const off = await http('POST', '/requests/general', { token: staff.token, body: { type: 'OFF', startDate: d, endDate: d, reason: 'Uji' } });
+  assert.equal(off.status, 400, JSON.stringify(off.body));
+  const izin = await http('POST', '/requests/general', { token: staff.token, body: { type: 'IZIN', startDate: d, endDate: d, reason: 'Urusan keluarga' } });
+  assert.equal(izin.status, 201, JSON.stringify(izin.body));
+  assert.equal(izin.body.status, 'PENDING_HR');
+}]);
+
+checks.push(['gaji kantor: komponen manual tersimpan saat hitung ulang dan jadi templat bulan berikutnya', async ({ admin }) => {
+  const office = await officeOutlet(admin);
+  const staff = await person(admin, office.id, 'EMPLOYEE', { officeWorkStart: '08:00', officeWorkEnd: '16:00' });
+  const gen = (y, m) => http('POST', '/payroll/generate', { token: admin, body: { outletId: office.id, year: y, month: m } });
+
+  const [py, pm] = month === 1 ? [year - 1, 12] : [year, month - 1];
+  let list = await gen(py, pm);
+  assert.equal(list.status, 201, JSON.stringify(list.body));
+  let row = list.body.rows.find((r) => r.employee.id === staff.id);
+  assert.equal(row.isOffice, true);
+  assert.equal(Number(row.mealAllowance), 0);
+  assert.equal(Number(row.attendanceAllowance), 0);
+  assert.equal(Number(row.officeAbsentDeduction), row.absentDays * 50000);
+  assert.ok(row.absentDays > 0, 'bulan lalu tanpa absen = alpa');
+
+  const manual = { basicSalary: 3000000, tenureAllowance: 200000, transportAllowance: 300000, bonusIncentive: 150000, kasbonDeduction: 100000, adjustmentNote: 'Uji' };
+  const put = await http('PUT', `/payroll/${row.id}/office`, { token: admin, body: manual });
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  row = put.body.rows.find((r) => r.employee.id === staff.id);
+  assert.equal(Number(row.netSalary), Math.max(0, 3550000 - Number(row.officeAbsentDeduction)));
+  assert.equal((await http('PUT', `/payroll/${row.id}/adjustments`, { token: admin, body: {} })).status, 400, 'isian resto tidak berlaku');
+
+  list = await gen(py, pm);
+  row = list.body.rows.find((r) => r.employee.id === staff.id);
+  assert.equal(Number(row.transportAllowance), 300000, 'hitung ulang mempertahankan isian manual');
+  assert.equal(Number(row.kasbonDeduction), 100000);
+
+  const next = await gen(year, month);
+  assert.equal(next.status, 201, JSON.stringify(next.body));
+  const nrow = next.body.rows.find((r) => r.employee.id === staff.id);
+  assert.equal(Number(nrow.basicSalary), 3000000, 'templat dari bulan lalu');
+  assert.equal(Number(nrow.transportAllowance), 300000);
+  assert.equal(Number(nrow.bonusIncentive), 150000);
+
+  const pdf = await fetch(`${process.env.E2E_API}/payroll/${row.id}/slip.pdf`, { headers: { Authorization: `Bearer ${admin}` } });
+  assert.equal(pdf.status, 200);
+  assert.equal(pdf.headers.get('content-type'), 'application/pdf');
+}]);
+
+checks.push(['HR yang juga staf kantor tidak bisa mengurus pengajuan dan gajinya sendiri', async ({ admin }) => {
+  const office = await officeOutlet(admin);
+  const hr = await person(admin, office.id, 'HR_ADMIN');
+  const d = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+  const req = await http('POST', '/requests/general', { token: hr.token, body: { type: 'IZIN', startDate: d, endDate: d, reason: 'Uji' } });
+  assert.equal(req.status, 201, JSON.stringify(req.body));
+  const self = await http('PATCH', `/requests/${req.body.id}/hr-review`, { token: hr.token, body: { action: 'APPROVE' } });
+  assert.equal(self.status, 403, JSON.stringify(self.body));
+
+  const list = await http('POST', '/payroll/generate', { token: hr.token, body: { outletId: office.id, year, month } });
+  assert.equal(list.status, 201, JSON.stringify(list.body));
+  const own = list.body.rows.find((r) => r.employee.id === hr.id);
+  const body = { basicSalary: 9000000, tenureAllowance: 0, transportAllowance: 0, bonusIncentive: 0, kasbonDeduction: 0 };
+  assert.equal((await http('PUT', `/payroll/${own.id}/office`, { token: hr.token, body })).status, 403);
+  assert.equal((await http('DELETE', `/payroll/${own.id}`, { token: hr.token })).status, 403);
+  assert.equal((await http('POST', '/payroll/finalize', { token: hr.token, body: { outletId: office.id, year, month } })).status, 403);
+  // Super Admin boleh
+  assert.equal((await http('PUT', `/payroll/${own.id}/office`, { token: admin, body })).status, 200);
+}]);
+
+// ---------- runner ----------
+const login = await http('POST', '/auth/login', { body: { username: process.env.E2E_ADMIN_USER, password: process.env.E2E_ADMIN_PASS } });
+const ctx = { admin: login.body.accessToken };
+ctx.resto = await createOutlet(ctx.admin);
+let failed = 0;
+for (const [name, fn] of checks) {
+  try {
+    await fn(ctx);
+    console.log(`PASS ${name}`);
+  } catch (e) {
+    failed++;
+    console.log(`FAIL ${name} :: ${String(e.message).split('\n')[0]} ${e.actual !== undefined ? `(actual=${JSON.stringify(e.actual)} expected=${JSON.stringify(e.expected)})` : ''}`);
+  }
+}
+process.exit(failed ? 1 : 0);

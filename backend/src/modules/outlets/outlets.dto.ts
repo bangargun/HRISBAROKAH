@@ -1,6 +1,8 @@
 import { Transform } from 'class-transformer';
+import { OutletKind } from '@prisma/client';
 import {
   IsBoolean,
+  IsEnum,
   IsInt,
   IsLatitude,
   IsLongitude,
@@ -26,6 +28,10 @@ const BSSID = /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/;
 
 /** Isian cabang yang sama untuk tambah dan ubah (lihat form Daftar Cabang). */
 class OutletFieldsDto {
+  @IsEnum(OutletKind, { message: 'Tipe cabang harus Resto atau Kantor' })
+  @IsOptional()
+  kind?: OutletKind;
+
   @Transform(emptyToNull)
   @IsString()
   @MaxLength(60)

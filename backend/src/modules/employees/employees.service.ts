@@ -88,6 +88,8 @@ export const PERSONAL_EXTRA_KEYS = [
   'emergencyName',
   'emergencyRelation',
   'emergencyPhone',
+  'officeWorkStart',
+  'officeWorkEnd',
 ] as const;
 export const pickExtra = (dto: Partial<Record<(typeof PERSONAL_EXTRA_KEYS)[number], unknown>>) =>
   Object.fromEntries(PERSONAL_EXTRA_KEYS.map((k) => [k, dto[k]])) as Prisma.EmployeeProfileUncheckedUpdateInput;

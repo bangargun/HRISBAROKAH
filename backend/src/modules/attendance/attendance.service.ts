@@ -1,7 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BreakRosterService } from '../breaks/break-roster.service';
-import { AttendanceStatus } from '@prisma/client';
+import { AttendanceSource, AttendanceStatus, FaceCheckKind, OutletKind } from '@prisma/client';
+import { FaceEnrollmentService } from '../face/face-enrollment.service';
+import { calculateDistanceInMeters } from '../../common/utils/geofence.util';
+import { OfficeClockDto } from './attendance.dto';
 import { OutletHours, dayTypeFor, holidaysBetween, workWindow } from '../../common/utils/work-hours.util';
 import {
   businessDateString,
@@ -21,7 +24,95 @@ export class AttendanceService {
   constructor(
     private prisma: PrismaService,
     private roster: BreakRosterService,
+    private faceEnrollment: FaceEnrollmentService,
   ) {}
+
+  // ---------- Absen HP staf Kantor ----------
+
+  /** Staf cabang Kantor (aktif) milik akun ini; selain itu absen HP tetap ditutup. */
+  private async officeProfile(userId: string) {
+    const profile = await this.prisma.employeeProfile.findUnique({
+      where: { userId },
+      include: { outlet: true, user: { select: { isActive: true } } },
+    });
+    if (!profile) throw new NotFoundException('Profil karyawan tidak ditemukan');
+    if (profile.outlet.kind !== OutletKind.KANTOR || !profile.user.isActive) {
+      throw new GoneException('Absen hanya lewat tablet cabang');
+    }
+    return profile;
+  }
+
+  /** Hari kerja staf Kantor: Senin-Sabtu dan bukan tanggal merah keagamaan. */
+  async isOfficeWorkday(ymd: string) {
+    if (new Date(`${ymd}T00:00:00Z`).getUTCDay() === 0) return false;
+    const holiday = await this.prisma.publicHoliday.findUnique({ where: { date: toDateOnly(ymd) }, select: { religious: true } });
+    return !holiday?.religious;
+  }
+
+  /** Lokasi HP harus di dalam radius kantor; jarak dikembalikan untuk disimpan. */
+  private assertInsideOffice(outlet: { latitude: number; longitude: number; geofenceRadius: number }, dto: OfficeClockDto) {
+    if (dto.latitude === undefined || dto.longitude === undefined) {
+      throw new BadRequestException('Lokasi HP wajib aktif untuk absen di kantor');
+    }
+    if (!dto.photoBase64) throw new BadRequestException('Foto selfie wajib disertakan');
+    const distanceM = calculateDistanceInMeters(dto.latitude, dto.longitude, outlet.latitude, outlet.longitude);
+    if (distanceM > outlet.geofenceRadius) {
+      throw new BadRequestException(
+        `Anda berada ${Math.round(distanceM)} m dari kantor. Absen hanya bisa dalam radius ${outlet.geofenceRadius} m dari kantor.`,
+      );
+    }
+    return distanceM;
+  }
+
+  async officeClockIn(userId: string, dto: OfficeClockDto) {
+    const profile = await this.officeProfile(userId);
+    const today = this.getTodayDate();
+    const existing = await this.prisma.attendance.findFirst({ where: { employeeId: profile.id, date: today } });
+    if (existing?.clockInTime) throw new BadRequestException('Anda sudah absen masuk hari ini');
+    const distanceM = this.assertInsideOffice(profile.outlet, dto);
+    const { photoUrl, score } = await this.faceEnrollment.verifyForAttendance(profile.id, dto.photoBase64!, FaceCheckKind.CLOCK_IN);
+
+    const now = new Date();
+    const ymd = businessDateString();
+    // Telat hanya dicatat (tanpa denda): menit sesudah jam masuk pribadi pada hari kerja
+    let lateMinutes = 0;
+    if (profile.officeWorkStart && (await this.isOfficeWorkday(ymd))) {
+      lateMinutes = Math.max(0, Math.floor((now.getTime() - businessDateTime(ymd, profile.officeWorkStart).getTime()) / 60_000));
+    }
+    const data = {
+      clockInTime: now,
+      clockInLat: dto.latitude,
+      clockInLng: dto.longitude,
+      clockInPhotoUrl: photoUrl,
+      clockInFaceScore: score,
+      clockInDistanceM: distanceM,
+      lateMinutes,
+      status: lateMinutes > 0 ? AttendanceStatus.LATE : AttendanceStatus.PRESENT,
+      source: AttendanceSource.MOBILE,
+    };
+    if (existing) return this.prisma.attendance.update({ where: { id: existing.id }, data });
+    return this.prisma.attendance.create({ data: { ...data, employeeId: profile.id, outletId: profile.outletId, date: today } });
+  }
+
+  async officeClockOut(userId: string, dto: OfficeClockDto) {
+    const profile = await this.officeProfile(userId);
+    const attendance = await this.prisma.attendance.findFirst({ where: { employeeId: profile.id, date: this.getTodayDate() } });
+    if (!attendance?.clockInTime) throw new BadRequestException('Anda belum absen masuk hari ini');
+    if (attendance.clockOutTime) throw new BadRequestException('Anda sudah absen pulang hari ini');
+    const distanceM = this.assertInsideOffice(profile.outlet, dto);
+    const { photoUrl, score } = await this.faceEnrollment.verifyForAttendance(profile.id, dto.photoBase64!, FaceCheckKind.CLOCK_OUT);
+    return this.prisma.attendance.update({
+      where: { id: attendance.id },
+      data: {
+        clockOutTime: new Date(),
+        clockOutLat: dto.latitude,
+        clockOutLng: dto.longitude,
+        clockOutPhotoUrl: photoUrl,
+        clockOutFaceScore: score,
+        clockOutDistanceM: distanceM,
+      },
+    });
+  }
 
   private getTodayDate(): Date {
     return businessToday();
@@ -104,8 +195,21 @@ export class AttendanceService {
       }),
     ]);
 
+    const office =
+      profile.outlet.kind === OutletKind.KANTOR
+        ? {
+            isOffice: true,
+            workStart: profile.officeWorkStart,
+            workEnd: profile.officeWorkEnd,
+            workday: await this.isOfficeWorkday(ymd),
+            faceEnrolled: (await this.prisma.faceEnrollment.count({ where: { employeeId: profile.id } })) > 0,
+            radiusM: profile.outlet.geofenceRadius,
+          }
+        : { isOffice: false };
+
     return {
       outlet: profile.outlet,
+      office,
       workingOutletName: workingOutlet.name,
       date: today,
       attendance: attendance || null,

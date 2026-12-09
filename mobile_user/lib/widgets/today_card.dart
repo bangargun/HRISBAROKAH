@@ -54,10 +54,40 @@ class TodayCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           const Divider(color: Colors.white12, height: 16),
-          if (schedule != null) ..._rows(att, schedule) else _row(Icons.info_outline, 'Hari ini', 'Data absen belum termuat', null),
+          if (data?['office']?['isOffice'] == true)
+            ..._officeRows(att, data!['office'] as Map<String, dynamic>)
+          else if (schedule != null)
+            ..._rows(att, schedule)
+          else
+            _row(Icons.info_outline, 'Hari ini', 'Data absen belum termuat', null),
         ],
       ),
     );
+  }
+
+  /// Staf kantor: jam masuk/pulang pribadi, libur Minggu & tanggal merah keagamaan, tanpa istirahat.
+  List<Widget> _officeRows(Map<String, dynamic>? att, Map<String, dynamic> o) {
+    final start = o['workStart'] as String?;
+    final end = o['workEnd'] as String?;
+    final workday = o['workday'] == true;
+    final hours = start != null && end != null ? '$start – $end' : 'Jam belum diatur HR';
+    (String, String?, Color?) clockIn;
+    if (att?['clockInTime'] != null) {
+      final late = (att!['lateMinutes'] ?? 0) as int;
+      clockIn = late > 0
+          ? (_hhmm(att['clockInTime']), 'Terlambat $late menit (dicatat)', _amber)
+          : (_hhmm(att['clockInTime']), 'Tepat waktu', _green);
+    } else {
+      clockIn = ('Belum absen', workday && start != null ? 'jam masuk $start' : null, null);
+    }
+    final clockOut = att?['clockOutTime'] != null
+        ? (_hhmm(att!['clockOutTime']), null as String?)
+        : ('Belum', workday && end != null ? 'jam pulang $end' : null);
+    return [
+      _row(Icons.event, 'Jadwal', workday ? hours : 'Libur', workday ? 'Kantor · Senin–Sabtu' : 'Minggu atau tanggal merah keagamaan'),
+      _row(Icons.login, 'Masuk', clockIn.$1, clockIn.$2, color: clockIn.$3),
+      _row(Icons.logout, 'Pulang', clockOut.$1, clockOut.$2),
+    ];
   }
 
   List<Widget> _rows(Map<String, dynamic>? att, Map<String, dynamic> s) {

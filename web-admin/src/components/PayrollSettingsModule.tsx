@@ -30,6 +30,7 @@ interface Settings {
   breakLatePenaltyPerMinute: number;
   breakLateDailyTolerance: number;
   breakLateMonthlyTolerance: number;
+  officeAbsentFine: number;
   updatedAt: string;
 }
 
@@ -84,6 +85,12 @@ const SECTIONS: { title: string; fields: { key: Key; label: string; unit: 'rp' |
       { key: 'fineSickNoLetter', label: 'Sakit di weekend/libur nasional tanpa surat dokter', unit: 'rp' },
       { key: 'fineHalfDay', label: 'Masuk 25–50% jam kerja di weekend/libur nasional', unit: 'rp' },
       { key: 'fineQuarterDay', label: 'Masuk < 25% jam kerja di weekend/libur nasional', unit: 'rp', hint: 'Terbitkan juga SP1 di menu Kedisiplinan' },
+    ],
+  },
+  {
+    title: 'Staf kantor',
+    fields: [
+      { key: 'officeAbsentFine', label: 'Potongan tidak masuk tanpa keterangan, per hari', unit: 'rp', hint: 'Hanya untuk cabang bertipe Kantor; komponen gaji lain diisi manual' },
     ],
   },
 ];

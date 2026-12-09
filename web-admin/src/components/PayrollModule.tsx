@@ -5,7 +5,7 @@ import { Calculator, CheckCircle2, Download, Eye, Loader2, Lock, Pencil, RotateC
 import { apiBlob, apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
-import { AdjustDialog, PayrollRow, PayslipDialog, hasAdjustment, rowTotals, saveBlob } from '@/components/PayrollRowDialogs';
+import { AdjustDialog, OfficeAdjustDialog, PayrollRow, PayslipDialog, hasAdjustment, rowTotals, saveBlob } from '@/components/PayrollRowDialogs';
 
 interface OutletOption {
   id: string;
@@ -112,6 +112,10 @@ export default function PayrollModule() {
 
   const rows = data?.rows ?? [];
   const hasDraft = rows.some((r) => r.status === 'DRAFT');
+  // Gaji sendiri tidak boleh diubah, dikeluarkan, atau difinalkan sendiri (kecuali Super Admin), sama dengan backend
+  const myId = getSessionUser()?.id;
+  const isMine = (r: PayrollRow) => role !== 'SUPER_ADMIN' && Boolean(myId) && r.employee.userId === myId;
+  const ownDraft = rows.some((r) => r.status === 'DRAFT' && isMine(r));
   const finalized = rows.length > 0 && !hasDraft;
   const paid = finalized && rows.every((r) => r.isPaid);
 
@@ -271,7 +275,8 @@ export default function PayrollModule() {
             <button
               type="button"
               onClick={() => setConfirm('finalize')}
-              disabled={busy !== null}
+              disabled={busy !== null || ownDraft}
+              title={ownDraft ? 'Periode ini berisi gaji Anda sendiri; minta admin lain memfinalkannya' : undefined}
               className="btn btn-primary"
             >
               <CheckCircle2 className="h-4 w-4" aria-hidden /> Finalkan
@@ -333,6 +338,74 @@ export default function PayrollModule() {
           <div className="p-10 text-center text-slate-600">
             <p className="font-medium text-slate-800">Gaji periode ini belum dihitung.</p>
             <p className="mt-1">Tekan &quot;Hitung draf&quot; untuk menghitung gaji semua karyawan aktif cabang ini dari data absen, jadwal, pengajuan dan kasbon.</p>
+          </div>
+        ) : rows[0].isOffice ? (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className="table-head">
+                  <th scope="col" className="px-4 py-3">Karyawan</th>
+                  <th scope="col" className="px-3 py-3 text-right">Hadir</th>
+                  <th scope="col" className="px-3 py-3 text-right">Gaji pokok</th>
+                  <th scope="col" className="px-3 py-3 text-right">Tunj. lama bekerja</th>
+                  <th scope="col" className="px-3 py-3 text-right">Tunj. transportasi</th>
+                  <th scope="col" className="px-3 py-3 text-right">Insentif</th>
+                  <th scope="col" className="px-3 py-3 text-right">Kasbon</th>
+                  <th scope="col" className="px-3 py-3 text-right">Tidak masuk</th>
+                  <th scope="col" className="px-4 py-3 text-right">Gaji bersih</th>
+                  <th scope="col" className="px-3 py-3 text-right"><span className="sr-only">Aksi</span></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 tabular-nums">
+                {rows.map((r) => (
+                  <tr key={r.id} className="align-top">
+                    <td className="px-4 py-3">
+                      <p className="font-medium text-slate-900">{r.employee.fullName}</p>
+                      <p className="text-xs text-slate-500">
+                        {r.employee.position.title} · bulan kerja ke-{r.tenureMonths + 1}
+                      </p>
+                    </td>
+                    <td className="px-3 py-3 text-right text-slate-700">
+                      {r.daysPresent}/{r.daysEmployed} hari
+                      {r.lateMinutes > 0 && <p className="text-xs text-slate-500">telat {r.lateMinutes} mnt</p>}
+                    </td>
+                    <td className="px-3 py-3 text-right text-slate-800">{rp(r.basicSalary)}</td>
+                    <td className="px-3 py-3 text-right text-slate-800">{rp(r.tenureAllowance)}</td>
+                    <td className="px-3 py-3 text-right text-slate-800">{rp(r.transportAllowance)}</td>
+                    <td className="px-3 py-3 text-right text-slate-800">{rp(r.bonusIncentive)}</td>
+                    <td className="px-3 py-3 text-right">
+                      <span className={Number(r.kasbonDeduction) ? 'text-rose-700' : 'text-slate-500'}>
+                        {Number(r.kasbonDeduction) ? `−${rp(r.kasbonDeduction)}` : '-'}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3 text-right">
+                      <span className={Number(r.officeAbsentDeduction) ? 'text-rose-700' : 'text-slate-500'}>
+                        {Number(r.officeAbsentDeduction) ? `−${rp(r.officeAbsentDeduction)}` : '-'}
+                      </span>
+                      {r.absentDays > 0 && <p className="text-xs text-slate-500">{r.absentDays} hari</p>}
+                    </td>
+                    <td className="px-4 py-3 text-right font-semibold text-slate-900">{rp(r.netSalary)}</td>
+                    <td className="px-3 py-3">
+                      <div className="flex justify-end gap-1">
+                        <button type="button" onClick={() => setViewing(r)} className="btn btn-ghost h-8 w-8 p-0" title="Lihat slip" aria-label={`Lihat slip ${r.employee.fullName}`}>
+                          <Eye className="h-4 w-4" aria-hidden />
+                        </button>
+                        {r.status === 'DRAFT' && !isMine(r) && (
+                          <>
+                            <button type="button" onClick={() => setEditing(r)} className="btn btn-ghost h-8 w-8 p-0" title="Isi gaji" aria-label={`Isi gaji ${r.employee.fullName}`}>
+                              <Pencil className="h-4 w-4" aria-hidden />
+                            </button>
+                            <button type="button" onClick={() => setRemoving(r)} className="btn btn-ghost h-8 w-8 p-0 text-rose-700" title="Hapus dari periode ini" aria-label={`Hapus ${r.employee.fullName} dari gaji periode ini`}>
+                              <Trash2 className="h-4 w-4" aria-hidden />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -436,7 +509,7 @@ export default function PayrollModule() {
                         <button type="button" onClick={() => setViewing(r)} className="btn btn-ghost h-8 w-8 p-0" title="Lihat slip" aria-label={`Lihat slip ${r.employee.fullName}`}>
                           <Eye className="h-4 w-4" aria-hidden />
                         </button>
-                        {r.status === 'DRAFT' && (
+                        {r.status === 'DRAFT' && !isMine(r) && (
                           <>
                             <button type="button" onClick={() => setEditing(r)} className="btn btn-ghost h-8 w-8 p-0" title="Ubah" aria-label={`Ubah gaji ${r.employee.fullName}`}>
                               <Pencil className="h-4 w-4" aria-hidden />
@@ -486,17 +559,28 @@ export default function PayrollModule() {
       )}
 
       {viewing && data && <PayslipDialog row={viewing} outletName={data.outlet.name} onClose={() => setViewing(null)} />}
-      {editing && (
-        <AdjustDialog<PayrollList>
-          row={editing}
-          onClose={() => setEditing(null)}
-          onSaved={(list) => {
-            setData(list);
-            setNotice({ kind: 'ok', text: `Gaji ${editing.employee.fullName} diperbarui.` });
-            setEditing(null);
-          }}
-        />
-      )}
+      {editing &&
+        (editing.isOffice ? (
+          <OfficeAdjustDialog<PayrollList>
+            row={editing}
+            onClose={() => setEditing(null)}
+            onSaved={(list) => {
+              setData(list);
+              setNotice({ kind: 'ok', text: `Gaji ${editing.employee.fullName} diperbarui.` });
+              setEditing(null);
+            }}
+          />
+        ) : (
+          <AdjustDialog<PayrollList>
+            row={editing}
+            onClose={() => setEditing(null)}
+            onSaved={(list) => {
+              setData(list);
+              setNotice({ kind: 'ok', text: `Gaji ${editing.employee.fullName} diperbarui.` });
+              setEditing(null);
+            }}
+          />
+        ))}
       {removing && (
         <Dialog title={`Hapus ${removing.employee.fullName} dari gaji periode ini?`} onClose={() => setRemoving(null)}>
           <p className="text-slate-600">

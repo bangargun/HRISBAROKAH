@@ -37,6 +37,8 @@ export interface PayrollRules {
   breakLatePenaltyPerMinute: number;
   breakLateDailyTolerance: number;
   breakLateMonthlyTolerance: number;
+  /** Potongan per hari alpa staf Kantor */
+  officeAbsentFine: number;
 }
 
 /**

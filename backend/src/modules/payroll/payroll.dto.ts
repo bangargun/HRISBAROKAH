@@ -46,6 +46,7 @@ export class UpdatePayrollSettingsDto {
   @IsNumber() @Min(0, money) @IsOptional() breakLatePenaltyPerMinute?: number;
   @IsInt() @Min(0) @Max(120) @IsOptional() breakLateDailyTolerance?: number;
   @IsInt() @Min(0) @Max(600) @IsOptional() breakLateMonthlyTolerance?: number;
+  @IsNumber() @Min(0, money) @IsOptional() officeAbsentFine?: number;
 }
 
 export class PayrollYearMonthDto {
@@ -65,6 +66,16 @@ export class PayrollAdjustmentDto {
   @IsOptional() @IsNumber() @Min(0, money) monthlyBonus?: number;
   @IsOptional() @IsNumber() @Min(0, money) dailyBonus?: number;
   @IsOptional() @IsArray() @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => SopFineDto) sopFines?: SopFineDto[];
+  @IsOptional() @IsString() @MaxLength(500) adjustmentNote?: string | null;
+}
+
+/** Isian manual gaji staf Kantor; jadi template periode berikutnya. */
+export class OfficePayrollAdjustmentDto {
+  @IsNumber() @Min(0, money) basicSalary: number;
+  @IsNumber() @Min(0, money) tenureAllowance: number;
+  @IsNumber() @Min(0, money) transportAllowance: number;
+  @IsNumber() @Min(0, money) bonusIncentive: number;
+  @IsNumber() @Min(0, money) kasbonDeduction: number;
   @IsOptional() @IsString() @MaxLength(500) adjustmentNote?: string | null;
 }
 

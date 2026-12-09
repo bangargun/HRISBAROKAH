@@ -9,6 +9,7 @@ interface Holiday {
   id: string;
   date: string;
   name: string;
+  religious: boolean;
 }
 
 // Sama dengan @Roles POST/DELETE /holidays di backend
@@ -23,6 +24,7 @@ export default function HolidayList() {
   const [loading, setLoading] = useState(true);
   const [date, setDate] = useState('');
   const [name, setName] = useState('');
+  const [religious, setReligious] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
@@ -46,16 +48,27 @@ export default function HolidayList() {
     setBusy(true);
     setNotice(null);
     try {
-      await apiFetch('/holidays', { method: 'POST', body: JSON.stringify({ date, name }) });
+      await apiFetch('/holidays', { method: 'POST', body: JSON.stringify({ date, name, religious }) });
       setNotice({ kind: 'ok', text: `${name.trim()} ditambahkan.` });
       setDate('');
       setName('');
+      setReligious(false);
       if (Number(date.slice(0, 4)) !== year) setYear(Number(date.slice(0, 4)));
       else await load();
     } catch (err) {
       setNotice({ kind: 'error', text: (err as Error).message });
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function toggleReligious(h: Holiday) {
+    setNotice(null);
+    try {
+      await apiFetch(`/holidays/${h.id}`, { method: 'PATCH', body: JSON.stringify({ religious: !h.religious }) });
+      await load();
+    } catch (err) {
+      setNotice({ kind: 'error', text: (err as Error).message });
     }
   }
 
@@ -75,7 +88,9 @@ export default function HolidayList() {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
         <div>
           <h2 id="holiday-heading" className="font-semibold text-slate-900">Libur nasional</h2>
-          <p className="text-xs text-slate-500">Tanggal ini memakai jam kerja &quot;Libur nasional&quot; di semua cabang.</p>
+          <p className="text-xs text-slate-500">
+            Tanggal ini memakai jam kerja &quot;Libur nasional&quot; di semua resto. Staf kantor libur hanya pada tanggal yang ditandai keagamaan.
+          </p>
         </div>
         <label className="flex items-center gap-2 text-slate-600">
           Tahun
@@ -96,6 +111,10 @@ export default function HolidayList() {
           <label className="flex flex-1 flex-col gap-1">
             <span className="text-xs font-medium text-slate-600">Nama libur</span>
             <input required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} placeholder="Hari Raya Idulfitri" className="input min-w-[12rem] py-1.5" />
+          </label>
+          <label className="flex items-center gap-2 py-2 text-slate-700">
+            <input type="checkbox" checked={religious} onChange={(e) => setReligious(e.target.checked)} />
+            Keagamaan
           </label>
           <button
             type="submit"
@@ -129,10 +148,18 @@ export default function HolidayList() {
           {rows.map((h) => (
             <li key={h.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
               <div>
-                <p className="text-slate-900">{h.name}</p>
+                <p className="text-slate-900">
+                  {h.name}
+                  {h.religious && <span className="ml-2 rounded-md bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800">Keagamaan · kantor libur</span>}
+                </p>
                 <p className="text-xs text-slate-500">{dateFmt.format(new Date(`${h.date}T00:00:00Z`))}</p>
               </div>
               {canEdit && (
+                <div className="flex items-center gap-2">
+                <label className="flex items-center gap-1.5 text-xs text-slate-600">
+                  <input type="checkbox" checked={h.religious} onChange={() => toggleReligious(h)} aria-label={`${h.name} libur keagamaan`} />
+                  Keagamaan
+                </label>
                 <button
                   type="button"
                   onClick={() => remove(h)}
@@ -141,6 +168,7 @@ export default function HolidayList() {
                 >
                   <Trash2 className="h-4 w-4" aria-hidden />
                 </button>
+                </div>
               )}
             </li>
           ))}

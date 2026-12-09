@@ -26,3 +26,10 @@ export function assertOutletAccess(actor: AuthUser, outletId: string, message: s
     throw new ForbiddenException(message);
   }
 }
+
+/** Tidak boleh mengurus data milik sendiri (pengajuan, baris gaji), kecuali Super Admin. */
+export function assertNotOwn(actor: { id: string; role: UserRole }, ownerUserId: string | null | undefined, message: string) {
+  if (actor.role !== UserRole.SUPER_ADMIN && ownerUserId === actor.id) {
+    throw new ForbiddenException(message);
+  }
+}

@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
-import { CreateHolidayDto } from './holidays.dto';
+import { CreateHolidayDto, UpdateHolidayDto } from './holidays.dto';
 
 @Injectable()
 export class HolidaysService {
@@ -15,7 +15,7 @@ export class HolidaysService {
       where: { date: { gte: toDateOnly(`${year}-01-01`), lte: toDateOnly(`${year}-12-31`) } },
       orderBy: { date: 'asc' },
     });
-    return rows.map((r) => ({ id: r.id, date: r.date.toISOString().slice(0, 10), name: r.name }));
+    return rows.map((r) => ({ id: r.id, date: r.date.toISOString().slice(0, 10), name: r.name, religious: r.religious }));
   }
 
   async create(dto: CreateHolidayDto) {
@@ -24,8 +24,16 @@ export class HolidaysService {
     if (await this.prisma.publicHoliday.findUnique({ where: { date } })) {
       throw new ConflictException(`Tanggal ${dto.date} sudah tercatat sebagai libur nasional`);
     }
-    const row = await this.prisma.publicHoliday.create({ data: { date, name: dto.name } });
-    return { id: row.id, date: dto.date, name: row.name };
+    const row = await this.prisma.publicHoliday.create({ data: { date, name: dto.name, religious: dto.religious ?? false } });
+    return { id: row.id, date: dto.date, name: row.name, religious: row.religious };
+  }
+
+  /** Tandai/lepas tanggal merah keagamaan (staf Kantor libur). */
+  async update(id: string, dto: UpdateHolidayDto) {
+    const row = await this.prisma.publicHoliday.findUnique({ where: { id } });
+    if (!row) throw new NotFoundException('Libur nasional tidak ditemukan');
+    const updated = await this.prisma.publicHoliday.update({ where: { id }, data: { religious: dto.religious } });
+    return { id, date: updated.date.toISOString().slice(0, 10), name: updated.name, religious: updated.religious };
   }
 
   async remove(id: string) {

@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException, ConflictException, ForbiddenException } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
+import { OutletKind, UserRole } from '@prisma/client';
 import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateOutletDto, UpdateOutletDto } from './outlets.dto';
@@ -59,6 +59,7 @@ export class OutletsService {
       throw new ConflictException(`Kode cabang ${dto.code} sudah digunakan`);
     }
 
+    dto = { ...dto, ...this.kindRules(dto.kind) };
     this.assertHours(dto);
     assertBreakWindow({ breakLimitMins: 60, ...dto });
     // Cabang baru belum punya karyawan, jadi Kepala Cabang dipilih setelah karyawannya didaftarkan
@@ -72,6 +73,7 @@ export class OutletsService {
 
   async update(actor: AuthUser, id: string, dto: UpdateOutletDto) {
     const current = await this.getOrThrow(id);
+    dto = { ...dto, ...this.kindRules(dto.kind ?? current.kind) };
     this.assertHours({ ...current, ...dto });
     assertBreakWindow({ ...current, ...dto });
     if (dto.managerId) await this.assertManager(id, dto.managerId);
@@ -85,6 +87,11 @@ export class OutletsService {
       data: dto,
       include: { manager: { select: { id: true, fullName: true } }, _count: { select: { employees: true } } },
     });
+  }
+
+  /** Cabang Kantor tidak memakai giliran istirahat. */
+  private kindRules(kind: OutletKind | undefined) {
+    return kind === OutletKind.KANTOR ? { breakRosterEnabled: false } : {};
   }
 
   async remove(id: string) {

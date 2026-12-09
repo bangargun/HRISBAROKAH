@@ -8,8 +8,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PayrollService } from '../payroll/payroll.service';
 import { CreateKasbonDto, CreateGeneralRequestDto, ApprovalActionDto } from './requests.dto';
-import { Prisma, RequestStatus, RequestType } from '@prisma/client';
-import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
+import { OutletKind, Prisma, RequestStatus, RequestType } from '@prisma/client';
+import { AuthUser, assertNotOwn, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
 import {
   addDays,
   businessDateString,
@@ -132,6 +132,15 @@ export class RequestsService {
       endDate = businessDateTime(endYmd, '00:00');
     }
 
+    const office = await this.prisma.employeeProfile.findUnique({
+      where: { id: profile.id },
+      select: { outlet: { select: { kind: true, managerId: true } } },
+    });
+    const isOffice = office?.outlet.kind === OutletKind.KANTOR;
+    if (isOffice && dto.type === RequestType.OFF) {
+      throw new BadRequestException('Staf kantor libur otomatis setiap Minggu dan tanggal merah keagamaan; tidak perlu mengajukan off.');
+    }
+
     if (dto.type === RequestType.OFF) {
       const earliest = addDays(businessDateString(), OFF_MIN_NOTICE_DAYS);
       if (parseDateParam(dto.startDate.slice(0, 10)) < earliest) {
@@ -158,7 +167,8 @@ export class RequestsService {
       data: {
         employeeId: profile.id,
         type: dto.type,
-        status: RequestStatus.PENDING_STORE_MANAGER,
+        // Kantor tanpa kepala kantor: langsung ke HR
+        status: isOffice && !office?.outlet.managerId ? RequestStatus.PENDING_HR : RequestStatus.PENDING_STORE_MANAGER,
         startDate,
         endDate,
         totalDays,
@@ -217,6 +227,7 @@ export class RequestsService {
     });
 
     if (!request) throw new NotFoundException('Pengajuan tidak ditemukan');
+    assertNotOwn(reviewer, request.employee.userId, 'Anda tidak bisa memproses pengajuan Anda sendiri');
     assertOutletAccess(reviewer, request.employee.outletId, 'Anda hanya bisa memproses pengajuan karyawan di outlet Anda');
     this.requireRejectNote(dto);
 
@@ -231,13 +242,15 @@ export class RequestsService {
     return updated;
   }
 
-  async approveOrRejectByHr(requestId: string, hrUserId: string, dto: ApprovalActionDto) {
+  async approveOrRejectByHr(requestId: string, reviewer: AuthUser, dto: ApprovalActionDto) {
+    const hrUserId = reviewer.id;
     const request = await this.prisma.employeeRequest.findUnique({
       where: { id: requestId },
       include: { employee: true },
     });
 
     if (!request) throw new NotFoundException('Pengajuan tidak ditemukan');
+    assertNotOwn(reviewer, request.employee.userId, 'Anda tidak bisa memproses pengajuan Anda sendiri');
     this.requireRejectNote(dto);
 
     const review = {

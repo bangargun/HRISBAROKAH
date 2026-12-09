@@ -10,6 +10,7 @@ import Dialog from '@/components/Dialog';
 export interface OutletOption {
   id: string;
   name: string;
+  kind?: 'RESTO' | 'KANTOR';
 }
 
 export interface PositionOption {
@@ -42,6 +43,8 @@ export interface EmployeeRecord {
   emergencyName: string | null;
   emergencyRelation: string | null;
   emergencyPhone: string | null;
+  officeWorkStart?: string | null;
+  officeWorkEnd?: string | null;
   photoPath: string | null;
   hasAttendancePin?: boolean;
   user: { id: string; username: string; email: string | null; role: string; isActive: boolean };
@@ -117,6 +120,8 @@ export default function EmployeeDialog({
     emergencyName: employee?.emergencyName ?? '',
     emergencyRelation: employee?.emergencyRelation ?? '',
     emergencyPhone: employee?.emergencyPhone ?? '',
+    officeWorkStart: employee?.officeWorkStart ?? '',
+    officeWorkEnd: employee?.officeWorkEnd ?? '',
     username: '',
     password: '',
   });
@@ -331,6 +336,21 @@ export default function EmployeeDialog({
                   ))}
                 </select>
               </label>
+              {outlets.find((o) => o.id === form.outletId)?.kind === 'KANTOR' && (
+                <div className="grid gap-3 rounded-md bg-sky-50 p-3 sm:col-span-2 sm:grid-cols-2">
+                  <label className="block space-y-1">
+                    <span className="font-medium text-slate-700">Jam masuk kantor</span>
+                    <input type="time" value={form.officeWorkStart} onChange={set('officeWorkStart')} className={field} />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="font-medium text-slate-700">Jam pulang kantor</span>
+                    <input type="time" value={form.officeWorkEnd} onChange={set('officeWorkEnd')} className={field} />
+                  </label>
+                  <p className="text-xs text-slate-600 sm:col-span-2">
+                    Berlaku Senin–Sabtu. Terlambat hanya dicatat (tanpa denda). Staf kantor absen lewat aplikasi HP di lokasi kantor.
+                  </p>
+                </div>
+              )}
               <label className="block space-y-1">
                 <span className="font-medium text-slate-700">Tanggal masuk</span>
                 <input required type="date" value={form.joinDate} onChange={set('joinDate')} className={field} />

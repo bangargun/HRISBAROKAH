@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Lokasi diperiksa saat staf kantor absen, harus berada di kantor.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Kamera dipakai untuk foto selfie saat absen dan foto laporan harian cabang.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

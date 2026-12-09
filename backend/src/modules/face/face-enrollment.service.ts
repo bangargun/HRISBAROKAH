@@ -1,5 +1,5 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { FaceCheckKind, OutletKind, UserRole } from '@prisma/client';
 import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
 import { businessDateString, businessDayRange, parseDateParam } from '../../common/utils/business-date.util';
 import { rm } from 'fs/promises';
@@ -8,6 +8,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import {
   PRIVATE_STORAGE_ROOT,
   decodePhoto,
+  saveAttendancePhoto,
   saveFaceReferencePhoto,
 } from '../../common/utils/attendance-photo.util';
 import { FaceRecognitionService } from './face-recognition.service';
@@ -15,6 +16,11 @@ import { EnrollFaceDto } from './face.dto';
 
 // Peran admin bukan kru lapangan (sama dengan roster tablet)
 const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN];
+
+export interface FaceVerification {
+  photoUrl: string;
+  score: number;
+}
 
 @Injectable()
 export class FaceEnrollmentService {
@@ -62,16 +68,33 @@ export class FaceEnrollmentService {
    * Daftar wajah dari tablet oleh kru sendiri (PIN sudah diperiksa pemanggil): hanya bila belum punya
    * wajah, dan wajahnya tidak boleh sama dengan wajah kru lain yang sudah terdaftar.
    */
-  async enrollSelf(employeeId: string, userId: string, photosBase64: string[]) {
+  async enrollSelf(employeeId: string, userId: string, photosBase64: string[], opts: { includeAdmins?: boolean; reEnrollBy?: string } = {}) {
     if (await this.prisma.faceEnrollment.count({ where: { employeeId } })) {
-      throw new ConflictException('Wajah Anda sudah terdaftar. Untuk mendaftar ulang, minta Kepala Cabang.');
+      throw new ConflictException(`Wajah Anda sudah terdaftar. Untuk mendaftar ulang, minta ${opts.reEnrollBy ?? 'Kepala Cabang'}.`);
     }
     const first = decodePhoto(photosBase64[0]);
-    const match = await this.identify(first.buffer).catch(() => null);
+    const match = await this.identify(first.buffer, opts.includeAdmins).catch(() => null);
     if (match && match.employeeId !== employeeId) {
       throw new ConflictException('Wajah ini mirip wajah kru lain yang sudah terdaftar. Hubungi HR.');
     }
     await this.save(employeeId, photosBase64, userId);
+  }
+
+  /**
+   * Daftar wajah lewat HP oleh staf cabang Kantor sendiri (tidak ada tablet di Kantor): hanya sekali,
+   * tidak boleh mirip wajah karyawan lain (termasuk admin), lalu HR dan kepala kantor diberi tahu.
+   */
+  async enrollOfficeSelf(userId: string, photosBase64: string[]) {
+    const employee = await this.prisma.employeeProfile.findUnique({
+      where: { userId },
+      select: { id: true, fullName: true, outletId: true, outlet: { select: { kind: true } } },
+    });
+    if (!employee) throw new NotFoundException('Profil karyawan tidak ditemukan');
+    if (employee.outlet.kind !== OutletKind.KANTOR) {
+      throw new ForbiddenException('Daftar wajah lewat HP hanya untuk staf kantor. Kru resto mendaftar di tablet cabang.');
+    }
+    await this.enrollSelf(employee.id, userId, photosBase64, { includeAdmins: true, reEnrollBy: 'HR' });
+    return employee;
   }
 
   /** Simpan foto wajah (pengganti data lama) setelah dicek orang yang sama di semua foto. */
@@ -179,7 +202,7 @@ export class FaceEnrollmentService {
    * Cari kru aktif yang wajahnya paling mirip (minimal ambang cocok). Null bila tidak
    * ada wajah, lebih dari satu wajah, atau tidak ada yang cocok.
    */
-  async identify(photo: Buffer): Promise<{ employeeId: string; score: number } | null> {
+  async identify(photo: Buffer, includeAdmins = false): Promise<{ employeeId: string; score: number } | null> {
     let embedding: number[];
     try {
       embedding = await this.face.describe(photo);
@@ -188,7 +211,7 @@ export class FaceEnrollmentService {
     }
     const rows = await this.prisma.faceEnrollment.findMany({
       where: {
-        employee: { user: { isActive: true, role: { notIn: ADMIN_ROLES } } },
+        employee: { user: { isActive: true, ...(includeAdmins ? {} : { role: { notIn: ADMIN_ROLES } }) } },
       },
       select: { employeeId: true, embedding: true },
     });
@@ -202,6 +225,26 @@ export class FaceEnrollmentService {
       }
     }
     return best;
+  }
+
+  /**
+   * Cocokkan selfie absen HP (staf Kantor) dengan wajah terdaftar. Setiap percobaan dicatat di
+   * FaceCheckLog, termasuk yang ditolak, agar HR bisa memeriksa dugaan titip absen.
+   */
+  async verifyForAttendance(employeeId: string, photoBase64: string, kind: FaceCheckKind): Promise<FaceVerification> {
+    const photo = decodePhoto(photoBase64);
+    const { score, enrolled, reason } = await this.scoreAgainst(employeeId, photo.buffer);
+    if (!enrolled) {
+      throw new BadRequestException('Wajah Anda belum didaftarkan. Daftarkan wajah dulu di aplikasi.');
+    }
+    const photoUrl = await saveAttendancePhoto(photo);
+    await this.prisma.faceCheckLog.create({
+      data: { employeeId, kind, score, accepted: reason === null, reason, photoUrl },
+    });
+    if (reason !== null) {
+      throw new BadRequestException(`Absen ditolak: ${reason}.`);
+    }
+    return { photoUrl, score: score! };
   }
 
   async getCheckLogs(actor: AuthUser, outletId?: string, dateStr?: string, onlyRejected?: boolean) {

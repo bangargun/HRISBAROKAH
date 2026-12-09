@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import 'face_camera_screen.dart';
 import '../services/api_service.dart';
 import 'kasbon_screen.dart';
 import 'requests_screen.dart';
@@ -113,6 +115,135 @@ class _HomeScreenState extends State<HomeScreen> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  bool _officeBusy = false;
+
+  void _snack(String text, {bool error = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text), backgroundColor: error ? Colors.red : Colors.green),
+    );
+  }
+
+  /// Lokasi wajib untuk absen kantor; pesan jelas bila GPS mati atau izin ditolak.
+  Future<Position> _officePosition() async {
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      throw Exception('Nyalakan lokasi (GPS) HP Anda untuk absen di kantor');
+    }
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
+    if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
+      throw Exception('Izinkan aplikasi membaca lokasi untuk absen di kantor');
+    }
+    return Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high).timeout(const Duration(seconds: 15));
+  }
+
+  Future<void> _officeClock(bool clockIn) async {
+    setState(() => _officeBusy = true);
+    try {
+      final pos = await _officePosition();
+      if (!mounted) return;
+      final photo = await FaceCameraScreen.capture(context, title: clockIn ? 'Selfie absen masuk' : 'Selfie absen pulang');
+      if (photo == null) return;
+      await ApiService.officeClock(clockIn: clockIn, lat: pos.latitude, lng: pos.longitude, photoBase64: photo);
+      _snack(clockIn ? 'Absen masuk tercatat' : 'Absen pulang tercatat. Terima kasih!');
+      await _loadTodayAttendance();
+    } catch (e) {
+      _snack(e.toString().replaceAll('Exception: ', ''), error: true);
+    } finally {
+      if (mounted) setState(() => _officeBusy = false);
+    }
+  }
+
+  /// Daftar wajah sendiri (sekali). Ganti wajah setelahnya lewat HR.
+  Future<void> _enrollMyFace() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Daftarkan wajah Anda'),
+        content: const Text(
+          'Wajah Anda hanya dipakai untuk absen kantor dan dihapus saat berhenti bekerja. '
+          'Ambil 3 foto: hadap kamera lalu berkedip di setiap foto. Pendaftaran hanya sekali; '
+          'untuk mengganti wajah hubungi HR.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Saya setuju, mulai foto')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final photos = <String>[];
+    for (var i = 1; i <= 3; i++) {
+      final photo = await FaceCameraScreen.capture(context, title: 'Foto wajah $i dari 3');
+      if (photo == null || !mounted) return;
+      photos.add(photo);
+    }
+    setState(() => _officeBusy = true);
+    try {
+      await ApiService.enrollMyFace(photos);
+      _snack('Wajah terdaftar. Sekarang Anda bisa absen.');
+      await _loadTodayAttendance();
+    } catch (e) {
+      _snack(e.toString().replaceAll('Exception: ', ''), error: true);
+    } finally {
+      if (mounted) setState(() => _officeBusy = false);
+    }
+  }
+
+  Widget _officeActions(Map<String, dynamic> office) {
+    final att = _attendanceData?['attendance'] as Map<String, dynamic>?;
+    final hasIn = att?['clockInTime'] != null;
+    final hasOut = att?['clockOutTime'] != null;
+    if (office['faceEnrolled'] != true) {
+      return Card(
+        child: ListTile(
+          leading: const Icon(Icons.face_retouching_natural),
+          title: const Text('Daftarkan wajah dulu'),
+          subtitle: const Text('Absen kantor memakai selfie yang dicocokkan dengan wajah Anda.'),
+          trailing: _officeBusy ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
+          onTap: _officeBusy ? null : _enrollMyFace,
+        ),
+      );
+    }
+    final style = ElevatedButton.styleFrom(
+      foregroundColor: Colors.white,
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: ElevatedButton.icon(
+                icon: const Icon(Icons.login),
+                label: const Text('Absen masuk'),
+                style: style.copyWith(backgroundColor: const WidgetStatePropertyAll(Colors.teal)),
+                onPressed: hasIn || _officeBusy ? null : () => _officeClock(true),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: ElevatedButton.icon(
+                icon: const Icon(Icons.logout),
+                label: const Text('Absen pulang'),
+                style: style.copyWith(backgroundColor: const WidgetStatePropertyAll(Colors.deepOrange)),
+                onPressed: !hasIn || hasOut || _officeBusy ? null : () => _officeClock(false),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          _officeBusy ? 'Memproses…' : 'Absen hanya bisa di kantor (radius ${office['radiusM'] ?? 50} m) dengan selfie.',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 12, color: Colors.black54),
+        ),
+      ],
+    );
   }
 
   Widget _tabletNotice(String outletName) {
@@ -266,7 +397,10 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           const SizedBox(height: 8),
 
-                          _tabletNotice(outletName),
+                          if (_attendanceData?['office']?['isOffice'] == true)
+                            _officeActions(_attendanceData!['office'] as Map<String, dynamic>)
+                          else
+                            _tabletNotice(outletName),
                           const SizedBox(height: 12),
                           const PrayerCard(),
                           const SizedBox(height: 20),
@@ -291,7 +425,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 icon: Icons.event_note_rounded,
                                 title: 'Cuti & Izin',
                                 color: Colors.blue,
-                                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RequestsScreen())),
+                                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RequestsScreen(isOffice: _attendanceData?['office']?['isOffice'] == true))),
                               ),
                               _quickMenuCard(
                                 icon: Icons.receipt_long_rounded,

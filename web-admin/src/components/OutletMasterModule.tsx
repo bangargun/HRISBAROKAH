@@ -41,6 +41,7 @@ interface Outlet {
   breakWindowStart: string | null;
   breakWindowEnd: string | null;
   breakRosterEnabled: boolean;
+  kind: 'RESTO' | 'KANTOR';
   payrollCutoffDay: number;
   paydayDay: number;
   isActive: boolean;
@@ -49,7 +50,7 @@ interface Outlet {
 
 /** Isian form, urutannya sama dengan kolom di tabel. */
 type OutletForm = { id?: string } & Record<
-  | 'code' | 'name' | 'brand' | 'city' | 'address' | 'managerId'
+  | 'code' | 'name' | 'kind' | 'brand' | 'city' | 'address' | 'managerId'
   | 'weekdayWorkStart' | 'weekdayWorkEnd' | 'weekendWorkStart' | 'weekendWorkEnd' | 'holidayWorkStart' | 'holidayWorkEnd'
   | 'weekdayOpen' | 'weekdayClose' | 'weekendOpen' | 'weekendClose' | 'holidayOpen' | 'holidayClose'
   | 'breakLimitMins' | 'breakWindowStart' | 'breakWindowEnd' | 'breakRosterEnabled' | 'latitude' | 'longitude' | 'geofenceRadius' | 'wifiBssid' | 'payrollCutoffDay' | 'paydayDay',
@@ -80,7 +81,7 @@ const DAYS: { key: DayKey; label: string }[] = [
 const BRANDS = ['Ayam Pecak 2001 Seafood', 'Ayam Bakar Surabaya', 'Pecel Lele Pak Haji'];
 
 const EMPTY_FORM: OutletForm = {
-  code: '', name: '', brand: '', city: '', address: '', managerId: '',
+  code: '', name: '', kind: 'RESTO', brand: '', city: '', address: '', managerId: '',
   weekdayWorkStart: '09:00', weekdayWorkEnd: '22:00',
   weekendWorkStart: '09:00', weekendWorkEnd: '23:00',
   holidayWorkStart: '09:00', holidayWorkEnd: '23:00',
@@ -94,7 +95,7 @@ const EMPTY_FORM: OutletForm = {
 function toForm(o: Outlet): OutletForm {
   const s = (v: string | number | null) => (v === null ? '' : String(v));
   return {
-    id: o.id, code: o.code, name: o.name, brand: s(o.brand), city: s(o.city), address: o.address, managerId: s(o.managerId),
+    id: o.id, code: o.code, name: o.name, kind: o.kind, brand: s(o.brand), city: s(o.city), address: o.address, managerId: s(o.managerId),
     weekdayWorkStart: o.weekdayWorkStart, weekdayWorkEnd: o.weekdayWorkEnd,
     weekendWorkStart: o.weekendWorkStart, weekendWorkEnd: o.weekendWorkEnd,
     holidayWorkStart: o.holidayWorkStart, holidayWorkEnd: o.holidayWorkEnd,
@@ -263,7 +264,10 @@ export default function OutletMasterModule() {
                 {outlets.map((o) => (
                   <tr key={o.id} className={o.isActive ? '' : 'bg-slate-50/60 text-slate-500'}>
                     <td className="px-4 py-3">
-                      <p className="font-medium text-slate-900">{o.name}</p>
+                      <p className="font-medium text-slate-900">
+                        {o.name}
+                        {o.kind === 'KANTOR' && <span className="ml-2 rounded-md bg-sky-50 px-1.5 py-0.5 text-xs font-medium text-sky-800">Kantor</span>}
+                      </p>
                       {o.brand && <p className="text-xs text-slate-600">{o.brand}</p>}
                       <p className="font-mono text-xs text-slate-500">{o.code}</p>
                     </td>
@@ -282,6 +286,12 @@ export default function OutletMasterModule() {
                     </td>
                     <td className="px-4 py-3 text-slate-700">{o.manager?.fullName ?? <span className="text-slate-400">Belum dipilih</span>}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-slate-700">
+                      {o.kind === 'KANTOR' ? (
+                        <>
+                          <p>Jam masuk/pulang per karyawan</p>
+                          <p className="text-slate-500">Senin–Sabtu · absen lewat HP</p>
+                        </>
+                      ) : (<>
                       {DAYS.map((d) => {
                         const open = o[`${d.key}Open`];
                         const close = o[`${d.key}Close`];
@@ -298,6 +308,7 @@ export default function OutletMasterModule() {
                         {o.breakWindowStart && o.breakWindowEnd && <> · {o.breakWindowStart}–{o.breakWindowEnd}</>}
                         {o.breakRosterEnabled && <> · giliran otomatis</>}
                       </p>
+                      </>)}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
                       <p>Tutup buku {dayOfMonth(o.payrollCutoffDay)}</p>
@@ -316,7 +327,7 @@ export default function OutletMasterModule() {
                     {(canEdit || canRoster) && (
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-1.5">
-                          {canRoster && (
+                          {canRoster && o.kind !== 'KANTOR' && (
                             <button type="button" onClick={() => setRosterOf(o)} className="btn btn-sm btn-secondary">
                               <Coffee className="h-3.5 w-3.5" aria-hidden /> Istirahat
                             </button>
@@ -409,6 +420,7 @@ function OutletFormDialog({
   const [saving, setSaving] = useState(false);
   const [managers, setManagers] = useState<ManagerOption[]>([]);
   const isEdit = Boolean(initial.id);
+  const isOffice = data.kind === 'KANTOR';
   // Pasang dan cabut tablet hanya untuk HR dan Super Admin (sama dengan backend devices.controller.ts)
   const canManageDevices = STATUS_CHANGERS.includes(getSessionUser()?.role ?? '');
   const set = (key: keyof OutletForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
@@ -448,6 +460,19 @@ function OutletFormDialog({
               <label className="block space-y-1 sm:col-span-2">
                 <span className="font-medium text-slate-700">Nama cabang</span>
                 <input required maxLength={100} value={data.name} onChange={set('name')} className={field} />
+              </label>
+              <label className="block space-y-1 sm:col-span-2">
+                <span className="font-medium text-slate-700">Tipe cabang</span>
+                <select value={data.kind} onChange={set('kind')} className={field}>
+                  <option value="RESTO">Resto: kru absen di tablet, aturan resto</option>
+                  <option value="KANTOR">Kantor: staf absen lewat HP, jam per orang, gaji diisi manual</option>
+                </select>
+                {isOffice && (
+                  <span className="block text-xs text-slate-500">
+                    Staf kantor absen lewat HP di dalam radius lokasi di bawah, dengan selfie. Libur setiap Minggu dan tanggal merah keagamaan;
+                    tidak ada denda telat, istirahat, atau tunjangan kehadiran. Jam masuk/pulang diatur di data masing-masing karyawan.
+                  </span>
+                )}
               </label>
               <label className="block space-y-1">
                 <span className="font-medium text-slate-700">Merek usaha</span>
@@ -532,6 +557,7 @@ function OutletFormDialog({
             )}
           </div>
 
+          {!isOffice && (<>
           <div className={section}>
             <p className={heading}>Jam kerja kru dan jam buka tamu</p>
             <div className="overflow-x-auto">
@@ -617,6 +643,7 @@ function OutletFormDialog({
           </div>
 
           {isEdit && canManageDevices && initial.id && <OutletDevicesPanel outletId={initial.id} canManage />}
+          </>)}
 
           <div className={section}>
             <p className={heading}>Gaji</p>

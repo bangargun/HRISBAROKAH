@@ -39,6 +39,7 @@ dependencies:
   intl: ^0.19.0
   google_mlkit_face_detection: ^0.15.1
   camera: ^0.12.2
+  geolocator: ^11.0.0
   image_picker: ^1.2.4
   url_launcher: ^6.3.3
   # Bunyi alarm sholat di versi web (PWA) lewat Web Audio
