@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit, RequestMethod } from '@nestjs/common';
+import { BadRequestException, Injectable, OnModuleInit, RequestMethod } from '@nestjs/common';
 import { DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
 import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { UserRole } from '@prisma/client';
@@ -6,6 +6,8 @@ import { ROLES_KEY } from '../../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { DeviceAuthGuard } from '../kiosk/device-auth.guard';
+import { PrismaService } from '../../prisma/prisma.service';
+import { LOCKED_MODULES, roleAccess } from '../../common/guards/role-access.store';
 
 /** Siapa yang boleh memanggil satu aksi: tablet cabang, publik, semua akun login, atau peran tertentu. */
 export type AccessRule =
@@ -41,9 +43,10 @@ export class AccessMatrixService implements OnModuleInit {
     private readonly discovery: DiscoveryService,
     private readonly scanner: MetadataScanner,
     private readonly reflector: Reflector,
+    private readonly prisma: PrismaService,
   ) {}
 
-  onModuleInit() {
+  async onModuleInit() {
     const byKey = new Map<string, AccessAction[]>();
     for (const wrapper of this.discovery.getControllers()) {
       const { instance, metatype } = wrapper;
@@ -74,10 +77,46 @@ export class AccessMatrixService implements OnModuleInit {
     this.modules = [...byKey.entries()]
       .map(([key, actions]) => ({ key, actions: actions.sort((a, b) => a.path.localeCompare(b.path)) }))
       .sort((a, b) => a.key.localeCompare(b.key));
+    await this.reload();
   }
 
+  private overrides: { role: UserRole; module: string; write: boolean; allowed: boolean }[] = [];
+
+  private async reload() {
+    this.overrides = await this.prisma.roleAccessOverride.findMany({ select: { role: true, module: true, write: true, allowed: true } });
+    roleAccess.replaceAll(this.overrides);
+  }
+
+  /** Aturan bawaan dari kode (modules) beserta pengaturan Super Admin yang menimpanya (overrides). */
   matrix() {
-    return { roles: Object.values(UserRole), modules: this.modules };
+    return { roles: Object.values(UserRole), modules: this.modules, overrides: this.overrides, locked: [...LOCKED_MODULES] };
+  }
+
+  /** Ganti seluruh pengaturan akses satu peran. Hanya fitur dan jenis aksi yang memakai aturan peran. */
+  async setRoleAccess(role: UserRole, items: { module: string; write: boolean; allowed: boolean }[], actorId: string) {
+    if (role === UserRole.SUPER_ADMIN || role === UserRole.EMPLOYEE) {
+      throw new BadRequestException('Akses Super Admin dan Kru (HP) tidak bisa diatur');
+    }
+    for (const i of items) {
+      const mod = this.modules.find((m) => m.key === i.module);
+      if (!mod || LOCKED_MODULES.has(i.module) || !mod.actions.some((a) => a.write === i.write && a.rule.kind === 'ROLES')) {
+        throw new BadRequestException(`Fitur ${i.module} tidak bisa diatur`);
+      }
+    }
+    await this.prisma.$transaction([
+      this.prisma.roleAccessOverride.deleteMany({ where: { role } }),
+      this.prisma.roleAccessOverride.createMany({
+        data: items.map((i) => ({ role, module: i.module, write: i.write, allowed: i.allowed, updatedById: actorId })),
+        skipDuplicates: true,
+      }),
+    ]);
+    await this.reload();
+    return this.matrix();
+  }
+
+  /** Fitur yang tidak boleh dilihat peran ini menurut pengaturan Super Admin (untuk menyembunyikan menu). */
+  hiddenFor(role: UserRole) {
+    return this.overrides.filter((o) => o.role === role && !o.write && !o.allowed).map((o) => o.module);
   }
 }
 

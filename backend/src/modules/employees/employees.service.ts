@@ -554,6 +554,15 @@ export class EmployeesService {
     });
   }
 
+  /** Ganti peran saja (Hak Akses → Penugasan Peran), dengan aturan yang sama seperti Ubah karyawan. */
+  async setRole(actor: AuthUser, id: string, role: UserRole) {
+    const employee = await this.getOrThrow(id);
+    if (role === employee.user.role) return employee;
+    if (employee.userId === actor.id) throw new ForbiddenException('Anda tidak bisa mengubah peran akun Anda sendiri');
+    this.assertCanManageAdmin(actor, employee.user.role, role);
+    return this.prisma.$transaction((tx) => this.writeUpdate(tx, employee, {}, { role }));
+  }
+
   /** Aktifkan atau nonaktifkan akun. Akun nonaktif tidak bisa login dan tidak masuk hitungan gaji. */
   async setActive(actor: AuthUser, id: string, isActive: boolean) {
     const employee = await this.getOrThrow(id);

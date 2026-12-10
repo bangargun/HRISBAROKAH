@@ -1,4 +1,6 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseEnumPipe, Put, UseGuards } from '@nestjs/common';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { SetRoleAccessDto } from './access.dto';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -21,6 +23,20 @@ export class AccessController {
     return this.matrixService.matrix();
   }
 
+  /** Super Admin mengatur akses satu peran (Lihat / Ubah per fitur). */
+  @Roles(UserRole.SUPER_ADMIN)
+  @Put('roles/:role')
+  setRole(@Param('role', new ParseEnumPipe(UserRole)) role: UserRole, @Body() dto: SetRoleAccessDto, @CurrentUser('id') actorId: string) {
+    return this.matrixService.setRoleAccess(role, dto.items, actorId);
+  }
+
+  /** Semua akun login: fitur yang disembunyikan untuk perannya (menu web admin). */
+  @Roles()
+  @Get('me')
+  me(@CurrentUser('role') role: UserRole) {
+    return { hidden: this.matrixService.hiddenFor(role) };
+  }
+
   @Get('role-holders')
   async roleHolders() {
     const users = await this.prisma.user.findMany({
@@ -29,7 +45,7 @@ export class AccessController {
         id: true,
         username: true,
         role: true,
-        profile: { select: { fullName: true, outlet: { select: { name: true } }, position: { select: { title: true } } } },
+        profile: { select: { id: true, fullName: true, outlet: { select: { name: true } }, position: { select: { title: true } } } },
       },
       orderBy: { username: 'asc' },
     });
@@ -40,6 +56,7 @@ export class AccessController {
         .map((u) => ({
           id: u.id,
           username: u.username,
+          employeeId: u.profile?.id ?? null,
           fullName: u.profile?.fullName ?? null,
           outletName: u.profile?.outlet?.name ?? null,
           positionTitle: u.profile?.position?.title ?? null,

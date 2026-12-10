@@ -95,3 +95,22 @@ export const LIMITED_MENUS: Record<string, { menu: string; subTabs: string[] }> 
   ASST_SPV_PRODUCTION: { menu: 'performance', subTabs: ['spv-inspections'] },
   ASST_SPV_SERVICE: { menu: 'performance', subTabs: ['spv-inspections'] },
 };
+
+/**
+ * Fitur server (kunci Matriks Peran) di balik tiap menu. Menu disembunyikan bila Super Admin
+ * mencabut akses Lihat semua fitur di baliknya. Menu yang tidak tercantum selalu tampil.
+ */
+export const MENU_MODULES: Record<string, string[]> = {
+  requests: ['requests'],
+  employees: ['employees'],
+  outlets: ['outlets'],
+  'legal-docs': ['legal-docs'],
+  attendance: ['attendance', 'schedules'],
+  sanctions: ['sanctions'],
+  sops: ['sop'],
+  payroll: ['payroll'],
+  performance: ['kpi', 'inspections', 'survey360'],
+  development: ['training'],
+  coaching: ['coaching'],
+  'kru-portal': ['announcements', 'knowledge'],
+};

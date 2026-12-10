@@ -5,8 +5,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { LogOut, Menu, X } from 'lucide-react';
 import { clearSession, getSessionUser, type SessionUser } from '@/lib/auth';
-import { LIMITED_MENUS, NAV_GROUPS, ROLE_LABEL, type NavItem } from '@/lib/navigation';
+import { LIMITED_MENUS, MENU_MODULES, NAV_GROUPS, ROLE_LABEL, type NavItem } from '@/lib/navigation';
 import AccountDialog from '@/components/AccountDialog';
+import { apiFetch } from '@/lib/api';
 
 interface Props {
   /** Id menu yang sedang aktif (lihat NAV_GROUPS). */
@@ -43,6 +44,12 @@ export default function AppShell({ activeId, onSelect, title, counts, headerActi
   const [accountOpen, setAccountOpen] = useState(false);
 
   useEffect(() => setUser(getSessionUser()), []);
+  // Fitur yang dicabut Super Admin untuk peran ini (Hak Akses → Matriks Peran)
+  const [hidden, setHidden] = useState<string[]>([]);
+  useEffect(() => {
+    if (!user || user.role === 'SUPER_ADMIN') return;
+    apiFetch<{ hidden: string[] }>('/access/me').then((r) => setHidden(r.hidden)).catch(() => setHidden([]));
+  }, [user]);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -139,7 +146,9 @@ export default function AppShell({ activeId, onSelect, title, counts, headerActi
         <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
           {NAV_GROUPS.map((group) => {
             const only = user ? LIMITED_MENUS[user.role] : undefined;
-            const items = only ? group.items.filter((i) => i.id === only.menu) : group.items;
+            const items = (only ? group.items.filter((i) => i.id === only.menu) : group.items).filter(
+              (i) => !MENU_MODULES[i.id]?.every((m) => hidden.includes(m)),
+            );
             if (!items.length) return null;
             return (
               <div key={group.label}>

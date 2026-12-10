@@ -1633,3 +1633,17 @@ model InboxRead {
 
   @@id([messageId, userId])
 }
+
+/// Pengecualian hak akses per peran yang diatur Super Admin di Matriks Peran.
+/// Tanpa baris = aturan bawaan di kode (@Roles). write=false: Lihat (GET); write=true: Ubah (POST/PUT/PATCH/DELETE).
+model RoleAccessOverride {
+  id          String   @id @default(uuid())
+  role        UserRole
+  module      String
+  write       Boolean
+  allowed     Boolean
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+
+  @@unique([role, module, write])
+}
