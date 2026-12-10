@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { CorrectionStatus, CorrectionType, PayrollStatus, Prisma } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
+import { AuthUser, assertOutletAccess, scopedOutletId, type OutletFilter } from '../../common/utils/outlet-scope.util';
 import { businessDateTime, businessToday, monthDateRange, parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
 import { AttendanceService } from './attendance.service';
 import { CreateCorrectionDto, DecideCorrectionDto } from './corrections.dto';
@@ -25,7 +25,7 @@ export class CorrectionsService {
   ) {}
 
   /** Koreksi per bulan (default bulan ini), terbaru dulu, dengan urutan ke-N koreksi karyawan di bulan itu. */
-  async list(actor: AuthUser, month?: string, outletId?: string) {
+  async list(actor: AuthUser, month?: string, outletId?: OutletFilter) {
     outletId = scopedOutletId(actor, outletId);
     const [year, mon] = (month ?? businessToday().toISOString().slice(0, 7)).split('-').map(Number);
     if (!year || !mon || mon < 1 || mon > 12) throw new BadRequestException('Bulan harus berformat YYYY-MM');
@@ -84,6 +84,7 @@ export class CorrectionsService {
       include: { employee: { include: { outlet: true } } },
     });
     if (!correction) throw new NotFoundException('Koreksi tidak ditemukan');
+    assertOutletAccess(actor, correction.employee.outletId, 'Anda tidak punya izin untuk cabang karyawan ini');
     if (correction.status !== CorrectionStatus.PENDING) {
       throw new ConflictException('Koreksi ini sudah diputuskan');
     }

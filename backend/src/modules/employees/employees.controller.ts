@@ -1,6 +1,6 @@
 import { Controller, Get, Post, Put, Patch, Body, Param, ParseEnumPipe, Query, UseGuards } from '@nestjs/common';
 import { EmployeesService } from './employees.service';
-import { CreateEmployeeDto, ImportEmployeesDto, ResetPasswordDto, SetActiveDto, SetAttendancePinDto, UpdateEmployeeDto } from './employees.dto';
+import { CreateEmployeeDto, ImportEmployeesDto, ResetPasswordDto, SetActiveDto, SetAttendancePinDto, SetOutletScopeDto, UpdateEmployeeDto } from './employees.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -60,6 +60,12 @@ export class EmployeesController {
   @Patch(':id/role')
   setRole(@CurrentUser() user, @Param('id') id: string, @Body('role', new ParseEnumPipe(UserRole)) role: UserRole) {
     return this.employeesService.setRole(user, id, role);
+  }
+
+  @Roles(UserRole.SUPER_ADMIN)
+  @Put(':id/outlet-scope')
+  setOutletScope(@Param('id') id: string, @Body() dto: SetOutletScopeDto) {
+    return this.employeesService.setOutletScope(id, dto.outletIds);
   }
 
   // Karyawan lupa password: HR membuat password sementara; sesi lama karyawan itu keluar

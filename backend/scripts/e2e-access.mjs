@@ -74,6 +74,40 @@ checks.push(['ubah peran dari Penugasan Peran: HR boleh antar peran non-admin, p
   assert.ok(fin.users.some((u) => u.employeeId === crew.id));
 }]);
 
+checks.push(['admin dibatasi ke satu cabang hanya melihat dan mengurus cabang itu', async ({ admin }) => {
+  const a = await createOutlet(admin, `SA${Date.now().toString(36).toUpperCase()}`);
+  const b = await createOutlet(admin, `SB${Date.now().toString(36).toUpperCase()}`);
+  const hr = await person(admin, a.id, 'HR_ADMIN');
+  const inA = await person(admin, a.id, 'EMPLOYEE');
+  const inB = await person(admin, b.id, 'EMPLOYEE');
+  const scope = (token, outletIds) => http('PUT', `/employees/${hr.id}/outlet-scope`, { token, body: { outletIds } });
+  assert.equal((await scope(hr.token, [a.id])).status, 403, 'HR tidak bisa mengatur cabangnya sendiri');
+  assert.equal((await scope(admin, ['00000000-0000-4000-8000-000000000000'])).status, 400);
+  assert.equal((await scope(admin, [a.id])).status, 200);
+
+  const list = await http('GET', '/employees', { token: hr.token });
+  assert.equal(list.status, 200);
+  assert.ok(list.body.some((e) => e.id === inA.id));
+  assert.ok(!list.body.some((e) => e.id === inB.id), 'karyawan cabang lain tidak terlihat');
+  assert.equal((await http('GET', `/employees?outletId=${b.id}`, { token: hr.token })).status, 403);
+  assert.equal((await http('GET', `/employees/${inB.id}`, { token: hr.token })).status, 403);
+  assert.equal((await http('GET', `/employees/${inA.id}`, { token: hr.token })).status, 200);
+  assert.equal((await http('PATCH', `/employees/${inB.id}/role`, { token: hr.token, body: { role: 'STORE_MANAGER' } })).status, 403);
+  const outlets = await http('GET', '/outlets', { token: hr.token });
+  assert.deepEqual(outlets.body.map((o) => o.id), [a.id]);
+  assert.equal((await http('GET', `/outlets/${b.id}`, { token: hr.token })).status, 403);
+  assert.equal((await http('POST', '/outlets', { token: hr.token, body: { code: 'X', name: 'X' } })).status, 403);
+  const jkt = new Date(Date.now() + 7 * 3_600_000);
+  const period = `year=${jkt.getUTCFullYear()}&month=${jkt.getUTCMonth() + 1}`;
+  assert.equal((await http('GET', `/payroll?outletId=${b.id}&${period}`, { token: hr.token })).status, 403);
+  const ov = await http('GET', `/payroll/overview?${period}`, { token: hr.token });
+  assert.equal(ov.status, 200, JSON.stringify(ov.body));
+  assert.ok(!JSON.stringify(ov.body).includes(b.id), 'ringkasan gaji tanpa cabang lain');
+
+  assert.equal((await scope(admin, [])).status, 200);
+  assert.equal((await http('GET', `/employees?outletId=${b.id}`, { token: hr.token })).status, 200);
+}]);
+
 // ---------- runner ----------
 const login = await http('POST', '/auth/login', { body: { username: process.env.E2E_ADMIN_USER, password: process.env.E2E_ADMIN_PASS } });
 const ctx = { admin: login.body.accessToken };

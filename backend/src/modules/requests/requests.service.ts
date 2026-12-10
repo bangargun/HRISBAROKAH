@@ -9,7 +9,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { PayrollService } from '../payroll/payroll.service';
 import { CreateKasbonDto, CreateGeneralRequestDto, ApprovalActionDto } from './requests.dto';
 import { OutletKind, Prisma, RequestStatus, RequestType } from '@prisma/client';
-import { AuthUser, assertNotOwn, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
+import { AuthUser, assertNotOwn, assertOutletAccess, scopedOutletId, type OutletFilter } from '../../common/utils/outlet-scope.util';
 import {
   addDays,
   businessDateString,
@@ -195,7 +195,7 @@ export class RequestsService {
 
   async getAdminRequests(
     actor: AuthUser,
-    outletId?: string,
+    outletId?: OutletFilter,
     status?: RequestStatus,
     type?: RequestType,
   ) {

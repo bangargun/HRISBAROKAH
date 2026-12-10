@@ -6,7 +6,7 @@ import { randomInt } from 'crypto';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { EmploymentStatus, Prisma, UserRole } from '@prisma/client';
-import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
+import { AuthUser, assertOutletAccess, scopedOutletId, type OutletFilter } from '../../common/utils/outlet-scope.util';
 import { parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
 
 const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN];
@@ -104,7 +104,7 @@ export function randomPassword() {
 export class EmployeesService {
   constructor(private prisma: PrismaService) {}
 
-  async findAll(actor: AuthUser, outletId?: string, departmentId?: string) {
+  async findAll(actor: AuthUser, outletId?: OutletFilter, departmentId?: string) {
     outletId = scopedOutletId(actor, outletId);
     return this.prisma.employeeProfile.findMany({
       where: {
@@ -475,6 +475,7 @@ export class EmployeesService {
 
   async update(actor: AuthUser, id: string, dto: UpdateEmployeeDto) {
     const employee = await this.getOrThrow(id);
+    assertOutletAccess(actor, employee.outletId, 'Anda tidak punya izin untuk cabang karyawan ini');
     const roleChanges = dto.role !== undefined && dto.role !== employee.user.role;
     if (roleChanges) {
       if (employee.userId === actor.id) {
@@ -557,15 +558,28 @@ export class EmployeesService {
   /** Ganti peran saja (Hak Akses → Penugasan Peran), dengan aturan yang sama seperti Ubah karyawan. */
   async setRole(actor: AuthUser, id: string, role: UserRole) {
     const employee = await this.getOrThrow(id);
+    assertOutletAccess(actor, employee.outletId, 'Anda tidak punya izin untuk cabang karyawan ini');
     if (role === employee.user.role) return employee;
     if (employee.userId === actor.id) throw new ForbiddenException('Anda tidak bisa mengubah peran akun Anda sendiri');
     this.assertCanManageAdmin(actor, employee.user.role, role);
     return this.prisma.$transaction((tx) => this.writeUpdate(tx, employee, {}, { role }));
   }
 
+  /** Super Admin membatasi akun admin ke beberapa cabang (kosong = semua cabang). */
+  async setOutletScope(id: string, outletIds: string[]) {
+    const employee = await this.getOrThrow(id);
+    const unique = [...new Set(outletIds)];
+    if (unique.length && (await this.prisma.outlet.count({ where: { id: { in: unique } } })) !== unique.length) {
+      throw new BadRequestException('Ada cabang yang tidak ditemukan');
+    }
+    await this.prisma.user.update({ where: { id: employee.userId }, data: { outletScope: unique } });
+    return { outletIds: unique };
+  }
+
   /** Aktifkan atau nonaktifkan akun. Akun nonaktif tidak bisa login dan tidak masuk hitungan gaji. */
   async setActive(actor: AuthUser, id: string, isActive: boolean) {
     const employee = await this.getOrThrow(id);
+    assertOutletAccess(actor, employee.outletId, 'Anda tidak punya izin untuk cabang karyawan ini');
     if (employee.userId === actor.id) {
       throw new ForbiddenException('Anda tidak bisa menonaktifkan akun Anda sendiri');
     }
@@ -586,6 +600,7 @@ export class EmployeesService {
 
   async resetPassword(actor: AuthUser, id: string, newPassword: string) {
     const employee = await this.getOrThrow(id);
+    assertOutletAccess(actor, employee.outletId, 'Anda tidak punya izin untuk cabang karyawan ini');
     if (employee.userId === actor.id) {
       throw new BadRequestException('Untuk akun Anda sendiri, gunakan menu Akun saya → Ganti password');
     }
@@ -600,6 +615,7 @@ export class EmployeesService {
   /** HR membuat atau mengatur ulang PIN absen tablet kru (mis. kru tanpa HP). Tidak wajib diganti kru. */
   async setAttendancePin(actor: AuthUser, id: string, pin: string) {
     const employee = await this.getOrThrow(id);
+    assertOutletAccess(actor, employee.outletId, 'Anda tidak punya izin untuk cabang karyawan ini');
     this.assertCanManageAdmin(actor, employee.user.role);
     await this.prisma.employeeProfile.update({
       where: { id },

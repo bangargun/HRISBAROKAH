@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CoachingStatus, Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
+import { AuthUser, assertOutletAccess, scopedOutletId, type OutletFilter } from '../../common/utils/outlet-scope.util';
 import { parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
 import { CreateCoachingDto, SetCoachingStatusDto, UpdateCoachingDto } from './coaching.dto';
 
@@ -28,7 +28,7 @@ const INCLUDE = {
 export class CoachingService {
   constructor(private prisma: PrismaService) {}
 
-  list(actor: AuthUser, outletId?: string, status?: string) {
+  list(actor: AuthUser, outletId?: OutletFilter, status?: string) {
     outletId = scopedOutletId(actor, outletId);
     const statusFilter = Object.values(CoachingStatus).includes(status as CoachingStatus) ? (status as CoachingStatus) : undefined;
     return this.prisma.coachingSession.findMany({

@@ -1,6 +1,7 @@
 import { BadRequestException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BreakRosterService } from '../breaks/break-roster.service';
+import type { OutletFilter } from '../../common/utils/outlet-scope.util';
 import { AttendanceSource, AttendanceStatus, FaceCheckKind, OutletKind } from '@prisma/client';
 import { FaceEnrollmentService } from '../face/face-enrollment.service';
 import { calculateDistanceInMeters } from '../../common/utils/geofence.util';
@@ -256,7 +257,7 @@ export class AttendanceService {
     });
   }
 
-  async getAdminDailyReport(outletId?: string, dateStr?: string) {
+  async getAdminDailyReport(outletId?: OutletFilter, dateStr?: string) {
     const targetDate = dateStr ? toDateOnly(parseDateParam(dateStr)) : this.getTodayDate();
 
     const rows = await this.prisma.attendance.findMany({

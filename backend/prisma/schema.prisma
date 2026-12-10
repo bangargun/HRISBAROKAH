@@ -176,6 +176,8 @@ model Position {
 // -------------------------------------------------------------
 model User {
   id                String    @id @default(uuid())
+  /// Cabang yang boleh diakses akun admin (diatur Super Admin). Kosong = semua cabang.
+  outletScope       String[]  @default([])
   username          String    @unique
   email             String?   @unique
   passwordHash      String

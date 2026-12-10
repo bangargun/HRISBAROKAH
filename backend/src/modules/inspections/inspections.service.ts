@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InspectionStatus, InspectionType, Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AuthUser, scopedOutletId } from '../../common/utils/outlet-scope.util';
+import { AuthUser, scopedOutletId, type OutletFilter } from '../../common/utils/outlet-scope.util';
 import { businessToday, parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
 import { INSPECTION_AREAS, INSPECTION_CHECKLIST, INSPECTION_KEYS } from './inspection.checklist';
 import { InspectionResultDto, ScheduleInspectionDto } from './inspections.dto';
@@ -24,7 +24,7 @@ export class InspectionsService {
     return { areas: INSPECTION_AREAS, items: INSPECTION_CHECKLIST };
   }
 
-  list(actor: AuthUser, outletId?: string) {
+  list(actor: AuthUser, outletId?: OutletFilter) {
     outletId = scopedOutletId(actor, outletId);
     return this.prisma.outletInspection.findMany({
       where: {

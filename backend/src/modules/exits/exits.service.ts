@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ExitReason, ExitStatus, ExitType, PayrollStatus, Prisma, RequestStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
+import { AuthUser, assertOutletAccess, scopedOutletId, type OutletFilter } from '../../common/utils/outlet-scope.util';
 import { businessToday, parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
 import { CreateExitDto, UpdateExitDto } from './exits.dto';
 
@@ -48,7 +48,7 @@ type ExitRow = Prisma.EmployeeExitGetPayload<{ include: typeof INCLUDE }>;
 export class ExitsService {
   constructor(private prisma: PrismaService) {}
 
-  async list(actor: AuthUser, outletId?: string) {
+  async list(actor: AuthUser, outletId?: OutletFilter) {
     outletId = scopedOutletId(actor, outletId);
     const rows = await this.prisma.employeeExit.findMany({
       where: outletId ? { employee: { outletId } } : {},

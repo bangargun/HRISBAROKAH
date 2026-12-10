@@ -12,7 +12,7 @@ type Rule = { kind: 'TABLET' } | { kind: 'PUBLIC' } | { kind: 'LOGGED_IN' } | { 
 interface Action { method: string; path: string; write: boolean; rule: Rule }
 interface Override { role: Role; module: string; write: boolean; allowed: boolean }
 interface Matrix { roles: Role[]; modules: { key: string; actions: Action[] }[]; overrides: Override[]; locked: string[] }
-interface RoleHolders { role: Role; users: { id: string; username: string; employeeId: string | null; fullName: string | null; outletName: string | null; positionTitle: string | null }[] }
+interface RoleHolders { role: Role; users: { id: string; username: string; employeeId: string | null; outletScope: string[]; fullName: string | null; outletName: string | null; positionTitle: string | null }[] }
 
 /** Kolom matriks: peran web admin, kru (aplikasi HP) dan tablet cabang. */
 const COLUMNS: { key: Role | 'TABLET'; label: string }[] = [
@@ -105,6 +105,8 @@ function cellText(actions: Action[], col: Role | 'TABLET', module: string, ov: L
 /** Peran yang bisa diatur aksesnya oleh Super Admin (bukan Super Admin, Kru, atau Tablet). */
 const EDITABLE_ROLES: Role[] = ['HR_ADMIN', 'FINANCE_ADMIN', 'AREA_MANAGER', 'ASST_SPV_PRODUCTION', 'ASST_SPV_SERVICE', 'STORE_MANAGER'];
 const ADMIN_ROLES: Role[] = ['SUPER_ADMIN', 'HR_ADMIN', 'FINANCE_ADMIN'];
+/** Peran yang bisa dibatasi ke beberapa cabang (Kepala Cabang selalu cabangnya sendiri). */
+const SCOPABLE = (r: Role) => r !== 'SUPER_ADMIN' && r !== 'STORE_MANAGER' && r !== 'EMPLOYEE';
 const roleName = (r: Role) => ROLE_LABEL[r] ?? (r === 'EMPLOYEE' ? 'Kru' : r);
 
 /** Hak akses yang berlaku: aturan bawaan server, ditambah pengaturan Super Admin per peran. */
@@ -114,7 +116,7 @@ export default function AccessRightsModule({ tab }: { tab: 'matrix-roles' | 'use
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [editRole, setEditRole] = useState<Role | null>(null);
-  const [editUser, setEditUser] = useState<{ employeeId: string; name: string; role: Role } | null>(null);
+  const [editUser, setEditUser] = useState<{ employeeId: string; name: string; role: Role; outletScope: string[] } | null>(null);
   const me = typeof window === 'undefined' ? null : getSessionUser();
   const isSuper = me?.role === 'SUPER_ADMIN';
 
@@ -168,13 +170,16 @@ export default function AccessRightsModule({ tab }: { tab: 'matrix-roles' | 'use
                       <span className="text-slate-900">{u.fullName ?? u.username}</span>
                       <span className="flex items-center gap-2 text-xs text-slate-500">
                         {[u.positionTitle, u.outletName].filter(Boolean).join(' · ') || u.username}
+                        {u.outletScope.length > 0 && SCOPABLE(h.role) && (
+                          <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-800">{u.outletScope.length} cabang</span>
+                        )}
                         {u.employeeId && u.id !== me?.id && (isSuper || !ADMIN_ROLES.includes(h.role)) && (
                           <button
                             type="button"
-                            onClick={() => setEditUser({ employeeId: u.employeeId!, name: u.fullName ?? u.username, role: h.role })}
+                            onClick={() => setEditUser({ employeeId: u.employeeId!, name: u.fullName ?? u.username, role: h.role, outletScope: u.outletScope })}
                             className="btn btn-ghost px-2 py-1 text-xs"
                           >
-                            Ubah peran
+                            {isSuper ? 'Ubah peran & cabang' : 'Ubah peran'}
                           </button>
                         )}
                       </span>
@@ -275,6 +280,7 @@ export default function AccessRightsModule({ tab }: { tab: 'matrix-roles' | 'use
         <ul className="list-disc space-y-1 pl-5">
           <li>Super Admin selalu punya semua akses, dan fitur Hak akses tidak bisa diatur, agar tidak ada yang terkunci atau menaikkan haknya sendiri.</li>
           <li>Kepala Cabang hanya melihat dan mengubah data cabangnya sendiri, walau aksesnya ditambah.</li>
+          <li>Akun admin bisa dibatasi ke beberapa cabang lewat Penugasan Peran; akun itu hanya melihat data cabang yang diizinkan.</li>
           <li>Hanya Super Admin yang boleh mengubah, menonaktifkan, atau mereset password akun admin lain.</li>
           <li>Kru hanya melihat data miliknya sendiri: absen, slip gaji, pengajuan dan survei.</li>
           <li>Absen dari HP ditutup: absen masuk, istirahat dan pulang hanya lewat tablet cabang.</li>
@@ -400,20 +406,38 @@ function RoleAccessDialog({ role, modules, matrix, ov, onClose, onSaved }: {
 
 /** Pindahkan satu akun ke peran lain. Peran admin hanya bisa diberikan atau dicabut Super Admin. */
 function ChangeRoleDialog({ user, isSuper, onClose, onSaved }: {
-  user: { employeeId: string; name: string; role: Role };
+  user: { employeeId: string; name: string; role: Role; outletScope: string[] };
   isSuper: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const options = (['SUPER_ADMIN', ...EDITABLE_ROLES, 'EMPLOYEE'] as Role[]).filter((r) => isSuper || !ADMIN_ROLES.includes(r));
   const [role, setRole] = useState<Role>(user.role);
+  const [allOutlets, setAllOutlets] = useState(user.outletScope.length === 0);
+  const [scope, setScope] = useState<string[]>(user.outletScope);
+  const [outlets, setOutlets] = useState<{ id: string; name: string }[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const showScope = isSuper && SCOPABLE(role);
+  useEffect(() => {
+    if (isSuper) apiFetch<{ id: string; name: string }[]>('/outlets').then(setOutlets).catch(() => setOutlets([]));
+  }, [isSuper]);
+  const newScope = showScope && !allOutlets ? scope : [];
+  const scopeChanged = isSuper && [...newScope].sort().join() !== [...user.outletScope].sort().join();
   const save = async () => {
+    if (showScope && !allOutlets && scope.length === 0) {
+      setErr('Pilih minimal satu cabang, atau pilih Semua cabang');
+      return;
+    }
     setBusy(true);
     setErr(null);
     try {
-      await apiFetch(`/employees/${user.employeeId}/role`, { method: 'PATCH', body: JSON.stringify({ role }) });
+      if (role !== user.role) {
+        await apiFetch(`/employees/${user.employeeId}/role`, { method: 'PATCH', body: JSON.stringify({ role }) });
+      }
+      if (scopeChanged) {
+        await apiFetch(`/employees/${user.employeeId}/outlet-scope`, { method: 'PUT', body: JSON.stringify({ outletIds: newScope }) });
+      }
       onSaved();
     } catch (e) {
       setErr((e as Error).message);
@@ -421,7 +445,7 @@ function ChangeRoleDialog({ user, isSuper, onClose, onSaved }: {
     }
   };
   return (
-    <Dialog title={`Ubah peran: ${user.name}`} onClose={() => !busy && onClose()}>
+    <Dialog title={`${isSuper ? 'Ubah peran & cabang' : 'Ubah peran'}: ${user.name}`} onClose={() => !busy && onClose()}>
       <div className="space-y-4">
         <label className="block text-sm">
           <span className="mb-1 block font-medium text-slate-700">Peran</span>
@@ -432,10 +456,40 @@ function ChangeRoleDialog({ user, isSuper, onClose, onSaved }: {
         {role === 'EMPLOYEE' && user.role !== 'EMPLOYEE' && (
           <p className="text-sm text-slate-600">Akun ini tidak bisa lagi membuka web admin; ia memakai aplikasi HP kru.</p>
         )}
+        {showScope && (
+          <fieldset className="space-y-2 text-sm">
+            <legend className="mb-1 font-medium text-slate-700">Cabang yang boleh diakses</legend>
+            <label className="flex items-center gap-2">
+              <input type="radio" checked={allOutlets} onChange={() => setAllOutlets(true)} /> Semua cabang
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="radio" checked={!allOutlets} onChange={() => setAllOutlets(false)} /> Hanya cabang tertentu
+            </label>
+            {!allOutlets && (
+              <div className="max-h-56 space-y-1 overflow-y-auto rounded border border-slate-100 p-2">
+                {outlets === null ? (
+                  <p className="text-slate-500">Memuat cabang…</p>
+                ) : (
+                  outlets.map((o) => (
+                    <label key={o.id} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={scope.includes(o.id)}
+                        onChange={(e) => setScope(e.target.checked ? [...scope, o.id] : scope.filter((x) => x !== o.id))}
+                      />
+                      {o.name}
+                    </label>
+                  ))
+                )}
+              </div>
+            )}
+            <p className="text-xs text-slate-500">Akun ini hanya melihat dan mengurus data karyawan, absen, gaji dan lainnya dari cabang yang dicentang.</p>
+          </fieldset>
+        )}
         {err && <p role="alert" className="alert-error">{err}</p>}
         <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
           <button type="button" disabled={busy} onClick={onClose} className="btn btn-ghost">Batal</button>
-          <button type="button" disabled={busy || role === user.role} onClick={save} className="btn btn-primary">
+          <button type="button" disabled={busy || (role === user.role && !scopeChanged)} onClick={save} className="btn btn-primary">
             {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Simpan
           </button>
         </div>

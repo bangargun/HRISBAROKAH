@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
+import { AuthUser, assertOutletAccess, scopedOutletId, type OutletFilter } from '../../common/utils/outlet-scope.util';
 import { daysBetween, parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
 import { dayTypeFor, holidaysBetween, workWindow } from '../../common/utils/work-hours.util';
 import { SaveSchedulesDto } from './schedules.dto';
@@ -12,7 +12,7 @@ const ymd = (d: Date) => d.toISOString().slice(0, 10);
 export class SchedulesService {
   constructor(private prisma: PrismaService) {}
 
-  async findRange(actor: AuthUser, from: string, to: string, outletId?: string) {
+  async findRange(actor: AuthUser, from: string, to: string, outletId?: OutletFilter) {
     if (!from || !to) throw new BadRequestException('Parameter from dan to wajib diisi (YYYY-MM-DD)');
     parseDateParam(from);
     parseDateParam(to);

@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
+import { AuthUser, assertOutletAccess, scopedOutletId, type OutletFilter } from '../../common/utils/outlet-scope.util';
 import { businessDateString, businessToday, parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
 import { unlink } from 'fs/promises';
 import { join } from 'path';
@@ -18,7 +18,7 @@ export class DailyReportsService {
   }
 
   /** Laporan satu tanggal untuk setiap cabang aktif (dalam cakupan pengguna). */
-  async forDate(actor: AuthUser, dateStr?: string, outletId?: string) {
+  async forDate(actor: AuthUser, dateStr?: string, outletId?: OutletFilter) {
     const date = dateStr ? toDateOnly(parseDateParam(dateStr)) : businessToday();
     outletId = scopedOutletId(actor, outletId);
     const [outlets, photos] = await Promise.all([
@@ -56,7 +56,7 @@ export class DailyReportsService {
     }
 
     const outletId =
-      actor.role === UserRole.STORE_MANAGER ? scopedOutletId(actor) : dto.outletId;
+      actor.role === UserRole.STORE_MANAGER ? (scopedOutletId(actor) as string) : dto.outletId;
     if (!outletId) throw new BadRequestException('Pilih cabang');
     assertOutletAccess(actor, outletId, 'Anda hanya bisa mengisi laporan cabang Anda');
     const outlet = await this.prisma.outlet.findUnique({ where: { id: outletId } });

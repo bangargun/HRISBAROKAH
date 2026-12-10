@@ -66,14 +66,14 @@ export class PayrollController {
   }
 
   @Get(':id/slip.pdf')
-  async slipPdf(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
-    sendPdf(res, await this.payrollService.slipPdf(id));
+  async slipPdf(@CurrentUser() actor, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
+    sendPdf(res, await this.payrollService.slipPdf(actor, id));
   }
 
   /** Rekap semua cabang untuk satu bulan. */
   @Get('overview')
-  async overview(@Query() dto: PayrollYearMonthDto) {
-    return this.payrollService.overview(dto);
+  async overview(@CurrentUser() actor, @Query() dto: PayrollYearMonthDto) {
+    return this.payrollService.overview(actor, dto);
   }
 
   /** Penyesuaian manual satu draf gaji. */
@@ -95,8 +95,8 @@ export class PayrollController {
   }
 
   @Post('exclusions/:id/restore')
-  async restore(@Param('id', ParseUUIDPipe) id: string) {
-    return this.payrollService.restore(id);
+  async restore(@CurrentUser() actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.payrollService.restore(actor, id);
   }
 
   @Get()

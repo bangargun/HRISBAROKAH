@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, SanctionType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
+import { AuthUser, assertOutletAccess, scopedOutletId, type OutletFilter } from '../../common/utils/outlet-scope.util';
 import { businessToday, parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
 import { CreateSanctionDto } from './sanctions.dto';
 
@@ -33,7 +33,7 @@ const INCLUDE = {
 export class SanctionsService {
   constructor(private prisma: PrismaService) {}
 
-  list(actor: AuthUser, outletId?: string, employeeId?: string) {
+  list(actor: AuthUser, outletId?: OutletFilter, employeeId?: string) {
     outletId = scopedOutletId(actor, outletId);
     return this.prisma.sanction.findMany({
       where: { ...(outletId && { employee: { outletId } }), ...(employeeId && { employeeId }) },

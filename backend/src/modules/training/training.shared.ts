@@ -1,3 +1,4 @@
+import type { OutletFilter } from '../../common/utils/outlet-scope.util';
 import { BadRequestException } from '@nestjs/common';
 import { Prisma, UserRole } from '@prisma/client';
 import { QuestionDto } from './training.dto';
@@ -6,7 +7,7 @@ import { QuestionDto } from './training.dto';
 export const NON_CREW_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN];
 
 /** Kru aktif yang menjadi sasaran (daftar jabatan kosong = semua jabatan), opsional dibatasi satu cabang. */
-export function targetEmployeesWhere(positionIds: string[], outletId?: string): Prisma.EmployeeProfileWhereInput {
+export function targetEmployeesWhere(positionIds: string[], outletId?: OutletFilter): Prisma.EmployeeProfileWhereInput {
   return {
     user: { isActive: true, role: { notIn: NON_CREW_ROLES } },
     ...(positionIds.length > 0 && { positionId: { in: positionIds } }),

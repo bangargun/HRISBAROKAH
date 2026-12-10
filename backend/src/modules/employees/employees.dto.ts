@@ -346,3 +346,11 @@ export class SetActiveDto {
   @IsBoolean()
   isActive: boolean;
 }
+
+/** Cabang yang boleh diakses akun admin; daftar kosong = semua cabang. */
+export class SetOutletScopeDto {
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsUUID('4', { each: true, message: 'Cabang tidak valid' })
+  outletIds: string[];
+}

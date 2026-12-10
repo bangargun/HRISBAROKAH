@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { EmploymentStatus, LegalDocCategory, LegalDocStatus, LegalDocType, Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AuthUser, scopedOutletId } from '../../common/utils/outlet-scope.util';
+import { AuthUser, allowedOutlets, scopedOutletId } from '../../common/utils/outlet-scope.util';
 import { businessDateString, parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
 import { CancelLegalDocDto, CreateLegalDocDto } from './legal-docs.dto';
 
@@ -45,7 +45,8 @@ export class LegalDocsService {
   /** Kepala Cabang hanya melihat surat untuk kru cabangnya dan semua surat edaran. */
   list(actor: AuthUser, category?: string, outletId?: string) {
     const cat = Object.values(LegalDocCategory).includes(category as LegalDocCategory) ? (category as LegalDocCategory) : undefined;
-    const isSm = actor.role === UserRole.STORE_MANAGER;
+    // Kepala Cabang dan admin yang dibatasi cabangnya tetap melihat surat edaran (berlaku untuk semua)
+    const isSm = actor.role === UserRole.STORE_MANAGER || !!allowedOutlets(actor);
     const scoped = scopedOutletId(actor, outletId);
     const where: Prisma.LegalDocumentWhereInput = {
       ...(cat && { category: cat }),

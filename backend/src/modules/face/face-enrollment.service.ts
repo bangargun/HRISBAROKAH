@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { FaceCheckKind, OutletKind, UserRole } from '@prisma/client';
-import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
+import { AuthUser, assertOutletAccess, scopedOutletId, type OutletFilter } from '../../common/utils/outlet-scope.util';
 import { businessDateString, businessDayRange, parseDateParam } from '../../common/utils/business-date.util';
 import { rm } from 'fs/promises';
 import { join } from 'path';
@@ -247,7 +247,7 @@ export class FaceEnrollmentService {
     return { photoUrl, score: score! };
   }
 
-  async getCheckLogs(actor: AuthUser, outletId?: string, dateStr?: string, onlyRejected?: boolean) {
+  async getCheckLogs(actor: AuthUser, outletId?: OutletFilter, dateStr?: string, onlyRejected?: boolean) {
     // Store Manager tanpa outlet kini ditolak, bukan melihat semua outlet
     outletId = scopedOutletId(actor, outletId);
     const { start: day, end: nextDay } = businessDayRange(dateStr ? parseDateParam(dateStr) : businessDateString());

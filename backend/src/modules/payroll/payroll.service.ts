@@ -11,7 +11,7 @@ import { holidaysBetween } from '../../common/utils/work-hours.util';
 import { breakLateMinutes, effectiveBreakEnd } from '../breaks/break-late.util';
 import { OfficePayrollAdjustmentDto, PayrollAdjustmentDto, PayrollPeriodDto, PayrollYearMonthDto, UpdatePayrollSettingsDto } from './payroll.dto';
 import { OFFICE_MANUAL_KEYS, OfficeManual, calculateOfficePayroll, officeNet } from './office.calculator';
-import { AuthUser, assertNotOwn } from '../../common/utils/outlet-scope.util';
+import { AuthUser, allowedOutlets, assertNotOwn, assertOutletAccess } from '../../common/utils/outlet-scope.util';
 
 const SETTINGS_ID = 'default';
 const LEAVE_TYPES: RequestType[] = [
@@ -81,9 +81,10 @@ export class PayrollService {
   }
 
   /** Slip satu karyawan (HR). */
-  async slipPdf(id: string) {
+  async slipPdf(actor: AuthUser, id: string) {
     const row = await this.prisma.payroll.findUnique({ where: { id }, include: this.slipInclude });
     if (!row) throw new NotFoundException('Gaji tidak ditemukan');
+    assertOutletAccess(actor, row.outletId, 'Anda tidak punya izin untuk cabang ini');
     return { data: await this.pdfFor([row]), fileName: this.slipFileName(row) };
   }
 
@@ -224,9 +225,10 @@ export class PayrollService {
   }
 
   /** Rekap gaji semua cabang aktif (dan cabang nonaktif yang punya gaji) untuk satu bulan. */
-  async overview(dto: PayrollYearMonthDto) {
+  async overview(actor: AuthUser, dto: PayrollYearMonthDto) {
+    const allowed = allowedOutlets(actor);
     const [outlets, rows] = await Promise.all([
-      this.prisma.outlet.findMany({ select: { id: true, name: true, isActive: true, payrollCutoffDay: true }, orderBy: { name: 'asc' } }),
+      this.prisma.outlet.findMany({ where: allowed ? { id: { in: allowed } } : {}, select: { id: true, name: true, isActive: true, payrollCutoffDay: true }, orderBy: { name: 'asc' } }),
       this.prisma.payroll.findMany({ where: { periodYear: dto.year, periodMonth: dto.month } }),
     ]);
     const zero = () => ({ employees: 0, gross: 0, deductions: 0, kasbon: 0, net: 0, outside: 0 });
@@ -259,7 +261,10 @@ export class PayrollService {
   private async draftOrThrow(id: string, actor?: AuthUser) {
     const row = await this.prisma.payroll.findUnique({ where: { id }, include: { employee: { select: { userId: true } } } });
     if (!row) throw new NotFoundException('Gaji tidak ditemukan');
-    if (actor) assertNotOwn(actor, row.employee.userId, 'Anda tidak bisa mengubah gaji Anda sendiri');
+    if (actor) {
+      assertOutletAccess(actor, row.outletId, 'Anda tidak punya izin untuk cabang ini');
+      assertNotOwn(actor, row.employee.userId, 'Anda tidak bisa mengubah gaji Anda sendiri');
+    }
     if (row.status !== PayrollStatus.DRAFT) throw new ConflictException('Gaji yang sudah final tidak bisa diubah atau dihapus');
     const { employee, ...payroll } = row;
     return payroll;
@@ -333,8 +338,9 @@ export class PayrollService {
   }
 
   /** Kembalikan karyawan yang dikeluarkan; bila periode cabang belum final, draf dihitung ulang. */
-  async restore(exclusionId: string) {
+  async restore(actor: AuthUser, exclusionId: string) {
     const x = await this.prisma.payrollExclusion.findUnique({ where: { id: exclusionId } });
+    if (x) assertOutletAccess(actor, x.outletId, 'Anda tidak punya izin untuk cabang ini');
     if (!x) throw new NotFoundException('Data tidak ditemukan');
     const dto = { outletId: x.outletId, year: x.periodYear, month: x.periodMonth };
     if (await this.prisma.payroll.count({ where: { outletId: x.outletId, periodYear: x.periodYear, periodMonth: x.periodMonth, status: PayrollStatus.FINALIZED } })) {
