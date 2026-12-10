@@ -149,7 +149,7 @@ Cabang bertipe **Kantor** (Daftar Cabang → Tipe cabang) tidak memakai aturan r
 
 ### Absensi
 
-- Staf absen masuk dan pulang lewat aplikasi HP, hanya di dalam radius lokasi kantor (Radius absen di data cabang, bawaan 50 m), dengan selfie yang dicocokkan dengan wajah terdaftar. Tidak memakai tablet.
+- Staf absen masuk dan pulang lewat aplikasi HP dengan selfie yang dicocokkan dengan wajah terdaftar. Lokasi HP tidak diperiksa. Tidak memakai tablet.
 - Wajah didaftarkan sendiri lewat HP, sekali saja; ditolak bila mirip wajah karyawan lain. HR dan kepala cabang diberi tahu. Ganti wajah lewat HR.
 - Jam masuk dan pulang diatur per karyawan (Data Karyawan → Jam masuk/pulang kantor) dan berlaku Senin–Sabtu.
 - Libur: setiap Minggu dan tanggal merah yang ditandai **Keagamaan** di daftar Libur nasional. Libur nasional lain tetap hari kerja.

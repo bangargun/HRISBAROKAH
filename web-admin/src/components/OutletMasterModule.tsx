@@ -469,7 +469,7 @@ function OutletFormDialog({
                 </select>
                 {isOffice && (
                   <span className="block text-xs text-slate-500">
-                    Staf kantor absen lewat HP di dalam radius lokasi di bawah, dengan selfie. Libur setiap Minggu dan tanggal merah keagamaan;
+                    Staf kantor absen lewat HP dengan selfie, tanpa cek lokasi. Libur setiap Minggu dan tanggal merah keagamaan;
                     tidak ada denda telat, istirahat, atau tunjangan kehadiran. Jam masuk/pulang diatur di data masing-masing karyawan.
                   </span>
                 )}

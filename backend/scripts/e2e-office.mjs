@@ -54,7 +54,7 @@ checks.push(['kru resto tetap ditolak absen HP (410); kantor tidak bisa dipasang
   assert.equal(p.status, 400, JSON.stringify(p.body));
 }]);
 
-checks.push(['staf kantor: daftar wajah sendiri sekali, absen wajib di lokasi, masuk & pulang tercatat MOBILE', async ({ admin }) => {
+checks.push(['staf kantor: daftar wajah sendiri sekali, absen tanpa lokasi (cukup selfie), masuk & pulang tercatat MOBILE', async ({ admin }) => {
   const office = await officeOutlet(admin);
   const staff = await person(admin, office.id, 'EMPLOYEE', { officeWorkStart: '00:00', officeWorkEnd: '23:59' });
 
@@ -78,17 +78,16 @@ checks.push(['staf kantor: daftar wajah sendiri sekali, absen wajib di lokasi, m
   const dup = await http('POST', '/face/me', { token: twin.token, body: { photosBase64: [FACE_A, FACE_A, FACE_A], consentConfirmed: true } });
   assert.equal(dup.status, 409, JSON.stringify(dup.body));
 
-  const noLoc = await http('POST', '/attendance/clock-in', { token: staff.token, body: { photoBase64: FACE_A } });
-  assert.equal(noLoc.status, 400);
-  const far = await http('POST', '/attendance/clock-in', { token: staff.token, body: { ...FAR, photoBase64: FACE_A } });
-  assert.equal(far.status, 400);
-  assert.match(far.body.message, /m dari kantor/);
+  const noPhoto = await http('POST', '/attendance/clock-in', { token: staff.token, body: {} });
+  assert.equal(noPhoto.status, 400);
+  assert.match(noPhoto.body.message, /selfie/);
 
-  const cin = await http('POST', '/attendance/clock-in', { token: staff.token, body: { ...AT_OFFICE, photoBase64: FACE_A } });
+  // Lokasi tidak diperiksa: tanpa lokasi pun tercatat
+  const cin = await http('POST', '/attendance/clock-in', { token: staff.token, body: { photoBase64: FACE_A } });
   assert.equal(cin.status, 201, JSON.stringify(cin.body));
   const twice = await http('POST', '/attendance/clock-in', { token: staff.token, body: { ...AT_OFFICE, photoBase64: FACE_A } });
   assert.equal(twice.status, 400, 'tidak bisa absen masuk dua kali');
-  const cout = await http('POST', '/attendance/clock-out', { token: staff.token, body: { ...AT_OFFICE, photoBase64: FACE_A } });
+  const cout = await http('POST', '/attendance/clock-out', { token: staff.token, body: { ...FAR, photoBase64: FACE_A } });
   assert.equal(cout.status, 201, JSON.stringify(cout.body));
 
   const row = sql(`select source||'|'||("clockOutTime" is not null)||'|'||status from "Attendance" where "employeeId"='${staff.id}'`).split('|');

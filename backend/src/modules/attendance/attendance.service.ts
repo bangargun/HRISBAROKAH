@@ -4,7 +4,6 @@ import { BreakRosterService } from '../breaks/break-roster.service';
 import type { OutletFilter } from '../../common/utils/outlet-scope.util';
 import { AttendanceSource, AttendanceStatus, FaceCheckKind, OutletKind } from '@prisma/client';
 import { FaceEnrollmentService } from '../face/face-enrollment.service';
-import { calculateDistanceInMeters } from '../../common/utils/geofence.util';
 import { OfficeClockDto } from './attendance.dto';
 import { OutletHours, dayTypeFor, holidaysBetween, workWindow } from '../../common/utils/work-hours.util';
 import {
@@ -51,26 +50,13 @@ export class AttendanceService {
   }
 
   /** Lokasi HP harus di dalam radius kantor; jarak dikembalikan untuk disimpan. */
-  private assertInsideOffice(outlet: { latitude: number; longitude: number; geofenceRadius: number }, dto: OfficeClockDto) {
-    if (dto.latitude === undefined || dto.longitude === undefined) {
-      throw new BadRequestException('Lokasi HP wajib aktif untuk absen di kantor');
-    }
-    if (!dto.photoBase64) throw new BadRequestException('Foto selfie wajib disertakan');
-    const distanceM = calculateDistanceInMeters(dto.latitude, dto.longitude, outlet.latitude, outlet.longitude);
-    if (distanceM > outlet.geofenceRadius) {
-      throw new BadRequestException(
-        `Anda berada ${Math.round(distanceM)} m dari kantor. Absen hanya bisa dalam radius ${outlet.geofenceRadius} m dari kantor.`,
-      );
-    }
-    return distanceM;
-  }
-
   async officeClockIn(userId: string, dto: OfficeClockDto) {
     const profile = await this.officeProfile(userId);
     const today = this.getTodayDate();
     const existing = await this.prisma.attendance.findFirst({ where: { employeeId: profile.id, date: today } });
     if (existing?.clockInTime) throw new BadRequestException('Anda sudah absen masuk hari ini');
-    const distanceM = this.assertInsideOffice(profile.outlet, dto);
+    // Staf kantor absen tanpa cek lokasi (keputusan pemilik): cukup selfie yang cocok dengan wajah terdaftar
+    if (!dto.photoBase64) throw new BadRequestException('Foto selfie wajib disertakan');
     const { photoUrl, score } = await this.faceEnrollment.verifyForAttendance(profile.id, dto.photoBase64!, FaceCheckKind.CLOCK_IN);
 
     const now = new Date();
@@ -82,11 +68,8 @@ export class AttendanceService {
     }
     const data = {
       clockInTime: now,
-      clockInLat: dto.latitude,
-      clockInLng: dto.longitude,
       clockInPhotoUrl: photoUrl,
       clockInFaceScore: score,
-      clockInDistanceM: distanceM,
       lateMinutes,
       status: lateMinutes > 0 ? AttendanceStatus.LATE : AttendanceStatus.PRESENT,
       source: AttendanceSource.MOBILE,
@@ -100,17 +83,15 @@ export class AttendanceService {
     const attendance = await this.prisma.attendance.findFirst({ where: { employeeId: profile.id, date: this.getTodayDate() } });
     if (!attendance?.clockInTime) throw new BadRequestException('Anda belum absen masuk hari ini');
     if (attendance.clockOutTime) throw new BadRequestException('Anda sudah absen pulang hari ini');
-    const distanceM = this.assertInsideOffice(profile.outlet, dto);
+    // Staf kantor absen tanpa cek lokasi (keputusan pemilik): cukup selfie yang cocok dengan wajah terdaftar
+    if (!dto.photoBase64) throw new BadRequestException('Foto selfie wajib disertakan');
     const { photoUrl, score } = await this.faceEnrollment.verifyForAttendance(profile.id, dto.photoBase64!, FaceCheckKind.CLOCK_OUT);
     return this.prisma.attendance.update({
       where: { id: attendance.id },
       data: {
         clockOutTime: new Date(),
-        clockOutLat: dto.latitude,
-        clockOutLng: dto.longitude,
         clockOutPhotoUrl: photoUrl,
         clockOutFaceScore: score,
-        clockOutDistanceM: distanceM,
       },
     });
   }

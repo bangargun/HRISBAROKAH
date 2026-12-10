@@ -73,13 +73,11 @@ class ApiService {
   // Absen staf kantor lewat HP: wajib di dalam radius kantor dan selfie cocok dengan wajah terdaftar
   static Future<Map<String, dynamic>> officeClock({
     required bool clockIn,
-    required double lat,
-    required double lng,
     required String photoBase64,
   }) async =>
       (await _postBody(
         clockIn ? '/attendance/clock-in' : '/attendance/clock-out',
-        {'latitude': lat, 'longitude': lng, 'photoBase64': photoBase64},
+        {'photoBase64': photoBase64},
         clockIn ? 'Gagal absen masuk' : 'Gagal absen pulang',
       )) as Map<String, dynamic>;
 

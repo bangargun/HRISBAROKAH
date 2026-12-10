@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
 import 'face_camera_screen.dart';
 import '../services/api_service.dart';
 import 'kasbon_screen.dart';
@@ -126,27 +125,12 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// Lokasi wajib untuk absen kantor; pesan jelas bila GPS mati atau izin ditolak.
-  Future<Position> _officePosition() async {
-    if (!await Geolocator.isLocationServiceEnabled()) {
-      throw Exception('Nyalakan lokasi (GPS) HP Anda untuk absen di kantor');
-    }
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
-    if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
-      throw Exception('Izinkan aplikasi membaca lokasi untuk absen di kantor');
-    }
-    return Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high).timeout(const Duration(seconds: 15));
-  }
-
   Future<void> _officeClock(bool clockIn) async {
     setState(() => _officeBusy = true);
     try {
-      final pos = await _officePosition();
-      if (!mounted) return;
       final photo = await FaceCameraScreen.capture(context, title: clockIn ? 'Selfie absen masuk' : 'Selfie absen pulang');
       if (photo == null) return;
-      await ApiService.officeClock(clockIn: clockIn, lat: pos.latitude, lng: pos.longitude, photoBase64: photo);
+      await ApiService.officeClock(clockIn: clockIn, photoBase64: photo);
       _snack(clockIn ? 'Absen masuk tercatat' : 'Absen pulang tercatat. Terima kasih!');
       await _loadTodayAttendance();
     } catch (e) {
