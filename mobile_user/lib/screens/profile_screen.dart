@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/api_service.dart';
+import '../widgets/photo_request_card.dart';
 
 const _ink = Color(0xFF0F172A);
 const _genders = ['Laki-laki', 'Perempuan'];
@@ -203,6 +204,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
+                    if (p['photoRequest'] != null)
+                      PhotoRequestCard(
+                        note: (p['photoRequest'] as Map)['note'] as String?,
+                        onSent: () => setState(() => p['photoRequest'] = null),
+                      ),
                     if (widget.firstTime)
                       _note('Sebelum memakai aplikasi, lengkapi data dirimu. Data ini dipakai HR untuk administrasi kepegawaian.'),
                     _section('Data kepegawaian', [

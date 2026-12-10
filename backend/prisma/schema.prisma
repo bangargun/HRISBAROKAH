@@ -248,6 +248,9 @@ model EmployeeProfile {
 
   // Foto profil (path relatif terhadap storage/ privat), dari selfie formulir
   photoPath String?
+  // HR menghapus foto yang tidak sesuai dan meminta kru mengirim foto baru dari aplikasi
+  photoRequestedAt   DateTime?
+  photoRequestNote   String?
 
   outletId      String
   outlet        Outlet  @relation(fields: [outletId], references: [id])

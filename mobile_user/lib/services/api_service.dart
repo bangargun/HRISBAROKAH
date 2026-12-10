@@ -353,6 +353,8 @@ class ApiService {
   static Future<Map<String, dynamic>> requestBankChange(Map<String, dynamic> body) =>
       _profileCall('POST', '/bank-change', body);
   static Future<Map<String, dynamic>> cancelBankChange() => _profileCall('DELETE', '/bank-change');
+  // Foto profil baru, setelah HR memintanya
+  static Future<void> submitMyPhoto(String photoBase64) => _profileCall('POST', '/photo', {'photoBase64': photoBase64});
 
   // Notifikasi Telegram akun sendiri
   static Future<Map<String, dynamic>> _telegramCall(String method, [String path = '']) async {

@@ -83,6 +83,7 @@ export class ProfileService {
             reviewedAt: lastChange.reviewedAt,
           }
         : null,
+      photoRequest: p.photoRequestedAt ? { note: p.photoRequestNote, requestedAt: p.photoRequestedAt } : null,
       needsCompletion: !p.birthDate || !p.gender || !p.address || !p.emergencyName || !p.emergencyPhone,
     };
   }

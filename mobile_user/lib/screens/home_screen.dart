@@ -22,6 +22,7 @@ import 'knowledge_screen.dart';
 import 'quran_screen.dart';
 import '../widgets/ticker_bar.dart';
 import '../widgets/today_card.dart';
+import '../widgets/photo_request_card.dart';
 import 'break_swap_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -70,11 +71,16 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadInboxSummary();
   }
 
+  // Permintaan foto profil baru dari HR (null: tidak ada)
+  Map<String, dynamic>? _photoRequest;
+
   /// Data diri belum lengkap (tanggal lahir, jenis kelamin, alamat): minta dilengkapi dulu.
   Future<void> _askForMissingProfile() async {
     try {
       final profile = await ApiService.getMyProfile();
-      if (!mounted || profile['needsCompletion'] != true) return;
+      if (!mounted) return;
+      setState(() => _photoRequest = profile['photoRequest'] as Map<String, dynamic>?);
+      if (profile['needsCompletion'] != true) return;
       await Navigator.push(context, MaterialPageRoute(fullscreenDialog: true, builder: (_) => const ProfileScreen(firstTime: true)));
     } catch (_) {
       // Akun tanpa data karyawan atau sedang offline: tidak menghalangi beranda
@@ -271,6 +277,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (_photoRequest != null) ...[
+                            PhotoRequestCard(
+                              note: _photoRequest!['note'] as String?,
+                              onSent: () => setState(() => _photoRequest = null),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
                           // Outlet & Lokasi Info Card
                           Card(
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),

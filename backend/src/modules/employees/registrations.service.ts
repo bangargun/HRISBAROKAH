@@ -12,10 +12,11 @@ import { randomInt, randomUUID, timingSafeEqual } from 'crypto';
 import { mkdir, readFile, rm, writeFile } from 'fs/promises';
 import { join } from 'path';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AuthUser } from '../../common/utils/outlet-scope.util';
+import { assertOutletAccess, AuthUser, scopedOutletId } from '../../common/utils/outlet-scope.util';
 import { businessDateString, parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
 import { decodePhoto, PRIVATE_STORAGE_ROOT } from '../../common/utils/attendance-photo.util';
 import { NotificationsService } from '../notifications/notifications.service';
+import { FaceEnrollmentService } from '../face/face-enrollment.service';
 import { CreateEmployeeDto } from './employees.dto';
 import { EmployeesService, randomPassword } from './employees.service';
 import { AcceptRegistrationDto, SubmitRegistrationDto } from './registrations.dto';
@@ -64,6 +65,7 @@ export class RegistrationsService {
     private prisma: PrismaService,
     private employees: EmployeesService,
     private notifications: NotificationsService,
+    private faceEnrollment: FaceEnrollmentService,
   ) {}
 
   // ---------- Link ----------
@@ -207,9 +209,9 @@ export class RegistrationsService {
 
   // ---------- Pemeriksaan HR ----------
 
-  async list(status?: RegistrationStatus) {
+  async list(actor: AuthUser, status?: RegistrationStatus) {
     const rows = await this.prisma.employeeRegistration.findMany({
-      where: status ? { status } : { status: { not: RegistrationStatus.PENDING } },
+      where: { ...(status ? { status } : { status: { not: RegistrationStatus.PENDING } }), outletId: scopedOutletId(actor) },
       select: {
         id: true,
         status: true,
@@ -235,11 +237,12 @@ export class RegistrationsService {
     return rows.map((r) => ({ ...r, registered: known.has(r.nik) }));
   }
 
-  pendingCount() {
-    return this.prisma.employeeRegistration.count({ where: { status: RegistrationStatus.PENDING } }).then((count) => ({ count }));
+  pendingCount(actor: AuthUser) {
+    return this.prisma.employeeRegistration.count({ where: { status: RegistrationStatus.PENDING, outletId: scopedOutletId(actor) } }).then((count) => ({ count }));
   }
 
-  private async getOrThrow(id: string) {
+  /** Formulir hanya terbuka bagi admin yang berwenang atas cabang pilihan kru. */
+  private async getOrThrow(actor: AuthUser, id: string) {
     const reg = await this.prisma.employeeRegistration.findUnique({
       where: { id },
       include: {
@@ -249,12 +252,13 @@ export class RegistrationsService {
       },
     });
     if (!reg) throw new NotFoundException('Formulir tidak ditemukan');
+    assertOutletAccess(actor, reg.outletId, 'Formulir ini untuk cabang di luar wewenang Anda');
     return reg;
   }
 
   /** Detail isian; untuk NIK terdaftar disertai data sekarang dan daftar kolom yang berubah. */
-  async detail(id: string) {
-    const reg = await this.getOrThrow(id);
+  async detail(actor: AuthUser, id: string) {
+    const reg = await this.getOrThrow(actor, id);
     const current = await this.prisma.employeeProfile.findUnique({
       where: { nik: reg.nik },
       include: {
@@ -292,9 +296,9 @@ export class RegistrationsService {
     };
   }
 
-  async selfie(id: string) {
-    const reg = await this.getOrThrow(id);
-    return { data: await readFile(join(PRIVATE_STORAGE_ROOT, reg.selfiePath)), mime: reg.selfiePath.endsWith('.png') ? 'image/png' : 'image/jpeg' };
+  async selfie(actor: AuthUser, id: string) {
+    const reg = await this.getOrThrow(actor, id);
+    return readImage(reg.selfiePath, 'Foto formulir sudah dihapus');
   }
 
   /**
@@ -303,7 +307,7 @@ export class RegistrationsService {
    * dan tanggal masuk karyawan terdaftar hanya berubah bila HR mengisinya di layar ini.
    */
   async accept(actor: AuthUser, id: string, dto: AcceptRegistrationDto) {
-    const reg = await this.getOrThrow(id);
+    const reg = await this.getOrThrow(actor, id);
     if (reg.status !== RegistrationStatus.PENDING) throw new ConflictException('Formulir ini sudah diproses');
     const existing = await this.prisma.employeeProfile.findUnique({
       where: { nik: reg.nik },
@@ -395,7 +399,7 @@ export class RegistrationsService {
   }
 
   async reject(actor: AuthUser, id: string, note: string) {
-    await this.getOrThrow(id);
+    await this.getOrThrow(actor, id);
     const claimed = await this.prisma.employeeRegistration.updateMany({
       where: { id, status: RegistrationStatus.PENDING },
       data: { status: RegistrationStatus.REJECTED, note, reviewedById: actor.id, reviewedAt: new Date() },
@@ -404,10 +408,57 @@ export class RegistrationsService {
     return { ok: true };
   }
 
-  /** Foto profil karyawan (dari selfie formulir yang diterima). */
-  async employeePhoto(employeeId: string) {
-    const p = await this.prisma.employeeProfile.findUnique({ where: { id: employeeId }, select: { photoPath: true } });
-    if (!p?.photoPath) throw new NotFoundException('Karyawan ini belum punya foto');
-    return { data: await readFile(join(PRIVATE_STORAGE_ROOT, p.photoPath)), mime: p.photoPath.endsWith('.png') ? 'image/png' : 'image/jpeg' };
+  private async photoOwner(actor: AuthUser, employeeId: string) {
+    const p = await this.prisma.employeeProfile.findUnique({ where: { id: employeeId }, select: { id: true, outletId: true, photoPath: true } });
+    if (!p) throw new NotFoundException('Karyawan tidak ditemukan');
+    assertOutletAccess(actor, p.outletId, 'Karyawan ini di luar cabang wewenang Anda');
+    return p;
+  }
+
+  /** Foto profil karyawan (dari selfie formulir, atau foto baru kiriman kru). */
+  async employeePhoto(actor: AuthUser, employeeId: string) {
+    const p = await this.photoOwner(actor, employeeId);
+    if (!p.photoPath) throw new NotFoundException('Karyawan ini belum punya foto');
+    return readImage(p.photoPath, 'Karyawan ini belum punya foto');
+  }
+
+  /** HR menghapus foto yang tidak sesuai; kru diminta mengirim foto baru dari aplikasi HP. */
+  async removeEmployeePhoto(actor: AuthUser, employeeId: string, note: string) {
+    const p = await this.photoOwner(actor, employeeId);
+    await this.prisma.employeeProfile.update({
+      where: { id: p.id },
+      data: { photoPath: null, photoRequestedAt: new Date(), photoRequestNote: note },
+    });
+    if (p.photoPath) await rm(join(PRIVATE_STORAGE_ROOT, p.photoPath), { force: true });
+    return { ok: true };
+  }
+
+  /** Kru mengirim foto profil baru setelah diminta HR; foto wajib berisi satu wajah. */
+  async submitMyPhoto(userId: string, photoBase64: string) {
+    const p = await this.prisma.employeeProfile.findUnique({ where: { userId }, select: { id: true, photoPath: true, photoRequestedAt: true } });
+    if (!p) throw new NotFoundException('Akun ini tidak terhubung ke data karyawan');
+    if (!p.photoRequestedAt) throw new ConflictException('HR tidak sedang meminta foto baru');
+    const photo = decodePhoto(photoBase64, 'Foto wajah');
+    const problem = await this.faceEnrollment.faceProblem(photo.buffer);
+    if (problem) throw new BadRequestException(`Foto ditolak: ${problem}`);
+    const photoPath = join('profiles', `${randomUUID()}.${photo.ext}`);
+    await mkdir(join(PRIVATE_STORAGE_ROOT, 'profiles'), { recursive: true });
+    await writeFile(join(PRIVATE_STORAGE_ROOT, photoPath), photo.buffer);
+    await this.prisma.employeeProfile.update({
+      where: { id: p.id },
+      data: { photoPath, photoRequestedAt: null, photoRequestNote: null },
+    });
+    if (p.photoPath) await rm(join(PRIVATE_STORAGE_ROOT, p.photoPath), { force: true });
+    return { ok: true };
+  }
+}
+
+/** Baca foto privat; file yang sudah dihapus menjadi 404, bukan 500. */
+async function readImage(path: string, missing: string) {
+  try {
+    return { data: await readFile(join(PRIVATE_STORAGE_ROOT, path)), mime: path.endsWith('.png') ? 'image/png' : 'image/jpeg' };
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new NotFoundException(missing);
+    throw e;
   }
 }

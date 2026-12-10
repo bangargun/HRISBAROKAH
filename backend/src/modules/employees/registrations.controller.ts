@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Ip, Param, ParseUUIDPipe, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Ip, Param, ParseUUIDPipe, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { RegistrationStatus, UserRole } from '@prisma/client';
 import { Response } from 'express';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -52,23 +52,23 @@ export class RegistrationsController {
   }
 
   @Get('pending-count')
-  pendingCount() {
-    return this.service.pendingCount();
+  pendingCount(@CurrentUser() user) {
+    return this.service.pendingCount(user);
   }
 
   @Get()
-  list(@Query('status') status?: string) {
-    return this.service.list(status === RegistrationStatus.PENDING ? RegistrationStatus.PENDING : undefined);
+  list(@CurrentUser() user, @Query('status') status?: string) {
+    return this.service.list(user, status === RegistrationStatus.PENDING ? RegistrationStatus.PENDING : undefined);
   }
 
   @Get(':id')
-  detail(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.detail(id);
+  detail(@CurrentUser() user, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.detail(user, id);
   }
 
   @Get(':id/selfie')
-  async selfie(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
-    sendImage(res, await this.service.selfie(id));
+  async selfie(@CurrentUser() user, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
+    sendImage(res, await this.service.selfie(user, id));
   }
 
   @Post(':id/accept')
@@ -90,7 +90,13 @@ export class EmployeePhotoController {
   constructor(private service: RegistrationsService) {}
 
   @Get(':id/photo')
-  async photo(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
-    sendImage(res, await this.service.employeePhoto(id));
+  async photo(@CurrentUser() user, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
+    sendImage(res, await this.service.employeePhoto(user, id));
+  }
+
+  /** Hapus foto yang tidak sesuai dan minta kru mengirim foto baru. */
+  @Delete(':id/photo')
+  removePhoto(@CurrentUser() user, @Param('id', ParseUUIDPipe) id: string, @Body() dto: RejectBankChangeDto) {
+    return this.service.removeEmployeePhoto(user, id, dto.note);
   }
 }

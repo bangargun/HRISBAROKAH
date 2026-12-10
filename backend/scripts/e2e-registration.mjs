@@ -2,10 +2,13 @@
 // Jalankan seperti e2e-kiosk.mjs (E2E_API, E2E_ADMIN_USER, E2E_ADMIN_PASS, E2E_DATABASE_URL).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import sharp from 'sharp';
 import { createOutlet, freshIp, http, sql } from './e2e-kiosk.mjs';
 
 const API = process.env.E2E_API;
 const FACE = readFileSync(new URL('../test/fixtures/face-a.jpg', import.meta.url)).toString('base64');
+// Foto bintik acak: tidak ada wajah
+const NOISE = (await sharp({ create: { width: 480, height: 480, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 30 } } }).jpeg({ quality: 70 }).toBuffer()).toString('base64');
 const [POS1, POS2] = sql(`select id from "Position" order by title`).split('\n');
 assert.ok(POS1 && POS2, 'butuh minimal 2 jabatan dari seed');
 
@@ -162,6 +165,70 @@ checks.push(['kirim ulang menggantikan yang menunggu; tolak dengan alasan', asyn
   // Setelah ditolak, kiriman baru membuat isian baru
   await submit(form(ctx.code, ctx.outlet.id, { nik, fullName: 'Andi Ketiga' }));
   assert.deepEqual((await pendingOf(ctx.admin, nik)).map((r) => r.fullName), ['Andi Ketiga']);
+}]);
+
+checks.push(['HR yang dibatasi cabang hanya melihat dan memproses formulir cabangnya', async (ctx) => {
+  const tag = `${Date.now().toString(36)}r${seq++}`;
+  const made = await http('POST', '/employees', {
+    token: ctx.admin,
+    body: { username: `rg.${tag}`, password: 'rg-pass-1234', role: 'HR_ADMIN', nik: `R${tag}`, fullName: `HR ${tag}`, phone: '0800', outletId: ctx.outlet.id, positionId: POS1, joinDate: '2025-01-01' },
+  });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  assert.equal((await http('PUT', `/employees/${made.body.id}/outlet-scope`, { token: ctx.admin, body: { outletIds: [ctx.outlet.id] } })).status, 200);
+  const hr = (await http('POST', '/auth/login', { body: { username: `rg.${tag}`, password: 'rg-pass-1234' } })).body.accessToken;
+
+  const mine = form(ctx.code, ctx.outlet.id);
+  const other = form(ctx.code, ctx.outlet2.id);
+  await submit(mine);
+  await submit(other);
+  const seen = (await http('GET', '/registrations?status=PENDING', { token: hr })).body;
+  assert.ok(seen.some((r) => r.nik === mine.nik), 'formulir cabangnya terlihat');
+  assert.ok(!seen.some((r) => r.nik === other.nik), 'formulir cabang lain tidak terlihat');
+  assert.ok(seen.every((r) => r.outlet.name === sql(`select name from "Outlet" where id='${ctx.outlet.id}'`)));
+  const all = (await http('GET', '/registrations/pending-count', { token: ctx.admin })).body.count;
+  assert.equal((await http('GET', '/registrations/pending-count', { token: hr })).body.count, seen.length);
+  assert.ok(all > seen.length, 'Super Admin melihat semua');
+
+  const [o] = await pendingOf(ctx.admin, other.nik);
+  for (const [method, path, body] of [['GET', `/registrations/${o.id}`], ['GET', `/registrations/${o.id}/selfie`], ['POST', `/registrations/${o.id}/accept`, {}], ['POST', `/registrations/${o.id}/reject`, { note: 'Bukan cabang saya' }]]) {
+    assert.equal((await http(method, path, { token: hr, body })).status, 403, path);
+  }
+  // Terima formulir cabangnya, tapi tidak boleh memindahkannya ke cabang lain
+  const [m] = (await http('GET', '/registrations?status=PENDING', { token: hr })).body.filter((r) => r.nik === mine.nik);
+  assert.equal((await http('POST', `/registrations/${m.id}/accept`, { token: hr, body: { outletId: ctx.outlet2.id } })).status, 403);
+  assert.equal((await http('POST', `/registrations/${m.id}/accept`, { token: hr, body: {} })).status, 201);
+  ctx.scopedHr = hr;
+}]);
+
+checks.push(['foto profil tidak sesuai: HR menghapus dan meminta foto baru; kru mengirim selfie berwajah', async (ctx) => {
+  const id = sql(`select id from "EmployeeProfile" where nik='${ctx.crewNik}'`);
+  const photo = (token) => fetch(`${API}/employees/${id}/photo`, { headers: { Authorization: `Bearer ${token}` } });
+  const remove = (token, note) => http('DELETE', `/employees/${id}/photo`, { token, body: { note } });
+  const send = (photoBase64) => http('POST', '/me/profile/photo', { token: ctx.crewToken, body: { photoBase64 } });
+
+  assert.equal((await send(FACE)).status, 409, 'belum diminta');
+  assert.equal((await remove(ctx.scopedHr, 'Foto buram sekali')).status, 403, 'kru di cabang lain');
+  assert.equal((await remove(ctx.crewToken, 'Foto buram sekali')).status, 403, 'kru tidak boleh');
+  assert.equal((await remove(ctx.admin, 'x')).status, 400, 'alasan wajib');
+  const oldPath = sql(`select "photoPath" from "EmployeeProfile" where id='${id}'`);
+  assert.equal((await remove(ctx.admin, 'Foto buram sekali')).status, 200);
+  assert.equal((await photo(ctx.admin)).status, 404);
+  assert.equal(sql(`select coalesce("photoPath",'') from "EmployeeProfile" where id='${id}'`), '');
+  const me = (await http('GET', '/me/profile', { token: ctx.crewToken })).body;
+  assert.equal(me.photoRequest.note, 'Foto buram sekali');
+  const detail = (await http('GET', `/employees/${id}`, { token: ctx.admin })).body;
+  assert.equal(detail.photoRequestNote, 'Foto buram sekali');
+  assert.ok(oldPath);
+
+  const noFace = await send(NOISE);
+  assert.equal(noFace.status, 400, JSON.stringify(noFace.body));
+  assert.match(noFace.body.message, /^Foto ditolak: Wajah tidak terdeteksi/);
+  const ok = await send(FACE);
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  assert.equal((await photo(ctx.admin)).status, 200);
+  assert.match(sql(`select "photoPath" from "EmployeeProfile" where id='${id}'`), /^profiles\//);
+  assert.equal((await http('GET', '/me/profile', { token: ctx.crewToken })).body.photoRequest, null);
+  assert.equal((await send(FACE)).status, 409, 'permintaan sudah selesai');
 }]);
 
 checks.push(['hanya HR / Super Admin; batas kiriman per jaringan', async (ctx) => {

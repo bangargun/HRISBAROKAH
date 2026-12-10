@@ -4,6 +4,14 @@ import { GENDERS, PersonalExtraDto } from './employees.dto';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
+/** Foto profil baru dari aplikasi HP (JPEG/PNG base64), setelah HR memintanya. */
+export class MyPhotoDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Ambil foto wajah' })
+  @MaxLength(3_000_000, { message: 'Ukuran foto terlalu besar' })
+  photoBase64: string;
+}
+
 /** Data diri yang diisi kru sendiri dari aplikasi HP; data kepegawaian tetap milik HR. */
 export class UpdateMyProfileDto extends PersonalExtraDto {
   @Transform(trim)

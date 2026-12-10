@@ -206,8 +206,10 @@ export class NotificationsService {
   }
 
   /** Admin dengan peran tertentu; bila tidak ada satu pun, Super Admin. */
-  async admins(roles: UserRole[]) {
-    let users = await this.prisma.user.findMany({ where: { isActive: true, role: { in: roles } }, select: { id: true } });
+  /** Admin aktif berperan `roles`; dengan `outletId` hanya yang berwenang atas cabang itu. */
+  async admins(roles: UserRole[], outletId?: string) {
+    const scope = outletId ? { OR: [{ outletScope: { isEmpty: true } }, { outletScope: { has: outletId } }] } : {};
+    let users = await this.prisma.user.findMany({ where: { isActive: true, role: { in: roles }, ...scope }, select: { id: true } });
     if (users.length === 0) {
       users = await this.prisma.user.findMany({ where: { isActive: true, role: UserRole.SUPER_ADMIN }, select: { id: true } });
     }
@@ -307,7 +309,7 @@ export class NotificationsService {
     if (!r || r.status !== 'PENDING') return;
     const registered = await this.prisma.employeeProfile.findUnique({ where: { nik: r.nik }, select: { id: true } });
     await this.notify(
-      await this.admins([UserRole.HR_ADMIN]),
+      await this.admins([UserRole.HR_ADMIN], r.outletId),
       `📝 Formulir data karyawan masuk\n${r.fullName} · ${r.position.title} · ${r.outlet.name}\n${registered ? 'Karyawan terdaftar (memperbarui data)' : 'Karyawan baru'}`,
       this.adminLink('employees', 'registrations'),
     );

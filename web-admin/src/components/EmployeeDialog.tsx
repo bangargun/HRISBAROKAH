@@ -46,6 +46,8 @@ export interface EmployeeRecord {
   officeWorkStart?: string | null;
   officeWorkEnd?: string | null;
   photoPath: string | null;
+  photoRequestedAt?: string | null;
+  photoRequestNote?: string | null;
   hasAttendancePin?: boolean;
   user: { id: string; username: string; email: string | null; role: string; isActive: boolean };
   outlet: { id: string; name: string };
@@ -129,6 +131,21 @@ export default function EmployeeDialog({
   const [saving, setSaving] = useState(false);
   // Foto profil (dari formulir data karyawan): data pribadi, hanya HR & Super Admin
   const [photo, setPhoto] = useState<string | null>(null);
+  // Foto tidak sesuai: dihapus, kru diminta mengirim foto baru dari aplikasi HP
+  const [photoRequest, setPhotoRequest] = useState<string | null>(employee?.photoRequestedAt ? employee.photoRequestNote ?? '' : null);
+  const [removing, setRemoving] = useState<{ note: string; busy: boolean; error: string | null } | null>(null);
+  async function removePhoto() {
+    if (!employee || !removing) return;
+    setRemoving({ ...removing, busy: true, error: null });
+    try {
+      await apiFetch(`/employees/${employee.id}/photo`, { method: 'DELETE', body: JSON.stringify({ note: removing.note.trim() }) });
+      setPhoto(null);
+      setPhotoRequest(removing.note.trim());
+      setRemoving(null);
+    } catch (e) {
+      setRemoving({ ...removing, busy: false, error: (e as Error).message });
+    }
+  }
   useEffect(() => {
     if (!employee?.photoPath || !canSetPin) return;
     let url: string | null = null;
@@ -208,8 +225,44 @@ export default function EmployeeDialog({
         <form onSubmit={submit} className="space-y-4">
           <div className="space-y-3">
             {photo && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={photo} alt={`Foto ${employee?.fullName}`} className="float-right ml-4 h-28 w-24 rounded-md border border-slate-200 object-cover" />
+              <div className="float-right ml-4 w-28 space-y-1 text-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={photo} alt={`Foto ${employee?.fullName}`} className="h-28 w-24 rounded-md border border-slate-200 object-cover" />
+                {!removing && (
+                  <button type="button" onClick={() => setRemoving({ note: '', busy: false, error: null })} className="text-xs font-medium text-red-700 underline">
+                    Hapus foto & minta foto baru
+                  </button>
+                )}
+              </div>
+            )}
+            {removing && (
+              <div className="space-y-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm">
+                <label className="block space-y-1">
+                  <span className="font-medium text-slate-800">Alasan foto tidak sesuai (dibaca kru di aplikasi)</span>
+                  <input
+                    autoFocus
+                    maxLength={300}
+                    value={removing.note}
+                    onChange={(e) => setRemoving({ ...removing, note: e.target.value })}
+                    placeholder="Contoh: foto buram, wajah tidak terlihat"
+                    className="input"
+                  />
+                </label>
+                {removing.error && <p role="alert" className="text-red-700">{removing.error}</p>}
+                <div className="flex justify-end gap-2">
+                  <button type="button" disabled={removing.busy} onClick={() => setRemoving(null)} className="btn btn-secondary px-3">
+                    Batal
+                  </button>
+                  <button type="button" disabled={removing.busy || removing.note.trim().length < 5} onClick={removePhoto} className="btn btn-danger px-3">
+                    {removing.busy ? 'Menghapus…' : 'Hapus foto & minta foto baru'}
+                  </button>
+                </div>
+              </div>
+            )}
+            {photoRequest !== null && !photo && (
+              <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                Menunggu foto baru dari kru{photoRequest ? ` · alasan: ${photoRequest}` : ''}
+              </p>
             )}
             <p className={heading}>Data karyawan</p>
             <div className="grid gap-3 sm:grid-cols-2">
