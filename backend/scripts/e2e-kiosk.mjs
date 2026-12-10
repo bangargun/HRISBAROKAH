@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import bcrypt from 'bcrypt';
 
 const API = process.env.E2E_API;
@@ -384,6 +385,8 @@ checks.push(['jadwal: outletId disimpan, dikembalikan findRange, validasi outlet
 const FIXTURES = new URL('../test/fixtures/', import.meta.url);
 const FACE_A = readFileSync(new URL('face-a.jpg', FIXTURES)).toString('base64');
 const FACE_B = readFileSync(new URL('face-b.jpg', FIXTURES)).toString('base64');
+// Foto bintik acak: tidak ada wajah (cukup besar agar lolos batas ukuran foto)
+const BLANK = (await sharp({ create: { width: 480, height: 480, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 30 } } }).jpeg({ quality: 70 }).toBuffer()).toString('base64');
 const MIN = 60_000;
 
 // Kru dengan wajah face-a terdaftar lewat endpoint pendaftaran wajah yang sudah ada
@@ -554,9 +557,10 @@ checks.push(['events: CLOCK_IN wajah cocok -> APPLIED, Attendance source TABLET 
   const r = await postEvents(dev.token, [e]);
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.deepEqual(r.body.results, [{ id: e.id, status: 'APPLIED', reason: null }]);
-  const row = sql(`select source||'|'||"outletId"||'|'||coalesce("deviceId",'')||'|'||"isGuest"||'|'||array_to_string(flags,',')||'|'||("clockInPhotoUrl" is not null)||'|'||("clockInFaceScore">0) from "Attendance" where "employeeId"='${crew.id}'`);
+  const row = sql(`select source||'|'||"outletId"||'|'||coalesce("deviceId",'')||'|'||"isGuest"||'|'||array_to_string(flags,',')||'|'||("clockInPhotoUrl" is not null)||'|'||("clockInFaceScore" is null) from "Attendance" where "employeeId"='${crew.id}'`);
   assert.equal(row, `TABLET|${out.id}|${dev.device.id}|false||true|true`);
-  const evRow = sql(`select "attendanceId" is not null and "serverScore" is not null and "photoPath" is not null from "AttendanceEvent" where id='${e.id}'`);
+  // Wajah tidak dicocokkan lagi: tanpa skor
+  const evRow = sql(`select "attendanceId" is not null and "serverScore" is null and "photoPath" is not null from "AttendanceEvent" where id='${e.id}'`);
   assert.equal(evRow, 't');
 }]);
 
@@ -621,22 +625,20 @@ checks.push(['events: CLOCK_IN kedua di hari sama -> NEEDS_REVIEW tidak diterapk
   assert.equal(sql(`select count(*) from "Attendance" where "employeeId"='${crew.id}'`), '1');
 }]);
 
-checks.push(['events: wajah lain -> NEEDS_REVIEW tetap diterapkan, FACE_REVIEW + PENDING_REVIEW', async (ctx) => {
+checks.push(['events: wajah tidak dicocokkan (wajah lain diterapkan); foto tanpa wajah -> REJECTED tidak diterapkan', async (ctx) => {
   const { out, dev } = await tabletOutlet(ctx, 'E6');
   const crew = await enrolledCrew(ctx.admin, out.id);
+  const blank = ev(crew.id, 'CLOCK_IN', { photo: BLANK, agoMin: 2 });
+  const rb = await postEvents(dev.token, [blank]);
+  assert.equal(rb.body.results[0].status, 'REJECTED', JSON.stringify(rb.body));
+  assert.match(rb.body.results[0].reason, /^Foto tanpa wajah/);
+  assert.equal(sql(`select count(*) from "Attendance" where "employeeId"='${crew.id}'`), '0');
   const e = ev(crew.id, 'CLOCK_IN', { photo: FACE_B });
   const r = await postEvents(dev.token, [e]);
-  assert.equal(r.body.results[0].status, 'NEEDS_REVIEW', JSON.stringify(r.body));
-  assert.ok(r.body.results[0].reason, 'alasan terisi');
-  const [status, applied, , flags] = eventRow(e.id).split('|');
-  assert.equal(status, 'NEEDS_REVIEW');
-  assert.equal(applied, 'true');
-  assert.ok(flags.split(',').includes('FACE_REVIEW'));
-  const att = sql(`select array_to_string(flags,',') from "Attendance" where "employeeId"='${crew.id}'`).split(',');
-  assert.ok(att.includes('FACE_REVIEW') && att.includes('PENDING_REVIEW'), att.join());
+  assert.deepEqual(r.body.results, [{ id: e.id, status: 'APPLIED', reason: null }]);
 }]);
 
-checks.push(['events: PIN benar tanpa wajah terdaftar -> NEEDS_REVIEW diterapkan (NO_FACE, PIN); PIN salah -> REJECTED', async (ctx) => {
+checks.push(['events: PIN benar tanpa wajah terdaftar -> APPLIED; PIN salah -> REJECTED', async (ctx) => {
   const { out, dev } = await tabletOutlet(ctx, 'E7');
   const crew = await createCrew(ctx.admin, out.id, 'EMPLOYEE', 'Tanpa Wajah');
   setPin(crew.id, '123456');
@@ -648,12 +650,8 @@ checks.push(['events: PIN benar tanpa wajah terdaftar -> NEEDS_REVIEW diterapkan
 
   const good = ev(crew.id, 'CLOCK_IN', { method: 'PIN', pin: '123456' });
   const rg = await postEvents(dev.token, [good]);
-  assert.equal(rg.body.results[0].status, 'NEEDS_REVIEW', JSON.stringify(rg.body));
-  const [, applied, , flags] = eventRow(good.id).split('|');
-  assert.equal(applied, 'true');
-  assert.ok(flags.includes('NO_FACE') && flags.includes('PIN'), flags);
-  const att = sql(`select array_to_string(flags,',') from "Attendance" where "employeeId"='${crew.id}'`).split(',');
-  assert.ok(att.includes('NO_FACE') && att.includes('PIN') && att.includes('PENDING_REVIEW'), att.join());
+  // Nama + PIN + selfie berwajah adalah cara absen biasa: langsung diterapkan, tanpa tinjauan
+  assert.deepEqual(rg.body.results, [{ id: good.id, status: 'APPLIED', reason: null }]);
 
   // kru tanpa PIN sama sekali -> PIN salah
   const noPin = await createCrew(ctx.admin, out.id, 'EMPLOYEE', 'Tanpa PIN');
@@ -735,8 +733,8 @@ checks.push(['events: jatah PIN salah habis (10/10 menit per tablet) -> event ke
   // (pengganti menunggu 10 menit) PIN benar itu diterapkan
   const dev2 = await pairDevice(ctx.admin, out.id, 'Tablet PL2');
   const r2 = await postEvents(dev2.token, [right]);
-  assert.equal(r2.body.results[0].status, 'NEEDS_REVIEW', JSON.stringify(r2.body));
-  assert.match(eventRow(right.id), /^NEEDS_REVIEW\|true\|/);
+  assert.equal(r2.body.results[0].status, 'APPLIED', JSON.stringify(r2.body));
+  assert.match(eventRow(right.id), /^APPLIED\|true\|/);
 }]);
 
 checks.push(['events: CLOCK_OUT telat untuk hari D menempel ke absen D, bukan absen D+1 yang lebih baru', async (ctx) => {
@@ -793,7 +791,7 @@ checks.push(['tinjau: Store Manager hanya melihat/menyetujui event outletnya; pe
   const { out, dev } = await tabletOutlet(ctx, 'R1');
   const { out: out2 } = await tabletOutlet(ctx, 'R2');
   const crew = await enrolledCrew(ctx.admin, out.id);
-  const e = ev(crew.id, 'CLOCK_IN', { photo: FACE_B });
+  const e = ev(crew.id, 'CLOCK_IN', { offset: 5 * MIN });
   assert.equal((await postEvents(dev.token, [e])).body.results[0].status, 'NEEDS_REVIEW');
   const sm1 = await smOf(ctx, out.id);
   const sm2 = await smOf(ctx, out2.id);
@@ -808,8 +806,8 @@ checks.push(['tinjau: Store Manager hanya melihat/menyetujui event outletnya; pe
   assert.equal(item.outlet.id, out.id);
   assert.ok(item.photoUrl && item.photoUrl.startsWith('/uploads/'), item.photoUrl);
   assert.ok(item.enrolledPhotoUrl, 'foto terdaftar ada');
-  assert.ok(item.serverScore !== null && item.localScore !== null);
-  assert.ok(item.flags.includes('FACE_REVIEW'));
+  assert.ok(item.localScore !== null);
+  assert.ok(item.flags.includes('CLOCK_CHANGED'));
   assert.ok(mine.body.every((x) => x.outlet.id === out.id), 'hanya outlet sendiri');
 
   const other = await http('GET', '/attendance-review', { token: sm2 });
@@ -840,7 +838,7 @@ checks.push(['tinjau: Store Manager hanya melihat/menyetujui event outletnya; pe
 checks.push(['tinjau: accept -> APPLIED, PENDING_REVIEW hilang, reviewer tercatat; accept/reject lagi 400 "Sudah ditinjau"; serentak hanya satu menang', async (ctx) => {
   const { out, dev } = await tabletOutlet(ctx, 'R3');
   const crew = await enrolledCrew(ctx.admin, out.id);
-  const e = ev(crew.id, 'CLOCK_IN', { photo: FACE_B });
+  const e = ev(crew.id, 'CLOCK_IN', { offset: 5 * MIN });
   await postEvents(dev.token, [e]);
   assert.ok(attFlags(crew.id).includes('PENDING_REVIEW'));
   const a = await review(ctx.admin, e.id, 'accept');
@@ -857,7 +855,7 @@ checks.push(['tinjau: accept -> APPLIED, PENDING_REVIEW hilang, reviewer tercata
   assert.equal((await review(ctx.admin, randomUUID(), 'accept')).status, 404);
 
   const crew2 = await enrolledCrew(ctx.admin, out.id);
-  const e2 = ev(crew2.id, 'CLOCK_IN', { photo: FACE_B });
+  const e2 = ev(crew2.id, 'CLOCK_IN', { offset: 5 * MIN });
   await postEvents(dev.token, [e2]);
   const rs = await Promise.all([review(ctx.admin, e2.id, 'accept'), review(ctx.admin, e2.id, 'reject'), review(ctx.admin, e2.id, 'accept')]);
   assert.equal(rs.filter((r) => r.status === 201).length, 1, JSON.stringify(rs.map((r) => r.status)));
@@ -867,8 +865,8 @@ checks.push(['tinjau: accept -> APPLIED, PENDING_REVIEW hilang, reviewer tercata
 checks.push(['tinjau: accept satu dari dua event meragukan -> PENDING_REVIEW tetap sampai event terakhir ditinjau', async (ctx) => {
   const { out, dev } = await tabletOutlet(ctx, 'R4');
   const crew = await enrolledCrew(ctx.admin, out.id);
-  const e1 = ev(crew.id, 'CLOCK_IN', { agoMin: 60, photo: FACE_B });
-  const e2 = ev(crew.id, 'CLOCK_OUT', { agoMin: 5, photo: FACE_B });
+  const e1 = ev(crew.id, 'CLOCK_IN', { agoMin: 60, offset: 5 * MIN });
+  const e2 = ev(crew.id, 'CLOCK_OUT', { agoMin: 5, offset: 5 * MIN });
   await postEvents(dev.token, [e1, e2]);
   assert.equal((await review(ctx.admin, e1.id, 'accept')).status, 201);
   assert.ok(attFlags(crew.id).includes('PENDING_REVIEW'), 'masih ada satu menunggu');
@@ -879,7 +877,7 @@ checks.push(['tinjau: accept satu dari dua event meragukan -> PENDING_REVIEW tet
 checks.push(['tinjau: reject CLOCK_IN -> absen & istirahat terhapus, semua event hari itu REJECTED "Absen masuk ditolak"', async (ctx) => {
   const { out, dev } = await tabletOutlet(ctx, 'R5');
   const crew = await enrolledCrew(ctx.admin, out.id);
-  const e1 = ev(crew.id, 'CLOCK_IN', { agoMin: 60, photo: FACE_B });
+  const e1 = ev(crew.id, 'CLOCK_IN', { agoMin: 60, offset: 5 * MIN });
   const e2 = ev(crew.id, 'BREAK_START', { agoMin: 30 });
   const e3 = ev(crew.id, 'CLOCK_IN', { agoMin: 10 }); // ganda: tidak diterapkan, menempel ke absen
   const r = await postEvents(dev.token, [e1, e2, e3]);
@@ -903,8 +901,8 @@ checks.push(['tinjau: reject BREAK_END -> istirahat dihapus; reject CLOCK_OUT ->
   const crew = await enrolledCrew(ctx.admin, out.id);
   const eIn = ev(crew.id, 'CLOCK_IN', { agoMin: 90 });
   const eBs = ev(crew.id, 'BREAK_START', { agoMin: 80 });
-  const eBe = ev(crew.id, 'BREAK_END', { agoMin: 70, photo: FACE_B });
-  const eOut = ev(crew.id, 'CLOCK_OUT', { agoMin: 5, photo: FACE_B });
+  const eBe = ev(crew.id, 'BREAK_END', { agoMin: 70, offset: 5 * MIN });
+  const eOut = ev(crew.id, 'CLOCK_OUT', { agoMin: 5, offset: 5 * MIN });
   const eDup = ev(crew.id, 'CLOCK_IN', { agoMin: 3 }); // ditolak urutan, tak diterapkan
   assert.equal((await postEvents(dev.token, [eIn, eBs, eBe, eOut, eDup])).status, 201);
   assert.equal(eventRow(eDup.id).split('|')[1], 'false');
@@ -951,7 +949,7 @@ checks.push(['PIN absen: kru atur sendiri (password salah 400, benar 200, format
   // PIN dipakai di alur tablet
   const e = ev(crew.id, 'CLOCK_IN', { method: 'PIN', pin: '123456' });
   const r = await postEvents(dev.token, [e]);
-  assert.equal(r.body.results[0].status, 'NEEDS_REVIEW', JSON.stringify(r.body));
+  assert.equal(r.body.results[0].status, 'APPLIED', JSON.stringify(r.body));
 
   // admin melihat hasAttendancePin, tanpa hash
   const detail = await http('GET', `/employees/${crew.id}`, { token: ctx.admin });
@@ -994,7 +992,7 @@ checks.push(['PIN absen: HR/Super Admin atur PIN kru; Store Manager & kru 403; a
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
   assert.ok(bcrypt.compareSync('246810', sql(`select "attendancePinHash" from "EmployeeProfile" where id='${crew.id}'`)));
   const e = ev(crew.id, 'CLOCK_IN', { method: 'PIN', pin: '246810' });
-  assert.equal((await postEvents(dev.token, [e])).body.results[0].status, 'NEEDS_REVIEW');
+  assert.equal((await postEvents(dev.token, [e])).body.results[0].status, 'APPLIED');
   // reset oleh Super Admin
   assert.equal((await http('PUT', url, { token: ctx.admin, body: { pin: '135790' } })).status, 200);
   assert.ok(bcrypt.compareSync('135790', sql(`select "attendancePinHash" from "EmployeeProfile" where id='${crew.id}'`)));
@@ -1136,7 +1134,7 @@ checks.push(['tinjau: reject BREAK_START -> BREAK_END tablet untuk istirahat itu
   const { out, dev } = await tabletOutlet(ctx, 'RB');
   const crew = await enrolledCrew(ctx.admin, out.id);
   const cin = ev(crew.id, 'CLOCK_IN', { agoMin: 120 });
-  const bs = ev(crew.id, 'BREAK_START', { agoMin: 60, photo: FACE_B });
+  const bs = ev(crew.id, 'BREAK_START', { agoMin: 60, offset: 5 * MIN });
   const be = ev(crew.id, 'BREAK_END', { agoMin: 30 });
   const r = await postEvents(dev.token, [cin, bs, be]);
   assert.deepEqual(r.body.results.map((x) => x.status), ['APPLIED', 'NEEDS_REVIEW', 'APPLIED'], JSON.stringify(r.body));
@@ -1153,7 +1151,7 @@ checks.push(['tinjau: reject CLOCK_IN pada baris yang sudah ada sebelum tablet -
   const crew = await enrolledCrew(ctx.admin, out.id);
   const existing = randomUUID();
   sql(`insert into "Attendance"(id,"employeeId","outletId",date,notes) values ('${existing}','${crew.id}','${out.id}','${jakartaYmd(0)}','dibuat koreksi')`);
-  const cin = ev(crew.id, 'CLOCK_IN', { agoMin: 90, photo: FACE_B });
+  const cin = ev(crew.id, 'CLOCK_IN', { agoMin: 90, offset: 5 * MIN });
   const bs = ev(crew.id, 'BREAK_START', { agoMin: 60 });
   const r = await postEvents(dev.token, [cin, bs]);
   assert.deepEqual(r.body.results.map((x) => x.status), ['NEEDS_REVIEW', 'APPLIED'], JSON.stringify(r.body));
@@ -1168,7 +1166,7 @@ checks.push(['tinjau: reject CLOCK_IN pada baris yang sudah ada sebelum tablet -
   assert.equal(eventRow(bs.id).split('|')[0], 'REJECTED');
   // event yang membuat baris sendiri tercatat createdAttendance=true dan barisnya dihapus saat ditolak
   const crew2 = await enrolledCrew(ctx.admin, out.id);
-  const c2 = ev(crew2.id, 'CLOCK_IN', { photo: FACE_B });
+  const c2 = ev(crew2.id, 'CLOCK_IN', { offset: 5 * MIN });
   await postEvents(dev.token, [c2]);
   assert.equal(sql(`select "createdAttendance" from "AttendanceEvent" where id='${c2.id}'`), 't');
   assert.equal((await review(ctx.admin, c2.id, 'reject')).status, 201);

@@ -13,6 +13,8 @@ const WASM_DIST_DIR = dirname(require.resolve('@tensorflow/tfjs-backend-wasm')) 
 const MODEL_DIR = join(HUMAN_DIST_DIR, '..', 'models') + '/';
 
 const DEFAULT_MATCH_THRESHOLD = 0.5;
+const FULL = { face: { mesh: { enabled: true }, description: { enabled: true } } } as Partial<Config>;
+const PRESENCE_ONLY = { face: { mesh: { enabled: false }, description: { enabled: false } } } as Partial<Config>;
 const MAX_IMAGE_SIDE = 720;
 
 /**
@@ -75,6 +77,24 @@ export class FaceRecognitionService implements OnModuleInit {
 
   /** Embedding wajah dari foto; ditolak jika tidak ada wajah atau lebih dari satu wajah. */
   async describe(image: Buffer): Promise<number[]> {
+    // Human menyimpan pengaturan tiap panggilan, jadi mesh dan embedding dinyalakan lagi secara eksplisit
+    const result = await this.detect(image, FULL);
+    const embedding = result.face[0].embedding;
+    if (!embedding || embedding.length === 0) {
+      throw new BadRequestException('Wajah kurang jelas untuk dikenali. Ulangi foto menghadap kamera.');
+    }
+    return Array.from(embedding);
+  }
+
+  /**
+   * Absen: foto cukup berisi tepat satu wajah, tanpa dicocokkan (keputusan pemilik).
+   * Tanpa mesh dan embedding, jadi jauh lebih ringan daripada describe.
+   */
+  async assertOneFace(image: Buffer): Promise<void> {
+    await this.detect(image, PRESENCE_ONLY);
+  }
+
+  private async detect(image: Buffer, override: Partial<Config>) {
     const { data, info } = await sharp(image)
       .rotate()
       .resize({
@@ -89,18 +109,14 @@ export class FaceRecognitionService implements OnModuleInit {
 
     const input = tf.tensor4d(new Uint8Array(data), [1, info.height, info.width, 3]);
     try {
-      const result = await this.human.detect(input);
+      const result = await this.human.detect(input, override);
       if (result.face.length === 0) {
         throw new BadRequestException('Wajah tidak terdeteksi. Pastikan wajah terlihat jelas dan cahaya cukup.');
       }
       if (result.face.length > 1) {
         throw new BadRequestException('Terdeteksi lebih dari satu wajah. Foto hanya boleh berisi satu orang.');
       }
-      const embedding = result.face[0].embedding;
-      if (!embedding || embedding.length === 0) {
-        throw new BadRequestException('Wajah kurang jelas untuk dikenali. Ulangi foto menghadap kamera.');
-      }
-      return Array.from(embedding);
+      return result;
     } finally {
       input.dispose();
     }

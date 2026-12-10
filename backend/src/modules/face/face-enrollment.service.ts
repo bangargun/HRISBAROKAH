@@ -19,7 +19,7 @@ const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRo
 
 export interface FaceVerification {
   photoUrl: string;
-  score: number;
+  score: number | null;
 }
 
 @Injectable()
@@ -231,20 +231,25 @@ export class FaceEnrollmentService {
    * Cocokkan selfie absen HP (staf Kantor) dengan wajah terdaftar. Setiap percobaan dicatat di
    * FaceCheckLog, termasuk yang ditolak, agar HR bisa memeriksa dugaan titip absen.
    */
+  /** Alasan foto absen ditolak (tidak ada wajah / lebih dari satu), atau null bila berisi satu wajah. */
+  async faceProblem(photo: Buffer): Promise<string | null> {
+    try {
+      await this.face.assertOneFace(photo);
+      return null;
+    } catch (e) {
+      if (!(e instanceof BadRequestException)) throw e;
+      return e.message;
+    }
+  }
+
+  /** Absen HP: foto wajib berisi satu wajah (tanpa dicocokkan); tanpa wajah langsung ditolak. */
   async verifyForAttendance(employeeId: string, photoBase64: string, kind: FaceCheckKind): Promise<FaceVerification> {
     const photo = decodePhoto(photoBase64);
-    const { score, enrolled, reason } = await this.scoreAgainst(employeeId, photo.buffer);
-    if (!enrolled) {
-      throw new BadRequestException('Wajah Anda belum didaftarkan. Daftarkan wajah dulu di aplikasi.');
-    }
+    const reason = await this.faceProblem(photo.buffer);
     const photoUrl = await saveAttendancePhoto(photo);
-    await this.prisma.faceCheckLog.create({
-      data: { employeeId, kind, score, accepted: reason === null, reason, photoUrl },
-    });
-    if (reason !== null) {
-      throw new BadRequestException(`Absen ditolak: ${reason}.`);
-    }
-    return { photoUrl, score: score! };
+    await this.prisma.faceCheckLog.create({ data: { employeeId, kind, score: null, accepted: reason === null, reason, photoUrl } });
+    if (reason !== null) throw new BadRequestException(`Absen ditolak: ${reason}`);
+    return { photoUrl, score: null };
   }
 
   async getCheckLogs(actor: AuthUser, outletId?: OutletFilter, dateStr?: string, onlyRejected?: boolean) {

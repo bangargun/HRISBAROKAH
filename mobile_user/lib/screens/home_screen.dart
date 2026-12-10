@@ -11,7 +11,6 @@ import 'survey360_screen.dart';
 import 'change_password_dialog.dart';
 import 'attendance_pin_dialog.dart';
 import 'login_screen.dart';
-import 'face_enrollment_screen.dart';
 import 'profile_screen.dart';
 import 'attendance_history_screen.dart';
 import 'performance_screen.dart';
@@ -140,57 +139,10 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  /// Daftar wajah sendiri (sekali). Ganti wajah setelahnya lewat HR.
-  Future<void> _enrollMyFace() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Daftarkan wajah Anda'),
-        content: const Text(
-          'Wajah Anda hanya dipakai untuk absen kantor dan dihapus saat berhenti bekerja. '
-          'Ambil 3 foto: hadap kamera lalu berkedip di setiap foto. Pendaftaran hanya sekali; '
-          'untuk mengganti wajah hubungi HR.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Saya setuju, mulai foto')),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    final photos = <String>[];
-    for (var i = 1; i <= 3; i++) {
-      final photo = await FaceCameraScreen.capture(context, title: 'Foto wajah $i dari 3');
-      if (photo == null || !mounted) return;
-      photos.add(photo);
-    }
-    setState(() => _officeBusy = true);
-    try {
-      await ApiService.enrollMyFace(photos);
-      _snack('Wajah terdaftar. Sekarang Anda bisa absen.');
-      await _loadTodayAttendance();
-    } catch (e) {
-      _snack(e.toString().replaceAll('Exception: ', ''), error: true);
-    } finally {
-      if (mounted) setState(() => _officeBusy = false);
-    }
-  }
-
   Widget _officeActions(Map<String, dynamic> office) {
     final att = _attendanceData?['attendance'] as Map<String, dynamic>?;
     final hasIn = att?['clockInTime'] != null;
     final hasOut = att?['clockOutTime'] != null;
-    if (office['faceEnrolled'] != true) {
-      return Card(
-        child: ListTile(
-          leading: const Icon(Icons.face_retouching_natural),
-          title: const Text('Daftarkan wajah dulu'),
-          subtitle: const Text('Absen kantor memakai selfie yang dicocokkan dengan wajah Anda.'),
-          trailing: _officeBusy ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
-          onTap: _officeBusy ? null : _enrollMyFace,
-        ),
-      );
-    }
     final style = ElevatedButton.styleFrom(
       foregroundColor: Colors.white,
       padding: const EdgeInsets.symmetric(vertical: 14),
@@ -477,13 +429,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                   title: 'Laporan Harian',
                                   color: Colors.orange,
                                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DailyReportScreen())),
-                                ),
-                              if (canManageFaces(_role))
-                                _quickMenuCard(
-                                  icon: Icons.face_retouching_natural,
-                                  title: 'Daftar Wajah',
-                                  color: Colors.teal,
-                                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FaceEnrollmentScreen())),
                                 ),
                             ],
                           ),

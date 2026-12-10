@@ -108,10 +108,12 @@ export default function Board({ config, sync, bootstrap, queued, now, onAbsen, o
                   Tukar giliran istirahat
                 </button>
               )}
-              <button type="button" onClick={onEnrollFace} disabled={preview || !onEnrollFace} className={btnSecondary}>
-                <UserPlus className="h-5 w-5" aria-hidden />
-                Daftar wajah
-              </button>
+              {onEnrollFace && (
+                <button type="button" onClick={onEnrollFace} disabled={preview} className={btnSecondary}>
+                  <UserPlus className="h-5 w-5" aria-hidden />
+                  Daftar wajah
+                </button>
+              )}
             </div>
           ) : (
             <p className="mt-10 inline-flex items-center gap-2 text-sm text-slate-400">

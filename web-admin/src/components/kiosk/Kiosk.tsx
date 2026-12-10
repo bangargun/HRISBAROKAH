@@ -308,13 +308,13 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
         bootstrap={bootstrap}
         queued={queued}
         now={now}
-        onAbsen={() => setStep({ kind: 'capture-face' })}
+        // Wajah tidak dicocokkan lagi (keputusan pemilik): kru memilih nama, PIN, lalu selfie berwajah
+        onAbsen={() => setStep({ kind: 'picker', tab: 'home' })}
         onOtherOutlet={() => setStep({ kind: 'picker', tab: 'other' })}
-        onEnrollFace={() => setStep({ kind: 'enroll' })}
         onOpenRecap={() => setStep({ kind: 'outlet-recap' })}
         onSwapBreak={() => {
           swapIntent.current = true;
-          setStep({ kind: 'capture-face' });
+          setStep({ kind: 'picker', tab: 'home' });
         }}
       />
     );
@@ -393,7 +393,7 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
     case 'capture-pin':
       return (
         <Capture
-          title="Foto untuk absen PIN"
+          title="Foto selfie untuk absen"
           requireLive={false}
           onCaptured={(c) => void greet({ person: step.person, method: 'PIN', photoBase64: c.jpegBase64, pin: step.pin }, 'capture-pin')}
           onCancel={toBoard}
@@ -405,7 +405,6 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
           person={step.person}
           day={step.day}
           actions={allowedActions(step.day.status)}
-          viaPin={step.method === 'PIN'}
           busy={busy}
           error={step.error}
           breakSession={(() => {

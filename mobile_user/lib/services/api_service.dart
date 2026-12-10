@@ -81,10 +81,6 @@ class ApiService {
         clockIn ? 'Gagal absen masuk' : 'Gagal absen pulang',
       )) as Map<String, dynamic>;
 
-  // Staf kantor mendaftarkan wajahnya sendiri (sekali; ganti wajah lewat HR)
-  static Future<void> enrollMyFace(List<String> photosBase64) async =>
-      _postBody('/face/me', {'photosBase64': photosBase64, 'consentConfirmed': true}, 'Gagal mendaftarkan wajah');
-
   // Requests: Ajukan Kasbon
   static Future<Map<String, dynamic>> submitKasbon({
     required double amount,
@@ -404,40 +400,4 @@ class ApiService {
     }
   }
 
-  // Wajah: Status pendaftaran wajah karyawan
-  static Future<Map<String, dynamic>> getFaceStatus(String employeeId) async {
-    final url = Uri.parse('$baseUrl/face/employees/$employeeId');
-    final response = await http.get(url, headers: await _headers());
-    final data = jsonDecode(response.body);
-    if (response.statusCode == 200) {
-      return data;
-    } else {
-      throw Exception(_errorMessage(data, 'Gagal memuat status wajah'));
-    }
-  }
-
-  // Wajah: Daftarkan wajah karyawan (3-5 foto)
-  static Future<Map<String, dynamic>> enrollFace(String employeeId, List<String> photosBase64) async {
-    final url = Uri.parse('$baseUrl/face/employees/$employeeId');
-    final response = await http.post(
-      url,
-      headers: await _headers(),
-      body: jsonEncode({'photosBase64': photosBase64, 'consentConfirmed': true}),
-    );
-    final data = jsonDecode(response.body);
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      return data;
-    } else {
-      throw Exception(_errorMessage(data, 'Gagal mendaftarkan wajah'));
-    }
-  }
-
-  // Wajah: Hapus data wajah karyawan (hanya HR)
-  static Future<void> deleteFace(String employeeId) async {
-    final url = Uri.parse('$baseUrl/face/employees/$employeeId');
-    final response = await http.delete(url, headers: await _headers());
-    if (response.statusCode != 200) {
-      throw Exception(_errorMessage(jsonDecode(response.body), 'Gagal menghapus data wajah'));
-    }
-  }
 }

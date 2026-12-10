@@ -2,10 +2,13 @@
 // Jalankan seperti e2e-kiosk.mjs (E2E_API, E2E_ADMIN_USER, E2E_ADMIN_PASS, E2E_DATABASE_URL).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import sharp from 'sharp';
 import { createOutlet, http, sql } from './e2e-kiosk.mjs';
 
 const FIXTURES = new URL('../test/fixtures/', import.meta.url);
 const FACE_A = readFileSync(new URL('face-a.jpg', FIXTURES)).toString('base64');
+// Foto bintik acak: tidak ada wajah (cukup besar agar lolos batas ukuran foto)
+const BLANK = (await sharp({ create: { width: 480, height: 480, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 30 } } }).jpeg({ quality: 70 }).toBuffer()).toString('base64');
 const positionId = sql(`select id from "Position" limit 1`);
 // Kantor uji di -6.2, 106.8 (createOutlet); 0.01 derajat ≈ 1,1 km
 const AT_OFFICE = { latitude: -6.2001, longitude: 106.8001 };
@@ -54,7 +57,7 @@ checks.push(['kru resto tetap ditolak absen HP (410); kantor tidak bisa dipasang
   assert.equal(p.status, 400, JSON.stringify(p.body));
 }]);
 
-checks.push(['staf kantor: daftar wajah sendiri sekali, absen tanpa lokasi (cukup selfie), masuk & pulang tercatat MOBILE', async ({ admin }) => {
+checks.push(['staf kantor: foto tanpa wajah ditolak, absen tanpa lokasi dan tanpa pencocokan wajah, masuk & pulang tercatat MOBILE', async ({ admin }) => {
   const office = await officeOutlet(admin);
   const staff = await person(admin, office.id, 'EMPLOYEE', { officeWorkStart: '00:00', officeWorkEnd: '23:59' });
 
@@ -63,9 +66,10 @@ checks.push(['staf kantor: daftar wajah sendiri sekali, absen tanpa lokasi (cuku
   assert.equal(today.office.workStart, '00:00');
   assert.equal(today.office.faceEnrolled, false);
 
-  const noFace = await http('POST', '/attendance/clock-in', { token: staff.token, body: { ...AT_OFFICE, photoBase64: FACE_A } });
-  assert.equal(noFace.status, 400);
-  assert.match(noFace.body.message, /belum didaftarkan/);
+  // Wajah tidak dicocokkan: foto tanpa wajah ditolak, tanpa daftar wajah pun boleh absen (dicek di bawah)
+  const noFace = await http('POST', '/attendance/clock-in', { token: staff.token, body: { photoBase64: BLANK } });
+  assert.equal(noFace.status, 400, JSON.stringify(noFace.body));
+  assert.match(noFace.body.message, /Wajah tidak terdeteksi/);
 
   clearOtherFaces(staff.id);
   const enroll = await http('POST', '/face/me', { token: staff.token, body: { photosBase64: [FACE_A, FACE_A, FACE_A], consentConfirmed: true } });

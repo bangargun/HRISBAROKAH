@@ -36,6 +36,7 @@ import {
 export const REASON_WRONG_PIN = 'PIN salah';
 const REASON_EMPLOYEE_NOT_FOUND = 'Karyawan tidak ditemukan';
 const REASON_BAD_PHOTO = 'Foto absen tidak valid';
+export const REASON_NO_FACE_PHOTO = 'Foto tanpa wajah';
 export const REASON_INACTIVE = 'Karyawan nonaktif';
 
 // Tanda yang membuat event tetap diterapkan tetapi menunggu tinjauan HR
@@ -165,7 +166,6 @@ export class EventsService {
     if (wasOffline(effective, receivedAt)) flags.add(FLAG_OFFLINE);
     const isGuest = employee.outletId !== device.outletId;
     if (isGuest) flags.add(FLAG_GUEST);
-    if (e.method === KioskMethod.PIN) flags.add(FLAG_PIN);
 
     const base = {
       id: e.id,
@@ -194,7 +194,7 @@ export class EventsService {
       if (pin === 'wrong') return this.storeNotApplied(base, flags, AttendanceEventStatus.REJECTED, REASON_WRONG_PIN);
     }
 
-    // 4. Wajah dicocokkan ulang dan foto disimpan (di luar transaksi: berat)
+    // 4. Foto diperiksa (harus berisi wajah) dan disimpan (di luar transaksi: berat)
     let photo: DecodedPhoto;
     try {
       photo = decodePhoto(e.photoBase64, 'Foto absen');
@@ -203,10 +203,10 @@ export class EventsService {
       // Kesalahan deterministik event ini: kiriman ulang pasti gagal sama -> simpan, jangan ulang
       return this.storeNotApplied(base, flags, AttendanceEventStatus.NEEDS_REVIEW, `${REASON_BAD_PHOTO}: ${err.message}`);
     }
-    const check = await this.faceEnrollment.scoreAgainst(e.employeeId, photo.buffer);
-    const serverScore = check.score;
-    if (!check.enrolled) flags.add(FLAG_NO_FACE);
-    else if (check.reason) flags.add(FLAG_FACE_REVIEW);
+    // Wajah tidak dicocokkan lagi (keputusan pemilik): foto cukup berisi satu wajah, selain itu ditolak
+    const noFace = await this.faceEnrollment.faceProblem(photo.buffer);
+    if (noFace) return this.storeNotApplied(base, flags, AttendanceEventStatus.REJECTED, `${REASON_NO_FACE_PHOTO}: ${noFace}`);
+    const serverScore = null;
 
     // Keterlambatan dihitung sebelum transaksi (kueri jadwal/libur tidak memegang koneksi transaksi)
     const clockIn =
