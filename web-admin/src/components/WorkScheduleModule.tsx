@@ -122,17 +122,31 @@ export default function WorkScheduleModule() {
         apiFetch<ScheduleRow[]>(`/schedules?outletId=${outletId}&from=${days[0]}&to=${days[6]}`),
         ...years.map((y) => apiFetch<Holiday[]>(`/holidays?year=${y}`)),
       ]);
-      setEmployees((emp as Employee[]).filter((e) => e.user.isActive));
-      setSaved(new Map((sched as ScheduleRow[]).map((s) => [cellKey(s.employeeId, s.date), s])));
+      const active = (emp as Employee[]).filter((e) => e.user.isActive);
+      const rows = sched as ScheduleRow[];
+      setEmployees(active);
+      setSaved(new Map(rows.map((s) => [cellKey(s.employeeId, s.date), s])));
       setHolidays(new Map((hol as Holiday[][]).flat().map((h) => [h.date, h.name])));
-      setDraft(new Map());
+      // Bawaan Masuk: hari ini & ke depan yang belum dijadwalkan sama sekali di cabang ini terisi Masuk
+      // (belum tersimpan). Hari lalu tidak diisi agar rekap & gaji yang sudah berjalan tidak berubah.
+      // shortcut: hari yang sengaja diliburkan semua kru ikut terisi lagi; tambahkan penanda hari tutup bila itu sering terjadi
+      const scheduledDates = new Set(rows.map((s) => s.date));
+      const prefill = new Map<string, boolean>();
+      if (canEdit) {
+        for (const d of days) {
+          if (d < localToday() || scheduledDates.has(d)) continue;
+          for (const e of active) prefill.set(cellKey(e.id, d), true);
+        }
+      }
+      setDraft(prefill);
+      if (prefill.size > 0) setNotice({ kind: 'ok', text: 'Hari yang belum dijadwalkan sudah diisi Masuk. Tandai yang libur, lalu tekan Simpan.' });
       setOutletDraft(new Map());
     } catch (e) {
       setNotice({ kind: 'error', text: (e as Error).message });
     } finally {
       setLoading(false);
     }
-  }, [outletId, days]);
+  }, [outletId, days, canEdit]);
 
   useEffect(() => {
     load();
