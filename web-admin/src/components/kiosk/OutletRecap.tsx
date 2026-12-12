@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { LayoutDashboard, Loader2, RefreshCw } from 'lucide-react';
+import { Download, LayoutDashboard, Loader2, RefreshCw } from 'lucide-react';
 import { kioskFetch } from '@/lib/kiosk/api';
 import { panel } from './ui';
+import { downloadBlob, renderRecapPng } from '@/lib/kiosk/recapImage';
+import type { BreakSession } from '@/lib/kiosk/types';
 
 // Kembali ke Dashboard bila tidak disentuh selama ini
 const IDLE_MS = 60_000;
@@ -94,13 +96,47 @@ const td = 'px-3 py-2.5 text-base text-slate-200 tabular-nums';
 const num = (n: number, tone = 'text-slate-200') => <span className={n ? tone : 'text-slate-600'}>{n || '–'}</span>;
 
 /** Rekapan cabang di tablet: Kehadiran, Istirahat, Off & cuti. Butuh internet, tanpa angka gaji. */
-export default function OutletRecap({ outletName, deviceName, onDashboard }: { outletName: string; deviceName: string; onDashboard: () => void }) {
+export default function OutletRecap({
+  outletName,
+  deviceName,
+  breakRoster,
+  onDashboard,
+}: {
+  outletName: string;
+  deviceName: string;
+  // Pembagian sesi istirahat dari bootstrap tablet (untuk gambar rekap harian)
+  breakRoster: { date: string; sessions: BreakSession[] } | null;
+  onDashboard: () => void;
+}) {
   const [tab, setTab] = useState<Tab>('attendance');
   const [range, setRange] = useState<Range>('today');
   const [data, setData] = useState<Recap | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const idle = useRef<ReturnType<typeof setTimeout>>();
+  const [saving, setSaving] = useState<string | null>(null);
+
+  // Gambar rekap hari ini (jam masuk, telat, sesi istirahat) untuk dikirim ke grup WhatsApp
+  async function downloadToday() {
+    if (!data) return;
+    setSaving('Membuat gambar…');
+    try {
+      const sessions = breakRoster && breakRoster.date === data.today && breakRoster.sessions.length > 0 ? breakRoster.sessions : null;
+      const blob = await renderRecapPng({
+        outletName: data.outlet.name,
+        date: data.today,
+        generatedAt: new Date(),
+        rows: data.attendance.today.map((r) => ({ ...r, reasonLabel: r.reason ? AWAY_LABEL[r.reason] : undefined })),
+        sessions,
+      });
+      const slug = data.outlet.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      downloadBlob(blob, `rekap-${slug}-${data.today}.png`);
+      setSaving('Gambar tersimpan di folder Unduhan');
+    } catch (e) {
+      setSaving((e as Error).message || 'Gagal membuat gambar');
+    }
+    setTimeout(() => setSaving(null), 4000);
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -171,12 +207,21 @@ export default function OutletRecap({ outletName, deviceName, onDashboard }: { o
                 </button>
               </div>
             )}
+            <button type="button" onClick={() => void downloadToday()} disabled={!data || saving === 'Membuat gambar…'} className="flex min-h-12 items-center gap-2 rounded-lg bg-brand-400 px-4 text-base font-semibold text-ink disabled:opacity-50">
+              <Download className="h-5 w-5" aria-hidden />
+              Unduh rekap hari ini
+            </button>
             <button type="button" onClick={() => void load()} disabled={loading} className="flex min-h-12 min-w-12 items-center justify-center rounded-lg border border-ink-700 bg-ink-800 text-slate-200 hover:bg-ink-700" aria-label="Muat ulang rekapan">
               {loading ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <RefreshCw className="h-5 w-5" aria-hidden />}
             </button>
           </div>
         </div>
 
+        {saving && (
+          <p role="status" className="rounded-lg bg-ink-800 px-4 py-2 text-base text-slate-200">
+            {saving}
+          </p>
+        )}
         {data && (
           <p className="text-sm text-slate-400">
             {range === 'today' || tab === 'leave' ? `Hari ini, ${day(data.today)}` : `Periode gaji ${day(data.period.start)} – ${day(data.period.end)}, sampai hari ini`}

@@ -297,7 +297,7 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
   );
 
   if (step.kind === 'outlet-recap') {
-    return <OutletRecap outletName={bootstrap?.outlet.name ?? config.outletName} deviceName={config.deviceName} onDashboard={toBoard} />;
+    return <OutletRecap outletName={bootstrap?.outlet.name ?? config.outletName} deviceName={config.deviceName} breakRoster={bootstrap?.breakRoster ?? null} onDashboard={toBoard} />;
   }
 
   if (!bootstrap || step.kind === 'board') {
