@@ -1,9 +1,9 @@
-import { Body, Controller, Get, Ip, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Ip, Logger, Post, Query, UseGuards } from '@nestjs/common';
 import { OutletRecapService } from './outlet-recap.service';
 import { CurrentDevice, DeviceAuthGuard, DeviceContext } from './device-auth.guard';
 import { DevicesService } from './devices.service';
 import { BootstrapService } from './bootstrap.service';
-import { IdentifyDto, KioskEventsDto, KioskBreakSwapDto, KioskFaceEnrollDto, KioskRecapDto, KioskRequestDto, PairDeviceDto } from './kiosk.dto';
+import { KioskClientErrorDto, IdentifyDto, KioskEventsDto, KioskBreakSwapDto, KioskFaceEnrollDto, KioskRecapDto, KioskRequestDto, PairDeviceDto } from './kiosk.dto';
 import { KioskRequestsService } from './requests.service';
 import { EventsService } from './events.service';
 
@@ -38,6 +38,16 @@ export class KioskController {
   }
 
   /** Jam server, ringan: tablet mengukur selisih jamnya tepat sebelum mengirim batch event. */
+  /** Halaman tablet crash: catat pesannya agar penyebabnya bisa dilacak dari log server. */
+  @UseGuards(DeviceAuthGuard)
+  @Post('client-error')
+  @HttpCode(204)
+  clientError(@CurrentDevice() device: DeviceContext, @Body() dto: KioskClientErrorDto) {
+    new Logger('KioskClientError').warn(
+      `device=${device.deviceId} outlet=${device.outletId} ua=${dto.userAgent ?? '-'} :: ${dto.message}\n${dto.stack ?? ''}`,
+    );
+  }
+
   @UseGuards(DeviceAuthGuard)
   @Get('time')
   time() {

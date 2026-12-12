@@ -216,3 +216,20 @@ export class KioskBreakSwapDto {
   @Type(() => KioskProofDto)
   target: KioskProofDto;
 }
+
+/** Galat halaman tablet (untuk diagnosis); hanya dicatat ke log server. */
+export class KioskClientErrorDto {
+  @IsString()
+  @MaxLength(500)
+  message: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(4000)
+  stack?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  userAgent?: string;
+}

@@ -1007,6 +1007,14 @@ checks.push(['PIN absen: HR/Super Admin atur PIN kru; Store Manager & kru 403; a
 // ---------- tinjauan akhir: perbaikan menyeluruh ----------
 const hasFlag = (id, f) => eventRow(id).split('|')[3].split(',').includes(f);
 
+checks.push(['galat halaman tablet: dicatat dengan token perangkat (204), tanpa token 401, isian kebesaran 400', async (ctx) => {
+  const { dev } = await tabletOutlet(ctx, 'CE');
+  const body = { message: 'TypeError: x is undefined', stack: 'at Board', userAgent: 'Uji' };
+  assert.equal((await http('POST', '/kiosk/client-error', { token: dev.token, body })).status, 204);
+  assert.equal((await http('POST', '/kiosk/client-error', { body })).status, 401);
+  assert.equal((await http('POST', '/kiosk/client-error', { token: dev.token, body: { message: 'x'.repeat(501) } })).status, 400);
+}]);
+
 checks.push(['jam: GET /kiosk/time butuh token; offsetNowMs ukuran tablet dipakai (unggahan lambat tidak CLOCK_CHANGED), bentuk lama tetap diterima', async (ctx) => {
   const { out, dev } = await tabletOutlet(ctx, 'TM');
   assert.equal((await http('GET', '/kiosk/time')).status, 401);
