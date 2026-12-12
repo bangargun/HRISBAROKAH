@@ -1,5 +1,6 @@
 'use client';
 
+import { todayYmd } from '@/lib/ymd';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, Pencil, Plus } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
@@ -57,7 +58,7 @@ const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 
 const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 const dayFmt = new Intl.DateTimeFormat('id-ID', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const fmtDay = (ymd: string) => dayFmt.format(new Date(`${ymd}T00:00:00Z`));
-const todayWib = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+const todayWib = todayYmd;
 
 /** Rekap istirahat per cabang dan periode gaji; HR bisa mengubah dan menambah istirahat. */
 export default function BreakRecapModule() {

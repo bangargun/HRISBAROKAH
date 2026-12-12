@@ -1,5 +1,6 @@
 'use client';
 
+import { todayYmd } from '@/lib/ymd';
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
 import { DeviceRevokedError, KioskNetworkError, kioskFetch } from '@/lib/kiosk/api';
@@ -19,7 +20,6 @@ const TYPES = ['OFF', 'IZIN', 'SAKIT', 'CUTI_TAHUNAN', 'CUTI_KHUSUS'] as const;
 const OFF_MIN_NOTICE_DAYS = 3;
 const plusDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const field = 'w-full rounded-md border border-ink-600 bg-ink-900 px-3 py-3 text-lg text-white focus:border-brand-400 focus:outline-none';
-const todayYmd = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
 
 /**
  * Pengajuan cuti / izin / sakit dari tablet untuk kru yang baru dikenali. Langsung dikirim ke server

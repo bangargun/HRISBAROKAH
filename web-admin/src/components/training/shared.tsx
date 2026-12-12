@@ -1,5 +1,6 @@
 'use client';
 
+import { todayYmd } from '@/lib/ymd';
 import React, { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
@@ -16,7 +17,7 @@ export const CATEGORY_LABEL: Record<string, string> = {
   LEADERSHIP: 'Kepemimpinan',
 };
 
-export const todayYmd = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+export { todayYmd };
 export const longDate = (ymd: string) =>
   new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(ymd.slice(0, 10)));
 

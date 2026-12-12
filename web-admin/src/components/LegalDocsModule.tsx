@@ -1,5 +1,6 @@
 'use client';
 
+import { todayYmd } from '@/lib/ymd';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Copy, Loader2, Printer, Search } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
@@ -86,7 +87,6 @@ const DEFAULT_BODY: Record<Category, string> = {
 };
 const SIGNATORY_KEY = 'hris-legal-signatory';
 
-const todayYmd = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
 const longDate = (ymd: string) =>
   new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(ymd.slice(0, 10)));
 const rupiah = (v: string | number) => `Rp ${Number(v).toLocaleString('id-ID')}`;

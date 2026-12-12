@@ -1,5 +1,6 @@
 'use client';
 
+import { todayYmd } from '@/lib/ymd';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, Plus, Search } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
@@ -41,7 +42,6 @@ const STATUS_BADGE: Record<Status, string> = {
 const PRIORITY_LABEL: Record<Priority, string> = { HIGH: 'Tinggi', MEDIUM: 'Sedang', NORMAL: 'Biasa' };
 const PRIORITY_BADGE: Record<Priority, string> = { HIGH: 'badge-danger', MEDIUM: 'badge-warning', NORMAL: 'badge-neutral' };
 
-const todayYmd = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
 const dateFmt = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const coachName = (c: { username: string; profile: { fullName: string } | null }) => c.profile?.fullName ?? c.username;
 const isOpen = (s: Session) => s.status === 'PLANNED' || s.status === 'IN_PROGRESS';

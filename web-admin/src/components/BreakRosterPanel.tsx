@@ -1,5 +1,6 @@
 'use client';
 
+import { todayYmd } from '@/lib/ymd';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Coffee, Loader2, RefreshCw, Send, Shuffle } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
@@ -27,7 +28,7 @@ export interface RosterView {
 }
 
 /** Tanggal hari ini di zona waktu bisnis (WIB), YYYY-MM-DD. */
-export const todayWib = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+export const todayWib = todayYmd;
 
 function SlotList({ view, onMove, busy }: { view: RosterView; onMove?: (employeeId: string, start: string) => void; busy?: boolean }) {
   if (view.scheduleMissing) {

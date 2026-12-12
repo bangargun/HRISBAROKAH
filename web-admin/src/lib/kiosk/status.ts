@@ -3,6 +3,7 @@
 // isOpen, OPEN_ATTENDANCE_MAX_MS) dan pemilihan baris di events.service.ts (applyInTx).
 // Ubah keduanya bersamaan.
 import type { BootstrapTodayRow, KioskEventType, QueuedEvent } from './types';
+import { ymdInJakarta } from '@/lib/ymd';
 
 export type DayStatus = 'OUT' | 'IN' | 'ON_BREAK' | 'DONE';
 
@@ -12,17 +13,9 @@ export type StatusEvent = Pick<QueuedEvent, 'employeeId' | 'type' | 'deviceTime'
 // Absen yang belum pulang dianggap tidak lagi terbuka setelah 16 jam
 export const OPEN_ATTENDANCE_MAX_MS = 16 * 3600_000;
 
-// Zona waktu bisnis backend (BUSINESS_TIMEZONE, bawaan Asia/Jakarta)
-const ymdFormat = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Jakarta',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
-
 /** Tanggal kalender (YYYY-MM-DD) di zona waktu bisnis. */
 export function businessDate(at: Date): string {
-  return ymdFormat.format(at);
+  return ymdInJakarta(at);
 }
 
 interface DayState {
