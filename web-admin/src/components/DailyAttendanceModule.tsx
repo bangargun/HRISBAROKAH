@@ -104,8 +104,17 @@ function statusLabel(r: Row) {
  */
 export default function DailyAttendanceModule({ requests }: { requests: AdminRequest[] }) {
   const today = localYmd();
-  const [date, setDate] = useState(today);
-  const [outletId, setOutletId] = useState('');
+  // Dashboard mengirim tanggal yang diklik di grafik tren lewat sessionStorage (sekali pakai)
+  const [date, setDate] = useState(() => {
+    if (typeof window === 'undefined') return today;
+    const picked = sessionStorage.getItem('hris.dailyDate');
+    return picked && /^\d{4}-\d{2}-\d{2}$/.test(picked) ? picked : today;
+  });
+  const [outletId, setOutletId] = useState(() => (typeof window === 'undefined' ? '' : sessionStorage.getItem('hris.dailyOutlet') ?? ''));
+  useEffect(() => {
+    sessionStorage.removeItem('hris.dailyDate');
+    sessionStorage.removeItem('hris.dailyOutlet');
+  }, []);
   const [outlets, setOutlets] = useState<OutletOption[]>([]);
   const [data, setData] = useState<{ employees: EmployeeRecord[]; attendance: AttendanceRow[]; schedules: ScheduleRow[] } | null>(null);
   const [error, setError] = useState<string | null>(null);

@@ -3,13 +3,18 @@ import { ExitStatus, OutletKind, TrainingSessionStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, scopedOutletId } from '../../common/utils/outlet-scope.util';
 import { addDays, businessDateString, parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
-import { AttendanceService } from '../attendance/attendance.service';
+import { AttendanceService, DayCounts } from '../attendance/attendance.service';
 import { BreakRecapService } from '../breaks/break-recap.service';
 import { PayrollService } from '../payroll/payroll.service';
 import { payrollPeriod } from '../payroll/payroll.calculator';
 
 const MAX_RANGE_DAYS = 93;
 const daysInclusive = (from: string, to: string) => Math.round((toDateOnly(to).getTime() - toDateOnly(from).getTime()) / 86_400_000) + 1;
+
+const totals = (list: DayCounts[]): DayCounts =>
+  list.reduce((t, c) => ({ present: t.present + c.present, late: t.late + c.late, absent: t.absent + c.absent, leave: t.leave + c.leave, off: t.off + c.off }), { present: 0, late: 0, absent: 0, leave: 0, off: 0 });
+/** Persen hadir dari hari wajib masuk (hadir + alpa); null bila tidak ada hari wajib masuk. */
+const rate = (c: DayCounts) => (c.present + c.absent ? Math.round((c.present / (c.present + c.absent)) * 1000) / 10 : null);
 
 /** Angka dashboard SDM resto untuk rentang tanggal dan cabang (kepala cabang: cabangnya sendiri). */
 @Injectable()
@@ -39,24 +44,58 @@ export class DashboardService {
     const prevTo = addDays(from, -1);
     const prevFrom = addDays(from, -length);
 
-    const [headcount, absenceNow, absencePrev, turnoverNow, turnoverPrev, breaksOver, trainings, kpi] = await Promise.all([
+    const [headcount, daysNow, daysPrev, turnoverNow, turnoverPrev, turnoverByOutlet, breaksNow, breaksPrev, trainings, kpi] = await Promise.all([
       this.headcount(outlets),
       this.attendance.dayKindCounts(ids, from, to),
       this.attendance.dayKindCounts(ids, prevFrom, prevTo),
       this.turnover(ids, from, to),
       this.turnover(ids, prevFrom, prevTo),
+      Promise.all(ids.map((id) => this.turnover([id], from, to))),
       this.breaksOver(ids, from, to),
+      this.breaksOver(ids, prevFrom, prevTo),
       this.trainings(scope ? ids : null),
       this.kpi(outlets, from, to),
     ]);
+    const now = totals(Object.values(daysNow).flatMap((d) => Object.values(d)));
+    const prev = totals(Object.values(daysPrev).flatMap((d) => Object.values(d)));
+    const { byDay, byOutlet: breaksByOutlet, ...breaksOver } = breaksNow;
+
+    const daily: ({ date: string; breaksLate: number } & DayCounts)[] = [];
+    for (let d = from; d <= to; d = addDays(d, 1)) {
+      daily.push({ date: d, ...totals(ids.map((id) => daysNow[id]?.[d]).filter((c): c is DayCounts => !!c)), breaksLate: byDay.get(d) ?? 0 });
+    }
+    const byOutlet = outlets.map((o, i) => {
+      const c = totals(Object.values(daysNow[o.id] ?? {}));
+      const hc = headcount.find((h) => h.outletId === o.id)!;
+      const b = breaksByOutlet.get(o.id) ?? { days: 0, penalty: 0 };
+      return {
+        outletId: o.id,
+        name: o.name,
+        attendanceRate: rate(c),
+        present: c.present,
+        late: c.late,
+        absent: c.absent,
+        leave: c.leave,
+        breakDays: b.days,
+        breakPenalty: b.penalty,
+        exits: turnoverByOutlet[i].exits,
+        turnoverPercent: turnoverByOutlet[i].percent,
+        kpiAverage: kpi.byOutlet.find((k) => k.outletId === o.id)?.average ?? null,
+        actual: hc.actual,
+        ideal: hc.ideal,
+      };
+    });
     return {
       range: { from, to },
       previous: { from: prevFrom, to: prevTo },
       outlets: outlets.map((o) => ({ id: o.id, name: o.name })),
       headcount,
-      absence: { current: absenceNow, previous: absencePrev },
+      attendance: { current: { ...now, rate: rate(now) }, previous: { ...prev, rate: rate(prev) } },
+      absence: { current: { absent: now.absent, leave: now.leave, off: now.off }, previous: { absent: prev.absent, leave: prev.leave, off: prev.off } },
       turnover: { current: turnoverNow, previous: turnoverPrev },
-      breaksOver,
+      breaksOver: { ...breaksOver, previousDays: breaksPrev.days },
+      daily,
+      byOutlet,
       trainings,
       kpi,
     };
@@ -113,12 +152,17 @@ export class DashboardService {
   /** Hari istirahat telat kembali dan denda (rumus gaji), dengan 5 kru terbanyak. */
   private async breaksOver(outletIds: string[], from: string, to: string) {
     const per = new Map<string, { days: number; lateMinutes: number; penalty: number }>();
+    const byDay = new Map<string, number>();
+    const byOutlet = new Map<string, { days: number; penalty: number }>();
     for (const outletId of outletIds) {
       for (const [key, day] of await this.breakRecap.dayFines(outletId, from, to)) {
         if (day.lateMinutes <= 0) continue;
-        const employeeId = key.split('|')[0];
+        const [employeeId, ymd] = key.split('|');
         const cur = per.get(employeeId) ?? { days: 0, lateMinutes: 0, penalty: 0 };
         per.set(employeeId, { days: cur.days + 1, lateMinutes: cur.lateMinutes + day.lateMinutes, penalty: cur.penalty + day.penalty });
+        byDay.set(ymd, (byDay.get(ymd) ?? 0) + 1);
+        const o = byOutlet.get(outletId) ?? { days: 0, penalty: 0 };
+        byOutlet.set(outletId, { days: o.days + 1, penalty: o.penalty + day.penalty });
       }
     }
     const names = new Map(
@@ -129,7 +173,7 @@ export class DashboardService {
       .sort((a, b) => b.days - a.days || b.lateMinutes - a.lateMinutes)
       .slice(0, 5);
     const all = [...per.values()];
-    return { days: all.reduce((n, v) => n + v.days, 0), penalty: all.reduce((n, v) => n + v.penalty, 0), top };
+    return { days: all.reduce((n, v) => n + v.days, 0), penalty: all.reduce((n, v) => n + v.penalty, 0), top, byDay, byOutlet };
   }
 
   /** Sesi training dari hari ini ke depan; dengan filter cabang hanya sesi yang diikuti kru cabang itu. */

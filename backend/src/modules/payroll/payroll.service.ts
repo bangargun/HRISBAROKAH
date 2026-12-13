@@ -920,7 +920,14 @@ export class PayrollService {
   }
 
   private async settingsRow() {
-    return this.prisma.payrollSetting.upsert({ where: { id: SETTINGS_ID }, create: { id: SETTINGS_ID }, update: {} });
+    const upsert = () => this.prisma.payrollSetting.upsert({ where: { id: SETTINGS_ID }, create: { id: SETTINGS_ID }, update: {} });
+    try {
+      return await upsert();
+    } catch (e) {
+      // Dua permintaan bersamaan sama-sama membuat baris pertama: yang kalah cukup membaca ulang
+      if ((e as { code?: string }).code !== 'P2002') throw e;
+      return upsert();
+    }
   }
 
   private toRules(row: Omit<Awaited<ReturnType<PayrollService['settingsRow']>>, 'id'>): PayrollRules & { updatedAt: Date } {

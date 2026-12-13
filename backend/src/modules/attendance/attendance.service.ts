@@ -21,6 +21,15 @@ import {
 // Toleransi terlambat dalam menit (menit terlambat tetap dicatat apa adanya)
 const LATE_GRACE_MINUTES = Math.max(0, Number(process.env.LATE_GRACE_MINUTES ?? 0) || 0);
 
+/** Jumlah orang per status pada satu hari (hadir termasuk yang telat). */
+export interface DayCounts {
+  present: number;
+  late: number;
+  absent: number;
+  leave: number;
+  off: number;
+}
+
 @Injectable()
 export class AttendanceService {
   constructor(
@@ -252,21 +261,18 @@ export class AttendanceService {
   }
 
   /**
-   * Rekap Kehadiran sebulan (YYYY-MM) satu cabang: status tiap hari per karyawan aktif (aturan gaji),
-   * absen hari itu dengan rincian istirahat, dan koreksi terakhir yang tidak ditolak.
-   */
-  /**
-   * Jumlah hari alpa, cuti/izin/sakit, dan off karyawan cabang dalam rentang (inklusif), dengan aturan
-   * classifyDays yang sama seperti Kehadiran dan gaji. Untuk dashboard.
+   * Jumlah orang hadir, telat, alpa, cuti/izin/sakit, dan off per cabang per hari dalam rentang (inklusif),
+   * dengan aturan classifyDays yang sama seperti Kehadiran dan gaji. Untuk dashboard.
    */
   async dayKindCounts(outletIds: string[], from: string, to: string) {
-    const out = { absent: 0, leave: 0, off: 0 };
+    const out: Record<string, Record<string, DayCounts>> = {};
     const days: string[] = [];
     for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
     const first = toDateOnly(from);
     const last = toDateOnly(to);
     const today = businessDateString();
     for (const outletId of outletIds) {
+      const byDay: Record<string, DayCounts> = (out[outletId] = {});
       const ids = (await this.prisma.employeeProfile.findMany({ where: { outletId, user: { isActive: true } }, select: { id: true } })).map((e) => e.id);
       if (!ids.length) continue;
       const [attendance, schedules, leaves] = await Promise.all([
@@ -295,16 +301,23 @@ export class AttendanceService {
             .filter((l) => l.employeeId === id && l.startDate)
             .map((l) => ({ type: l.type, start: businessDateString(l.startDate!), end: businessDateString(l.endDate ?? l.startDate!) })),
         });
-        for (const k of Object.values(kinds)) {
-          if (k === 'MANGKIR') out.absent++;
-          else if (k === 'OFF') out.off++;
-          else if (k === 'CUTI_TAHUNAN' || k === 'CUTI_KHUSUS' || k === 'IZIN' || k === 'SAKIT') out.leave++;
+        for (const [day, k] of Object.entries(kinds)) {
+          const c = (byDay[day] ??= { present: 0, late: 0, absent: 0, leave: 0, off: 0 });
+          if (k === 'HADIR') c.present++;
+          else if (k === 'TELAT') (c.present++, c.late++);
+          else if (k === 'MANGKIR') c.absent++;
+          else if (k === 'OFF') c.off++;
+          else if (k === 'CUTI_TAHUNAN' || k === 'CUTI_KHUSUS' || k === 'IZIN' || k === 'SAKIT') c.leave++;
         }
       }
     }
     return out;
   }
 
+  /**
+   * Rekap Kehadiran sebulan (YYYY-MM) satu cabang: status tiap hari per karyawan aktif (aturan gaji),
+   * absen hari itu dengan rincian istirahat, dan koreksi terakhir yang tidak ditolak.
+   */
   async getMonthlyRecap(outletId: OutletFilter, month?: string) {
     if (typeof outletId !== 'string') throw new BadRequestException('Pilih cabang');
     const [year, mon] = (month ?? '').split('-').map(Number);

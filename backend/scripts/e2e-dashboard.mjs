@@ -63,6 +63,12 @@ checks.push(['dashboard: ideal per jabatan, tidak hadir, turnover, istirahat lew
   assert.equal(d.breaksOver.top[0].employeeId, b.id);
   assert.ok(d.trainings.some((s) => s.id === sess && s.participants === 1));
   assert.ok(Array.isArray(d.kpi.ranking) && Array.isArray(d.kpi.byOutlet));
+  // Per hari dan per resto: kemarin 1 alpa (a), 1 hadir (b), 1 istirahat telat; rate 50%
+  const day = d.daily.find((x) => x.date === yesterday);
+  assert.deepEqual([day.present, day.absent, day.breaksLate], [1, 1, 1]);
+  const row = d.byOutlet.find((x) => x.outletId === outlet.id);
+  assert.deepEqual([row.attendanceRate, row.absent, row.breakDays, row.exits, row.actual, row.ideal], [50, 1, 1, 1, 3, 5]);
+  assert.equal(d.attendance.current.rate, 50);
 
   // Kepala cabang hanya melihat cabangnya walau meminta cabang lain
   const smRes = await q(sm.token, `&outletId=${other.id}`);
