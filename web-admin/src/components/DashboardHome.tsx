@@ -426,10 +426,10 @@ function HeadcountPanel({ data, onOpen }: { data: DashboardData; onOpen: Props['
           </div>
           <ul className="divide-y divide-slate-100">
             {rows.map((r) => (
-              <li key={r.outletId} className="grid gap-x-6 gap-y-2 px-4 py-3 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+              <li key={r.outletId} className="grid gap-x-6 gap-y-2 px-4 py-3 md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
                 <div>
                   <p className="flex items-baseline justify-between gap-2">
-                    <span className="truncate font-medium text-slate-900">{r.name}</span>
+                    <span className="min-w-0 font-medium text-slate-900">{r.name}</span>
                     <span className="shrink-0 text-sm tabular-nums text-slate-700">
                       {r.ideal > 0 ? `${r.actual}/${r.ideal}` : r.actual}
                     </span>
@@ -611,7 +611,7 @@ function KpiPanel({ data, onOpen }: { data: DashboardData; onOpen: Props['onOpen
   const noneEnded = k.periods.every((p) => p.end > data.range.to);
   const periodNote =
     k.periods.length === 0
-      ? 'Belum ada periode gaji yang selesai di rentang ini.'
+      ? 'Belum ada periode gaji di rentang ini.'
       : `Periode gaji ${k.periods
           .map((p) => `${rangeLabel(p.start, p.end)}${p.end > data.range.to ? ' (berjalan)' : ''}`)
           .join(', ')}.${noneEnded ? ' Belum ada periode gaji yang selesai di rentang ini.' : ''}`;

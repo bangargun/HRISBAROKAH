@@ -19,7 +19,7 @@ Satu layar bagi pemilik, HR, dan kepala cabang untuk melihat kesehatan SDM resto
   - `turnover`: jumlah karyawan keluar (hari terakhir kerja di rentang, tidak dibatalkan), dibagi rata-rata jumlah karyawan, dalam persen. Ada pembanding rentang sebelumnya.
   - `breaksOver`: jumlah hari istirahat telat kembali dan total denda (`BreakRecapService.dayFines`), plus 5 kru terbanyak.
   - `trainings`: sesi training dari hari ini ke depan (maksimal 8), dengan jumlah peserta.
-  - `kpi`: per periode gaji yang berakhir di dalam rentang (dihitung seperti gaji/HP kru). Isinya rata-rata skor per resto, ranking 10 kru teratas dan 5 terbawah. Hanya KPI lengkap yang diberi nomor peringkat.
+  - `kpi`: per periode gaji yang bersinggungan dengan rentang, termasuk periode berjalan (dihitung seperti gaji/HP kru). Isinya rata-rata skor per resto, ranking 10 kru teratas dan 5 terbawah. Hanya KPI lengkap yang diberi nomor peringkat.
 ### Tampilan
 - Filter: rentang tanggal (bawaan: awal bulan ini s.d. hari ini; pilihan cepat Bulan ini, Bulan lalu, 30 hari terakhir) dan resto (bawaan: semua).
 - Daftar "Menunggu tindakan Anda" tetap ada.

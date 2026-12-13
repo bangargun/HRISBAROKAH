@@ -160,7 +160,7 @@ export class DashboardService {
       .slice(0, 8);
   }
 
-  /** KPI periode gaji yang berakhir di dalam rentang: rata-rata per cabang dan ranking kru. */
+  /** KPI periode gaji yang bersinggungan dengan rentang (periode berjalan ikut, dihitung s.d. hari ini). */
   private async kpi(outlets: { id: string; name: string; payrollCutoffDay: number }[], from: string, to: string) {
     const rows: { employeeId: string; fullName: string; outlet: string; score: number; grade: string | null; complete: boolean }[] = [];
     const byOutlet: { outletId: string; name: string; average: number | null; crew: number }[] = [];
@@ -170,8 +170,8 @@ export class DashboardService {
       let [y, m] = from.split('-').map(Number);
       for (;;) {
         const p = payrollPeriod(y, m, o.payrollCutoffDay);
-        if (p.end > to && p.start > to) break;
-        if (p.end >= from && p.end <= to) {
+        if (p.start > to) break;
+        if (p.end >= from) {
           periods.add(`${p.start}|${p.end}`);
           for (const k of await this.payroll.kpiFor(o, y, m)) {
             const cur = scores.get(k.employeeId) ?? { fullName: k.fullName, sum: 0, n: 0, grade: null, complete: true };
