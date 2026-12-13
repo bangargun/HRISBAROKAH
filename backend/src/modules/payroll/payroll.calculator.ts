@@ -14,6 +14,9 @@ export interface PayrollRules {
   tenureAllowanceMonth19: number;
   tenureAllowanceStep: number;
   kasbonMaxPercent: number;
+  kasbonOpenAfterPayday: number;
+  kasbonCloseBeforePayday: number;
+  kasbonMinMonths: number;
   /** Insentif untuk KPI nilai A */
   kpiIncentiveGradeA: number;
   /** Tunjangan keluarga per bulan untuk karyawan berstatus Menikah */
@@ -232,6 +235,35 @@ export function payrollPeriod(year: number, month: number, cutoffDay: number): P
   const end = utcToYmd(Date.UTC(year, month - 1, endDay));
   const start = utcToYmd(Date.UTC(prevYear, prevMonth - 1, prevEndDay) + 86_400_000);
   return { start, end };
+}
+
+/** Tanggal `ymd` ditambah n bulan; tanggal dipotong ke akhir bulan bila tidak ada (31 Jan + 1 = 28/29 Feb). */
+export function addMonths(ymd: string, n: number) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const idx = y * 12 + (m - 1) + n;
+  const ny = Math.floor(idx / 12);
+  const nm = (idx % 12) + 1;
+  return utcToYmd(Date.UTC(ny, nm - 1, Math.min(d, daysInMonth(ny, nm))));
+}
+
+/**
+ * Jendela pengajuan kasbon yang memuat `today`, atau yang berikutnya bila sudah lewat:
+ * gajian terakhir + openAfter hari s.d. gajian berikutnya - closeBefore hari. paydayDay 31 = akhir bulan.
+ */
+export function kasbonWindow(today: string, paydayDay: number, openAfter: number, closeBefore: number) {
+  const payday = (ym: string) => {
+    const [y, m] = ym.split('-').map(Number);
+    return utcToYmd(Date.UTC(y, m - 1, Math.min(paydayDay, daysInMonth(y, m))));
+  };
+  const shift = (ymd: string, days: number) => utcToYmd(Date.parse(`${ymd}T00:00:00Z`) + days * 86_400_000);
+  const thisMonth = payday(today.slice(0, 7));
+  let last = thisMonth <= today ? thisMonth : payday(addMonths(`${today.slice(0, 7)}-01`, -1).slice(0, 7));
+  for (;;) {
+    const next = payday(addMonths(`${last.slice(0, 7)}-01`, 1).slice(0, 7));
+    const window = { open: shift(last, openAfter), close: shift(next, -closeBefore) };
+    if (today <= window.close) return window;
+    last = next;
+  }
 }
 
 /** Jumlah bulan penuh dari tanggal masuk sampai `asOf`. */

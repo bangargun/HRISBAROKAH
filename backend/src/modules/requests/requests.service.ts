@@ -61,6 +61,16 @@ export class RequestsService {
     }
 
     const today = businessDateString();
+    // Aturan cabang: masa kerja minimal dan jendela tanggal pengajuan sekitar gajian
+    const limit = await this.payroll.kasbonLimit(profile.joinDate, profile.outletId);
+    const tgl = (ymd: string) =>
+      new Date(`${ymd}T00:00:00Z`).toLocaleDateString('id-ID', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+    if (today < limit.eligibleFrom) {
+      throw new BadRequestException(`Kasbon bisa diajukan setelah masa kerja cukup, mulai ${tgl(limit.eligibleFrom)}`);
+    }
+    if (today < limit.window.open || limit.window.open > limit.window.close) {
+      throw new BadRequestException(`Pengajuan kasbon dibuka ${tgl(limit.window.open)} s.d. ${tgl(limit.window.close)}`);
+    }
     const latest = businessDateString(new Date(Date.now() + 60 * 86_400_000));
     if (dto.neededDate < today || dto.neededDate > latest) {
       throw new BadRequestException('Tanggal kebutuhan antara hari ini dan 60 hari ke depan');
@@ -68,7 +78,6 @@ export class RequestsService {
     const neededDate = toDateOnly(parseDateParam(dto.neededDate));
 
     // Di atas batas persen gaji pokok: langsung tercatat ditolak dengan keterangan, tidak masuk antrean
-    const limit = await this.payroll.kasbonLimit(profile.joinDate, profile.outletId);
     const overLimit = dto.amount > limit.maxAmount;
     const rupiah = (n: number) => `Rp ${Math.round(n).toLocaleString('id-ID')}`;
 

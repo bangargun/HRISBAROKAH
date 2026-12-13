@@ -94,6 +94,7 @@ ditransfer; slip menampilkan A. gaji ditransfer, B. di luar gaji, dan total A + 
 5. **Cicilan kasbon** = cicilan bulanan setiap kasbon yang sudah dicairkan dan belum lunas (maksimal sisa pinjamannya).
    - Total cicilan maksimal 50% gaji pokok (SOP-HR-002/004).
    - Cicilan tidak membuat gaji bersih minus; sisa yang belum terpotong tetap tercatat sebagai sisa kasbon.
+   - Pengajuan kasbon hanya diterima dari *N* hari setelah tanggal gajian cabang sampai *M* hari sebelum gajian berikutnya (awal 10 dan 7), dan setelah masa kerja minimal (awal 1 bulan sejak tanggal masuk). Diatur per cabang di kartu Kasbon.
 
 ### Gaji bersih
 

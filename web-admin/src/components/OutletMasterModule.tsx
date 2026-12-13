@@ -166,7 +166,18 @@ const PAY_CARDS: { title: string; sections: string[]; office: boolean; both?: bo
       ['Off lebih jatah (staf/leader)', (v) => `${rp(v.excessOffFineStaff)} / ${rp(v.excessOffFineLeader)}`],
     ],
   },
-  { title: 'Kasbon', sections: ['kasbon'], office: false, both: true, rows: [['Batas cicilan', (v) => `${v.kasbonMaxPercent}% gaji pokok`]] },
+  {
+    title: 'Kasbon',
+    sections: ['kasbon'],
+    office: false,
+    both: true,
+    rows: [
+      ['Batas cicilan', (v) => `${v.kasbonMaxPercent}% gaji pokok`],
+      ['Pengajuan dibuka', (v) => `${v.kasbonOpenAfterPayday} hari setelah gajian`],
+      ['Pengajuan ditutup', (v) => `${v.kasbonCloseBeforePayday} hari sebelum gajian`],
+      ['Masa kerja minimal', (v) => (v.kasbonMinMonths > 0 ? `${v.kasbonMinMonths} bulan` : 'Tanpa syarat')],
+    ],
+  },
   {
     title: 'Gaji pokok & tunjangan',
     sections: ['pokok', 'tunjangan'],
@@ -176,6 +187,18 @@ const PAY_CARDS: { title: string; sections: string[]; office: boolean; both?: bo
       ['Masa percobaan', (v) => `${v.probationMonths} bulan`],
       ['Uang makan', (v) => `${rp(v.mealAllowancePerDay)}/hari`],
       ['Tunjangan keluarga', (v) => `${rp(v.familyAllowance)}/bulan`],
+      ['Insentif KPI nilai A', (v) => (Number(v.kpiIncentiveGradeA) > 0 ? rp(v.kpiIncentiveGradeA) : 'Tidak aktif')],
+    ],
+  },
+  {
+    title: 'Tunjangan masa kerja',
+    sections: ['masaKerja'],
+    office: false,
+    rows: [
+      ['Bulan ke-7 s.d. 12', (v) => `${rp(v.tenureAllowanceMonth7)}/bulan`],
+      ['Bulan ke-13 s.d. 18', (v) => `${rp(v.tenureAllowanceMonth13)}/bulan`],
+      ['Bulan ke-19 s.d. 24', (v) => `${rp(v.tenureAllowanceMonth19)}/bulan`],
+      ['Setelah bulan ke-24', (v) => `+${rp(v.tenureAllowanceStep)} tiap 6 bulan`],
     ],
   },
   {

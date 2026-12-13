@@ -31,6 +31,9 @@ export class UpdatePayrollSettingsDto {
   @IsNumber() @Min(0, money) @IsOptional() tenureAllowanceMonth19?: number;
   @IsNumber() @Min(0, money) @IsOptional() tenureAllowanceStep?: number;
   @IsInt() @Min(0) @Max(100, { message: 'Batas kasbon 0-100%' }) @IsOptional() kasbonMaxPercent?: number;
+  @IsInt() @Min(0) @Max(31) @IsOptional() kasbonOpenAfterPayday?: number;
+  @IsInt() @Min(0) @Max(31) @IsOptional() kasbonCloseBeforePayday?: number;
+  @IsInt() @Min(0) @Max(60) @IsOptional() kasbonMinMonths?: number;
   @IsNumber() @Min(0, money) @IsOptional() kpiIncentiveGradeA?: number;
   @IsNumber() @Min(0, money) @IsOptional() familyAllowance?: number;
   @IsInt() @Min(0) @Max(31) @IsOptional() offQuota?: number;

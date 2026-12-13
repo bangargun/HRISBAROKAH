@@ -374,3 +374,13 @@ test('hari tanpa jadwal cabang sama sekali bukan off (jadwal belum disusun)', ()
   const r = calculatePayroll(sop, { ...base, scheduledDates: sched, rosterDates: sched, attendance: sched.map((d) => ({ date: d, lateMinutes: 0 })) });
   assert.deepEqual([r.breakdown.offTaken, r.offFine, r.offExcessDays], [0, 0, 0]);
 });
+
+test('jendela pengajuan kasbon: 10 hari setelah gajian s.d. 7 hari sebelum gajian berikutnya', () => {
+  const { kasbonWindow, addMonths } = require('../dist/modules/payroll/payroll.calculator');
+  assert.deepEqual(kasbonWindow('2026-12-13', 1, 10, 7), { open: '2026-12-11', close: '2026-12-25' });
+  assert.deepEqual(kasbonWindow('2026-12-05', 1, 10, 7), { open: '2026-12-11', close: '2026-12-25' }, 'belum dibuka: jendela bulan ini');
+  assert.deepEqual(kasbonWindow('2026-12-28', 1, 10, 7), { open: '2027-01-11', close: '2027-01-25' }, 'sudah ditutup: jendela berikutnya');
+  assert.deepEqual(kasbonWindow('2027-02-10', 31, 10, 7), { open: '2027-02-10', close: '2027-02-21' }, 'gajian akhir bulan');
+  assert.deepEqual(kasbonWindow('2026-12-02', 4, 10, 7), { open: '2026-12-14', close: '2026-12-28' }, 'gajian tgl 4: jendela Nov sudah tutup 27 Nov');
+  assert.equal(addMonths('2027-01-31', 1), '2027-02-28');
+});

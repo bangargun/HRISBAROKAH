@@ -44,11 +44,25 @@ checks.push(['kasbon: batas 50% gaji pokok, tenor diabaikan, tanggal kebutuhan w
   const crew = await person(admin, outlet, { joinDate: today });
   const settings = (await http('GET', '/payroll/settings', { token: admin })).body;
   const limit = (await http('GET', '/requests/kasbon/limit', { token: crew.token })).body;
-  assert.deepEqual(limit, {
+  const { window, eligibleFrom, ...amounts } = limit;
+  assert.deepEqual(amounts, {
     basicSalary: Number(settings.basicSalaryProbation),
     percent: settings.kasbonMaxPercent,
     maxAmount: Math.floor((Number(settings.basicSalaryProbation) * settings.kasbonMaxPercent) / 100),
   });
+  assert.ok(window.open <= window.close && eligibleFrom > today, JSON.stringify(limit));
+
+  // Masuk hari ini: belum 1 bulan bekerja
+  const early = await http('POST', '/requests/kasbon', { token: crew.token, body: { amount: 200000, reason: 'Berobat', neededDate: inDays(3) } });
+  assert.equal(early.status, 400, JSON.stringify(early.body));
+  assert.match(early.body.message, /masa kerja/);
+  // Di luar jendela tanggal (dibuka 31 hari setelah gajian = tidak pernah)
+  sql(`update "PayrollSetting" set "kasbonMinMonths"=0, "kasbonOpenAfterPayday"=31 where id='default'`);
+  const closed = await http('POST', '/requests/kasbon', { token: crew.token, body: { amount: 200000, reason: 'Berobat', neededDate: inDays(3) } });
+  assert.equal(closed.status, 400, JSON.stringify(closed.body));
+  assert.match(closed.body.message, /dibuka/);
+  // Sisa uji berjalan tanggal berapa pun: jendela selebar satu periode gajian
+  sql(`update "PayrollSetting" set "kasbonOpenAfterPayday"=0, "kasbonCloseBeforePayday"=0 where id='default'`);
 
   assert.equal((await http('POST', '/requests/kasbon', { token: crew.token, body: { amount: 200000, reason: 'Berobat' } })).status, 400, 'tanggal wajib');
   assert.equal((await http('POST', '/requests/kasbon', { token: crew.token, body: { amount: 200000, reason: 'Berobat', neededDate: inDays(-1) } })).status, 400);

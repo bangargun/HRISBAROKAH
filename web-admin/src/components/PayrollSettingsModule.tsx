@@ -15,6 +15,9 @@ export interface Settings {
   tenureAllowanceMonth19: number;
   tenureAllowanceStep: number;
   kasbonMaxPercent: number;
+  kasbonOpenAfterPayday: number;
+  kasbonCloseBeforePayday: number;
+  kasbonMinMonths: number;
   kpiIncentiveGradeA: number;
   familyAllowance: number;
   offQuota: number;
@@ -54,6 +57,9 @@ export const PAY_SECTIONS: { id: string; title: string; fields: { key: Key; labe
     title: 'Kasbon',
     fields: [
       { key: 'kasbonMaxPercent', label: 'Batas cicilan kasbon', unit: '%', hint: 'Persen dari gaji pokok per bulan' },
+      { key: 'kasbonOpenAfterPayday', label: 'Pengajuan dibuka setelah gajian', unit: 'hari', hint: 'Mis. 10: gajian tgl 1, kasbon bisa diajukan mulai tgl 11' },
+      { key: 'kasbonCloseBeforePayday', label: 'Pengajuan ditutup sebelum gajian berikutnya', unit: 'hari', hint: 'Mis. 7: gajian tgl 1, pengajuan terakhir 7 hari sebelumnya' },
+      { key: 'kasbonMinMonths', label: 'Masa kerja minimal', unit: 'bulan', hint: 'Dihitung dari tanggal masuk; isi 0 bila tanpa syarat' },
     ],
   },
   {
@@ -70,12 +76,18 @@ export const PAY_SECTIONS: { id: string; title: string; fields: { key: Key; labe
     title: 'Tunjangan',
     fields: [
       { key: 'mealAllowancePerDay', label: 'Uang makan per hari hadir', unit: 'rp' },
+      { key: 'familyAllowance', label: 'Tunjangan keluarga per bulan', unit: 'rp', hint: 'Untuk status Menikah, mulai gajian kedua; isi 0 untuk menonaktifkan' },
+      { key: 'kpiIncentiveGradeA', label: 'Insentif KPI nilai A (skor ≥ 90)', unit: 'rp', hint: 'Masuk gaji otomatis bila KPI lengkap; isi 0 untuk menonaktifkan' },
+    ],
+  },
+  {
+    id: 'masaKerja',
+    title: 'Tunjangan masa kerja',
+    fields: [
       { key: 'tenureAllowanceMonth7', label: 'Masa kerja bulan ke-7 s.d. 12', unit: 'rp' },
       { key: 'tenureAllowanceMonth13', label: 'Masa kerja bulan ke-13 s.d. 18', unit: 'rp' },
       { key: 'tenureAllowanceMonth19', label: 'Masa kerja bulan ke-19 s.d. 24', unit: 'rp' },
       { key: 'tenureAllowanceStep', label: 'Tambahan per 6 bulan setelah bulan ke-24', unit: 'rp' },
-      { key: 'familyAllowance', label: 'Tunjangan keluarga per bulan', unit: 'rp', hint: 'Untuk status Menikah, mulai gajian kedua; isi 0 untuk menonaktifkan' },
-      { key: 'kpiIncentiveGradeA', label: 'Insentif KPI nilai A (skor ≥ 90)', unit: 'rp', hint: 'Masuk gaji otomatis bila KPI lengkap; isi 0 untuk menonaktifkan' },
     ],
   },
   {
@@ -131,7 +143,7 @@ function DeductionGuide({ v }: { v: Record<Key, string> }) {
     ['Sakit di weekend/libur nasional tanpa surat dokter', `${rp(v.fineSickNoLetter)} per kejadian, dipilih HR.`],
     ['Masuk 25–50% jam kerja di weekend/libur nasional', `${rp(v.fineHalfDay)} per kejadian, dipilih HR.`],
     ['Masuk < 25% jam kerja di weekend/libur nasional', `${rp(v.fineQuarterDay)} per kejadian, dipilih HR, dan SP1.`],
-    ['Cicilan kasbon (SOP-HR-002/004)', `Cicilan bulanan, paling banyak ${v.kasbonMaxPercent}% gaji pokok, dan tidak membuat gaji minus.`],
+    ['Cicilan kasbon (SOP-HR-002/004)', `Cicilan bulanan, paling banyak ${v.kasbonMaxPercent}% gaji pokok, dan tidak membuat gaji minus. Pengajuan dibuka ${v.kasbonOpenAfterPayday} hari setelah gajian s.d. ${v.kasbonCloseBeforePayday} hari sebelum gajian berikutnya, setelah masa kerja ${v.kasbonMinMonths} bulan.`],
     ['Denda / sanksi lain, BPJS, potongan lain', 'Diisi HR di tombol Ubah dengan catatan yang tampil di slip.'],
     ['Tidak memotong gaji', 'Cuti tahunan, cuti khusus, dan sakit rawat inap 3 hari pertama yang disetujui.'],
   ];

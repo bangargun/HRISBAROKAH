@@ -664,6 +664,10 @@ model PayrollSetting {
   tenureAllowanceMonth19    Decimal  @default(250000) @db.Decimal(12, 2)
   tenureAllowanceStep       Decimal  @default(50000) @db.Decimal(12, 2)
   kasbonMaxPercent          Int      @default(50)
+  // Pengajuan kasbon: dibuka N hari setelah gajian, ditutup N hari sebelum gajian berikutnya; minimal masa kerja
+  kasbonOpenAfterPayday     Int      @default(10)
+  kasbonCloseBeforePayday   Int      @default(7)
+  kasbonMinMonths           Int      @default(1)
   // Insentif KPI nilai A (>= 90)
   kpiIncentiveGradeA        Decimal  @default(100000) @db.Decimal(12, 2)
   // Tunjangan keluarga per bulan (karyawan berstatus Menikah, mulai gajian kedua)
@@ -704,6 +708,10 @@ model OutletPayrollSetting {
   tenureAllowanceMonth19    Decimal  @db.Decimal(12, 2)
   tenureAllowanceStep       Decimal  @db.Decimal(12, 2)
   kasbonMaxPercent          Int
+  // Pengajuan kasbon: dibuka N hari setelah gajian, ditutup N hari sebelum gajian berikutnya; minimal masa kerja
+  kasbonOpenAfterPayday     Int      @default(10)
+  kasbonCloseBeforePayday   Int      @default(7)
+  kasbonMinMonths           Int      @default(1)
   kpiIncentiveGradeA        Decimal  @db.Decimal(12, 2)
   familyAllowance           Decimal  @default(200000) @db.Decimal(12, 2)
   // Kehadiran & off (SOP-HR-001/003/006)

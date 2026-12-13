@@ -34,8 +34,8 @@ checks.push(['gaji per cabang: cabang khusus memakai angkanya sendiri, cabang la
   assert.deepEqual([put.body.custom, put.body.settings.basicSalaryRegular, put.body.settings.kasbonMaxPercent, put.body.settings.mealAllowancePerDay],
     [true, 2_000_000, 40, standard.mealAllowancePerDay], 'angka lain disalin dari Standar');
 
-  assert.deepEqual((await http('GET', '/requests/kasbon/limit', { token: crewA.token })).body,
-    { basicSalary: 2_000_000, percent: 40, maxAmount: 800_000 });
+  const { basicSalary, percent, maxAmount } = (await http('GET', '/requests/kasbon/limit', { token: crewA.token })).body;
+  assert.deepEqual({ basicSalary, percent, maxAmount }, { basicSalary: 2_000_000, percent: 40, maxAmount: 800_000 });
   assert.equal((await http('GET', '/requests/kasbon/limit', { token: crewB.token })).body.basicSalary, standard.basicSalaryRegular);
   const curA = (await http('GET', '/payroll/my/current', { token: crewA.token })).body;
   const curB = (await http('GET', '/payroll/my/current', { token: crewB.token })).body;

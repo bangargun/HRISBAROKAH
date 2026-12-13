@@ -5,7 +5,7 @@ import { renderPayslips } from './payslip-pdf';
 import { AttendanceStatus, OutletKind, Prisma, PayrollStatus, RequestStatus, RequestType, ExitStatus, ExitType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { businessDateString, businessDateTime, toDateOnly } from '../../common/utils/business-date.util';
-import { PayrollRules, SOP_FINES, SopFineCode, calculatePayroll, completedMonths, payrollPeriod } from './payroll.calculator';
+import { PayrollRules, SOP_FINES, SopFineCode, addMonths, calculatePayroll, completedMonths, kasbonWindow, payrollPeriod } from './payroll.calculator';
 import { BUSINESS_TIMEZONE } from '../../common/utils/business-date.util';
 import { holidaysBetween } from '../../common/utils/work-hours.util';
 import { breakLateMinutes, effectiveBreakEnd } from '../breaks/break-late.util';
@@ -185,10 +185,19 @@ export class PayrollService {
    * (gaji pokok masa percobaan atau tetap, sama dengan rumus gaji), memakai angka cabang asalnya.
    */
   async kasbonLimit(joinDate: Date, outletId: string) {
-    const rules = await this.rulesFor(outletId);
-    const months = completedMonths(ymd(joinDate), businessDateString());
+    const [rules, outlet] = await Promise.all([this.rulesFor(outletId), this.outletOrThrow(outletId)]);
+    const today = businessDateString();
+    const months = completedMonths(ymd(joinDate), today);
     const basicSalary = months < rules.probationMonths ? rules.basicSalaryProbation : rules.basicSalaryRegular;
-    return { basicSalary, percent: rules.kasbonMaxPercent, maxAmount: Math.floor((basicSalary * rules.kasbonMaxPercent) / 100) };
+    const window = kasbonWindow(today, outlet.paydayDay, rules.kasbonOpenAfterPayday, rules.kasbonCloseBeforePayday);
+    return {
+      basicSalary,
+      percent: rules.kasbonMaxPercent,
+      maxAmount: Math.floor((basicSalary * rules.kasbonMaxPercent) / 100),
+      // Jendela pengajuan yang sedang / akan berlaku, dan tanggal paling awal boleh kasbon menurut masa kerja
+      window,
+      eligibleFrom: addMonths(ymd(joinDate), rules.kasbonMinMonths),
+    };
   }
 
   async updateSettings(actorId: string, dto: UpdatePayrollSettingsDto) {
@@ -914,6 +923,9 @@ export class PayrollService {
       tenureAllowanceMonth19: Number(row.tenureAllowanceMonth19),
       tenureAllowanceStep: Number(row.tenureAllowanceStep),
       kasbonMaxPercent: row.kasbonMaxPercent,
+      kasbonOpenAfterPayday: row.kasbonOpenAfterPayday,
+      kasbonCloseBeforePayday: row.kasbonCloseBeforePayday,
+      kasbonMinMonths: row.kasbonMinMonths,
       kpiIncentiveGradeA: Number(row.kpiIncentiveGradeA),
       familyAllowance: Number(row.familyAllowance),
       offQuota: row.offQuota,
