@@ -105,6 +105,8 @@ export default function AdminDashboard() {
 
   // Pengajuan rekening gaji dari aplikasi kru yang menunggu HR
   const canReviewBank = ['SUPER_ADMIN', 'HR_ADMIN'].includes(getSessionUser()?.role ?? '');
+  // Angka gaji bersifat rahasia: sama dengan @Roles PayrollController
+  const canSetPayrollRules = ['SUPER_ADMIN', 'HR_ADMIN', 'FINANCE_ADMIN'].includes(getSessionUser()?.role ?? '');
   const [bankChangeCount, setBankChangeCount] = useState(0);
   const refreshBankChangeCount = useCallback(() => {
     if (!['SUPER_ADMIN', 'HR_ADMIN'].includes(getSessionUser()?.role ?? '')) return;
@@ -1107,7 +1109,6 @@ export default function AdminDashboard() {
       icon: Wallet,
       subTabs: [
         { id: 'payroll-calc', label: 'Hitung Gaji' },
-        { id: 'salary-structure', label: 'Aturan Gaji' },
       ],
     },
     performance: {
@@ -1203,6 +1204,7 @@ export default function AdminDashboard() {
       icon: Building2,
       subTabs: [
         { id: 'outlet-master', label: 'Daftar Cabang' },
+        ...(canSetPayrollRules ? [{ id: 'outlet-standard', label: 'Aturan Standar' }] : []),
       ],
     },
   };
@@ -1621,7 +1623,6 @@ export default function AdminDashboard() {
               {/* =================================================== */}
               {/* SUB-TAB 1: STRUKTUR GAJI MASTER 2026 (EDITABLE)     */}
               {/* =================================================== */}
-              {activeSubTab === 'salary-structure' && <PayrollSettingsModule />}
 
               {/* =================================================== */}
               {/* SUB-TAB 2: KALKULASI GAJI KARYAWAN CABANG           */}
@@ -1746,6 +1747,7 @@ export default function AdminDashboard() {
           {/* TAB: PENGELOLAAN DATA OUTLET & SIKLUS PAYROLL/KASBON      */}
           {/* ========================================================= */}
           {activeMenu === 'outlets' && activeSubTab === 'outlet-master' && <OutletMasterModule />}
+          {activeMenu === 'outlets' && activeSubTab === 'outlet-standard' && <PayrollSettingsModule />}
 
         </main>
 

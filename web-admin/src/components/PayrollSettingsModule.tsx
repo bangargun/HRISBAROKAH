@@ -38,6 +38,23 @@ type Key = Exclude<keyof Settings, 'updatedAt'>;
 
 const SECTIONS: { title: string; fields: { key: Key; label: string; unit: 'rp' | 'bulan' | '%' | 'hari' | 'menit'; hint?: string }[] }[] = [
   {
+    title: 'Libur & off (SOP-HR-001/003/006)',
+    fields: [
+      { key: 'offQuota', label: 'Jatah off reguler per periode', unit: 'hari', hint: 'Off dihitung dari hari yang tidak dijadwalkan masuk' },
+      { key: 'attendanceAllowancePerDay', label: 'Tunjangan kehadiran per jatah off tidak diambil', unit: 'rp', hint: 'Masuk gaji; hanya karyawan yang bekerja satu periode penuh' },
+      { key: 'weekendOffFine', label: 'Denda off di akhir pekan, per hari', unit: 'rp', hint: 'Sabtu dan Minggu' },
+      { key: 'holidayOffFine', label: 'Denda off di libur nasional, per hari', unit: 'rp' },
+      { key: 'excessOffFineStaff', label: 'Denda off melebihi jatah, staf, per hari', unit: 'rp', hint: 'Ditambah potongan gaji pokok ÷ 30 per hari' },
+      { key: 'excessOffFineLeader', label: 'Denda off melebihi jatah, leader, per hari', unit: 'rp', hint: 'Kepala Cabang, atau jabatan "Kepala" / "Leader"' },
+    ],
+  },
+  {
+    title: 'Kasbon',
+    fields: [
+      { key: 'kasbonMaxPercent', label: 'Batas cicilan kasbon', unit: '%', hint: 'Persen dari gaji pokok per bulan' },
+    ],
+  },
+  {
     title: 'Gaji pokok (SOP-HR-007)',
     fields: [
       { key: 'basicSalaryProbation', label: 'Masa kerja di bawah batas', unit: 'rp' },
@@ -58,24 +75,12 @@ const SECTIONS: { title: string; fields: { key: Key; label: string; unit: 'rp' |
     ],
   },
   {
-    title: 'Potongan',
+    title: 'Denda terlambat',
     fields: [
       { key: 'latePenaltyPerMinute', label: 'Potongan terlambat masuk per menit', unit: 'rp', hint: 'Supervisor dan Asisten Supervisor tidak dipotong. Isi 0 bila hanya dicatat' },
       { key: 'breakLatePenaltyPerMinute', label: 'Potongan terlambat istirahat per menit', unit: 'rp', hint: 'Untuk menit di atas toleransi' },
       { key: 'breakLateDailyTolerance', label: 'Toleransi terlambat istirahat per hari', unit: 'menit' },
       { key: 'breakLateMonthlyTolerance', label: 'Toleransi terlambat istirahat per periode', unit: 'menit', hint: 'Jumlah menit yang ditoleransi dalam satu periode gaji' },
-      { key: 'kasbonMaxPercent', label: 'Batas cicilan kasbon', unit: '%', hint: 'Persen dari gaji pokok per bulan' },
-    ],
-  },
-  {
-    title: 'Kehadiran & off (SOP-HR-001/003/006)',
-    fields: [
-      { key: 'offQuota', label: 'Jatah off reguler per periode', unit: 'hari', hint: 'Off dihitung dari hari yang tidak dijadwalkan masuk' },
-      { key: 'attendanceAllowancePerDay', label: 'Tunjangan kehadiran per jatah off tidak diambil', unit: 'rp', hint: 'Masuk gaji; hanya karyawan yang bekerja satu periode penuh' },
-      { key: 'weekendOffFine', label: 'Denda off di akhir pekan, per hari', unit: 'rp', hint: 'Sabtu dan Minggu' },
-      { key: 'holidayOffFine', label: 'Denda off di libur nasional, per hari', unit: 'rp' },
-      { key: 'excessOffFineStaff', label: 'Denda off melebihi jatah, staf, per hari', unit: 'rp', hint: 'Ditambah potongan gaji pokok ÷ 30 per hari' },
-      { key: 'excessOffFineLeader', label: 'Denda off melebihi jatah, leader, per hari', unit: 'rp', hint: 'Kepala Cabang, atau jabatan "Kepala" / "Leader"' },
     ],
   },
   {
@@ -235,7 +240,7 @@ export default function PayrollSettingsModule({ outletId, onChanged }: { outletI
       ) : (
         <p className="text-slate-600">
           <b>Standar</b>: dipakai semua cabang yang belum punya pengaturan gaji sendiri. Angka khusus cabang diatur di menu Cabang →
-          tombol Gaji. Mengubah angka tidak mengubah gaji yang sudah final; hitung ulang draf yang masih berjalan agar memakai angka baru.
+          Daftar Cabang → Aturan. Mengubah angka tidak mengubah gaji yang sudah final; hitung ulang draf yang masih berjalan agar memakai angka baru.
         </p>
       )}
 

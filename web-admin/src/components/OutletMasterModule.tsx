@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Coffee, Edit2, ExternalLink, Loader2, Plus, RefreshCw, Wallet } from 'lucide-react';
+import { Coffee, Edit2, ExternalLink, Loader2, Plus, RefreshCw } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
@@ -110,6 +110,24 @@ function toForm(o: Outlet): OutletForm {
   };
 }
 
+const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+/** Jumlah giliran yang muat di jendela istirahat (sama dengan slotsFor di backend); '' bila tanpa jendela. */
+function slotsIn(start: string, end: string, mins: string) {
+  const d = Number(mins);
+  if (!start || !end || !(d > 0)) return '';
+  return String(Math.max(0, Math.floor((toMin(end) - toMin(start)) / d)));
+}
+
+/** Jam selesai jendela = mulai + giliran × durasi; '' bila jam mulai atau jumlah giliran kosong. */
+function windowEnd(start: string, mins: string, count: string) {
+  const n = Number(count);
+  const d = Number(mins);
+  if (!start || !(n > 0) || !(d > 0)) return '';
+  const t = toMin(start) + n * d;
+  return `${String(Math.floor(t / 60) % 24).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+}
+
 const dayOfMonth = (d: number) => (d === 31 ? 'akhir bulan' : `tgl ${d}`);
 
 export default function OutletMasterModule() {
@@ -119,7 +137,6 @@ export default function OutletMasterModule() {
   const canChangeStatus = STATUS_CHANGERS.includes(role);
   const canSetPayroll = PAYROLL_EDITORS.includes(role);
   const canRoster = ROSTER_MANAGERS.includes(role);
-  const [payrollOf, setPayrollOf] = useState<Outlet | null>(null);
   const [rosterOf, setRosterOf] = useState<Outlet | null>(null);
 
   const [outlets, setOutlets] = useState<Outlet[]>([]);
@@ -259,7 +276,7 @@ export default function OutletMasterModule() {
                   <th scope="col" className="px-4 py-3">Gaji</th>
                   <th scope="col" className="px-4 py-3 text-right">Karyawan</th>
                   <th scope="col" className="px-4 py-3">Status</th>
-                  {(canEdit || canRoster) && <th scope="col" className="px-4 py-3 text-right">Aksi</th>}
+                  {(canEdit || canRoster || canSetPayroll) && <th scope="col" className="px-4 py-3 text-right">Aksi</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 align-top">
@@ -327,7 +344,7 @@ export default function OutletMasterModule() {
                         {o.isActive ? 'Aktif' : 'Nonaktif'}
                       </span>
                     </td>
-                    {(canEdit || canRoster) && (
+                    {(canEdit || canRoster || canSetPayroll) && (
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-1.5">
                           {canRoster && o.kind !== 'KANTOR' && (
@@ -335,7 +352,7 @@ export default function OutletMasterModule() {
                               <Coffee className="h-3.5 w-3.5" aria-hidden /> Istirahat
                             </button>
                           )}
-                          {canEdit && (
+                          {(canEdit || canSetPayroll) && (
                           <button
                             type="button"
                             onClick={() => {
@@ -344,13 +361,8 @@ export default function OutletMasterModule() {
                             }}
                             className="btn btn-sm btn-secondary"
                           >
-                            <Edit2 className="h-3.5 w-3.5" aria-hidden /> Ubah
+                            <Edit2 className="h-3.5 w-3.5" aria-hidden /> Aturan
                           </button>
-                          )}
-                          {canSetPayroll && (
-                            <button type="button" onClick={() => setPayrollOf(o)} className="btn btn-sm btn-secondary">
-                              <Wallet className="h-3.5 w-3.5" aria-hidden /> Gaji
-                            </button>
                           )}
                           {canChangeStatus && (
                             <button
@@ -374,15 +386,9 @@ export default function OutletMasterModule() {
 
       <HolidayList />
 
-      {payrollOf && (
-        <Dialog wide title={`Pengaturan gaji · ${payrollOf.name}`} onClose={() => setPayrollOf(null)}>
-          <PayrollSettingsModule outletId={payrollOf.id} />
-        </Dialog>
-      )}
-
       {rosterOf && <BreakRosterDialog outlet={rosterOf} onClose={() => setRosterOf(null)} />}
 
-      {form && <OutletFormDialog initial={form} onCancel={() => setForm(null)} onSave={save} />}
+      {form && <OutletFormDialog initial={form} canEdit={canEdit} canSetPayroll={canSetPayroll} onCancel={() => setForm(null)} onSave={save} />}
 
       {toggling && (
         <Dialog title={`${toggling.isActive ? 'Nonaktifkan' : 'Aktifkan kembali'} cabang "${toggling.name}"?`} onClose={() => setToggling(null)}>
@@ -409,12 +415,20 @@ export default function OutletMasterModule() {
   );
 }
 
+/**
+ * Halaman Aturan Cabang: tab Operasional (jam, istirahat, absen, lokasi) dan tab Gaji, libur & kasbon
+ * (angka gaji cabang ini atau Standar). Tiap tab punya tombol simpan sendiri karena disimpan di tempat berbeda.
+ */
 function OutletFormDialog({
   initial,
+  canEdit,
+  canSetPayroll,
   onCancel,
   onSave,
 }: {
   initial: OutletForm;
+  canEdit: boolean;
+  canSetPayroll: boolean;
   onCancel: () => void;
   onSave: (data: OutletForm) => Promise<void>;
 }) {
@@ -423,7 +437,13 @@ function OutletFormDialog({
   const [saving, setSaving] = useState(false);
   const [managers, setManagers] = useState<ManagerOption[]>([]);
   const isEdit = Boolean(initial.id);
+  const tabs = [
+    ...(canEdit || !isEdit ? [{ id: 'ops', label: 'Operasional' }] : []),
+    ...(isEdit && canSetPayroll ? [{ id: 'pay', label: 'Gaji, libur, kasbon & denda' }] : []),
+  ];
+  const [tab, setTab] = useState(tabs[0]?.id);
   const isOffice = data.kind === 'KANTOR';
+  const slotCount = slotsIn(data.breakWindowStart, data.breakWindowEnd, data.breakLimitMins);
   // Pasang dan cabut tablet hanya untuk HR dan Super Admin (sama dengan backend devices.controller.ts)
   const canManageDevices = STATUS_CHANGERS.includes(getSessionUser()?.role ?? '');
   const set = (key: keyof OutletForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
@@ -455,7 +475,27 @@ function OutletFormDialog({
   const heading = 'text-sm font-semibold text-slate-900';
 
   return (
-    <Dialog wide title={isEdit ? `Ubah cabang ${initial.name}` : 'Tambah cabang'} onClose={onCancel}>
+    <Dialog wide title={isEdit ? `Aturan cabang · ${initial.name}` : 'Tambah cabang'} onClose={onCancel}>
+        {tabs.length > 1 && (
+          <div role="tablist" className="mb-4 flex gap-1 border-b border-slate-200">
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.id}
+                onClick={() => setTab(t.id)}
+                className={`-mb-px border-b-2 px-3 py-2 font-medium ${
+                  tab === t.id ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {tab === 'pay' && initial.id && <PayrollSettingsModule outletId={initial.id} />}
+        {tab === 'ops' && (
         <form onSubmit={submit} className="space-y-4">
           <div className="space-y-3">
             <p className={heading}>Cabang</p>
@@ -467,7 +507,7 @@ function OutletFormDialog({
               <label className="block space-y-1 sm:col-span-2">
                 <span className="font-medium text-slate-700">Tipe cabang</span>
                 <select value={data.kind} onChange={set('kind')} className={field}>
-                  <option value="RESTO">Resto: kru absen di tablet, aturan resto</option>
+                  <option value="RESTO">Resto: kru absen di tablet (HP bila diizinkan), aturan resto</option>
                   <option value="KANTOR">Kantor: staf absen lewat HP, jam per orang, gaji diisi manual</option>
                 </select>
                 {isOffice && (
@@ -607,17 +647,42 @@ function OutletFormDialog({
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="block space-y-1">
                 <span className="font-medium text-slate-700">Durasi istirahat (menit)</span>
-                <input required type="number" min={0} max={240} value={data.breakLimitMins} onChange={set('breakLimitMins')} className={field} />
+                <input
+                  required
+                  type="number"
+                  min={0}
+                  max={240}
+                  value={data.breakLimitMins}
+                  onChange={(e) => setData({ ...data, breakLimitMins: e.target.value, breakWindowEnd: windowEnd(data.breakWindowStart, e.target.value, slotCount) })}
+                  className={field}
+                />
               </label>
               <label className="block space-y-1">
                 <span className="font-medium text-slate-700">Istirahat boleh mulai</span>
-                <input type="time" value={data.breakWindowStart} onChange={set('breakWindowStart')} className={time} />
+                <input
+                  type="time"
+                  value={data.breakWindowStart}
+                  onChange={(e) => setData({ ...data, breakWindowStart: e.target.value, breakWindowEnd: windowEnd(e.target.value, data.breakLimitMins, slotCount || '1') })}
+                  className={time}
+                />
               </label>
               <label className="block space-y-1">
-                <span className="font-medium text-slate-700">Istirahat harus selesai</span>
-                <input type="time" value={data.breakWindowEnd} onChange={set('breakWindowEnd')} className={time} />
+                <span className="font-medium text-slate-700">Jumlah giliran</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={slotCount}
+                  onChange={(e) => setData({ ...data, breakWindowEnd: windowEnd(data.breakWindowStart, data.breakLimitMins, e.target.value) })}
+                  className={field}
+                />
               </label>
             </div>
+            <p className="text-xs text-slate-500">
+              {data.breakWindowStart && data.breakWindowEnd
+                ? `${slotCount} giliran × ${data.breakLimitMins} menit: istirahat ${data.breakWindowStart}–${data.breakWindowEnd}. Kru yang masuk dibagi rata ke setiap giliran.`
+                : 'Kosongkan jam mulai atau jumlah giliran bila kru bebas istirahat kapan saja.'}
+            </p>
             <label className="flex items-start gap-2">
               <input
                 type="checkbox"
@@ -696,6 +761,7 @@ function OutletFormDialog({
             </button>
           </div>
         </form>
+        )}
     </Dialog>
   );
 }

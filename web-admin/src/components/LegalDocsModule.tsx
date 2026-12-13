@@ -568,7 +568,7 @@ function IssueForm({
                   onChange={set('salaryAmount')}
                   className="input"
                 />
-                <span className="text-xs text-slate-500">Hanya tercantum di surat; perhitungan gaji tetap mengikuti Aturan Gaji.</span>
+                <span className="text-xs text-slate-500">Hanya tercantum di surat; perhitungan gaji tetap mengikuti aturan cabang (menu Cabang).</span>
               </label>
             )}
           </>
