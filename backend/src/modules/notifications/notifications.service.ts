@@ -338,7 +338,7 @@ export class NotificationsService {
     await this.notify(
       await this.admins([UserRole.HR_ADMIN]),
       `🕒 Koreksi absen menunggu persetujuan\n${c.employee.fullName} (${c.employee.outlet.name}) · ${day(c.date)}\nAlasan: ${c.reason}`,
-      this.adminLink('attendance', 'attendance-corrections'),
+      this.adminLink('attendance', 'attendance-month'),
     );
   }
 
@@ -355,7 +355,7 @@ export class NotificationsService {
     await this.notify(
       await this.storeManagers(outletId),
       `👀 ${count} absen tablet di ${outlet?.name ?? 'cabang'} perlu ditinjau`,
-      this.adminLink('attendance', 'attendance-review'),
+      this.adminLink('attendance', 'attendance-month'),
     );
   }
 }

@@ -3,7 +3,8 @@ import { BadRequestException, GoneException, Injectable, NotFoundException } fro
 import { PrismaService } from '../../prisma/prisma.service';
 import { BreakRosterService } from '../breaks/break-roster.service';
 import type { OutletFilter } from '../../common/utils/outlet-scope.util';
-import { AttendanceSource, AttendanceStatus, FaceCheckKind, OutletKind } from '@prisma/client';
+import { AttendanceSource, AttendanceStatus, FaceCheckKind, OutletKind, RequestStatus, RequestType } from '@prisma/client';
+import { classifyDays } from '../payroll/payroll.calculator';
 import { FaceEnrollmentService } from '../face/face-enrollment.service';
 import { OfficeClockDto } from './attendance.dto';
 import { OutletHours, dayTypeFor, holidaysBetween, workWindow } from '../../common/utils/work-hours.util';
@@ -248,6 +249,75 @@ export class AttendanceService {
       orderBy: { date: 'desc' },
     });
     return this.withBreakDay(rows, startDate.toISOString().slice(0, 10), endDate.toISOString().slice(0, 10));
+  }
+
+  /**
+   * Rekap Kehadiran sebulan (YYYY-MM) satu cabang: status tiap hari per karyawan aktif (aturan gaji),
+   * absen hari itu dengan rincian istirahat, dan koreksi terakhir yang tidak ditolak.
+   */
+  async getMonthlyRecap(outletId: OutletFilter, month?: string) {
+    if (typeof outletId !== 'string') throw new BadRequestException('Pilih cabang');
+    const [year, mon] = (month ?? '').split('-').map(Number);
+    if (!/^\d{4}-\d{2}$/.test(month ?? '') || mon < 1 || mon > 12) throw new BadRequestException('Bulan harus berformat YYYY-MM');
+    const { first, last } = monthDateRange(year, mon);
+    const days: string[] = [];
+    for (let d = first.toISOString().slice(0, 10); d <= last.toISOString().slice(0, 10); d = addDays(d, 1)) days.push(d);
+
+    const employees = await this.prisma.employeeProfile.findMany({
+      where: { outletId, user: { isActive: true }, joinDate: { lte: businessDateTime(days[days.length - 1], '23:59') } },
+      select: { id: true, fullName: true, nik: true, position: { select: { title: true } } },
+      orderBy: { fullName: 'asc' },
+    });
+    const ids = employees.map((e) => e.id);
+    const [attendance, schedules, leaves, corrections] = await Promise.all([
+      this.prisma.attendance.findMany({
+        where: { employeeId: { in: ids }, date: { gte: first, lte: last }, clockInTime: { not: null } },
+        include: { breaks: true, outlet: { select: { name: true, breakLimitMins: true } } },
+      }),
+      this.prisma.shiftSchedule.findMany({ where: { employeeId: { in: ids }, date: { gte: first, lte: last } }, select: { employeeId: true, date: true } }),
+      this.prisma.employeeRequest.findMany({
+        where: {
+          employeeId: { in: ids },
+          status: RequestStatus.APPROVED,
+          type: { in: [RequestType.CUTI_TAHUNAN, RequestType.CUTI_KHUSUS, RequestType.IZIN, RequestType.SAKIT, RequestType.OFF] },
+          startDate: { lte: businessDateTime(days[days.length - 1], '23:59') },
+          OR: [{ endDate: { gte: first } }, { endDate: null, startDate: { gte: first } }],
+        },
+        select: { employeeId: true, type: true, startDate: true, endDate: true },
+      }),
+      this.prisma.attendanceCorrection.findMany({
+        where: { employeeId: { in: ids }, date: { gte: first, lte: last }, status: { not: 'REJECTED' } },
+        select: { id: true, employeeId: true, date: true, type: true, clockIn: true, clockOut: true, reason: true, status: true },
+      }),
+    ]);
+    const ymd = (d: Date) => d.toISOString().slice(0, 10);
+    const withBreaks = await this.withBreakDay(attendance, days[0], days[days.length - 1]);
+    const rosterDates = Array.from(new Set(schedules.map((s) => ymd(s.date))));
+    const today = businessDateString();
+
+    return {
+      month,
+      days,
+      today,
+      employees: employees.map((e) => {
+        const mine = withBreaks.filter((a) => a.employeeId === e.id);
+        const kinds = classifyDays(days, {
+          today,
+          attendance: mine.map((a) => ({ date: ymd(a.date), lateMinutes: a.lateMinutes })),
+          scheduledDates: schedules.filter((s) => s.employeeId === e.id).map((s) => ymd(s.date)),
+          rosterDates,
+          approvedLeaves: leaves
+            .filter((l) => l.employeeId === e.id && l.startDate)
+            .map((l) => ({ type: l.type, start: businessDateString(l.startDate!), end: businessDateString(l.endDate ?? l.startDate!) })),
+        });
+        const byDate = new Map(mine.map((a) => [ymd(a.date), a]));
+        const fixOf = new Map(corrections.filter((c) => c.employeeId === e.id).map((c) => [ymd(c.date), c]));
+        return {
+          ...e,
+          days: Object.fromEntries(days.map((d) => [d, { kind: kinds[d], attendance: byDate.get(d) ?? null, correction: fixOf.get(d) ?? null }])),
+        };
+      }),
+    };
   }
 
   async getAdminDailyReport(outletId?: OutletFilter, dateStr?: string) {

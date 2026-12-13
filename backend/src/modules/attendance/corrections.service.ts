@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { CorrectionStatus, CorrectionType, PayrollStatus, Prisma } from '@prisma/client';
+import { CorrectionStatus, CorrectionType, PayrollStatus, Prisma, UserRole } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, assertOutletAccess, scopedOutletId, type OutletFilter } from '../../common/utils/outlet-scope.util';
@@ -73,6 +73,10 @@ export class CorrectionsService {
       },
       include: INCLUDE,
     });
+    // Koreksi oleh HR langsung berlaku (tercatat sebagai disetujui olehnya); kepala cabang menunggu HR
+    if (actor.role === UserRole.SUPER_ADMIN || actor.role === UserRole.HR_ADMIN) {
+      return this.decide(actor, created.id, { decision: 'APPROVED' });
+    }
     this.notifications.fire(() => this.notifications.correctionCreated(created.id));
     return created;
   }

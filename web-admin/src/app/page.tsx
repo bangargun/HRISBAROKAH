@@ -15,11 +15,10 @@ import EmployeeDialog from '@/components/EmployeeDialog';
 import EmployeeListModule from '@/components/EmployeeListModule';
 import BankChangesModule from '@/components/BankChangesModule';
 import RegistrationsModule from '@/components/RegistrationsModule';
-import CorrectionsModule from '@/components/CorrectionsModule';
+import MonthlyAttendanceModule from '@/components/MonthlyAttendanceModule';
 import TabletMonitorModule from '@/components/TabletMonitorModule';
 import DailyAttendanceModule from '@/components/DailyAttendanceModule';
 import BreakRecapModule from '@/components/BreakRecapModule';
-import AttendanceReviewModule from '@/components/AttendanceReviewModule';
 import CrewAppPreview from '@/components/CrewAppPreview';
 import AnnouncementsModule from '@/components/AnnouncementsModule';
 import KnowledgeModule from '@/components/KnowledgeModule';
@@ -89,19 +88,6 @@ export default function AdminDashboard() {
   const [activeMenu, setActiveMenu] = useState<MainMenuId>('hub');
   const [activeSubTab, setActiveSubTab] = useState<string>('bento-cards');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  // Jumlah absen tablet yang menunggu tinjauan, untuk angka di menu Presensi
-  const [reviewCount, setReviewCount] = useState(0);
-  const refreshReviewCount = useCallback(() => {
-    const role = getSessionUser()?.role;
-    if (role !== 'SUPER_ADMIN' && role !== 'HR_ADMIN' && role !== 'STORE_MANAGER') return;
-    apiFetch<unknown[]>('/attendance-review?status=NEEDS_REVIEW')
-      .then((list) => setReviewCount(Array.isArray(list) ? list.length : 0))
-      .catch(() => setReviewCount(0));
-  }, []);
-  useEffect(() => {
-    refreshReviewCount();
-  }, [refreshReviewCount]);
 
   // Pengajuan rekening gaji dari aplikasi kru yang menunggu HR
   const canReviewBank = ['SUPER_ADMIN', 'HR_ADMIN'].includes(getSessionUser()?.role ?? '');
@@ -1097,9 +1083,8 @@ export default function AdminDashboard() {
       icon: Clock,
       subTabs: [
         { id: 'daily-timesheet', label: 'Presensi Harian' },
+        { id: 'attendance-month', label: 'Kehadiran' },
         { id: 'work-schedule', label: 'Jadwal Kerja' },
-        { id: 'attendance-review', label: 'Perlu ditinjau', badge: reviewCount },
-        { id: 'attendance-corrections', label: 'Koreksi Absen' },
         { id: 'break-recap', label: 'Rekap Istirahat' },
         { id: 'tablet-monitor', label: 'Pantau Tablet' },
       ],
@@ -1589,10 +1574,8 @@ export default function AdminDashboard() {
             <div className="space-y-5">
               {activeSubTab === 'work-schedule' ? (
                 <WorkScheduleModule />
-              ) : activeSubTab === 'attendance-review' ? (
-                <AttendanceReviewModule onChanged={refreshReviewCount} />
-              ) : activeSubTab === 'attendance-corrections' ? (
-                <CorrectionsModule showToast={showToast} />
+              ) : activeSubTab === 'attendance-month' ? (
+                <MonthlyAttendanceModule />
               ) : activeSubTab === 'break-recap' ? (
                 <BreakRecapModule />
               ) : activeSubTab === 'tablet-monitor' ? (

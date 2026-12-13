@@ -1,7 +1,7 @@
 // Uji aturan gaji (docs/payroll-rules.md). Jalankan: npm test (build lalu node --test).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { calculatePayroll, payrollPeriod, completedMonths, tenureAllowance, breakLateCharges } = require('../dist/modules/payroll/payroll.calculator');
+const { calculatePayroll, classifyDays, payrollPeriod, completedMonths, tenureAllowance, breakLateCharges } = require('../dist/modules/payroll/payroll.calculator');
 
 const rules = {
   basicSalaryProbation: 1_000_000,
@@ -383,4 +383,30 @@ test('jendela pengajuan kasbon: 10 hari setelah gajian s.d. 7 hari sebelum gajia
   assert.deepEqual(kasbonWindow('2027-02-10', 31, 10, 7), { open: '2027-02-10', close: '2027-02-21' }, 'gajian akhir bulan');
   assert.deepEqual(kasbonWindow('2026-12-02', 4, 10, 7), { open: '2026-12-14', close: '2026-12-28' }, 'gajian tgl 4: jendela Nov sudah tutup 27 Nov');
   assert.equal(addMonths('2027-01-31', 1), '2027-02-28');
+});
+
+test('classifyDays: status per hari sama dengan hitungan gaji', () => {
+  const input = {
+    ...base,
+    today: '2026-11-10',
+    // 1-6 dijadwalkan, 7 tidak (jadwal cabang sudah disusun), 8-12 dijadwalkan
+    scheduledDates: [...days(1, 6), ...days(8, 5)],
+    rosterDates: days(1, 12),
+    attendance: [
+      { date: '2026-11-01', lateMinutes: 0 },
+      { date: '2026-11-02', lateMinutes: 4 },
+      { date: '2026-11-05', lateMinutes: 0 },
+    ],
+    approvedLeaves: [
+      { type: 'SAKIT', start: '2026-11-03', end: '2026-11-03' },
+      { type: 'OFF', start: '2026-11-06', end: '2026-11-06' },
+    ],
+  };
+  const k = classifyDays(days(1, 13), input);
+  assert.deepEqual(days(1, 13).map((d) => k[d]), [
+    'HADIR', 'TELAT', 'SAKIT', 'MANGKIR', 'HADIR', 'OFF', 'OFF', 'MANGKIR', 'MANGKIR', 'BELUM', 'BELUM', 'BELUM', null,
+  ]);
+  const r = calculatePayroll(sop, { ...input, period: { start: '2026-11-01', end: '2026-11-12' } });
+  assert.equal(r.absentDays, Object.values(k).filter((x) => x === 'MANGKIR').length);
+  assert.equal(r.breakdown.days.filter((d) => d.kind === 'OFF').length, Object.values(k).filter((x) => x === 'OFF').length);
 });

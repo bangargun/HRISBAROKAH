@@ -61,4 +61,11 @@ export class AttendanceController {
   ) {
     return this.attendanceService.getAdminDailyReport(scopedOutletId(user, outletId), date);
   }
+
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.STORE_MANAGER, UserRole.AREA_MANAGER)
+  @Get('admin/monthly')
+  async getMonthly(@CurrentUser() user, @Query('outletId') outletId?: string, @Query('month') month?: string) {
+    return this.attendanceService.getMonthlyRecap(scopedOutletId(user, outletId), month);
+  }
 }

@@ -10,7 +10,7 @@
 - Formulir "Ubah absen" di rincian, dengan jenis yang sama seperti koreksi lama (lupa absen pulang / lupa masuk & pulang), jam, dan alasan:
   - **HR dan Super Admin:** langsung berlaku. Tetap tercatat sebagai koreksi yang disetujui, atas nama HR.
   - **Kepala cabang:** menjadi koreksi yang menunggu. HR menyetujui atau menolak dari rincian sel.
-- Tetap berlaku: batas 3 koreksi per bulan (SOP-HR-008), dan tanggal yang gajinya sudah final tidak bisa diubah.
+- Tetap berlaku: koreksi tercatat dengan urutan ke-N per bulan (SOP-HR-008), dan tanggal yang gajinya sudah final tidak bisa diubah.
 - Penilaian H/A/L memakai aturan yang sama dengan gaji (`classifyDays` di sebelah `calculatePayroll`, diuji agar jumlah alpa dan off sama).
 - Tab Perlu ditinjau dihapus:
   - Absen tablet yang sudah tercatat tetap dihitung.

@@ -226,6 +226,38 @@ function daysInMonth(year: number, month: number) {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
+export type DayKind = 'HADIR' | 'TELAT' | 'MANGKIR' | 'OFF' | 'BELUM' | 'CUTI_TAHUNAN' | 'CUTI_KHUSUS' | 'IZIN' | 'SAKIT';
+
+/**
+ * Status tiap tanggal untuk rekap Kehadiran, dengan aturan yang sama seperti calculatePayroll
+ * (hadir, pengajuan, off, mangkir hanya untuk hari yang sudah lewat). null = jadwal belum disusun.
+ */
+export function classifyDays(
+  dates: string[],
+  input: Pick<PayrollInput, 'today' | 'attendance' | 'scheduledDates' | 'rosterDates' | 'approvedLeaves'>,
+): Record<string, DayKind | null> {
+  const present = new Map(input.attendance.map((a) => [a.date, a.lateMinutes]));
+  const leaveOn = new Map<string, string>();
+  const approvedOff = new Set<string>();
+  for (const l of input.approvedLeaves) {
+    for (const d of eachDate(l.start, l.end)) {
+      if (l.type === 'OFF') approvedOff.add(d);
+      else if (!leaveOn.has(d)) leaveOn.set(d, l.type);
+    }
+  }
+  const scheduled = new Set(input.scheduledDates);
+  const rostered = input.rosterDates ? new Set(input.rosterDates) : null;
+  const out: Record<string, DayKind | null> = {};
+  for (const d of dates) {
+    if (present.has(d)) out[d] = present.get(d)! > 0 ? 'TELAT' : 'HADIR';
+    else if (leaveOn.has(d)) out[d] = leaveOn.get(d) as DayKind;
+    else if (approvedOff.has(d)) out[d] = 'OFF';
+    else if (scheduled.has(d)) out[d] = d < input.today ? 'MANGKIR' : 'BELUM';
+    else out[d] = scheduled.size > 0 && (!rostered || rostered.has(d)) ? 'OFF' : null;
+  }
+  return out;
+}
+
 /** Periode gaji bulan `month` untuk tanggal tutup buku `cutoffDay` (1-31). */
 export function payrollPeriod(year: number, month: number, cutoffDay: number): PayrollPeriod {
   const endDay = Math.min(cutoffDay, daysInMonth(year, month));
