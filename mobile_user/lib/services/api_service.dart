@@ -137,7 +137,7 @@ class ApiService {
   static Future<Map<String, dynamic>> cancelBreakSwap(String id) async =>
       (await _postJson('/break-swaps/$id/cancel', 'Gagal membatalkan ajakan')) as Map<String, dynamic>;
 
-  // Batas kasbon: { basicSalary, percent, maxAmount }
+  // Batas kasbon: { basicSalary, percent, maxAmount, window: { open, close }, eligibleFrom } (tanggal YYYY-MM-DD)
   static Future<Map<String, dynamic>> getKasbonLimit() async =>
       (await _getJson('/requests/kasbon/limit', 'Gagal memuat batas kasbon')) as Map<String, dynamic>;
 

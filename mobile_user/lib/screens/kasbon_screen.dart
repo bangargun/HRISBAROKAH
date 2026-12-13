@@ -52,6 +52,24 @@ class _KasbonScreenState extends State<KasbonScreen> {
   }
 
   double get _amount => double.tryParse(_amountController.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+  // Tanggal dari server (YYYY-MM-DD); null bila server lama belum mengirimnya
+  String? get _open => (_limit?['window'] as Map?)?['open'] as String?;
+  String? get _close => (_limit?['window'] as Map?)?['close'] as String?;
+  String? get _eligibleFrom => _limit?['eligibleFrom'] as String?;
+  static String _tgl(String ymd) => DateFormat('d MMMM yyyy', 'id_ID').format(DateTime.parse(ymd));
+
+  /// Alasan belum bisa mengajukan hari ini, atau null bila boleh.
+  String? get _closedReason {
+    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    if (_eligibleFrom != null && today.compareTo(_eligibleFrom!) < 0) {
+      return 'Kasbon bisa diajukan setelah masa kerja cukup, mulai ${_tgl(_eligibleFrom!)}.';
+    }
+    if (_open != null && _close != null && (today.compareTo(_open!) < 0 || _open!.compareTo(_close!) > 0)) {
+      return 'Pengajuan kasbon belum dibuka. Berikutnya ${_tgl(_open!)} s.d. ${_tgl(_close!)}.';
+    }
+    return null;
+  }
+
   double get _maxAmount => (_limit?['maxAmount'] as num?)?.toDouble() ?? double.infinity;
 
   void _snack(String text, {Color? color}) {
@@ -144,6 +162,35 @@ class _KasbonScreenState extends State<KasbonScreen> {
                 style: TextStyle(fontSize: 13, color: Colors.blue.shade900),
               ),
             ),
+            if (_open != null && _close != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: _closedReason == null ? Colors.green.shade50 : Colors.amber.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _closedReason == null ? Colors.green.shade200 : Colors.amber.shade300),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(_closedReason == null ? Icons.event_available : Icons.event_busy,
+                        size: 20, color: _closedReason == null ? Colors.green.shade800 : Colors.amber.shade900),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _closedReason ?? 'Pengajuan kasbon dibuka sampai ${_tgl(_close!)} (dibuka sejak ${_tgl(_open!)}).',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: _closedReason == null ? Colors.green.shade900 : Colors.amber.shade900,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             Card(
               elevation: 1,
@@ -200,8 +247,8 @@ class _KasbonScreenState extends State<KasbonScreen> {
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
-                        onPressed: _isLoading ? null : _handleSubmit,
-                        child: Text(_isLoading ? 'Mengirim…' : 'Kirim pengajuan kasbon'),
+                        onPressed: _isLoading || _closedReason != null ? null : _handleSubmit,
+                        child: Text(_isLoading ? 'Mengirim…' : _closedReason != null ? 'Belum bisa mengajukan' : 'Kirim pengajuan kasbon'),
                       ),
                     ),
                   ],
