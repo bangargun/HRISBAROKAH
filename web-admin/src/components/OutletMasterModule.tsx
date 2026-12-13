@@ -7,7 +7,7 @@ import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
 import HolidayList from '@/components/HolidayList';
 import OutletDevicesPanel from '@/components/OutletDevicesPanel';
-import PayrollSettingsModule from '@/components/PayrollSettingsModule';
+import PayrollSettingsModule, { OutletSettings, Settings } from '@/components/PayrollSettingsModule';
 import { BreakRosterDialog, BreakSimulation } from '@/components/BreakRosterPanel';
 
 type DayKey = 'weekday' | 'weekend' | 'holiday';
@@ -128,7 +128,94 @@ function windowEnd(start: string, mins: string, count: string) {
   return `${String(Math.floor(t / 60) % 24).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 }
 
-const dayOfMonth = (d: number) => (d === 31 ? 'akhir bulan' : `tgl ${d}`);
+const dayOfMonth = (d: number) => (d === 31 ? 'Akhir bulan' : `Tgl ${d}`);
+
+/** Jam tiap giliran di jendela istirahat, mis. ["12:00–13:00", ...]. */
+function slotTimes(start: string, end: string, mins: number) {
+  const out: string[] = [];
+  const hhmm = (t: number) => `${String(Math.floor(t / 60) % 24).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+  if (mins <= 0) return out;
+  for (let t = toMin(start); t + mins <= toMin(end); t += mins) out.push(`${hhmm(t)}–${hhmm(t + mins)}`);
+  return out;
+}
+
+/** Nama cabang yang tersimpan huruf kapital semua ditampilkan Title Case; selain itu apa adanya. */
+const titleCase = (name: string) =>
+  name === name.toUpperCase() ? name.toLowerCase().replace(/(^|[\s(/-])([a-z])/g, (_, a, b) => a + b.toUpperCase()) : name;
+
+const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
+const rp = (n: number | string) => rupiah.format(Number(n));
+
+/** Bagian form operasional yang dibuka tombol Ubah di kartu (null = form lengkap, mis. Tambah cabang). */
+type OpsSection = 'info' | 'lokasi' | 'kepala' | 'jam' | 'istirahat' | 'absen' | 'gaji';
+const SECTION_TITLE: Record<OpsSection, string> = {
+  info: 'info cabang', lokasi: 'lokasi & absen', kepala: 'kepala cabang', jam: 'jam kerja', istirahat: 'istirahat', absen: 'absen', gaji: 'tutup buku & gajian',
+};
+
+/** Kartu angka gaji cabang; `sections` = bagian PAY_SECTIONS yang dibuka tombol Ubah. */
+const PAY_CARDS: { title: string; sections: string[]; office: boolean; both?: boolean; rows: [string, (v: Settings) => React.ReactNode][] }[] = [
+  {
+    title: 'Libur & off',
+    sections: ['off'],
+    office: false,
+    rows: [
+      ['Jatah off', (v) => `${v.offQuota} hari/periode`],
+      ['Denda off akhir pekan', (v) => rp(v.weekendOffFine)],
+      ['Denda off libur nasional', (v) => rp(v.holidayOffFine)],
+      ['Off lebih jatah (staf/leader)', (v) => `${rp(v.excessOffFineStaff)} / ${rp(v.excessOffFineLeader)}`],
+    ],
+  },
+  { title: 'Kasbon', sections: ['kasbon'], office: false, both: true, rows: [['Batas cicilan', (v) => `${v.kasbonMaxPercent}% gaji pokok`]] },
+  {
+    title: 'Gaji pokok & tunjangan',
+    sections: ['pokok', 'tunjangan'],
+    office: false,
+    rows: [
+      ['Gaji pokok (percobaan / tetap)', (v) => `${rp(v.basicSalaryProbation)} / ${rp(v.basicSalaryRegular)}`],
+      ['Masa percobaan', (v) => `${v.probationMonths} bulan`],
+      ['Uang makan', (v) => `${rp(v.mealAllowancePerDay)}/hari`],
+      ['Tunjangan keluarga', (v) => `${rp(v.familyAllowance)}/bulan`],
+    ],
+  },
+  {
+    title: 'Denda terlambat',
+    sections: ['telat', 'sop'],
+    office: false,
+    rows: [
+      ['Telat masuk', (v) => (Number(v.latePenaltyPerMinute) > 0 ? `${rp(v.latePenaltyPerMinute)}/menit` : 'Hanya dicatat')],
+      ['Telat istirahat', (v) => `${rp(v.breakLatePenaltyPerMinute)}/menit`],
+      ['Toleransi telat istirahat', (v) => `${v.breakLateDailyTolerance} menit/hari, ${v.breakLateMonthlyTolerance} menit/periode`],
+    ],
+  },
+  { title: 'Potongan staf kantor', sections: ['kantor'], office: true, rows: [['Tidak masuk tanpa keterangan', (v) => `${rp(v.officeAbsentFine)}/hari`]] },
+];
+
+function RuleCard({ title, badge, onEdit, children }: { title: string; badge?: React.ReactNode; onEdit?: () => void; children: React.ReactNode }) {
+  return (
+    <section className="card">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+        <h3 className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">
+          {title} {badge}
+        </h3>
+        {onEdit && (
+          <button type="button" onClick={onEdit} className="btn btn-sm btn-ghost" aria-label={`Ubah ${title}`}>
+            Ubah
+          </button>
+        )}
+      </div>
+      <div className="space-y-2 px-4 py-3">{children}</div>
+    </section>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <span className="text-slate-600">{label}</span>
+      <span className="text-right tabular-nums text-slate-900">{children}</span>
+    </div>
+  );
+}
 
 export default function OutletMasterModule() {
   const role = getSessionUser()?.role ?? '';
@@ -204,38 +291,39 @@ export default function OutletMasterModule() {
     await load();
   }
 
+  const [query, setQuery] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [only, setOnly] = useState<OpsSection[] | null>(null);
+  const [payEdit, setPayEdit] = useState<{ title: string; sections: string[] } | null>(null);
+  const [pay, setPay] = useState<OutletSettings | null>(null);
+
+  const shown = outlets.filter((o) => `${o.name} ${o.code} ${o.brand ?? ''} ${o.city ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const selected = outlets.find((o) => o.id === selectedId) ?? shown[0] ?? null;
+
+  const loadPay = useCallback(async (outletId: string) => {
+    setPay(null);
+    try {
+      setPay(await apiFetch<OutletSettings>(`/payroll/settings/outlets/${outletId}`));
+    } catch {
+      setPay(null);
+    }
+  }, []);
+  useEffect(() => {
+    if (selected && canSetPayroll) loadPay(selected.id);
+  }, [selected?.id, canSetPayroll, loadPay]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const editOps = (o: Outlet, sections: OpsSection[]) => {
+    setNotice(null);
+    setOnly(sections);
+    setForm(toForm(o));
+  };
+  const editPay = (title: string, sections: string[]) => {
+    setNotice(null);
+    setPayEdit({ title, sections });
+  };
+
   return (
     <div className="space-y-6 text-sm">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="max-w-3xl text-slate-600">
-          Jam kerja per jenis hari dipakai menghitung keterlambatan. Lokasi dan radius disimpan untuk aturan lokasi absen;
-          saat ini absen diverifikasi dengan wajah dan jarak hanya dicatat.
-        </p>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={load}
-            disabled={loading}
-            aria-label="Muat ulang"
-            className="btn btn-secondary w-11 px-0 text-slate-600 sm:w-9"
-          >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
-          </button>
-          {canCreate && (
-            <button
-              type="button"
-              onClick={() => {
-                setNotice(null);
-                setForm({ ...EMPTY_FORM });
-              }}
-              className="btn btn-primary"
-            >
-              <Plus className="h-4 w-4" aria-hidden /> Tambah Cabang
-            </button>
-          )}
-        </div>
-      </div>
-
       {notice && (
         <p
           role={notice.kind === 'error' ? 'alert' : 'status'}
@@ -247,148 +335,234 @@ export default function OutletMasterModule() {
         </p>
       )}
 
-      <div className="card overflow-hidden">
-        {loadError && outlets.length === 0 ? (
-          <div role="alert" className="bg-rose-50 p-8 text-center text-rose-800">
-            <p>{loadError}</p>
-            <button type="button" onClick={load} className="btn btn-secondary mt-3">
-              Coba lagi
-            </button>
-          </div>
-        ) : loading && outlets.length === 0 ? (
-          <div className="flex items-center justify-center gap-2 p-10 text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat cabang…
-          </div>
-        ) : outlets.length === 0 ? (
-          <div className="p-10 text-center text-slate-600">
-            <p className="font-medium text-slate-800">Belum ada cabang.</p>
-            {canCreate && <p className="mt-1">Gunakan tombol &quot;Tambah Cabang&quot; untuk mendaftarkan cabang pertama.</p>}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
-              <thead>
-                <tr className="table-head">
-                  <th scope="col" className="px-4 py-3">Cabang</th>
-                  <th scope="col" className="px-4 py-3">Lokasi</th>
-                  <th scope="col" className="px-4 py-3">Kepala cabang</th>
-                  <th scope="col" className="px-4 py-3">Jam kerja (buka tamu)</th>
-                  <th scope="col" className="px-4 py-3">Gaji</th>
-                  <th scope="col" className="px-4 py-3 text-right">Karyawan</th>
-                  <th scope="col" className="px-4 py-3">Status</th>
-                  {(canEdit || canRoster || canSetPayroll) && <th scope="col" className="px-4 py-3 text-right">Aksi</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 align-top">
-                {outlets.map((o) => (
-                  <tr key={o.id} className={o.isActive ? '' : 'bg-slate-50/60 text-slate-500'}>
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-slate-900">
-                        {o.name}
-                        {o.kind === 'KANTOR' && <span className="ml-2 rounded-md bg-sky-50 px-1.5 py-0.5 text-xs font-medium text-sky-800">Kantor</span>}
-                      </p>
-                      {o.brand && <p className="text-xs text-slate-600">{o.brand}</p>}
-                      <p className="font-mono text-xs text-slate-500">{o.code}</p>
-                    </td>
-                    <td className="max-w-xs px-4 py-3 text-slate-700">
-                      {o.city && <p className="font-medium text-slate-800">{o.city}</p>}
-                      <p>{o.address}</p>
-                      <a
-                        href={`https://www.google.com/maps?q=${o.latitude},${o.longitude}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="link inline-flex items-center gap-1 text-xs"
-                      >
-                        Peta · radius {o.geofenceRadius} m
-                        <ExternalLink className="h-3 w-3" aria-hidden />
-                      </a>
-                    </td>
-                    <td className="px-4 py-3 text-slate-700">{o.manager?.fullName ?? <span className="text-slate-400">Belum dipilih</span>}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-slate-700">
-                      {o.kind === 'KANTOR' ? (
-                        <>
-                          <p>Jam masuk/pulang per karyawan</p>
-                          <p className="text-slate-500">Senin–Sabtu · absen lewat HP</p>
-                        </>
-                      ) : (<>
-                      {DAYS.map((d) => {
-                        const open = o[`${d.key}Open`];
-                        const close = o[`${d.key}Close`];
-                        return (
-                          <p key={d.key}>
-                            <span className="inline-block w-24 text-slate-500">{d.label.split(' (')[0]}</span>
-                            {o[`${d.key}WorkStart`]}–{o[`${d.key}WorkEnd`]}
-                            {open && close && <span className="text-slate-500"> ({open}–{close})</span>}
-                          </p>
-                        );
-                      })}
-                      <p className="text-slate-500">
-                        Istirahat {o.breakLimitMins} menit
-                        {o.breakWindowStart && o.breakWindowEnd && <> · {o.breakWindowStart}–{o.breakWindowEnd}</>}
-                        {o.breakRosterEnabled && <> · giliran otomatis</>}
-                        {o.phoneAttendance && <> · absen HP</>}
-                      </p>
-                      </>)}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
-                      <p>Tutup buku {dayOfMonth(o.payrollCutoffDay)}</p>
-                      <p>Gajian {dayOfMonth(o.paydayDay)}</p>
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums">{o._count.employees}</td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-block rounded-md px-2 py-0.5 text-xs font-medium ${
-                          o.isActive ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-200 text-slate-700'
+      {loadError && outlets.length === 0 ? (
+        <div role="alert" className="card bg-rose-50 p-8 text-center text-rose-800">
+          <p>{loadError}</p>
+          <button type="button" onClick={load} className="btn btn-secondary mt-3">
+            Coba lagi
+          </button>
+        </div>
+      ) : loading && outlets.length === 0 ? (
+        <div className="card flex items-center justify-center gap-2 p-10 text-slate-500">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat cabang…
+        </div>
+      ) : (
+        <div className="grid items-start gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
+          {/* Daftar cabang */}
+          <div className="card overflow-hidden lg:sticky lg:top-4">
+            <div className="space-y-2 border-b border-slate-100 p-3">
+              <div className="flex gap-2">
+                <label className="flex-1">
+                  <span className="sr-only">Cari cabang</span>
+                  <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari cabang" className="input" />
+                </label>
+                <button type="button" onClick={load} disabled={loading} aria-label="Muat ulang" className="btn btn-secondary w-10 shrink-0 px-0 text-slate-600">
+                  <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
+                </button>
+              </div>
+              {canCreate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotice(null);
+                    setOnly(null);
+                    setForm({ ...EMPTY_FORM });
+                  }}
+                  className="btn btn-primary w-full"
+                >
+                  <Plus className="h-4 w-4" aria-hidden /> Tambah Cabang
+                </button>
+              )}
+              <p className="text-xs text-slate-500">{outlets.filter((o) => o.isActive).length} cabang aktif</p>
+            </div>
+            {outlets.length === 0 ? (
+              <p className="p-6 text-center text-slate-600">Belum ada cabang.</p>
+            ) : shown.length === 0 ? (
+              <p className="p-6 text-center text-slate-600">Tidak ada cabang yang cocok.</p>
+            ) : (
+              <ul className="max-h-[70vh] divide-y divide-slate-100 overflow-y-auto">
+                {shown.map((o) => {
+                  const active = selected?.id === o.id;
+                  return (
+                    <li key={o.id}>
+                      <button
+                        type="button"
+                        aria-current={active || undefined}
+                        onClick={() => setSelectedId(o.id)}
+                        className={`block w-full border-l-2 px-3 py-2.5 text-left ${
+                          active ? 'border-brand-500 bg-brand-50' : 'border-transparent hover:bg-slate-50'
                         }`}
                       >
-                        {o.isActive ? 'Aktif' : 'Nonaktif'}
-                      </span>
-                    </td>
-                    {(canEdit || canRoster || canSetPayroll) && (
-                      <td className="px-4 py-3">
-                        <div className="flex justify-end gap-1.5">
-                          {canRoster && o.kind !== 'KANTOR' && (
-                            <button type="button" onClick={() => setRosterOf(o)} className="btn btn-sm btn-secondary">
-                              <Coffee className="h-3.5 w-3.5" aria-hidden /> Istirahat
-                            </button>
-                          )}
-                          {(canEdit || canSetPayroll) && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setNotice(null);
-                              setForm(toForm(o));
-                            }}
-                            className="btn btn-sm btn-secondary"
-                          >
-                            <Edit2 className="h-3.5 w-3.5" aria-hidden /> Aturan
-                          </button>
-                          )}
-                          {canChangeStatus && (
-                            <button
-                              type="button"
-                              onClick={() => setToggling(o)}
-                              className={`btn btn-sm ${o.isActive ? 'btn-danger-outline' : 'btn-secondary'}`}
-                            >
-                              {o.isActive ? 'Nonaktifkan' : 'Aktifkan'}
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                        <span className="flex items-start justify-between gap-2">
+                          <span className={`font-medium ${o.isActive ? 'text-slate-900' : 'text-slate-500'}`}>{titleCase(o.name)}</span>
+                          <span className="shrink-0 pt-0.5 text-xs tabular-nums text-slate-500">{o._count.employees} kru</span>
+                        </span>
+                        <span className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
+                          <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${o.isActive ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                          {o.isActive ? 'Aktif' : 'Nonaktif'} · <span className="font-mono">{o.code}</span>
+                          {o.kind === 'KANTOR' && <> · Kantor</>}
+                        </span>
+                        {o.isActive && o.kind !== 'KANTOR' && !o.manager && <span className="mt-0.5 block text-xs text-amber-700">Kepala cabang belum dipilih</span>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </div>
-        )}
-      </div>
+
+          {/* Aturan cabang terpilih */}
+          {selected && (
+            <div className="min-w-0 space-y-4">
+              <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <h2 className="text-xl font-semibold text-slate-900">{titleCase(selected.name)}</h2>
+                  <p className="mt-0.5 text-slate-600">
+                    {[selected.brand, selected.code, selected.kind === 'KANTOR' ? 'Kantor' : 'Resto', selected.isActive ? 'Aktif' : 'Nonaktif']
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  {canRoster && selected.kind !== 'KANTOR' && (
+                    <button type="button" onClick={() => setRosterOf(selected)} className="btn btn-secondary">
+                      <Coffee className="h-4 w-4" aria-hidden /> Giliran istirahat hari ini
+                    </button>
+                  )}
+                  {canEdit && (
+                    <button type="button" onClick={() => editOps(selected, ['info'])} className="btn btn-secondary">
+                      <Edit2 className="h-4 w-4" aria-hidden /> Ubah info
+                    </button>
+                  )}
+                  {canChangeStatus && (
+                    <button
+                      type="button"
+                      onClick={() => setToggling(selected)}
+                      className={`btn ${selected.isActive ? 'btn-danger-outline' : 'btn-secondary'}`}
+                    >
+                      {selected.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid items-start gap-4 xl:grid-cols-2">
+                <RuleCard title="Lokasi & absen" onEdit={canEdit ? () => editOps(selected, ['lokasi', 'absen']) : undefined}>
+                  <Row label="Alamat">
+                    {[selected.address, selected.city].filter(Boolean).join(', ')} ·{' '}
+                    <a href={`https://www.google.com/maps?q=${selected.latitude},${selected.longitude}`} target="_blank" rel="noreferrer" className="link inline-flex items-center gap-1">
+                      Peta <ExternalLink className="h-3 w-3" aria-hidden />
+                    </a>
+                  </Row>
+                  <Row label="Radius absen">{selected.geofenceRadius} m</Row>
+                  {selected.kind === 'KANTOR' ? (
+                    <Row label="Cara absen">HP dengan selfie</Row>
+                  ) : (
+                    <>
+                      <Row label="Cara absen">Tablet cabang</Row>
+                      <Row label="Absen lewat HP">{selected.phoneAttendance ? <span className="badge badge-success">Boleh</span> : 'Tidak'}</Row>
+                    </>
+                  )}
+                </RuleCard>
+
+                <RuleCard title="Jam kerja (buka tamu)" onEdit={canEdit && selected.kind !== 'KANTOR' ? () => editOps(selected, ['jam']) : undefined}>
+                  {selected.kind === 'KANTOR' ? (
+                    <p className="text-slate-600">Jam masuk dan pulang diatur per karyawan. Senin–Sabtu, absen lewat HP.</p>
+                  ) : (
+                    <table className="w-full text-left tabular-nums">
+                      <thead>
+                        <tr className="text-xs text-slate-500">
+                          <th scope="col" className="pb-1 font-medium">Hari</th>
+                          <th scope="col" className="pb-1 text-right font-medium">Jam kerja</th>
+                          <th scope="col" className="pb-1 text-right font-medium">Buka tamu</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {DAYS.map((d) => {
+                          const open = selected[`${d.key}Open`];
+                          const close = selected[`${d.key}Close`];
+                          return (
+                            <tr key={d.key}>
+                              <th scope="row" className="py-1.5 text-left font-normal text-slate-600">{d.label.split(' (')[0]}</th>
+                              <td className="py-1.5 text-right text-slate-900">{selected[`${d.key}WorkStart`]}–{selected[`${d.key}WorkEnd`]}</td>
+                              <td className="py-1.5 text-right text-slate-900">{open && close ? `${open}–${close}` : <span className="text-slate-400">–</span>}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  )}
+                </RuleCard>
+
+                {selected.kind !== 'KANTOR' && (
+                  <RuleCard title="Istirahat" onEdit={canEdit ? () => editOps(selected, ['istirahat']) : undefined}>
+                    <Row label="Durasi">{selected.breakLimitMins} menit</Row>
+                    {selected.breakWindowStart && selected.breakWindowEnd ? (
+                      <Row label="Giliran">
+                        {slotsIn(selected.breakWindowStart, selected.breakWindowEnd, String(selected.breakLimitMins))} giliran, {selected.breakWindowStart}–{selected.breakWindowEnd}
+                      </Row>
+                    ) : (
+                      <Row label="Giliran">Bebas, tanpa jam istirahat</Row>
+                    )}
+                    <Row label="Bagi giliran otomatis">
+                      {selected.breakRosterEnabled ? <span className="badge badge-success">Aktif</span> : 'Mati'}
+                    </Row>
+                    {selected.breakWindowStart && selected.breakWindowEnd && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {slotTimes(selected.breakWindowStart, selected.breakWindowEnd, selected.breakLimitMins).map((t) => (
+                          <span key={t} className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs tabular-nums text-slate-700">{t}</span>
+                        ))}
+                      </div>
+                    )}
+                  </RuleCard>
+                )}
+
+                <RuleCard title="Kepala cabang & kru" onEdit={canEdit ? () => editOps(selected, ['kepala']) : undefined}>
+                  <Row label="Kepala cabang">{selected.manager?.fullName ?? <span className="text-amber-700">Belum dipilih</span>}</Row>
+                  <Row label="Karyawan aktif">{selected._count.employees} orang</Row>
+                </RuleCard>
+
+                <RuleCard title="Tutup buku & gajian" onEdit={canEdit ? () => editOps(selected, ['gaji']) : undefined}>
+                  <Row label="Tutup buku">{dayOfMonth(selected.payrollCutoffDay)}</Row>
+                  <Row label="Tanggal gajian">{dayOfMonth(selected.paydayDay)}</Row>
+                </RuleCard>
+
+                {canSetPayroll &&
+                  PAY_CARDS.filter((c) => (selected.kind === 'KANTOR') === c.office || c.both).map((c) => (
+                    <RuleCard
+                      key={c.title}
+                      title={c.title}
+                      badge={pay ? (pay.custom ? <span className="badge badge-warning">Khusus cabang</span> : <span className="badge badge-neutral">Memakai Standar</span>) : null}
+                      onEdit={() => editPay(c.title, c.sections)}
+                    >
+                      {pay ? (
+                        c.rows.map(([label, fmt]) => (
+                          <Row key={label} label={label}>
+                            {fmt(pay.settings)}
+                          </Row>
+                        ))
+                      ) : (
+                        <p className="text-slate-500">Memuat…</p>
+                      )}
+                    </RuleCard>
+                  ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <HolidayList />
 
       {rosterOf && <BreakRosterDialog outlet={rosterOf} onClose={() => setRosterOf(null)} />}
 
-      {form && <OutletFormDialog initial={form} canEdit={canEdit} canSetPayroll={canSetPayroll} onCancel={() => setForm(null)} onSave={save} />}
+      {form && <OutletFormDialog initial={form} only={only} onCancel={() => setForm(null)} onSave={save} />}
+
+      {payEdit && selected && (
+        <Dialog wide title={`${payEdit.title} · ${titleCase(selected.name)}`} onClose={() => setPayEdit(null)}>
+          <PayrollSettingsModule outletId={selected.id} only={payEdit.sections} onChanged={() => loadPay(selected.id)} />
+        </Dialog>
+      )}
 
       {toggling && (
         <Dialog title={`${toggling.isActive ? 'Nonaktifkan' : 'Aktifkan kembali'} cabang "${toggling.name}"?`} onClose={() => setToggling(null)}>
@@ -416,19 +590,17 @@ export default function OutletMasterModule() {
 }
 
 /**
- * Halaman Aturan Cabang: tab Operasional (jam, istirahat, absen, lokasi) dan tab Gaji, libur & kasbon
- * (angka gaji cabang ini atau Standar). Tiap tab punya tombol simpan sendiri karena disimpan di tempat berbeda.
+ * Form data cabang. `only` = bagian yang dibuka tombol Ubah di kartu; isian lain ikut terkirim apa adanya.
+ * Null = form lengkap (Tambah cabang).
  */
 function OutletFormDialog({
   initial,
-  canEdit,
-  canSetPayroll,
+  only,
   onCancel,
   onSave,
 }: {
   initial: OutletForm;
-  canEdit: boolean;
-  canSetPayroll: boolean;
+  only: OpsSection[] | null;
   onCancel: () => void;
   onSave: (data: OutletForm) => Promise<void>;
 }) {
@@ -437,11 +609,7 @@ function OutletFormDialog({
   const [saving, setSaving] = useState(false);
   const [managers, setManagers] = useState<ManagerOption[]>([]);
   const isEdit = Boolean(initial.id);
-  const tabs = [
-    ...(canEdit || !isEdit ? [{ id: 'ops', label: 'Operasional' }] : []),
-    ...(isEdit && canSetPayroll ? [{ id: 'pay', label: 'Gaji, libur, kasbon & denda' }] : []),
-  ];
-  const [tab, setTab] = useState(tabs[0]?.id);
+  const show = (sec: OpsSection) => !only || only.includes(sec);
   const isOffice = data.kind === 'KANTOR';
   const slotCount = slotsIn(data.breakWindowStart, data.breakWindowEnd, data.breakLimitMins);
   // Pasang dan cabut tablet hanya untuk HR dan Super Admin (sama dengan backend devices.controller.ts)
@@ -475,28 +643,9 @@ function OutletFormDialog({
   const heading = 'text-sm font-semibold text-slate-900';
 
   return (
-    <Dialog wide title={isEdit ? `Aturan cabang · ${initial.name}` : 'Tambah cabang'} onClose={onCancel}>
-        {tabs.length > 1 && (
-          <div role="tablist" className="mb-4 flex gap-1 border-b border-slate-200">
-            {tabs.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === t.id}
-                onClick={() => setTab(t.id)}
-                className={`-mb-px border-b-2 px-3 py-2 font-medium ${
-                  tab === t.id ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-        )}
-        {tab === 'pay' && initial.id && <PayrollSettingsModule outletId={initial.id} />}
-        {tab === 'ops' && (
+    <Dialog wide title={!isEdit ? 'Tambah cabang' : only ? `Ubah ${SECTION_TITLE[only[0]]} · ${titleCase(initial.name)}` : `Ubah cabang · ${titleCase(initial.name)}`} onClose={onCancel}>
         <form onSubmit={submit} className="space-y-4">
+          {show('info') && (
           <div className="space-y-3">
             <p className={heading}>Cabang</p>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -542,7 +691,10 @@ function OutletFormDialog({
             </div>
           </div>
 
-          <div className={section}>
+          )}
+
+          {show('lokasi') && (
+          <div className={only ? 'space-y-3' : section}>
             <p className={heading}>Lokasi</p>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block space-y-1">
@@ -580,7 +732,10 @@ function OutletFormDialog({
             <p className="text-xs text-slate-500">Koordinat: di Google Maps klik kanan titik lokasi cabang, lalu klik angkanya untuk menyalin.</p>
           </div>
 
-          <div className={section}>
+          )}
+
+          {show('kepala') && (
+          <div className={only ? 'space-y-3' : section}>
             <p className={heading}>Kepala cabang</p>
             {isEdit ? (
               <label className="block space-y-1">
@@ -600,8 +755,11 @@ function OutletFormDialog({
             )}
           </div>
 
+          )}
+
           {!isOffice && (<>
-          <div className={section}>
+          {show('jam') && (
+          <div className={only ? 'space-y-3' : section}>
             <p className={heading}>Jam kerja kru dan jam buka tamu</p>
             <div className="overflow-x-auto">
               <table className="w-full text-left">
@@ -642,7 +800,10 @@ function OutletFormDialog({
             <p className="text-xs text-slate-500">Jam kerja dipakai menghitung terlambat. Jam buka tamu hanya informasi dan boleh dikosongkan.</p>
           </div>
 
-          <div className={section}>
+          )}
+
+          {show('istirahat') && (
+          <div className={only ? 'space-y-3' : section}>
             <p className={heading}>Istirahat</p>
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="block space-y-1">
@@ -705,6 +866,9 @@ function OutletFormDialog({
             )}
           </div>
 
+          )}
+
+          {show('absen') && (<>
           <div className={section}>
             <p className={heading}>Tablet absen</p>
             <p className="text-xs text-slate-500">Pasangkan tablet setelah cabang disimpan.</p>
@@ -727,9 +891,11 @@ function OutletFormDialog({
 
           {isEdit && canManageDevices && initial.id && <OutletDevicesPanel outletId={initial.id} canManage />}
           </>)}
+          </>)}
 
-          <div className={section}>
-            <p className={heading}>Gaji</p>
+          {show('gaji') && (
+          <div className={only ? 'space-y-3' : section}>
+            <p className={heading}>Tutup buku & gajian</p>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block space-y-1">
                 <span className="font-medium text-slate-700">Tanggal tutup buku</span>
@@ -742,6 +908,7 @@ function OutletFormDialog({
             </div>
             <p className="text-xs text-slate-500">Isi 31 untuk akhir bulan.</p>
           </div>
+          )}
 
           {error && (
             <p role="alert" className="alert-error">{error}</p>
@@ -757,11 +924,10 @@ function OutletFormDialog({
               className="btn btn-primary px-4"
             >
               {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-              Simpan cabang
+              Simpan
             </button>
           </div>
         </form>
-        )}
     </Dialog>
   );
 }

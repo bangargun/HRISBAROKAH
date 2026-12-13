@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 
-interface Settings {
+export interface Settings {
   basicSalaryProbation: number;
   basicSalaryRegular: number;
   probationMonths: number;
@@ -36,8 +36,9 @@ interface Settings {
 
 type Key = Exclude<keyof Settings, 'updatedAt'>;
 
-const SECTIONS: { title: string; fields: { key: Key; label: string; unit: 'rp' | 'bulan' | '%' | 'hari' | 'menit'; hint?: string }[] }[] = [
+export const PAY_SECTIONS: { id: string; title: string; fields: { key: Key; label: string; unit: 'rp' | 'bulan' | '%' | 'hari' | 'menit'; hint?: string }[] }[] = [
   {
+    id: 'off',
     title: 'Libur & off (SOP-HR-001/003/006)',
     fields: [
       { key: 'offQuota', label: 'Jatah off reguler per periode', unit: 'hari', hint: 'Off dihitung dari hari yang tidak dijadwalkan masuk' },
@@ -49,12 +50,14 @@ const SECTIONS: { title: string; fields: { key: Key; label: string; unit: 'rp' |
     ],
   },
   {
+    id: 'kasbon',
     title: 'Kasbon',
     fields: [
       { key: 'kasbonMaxPercent', label: 'Batas cicilan kasbon', unit: '%', hint: 'Persen dari gaji pokok per bulan' },
     ],
   },
   {
+    id: 'pokok',
     title: 'Gaji pokok (SOP-HR-007)',
     fields: [
       { key: 'basicSalaryProbation', label: 'Masa kerja di bawah batas', unit: 'rp' },
@@ -63,6 +66,7 @@ const SECTIONS: { title: string; fields: { key: Key; label: string; unit: 'rp' |
     ],
   },
   {
+    id: 'tunjangan',
     title: 'Tunjangan',
     fields: [
       { key: 'mealAllowancePerDay', label: 'Uang makan per hari hadir', unit: 'rp' },
@@ -75,6 +79,7 @@ const SECTIONS: { title: string; fields: { key: Key; label: string; unit: 'rp' |
     ],
   },
   {
+    id: 'telat',
     title: 'Denda terlambat',
     fields: [
       { key: 'latePenaltyPerMinute', label: 'Potongan terlambat masuk per menit', unit: 'rp', hint: 'Supervisor dan Asisten Supervisor tidak dipotong. Isi 0 bila hanya dicatat' },
@@ -84,6 +89,7 @@ const SECTIONS: { title: string; fields: { key: Key; label: string; unit: 'rp' |
     ],
   },
   {
+    id: 'sop',
     title: 'Denda SOP yang dipilih HR (per kejadian)',
     fields: [
       { key: 'fineShortNotice', label: 'Pengajuan off mendadak (< H-3)', unit: 'rp' },
@@ -93,6 +99,7 @@ const SECTIONS: { title: string; fields: { key: Key; label: string; unit: 'rp' |
     ],
   },
   {
+    id: 'kantor',
     title: 'Staf kantor',
     fields: [
       { key: 'officeAbsentFine', label: 'Potongan tidak masuk tanpa keterangan, per hari', unit: 'rp', hint: 'Hanya untuk cabang bertipe Kantor; komponen gaji lain diisi manual' },
@@ -140,7 +147,7 @@ function DeductionGuide({ v }: { v: Record<Key, string> }) {
 
 const stampFmt = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-interface OutletSettings {
+export interface OutletSettings {
   outletId: string;
   outletName: string;
   custom: boolean;
@@ -153,7 +160,16 @@ const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'ID
  * Angka aturan gaji. Tanpa `outletId`: Standar (dipakai cabang yang belum diatur) plus tabel
  * perbandingan cabang. Dengan `outletId`: angka khusus cabang itu, atau Standar bila belum diatur.
  */
-export default function PayrollSettingsModule({ outletId, onChanged }: { outletId?: string; onChanged?: () => void }) {
+export default function PayrollSettingsModule({
+  outletId,
+  onChanged,
+  only,
+}: {
+  outletId?: string;
+  onChanged?: () => void;
+  /** Hanya bagian ini (id PAY_SECTIONS) yang ditampilkan, mis. dari tombol Ubah di kartu cabang. */
+  only?: string[];
+}) {
   const [saved, setSaved] = useState<Settings | null>(null);
   const [form, setForm] = useState<Record<Key, string> | null>(null);
   const [custom, setCustom] = useState(false);
@@ -164,7 +180,7 @@ export default function PayrollSettingsModule({ outletId, onChanged }: { outletI
 
   function apply(s: Settings) {
     setSaved(s);
-    setForm(Object.fromEntries(SECTIONS.flatMap((sec) => sec.fields.map((f) => [f.key, String(s[f.key])]))) as Record<Key, string>);
+    setForm(Object.fromEntries(PAY_SECTIONS.flatMap((sec) => sec.fields.map((f) => [f.key, String(s[f.key])]))) as Record<Key, string>);
   }
   function applyResponse(r: Settings | OutletSettings) {
     if ('settings' in r) {
@@ -244,7 +260,7 @@ export default function PayrollSettingsModule({ outletId, onChanged }: { outletI
         </p>
       )}
 
-      {SECTIONS.map((sec) => (
+      {PAY_SECTIONS.filter((sec) => !only || only.includes(sec.id)).map((sec) => (
         <fieldset key={sec.title} className="card p-4">
           <legend className="px-1 font-semibold text-slate-900">{sec.title}</legend>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -307,9 +323,11 @@ export default function PayrollSettingsModule({ outletId, onChanged }: { outletI
         </div>
       </div>
     </form>
-    <div className="mt-4">
-      <DeductionGuide v={form} />
-    </div>
+    {!only && (
+      <div className="mt-4">
+        <DeductionGuide v={form} />
+      </div>
+    )}
     {!outletId && <OutletComparison key={overviewKey} />}
     </>
   );
