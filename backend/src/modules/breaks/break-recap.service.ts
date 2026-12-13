@@ -108,14 +108,21 @@ export class BreakRecapService {
         first.charged = c.charged;
       }
       const charged = charges.reduce((n, c) => n + c.charged, 0);
+      const tolerated = charges.reduce((n, c) => n + c.tolerated, 0);
       summary.push({
         employeeId,
         fullName: list[0].fullName,
         position: list[0].position,
         days: perDay.size,
         lateMinutes: list.reduce((n, r) => n + r.lateMinutes, 0),
-        tolerated: charges.reduce((n, c) => n + c.tolerated, 0),
+        tolerated,
         charged,
+        // Ketepatan: istirahat yang kembali dalam batas, dan rata-rata lamanya
+        breaks: list.length,
+        onTime: list.filter((r) => r.lateMinutes === 0).length,
+        avgMinutes: Math.round(list.reduce((n, r) => n + r.minutes, 0) / list.length),
+        // Sisa jatah toleransi telat periode ini (habis = telat berikutnya langsung dipotong)
+        toleranceLeft: Math.max(0, rules.breakLateMonthlyTolerance - tolerated),
         penalty: Math.round(charged * rules.breakLatePenaltyPerMinute),
         autoStarted: list.filter((r) => r.autoStarted).length,
       });

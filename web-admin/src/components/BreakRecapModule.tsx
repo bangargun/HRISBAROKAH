@@ -42,7 +42,15 @@ interface RecapSummary {
   charged: number;
   penalty: number;
   autoStarted: number;
+  breaks: number;
+  onTime: number;
+  avgMinutes: number;
+  toleranceLeft: number;
 }
+
+// Di bawah ini ketepatan ditandai merah
+const ON_TIME_TARGET = 80;
+const pctOf = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 100);
 
 interface Recap {
   outlet: { id: string; name: string; breakLimitMins: number };
@@ -148,9 +156,13 @@ export default function BreakRecapModule() {
       {error && <p role="alert" className="alert-error">{error}</p>}
 
       {data && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           {[
             ['Istirahat tercatat', String(data.rows.length)],
+            [
+              'Ketepatan cabang',
+              `${pctOf(data.summary.reduce((n, s) => n + s.onTime, 0), data.summary.reduce((n, s) => n + s.breaks, 0))}% tepat waktu`,
+            ],
             ['Total terlambat kembali', `${totals.late} menit`],
             ['Menit dipotong', `${totals.charged} menit`],
             ['Total potongan', rupiah.format(totals.penalty)],
@@ -190,15 +202,18 @@ export default function BreakRecapModule() {
           <p className="p-10 text-center text-slate-600">Belum ada istirahat tercatat di cabang ini pada periode ini.</p>
         ) : view === 'crew' ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] border-collapse text-left">
+            <table className="w-full min-w-[980px] border-collapse text-left">
               <thead>
                 <tr className="table-head">
                   <th scope="col" className="px-4 py-3">Kru</th>
-                  <th scope="col" className="px-3 py-3 text-right">Hari istirahat</th>
+                  <th scope="col" className="px-3 py-3 text-right">Istirahat</th>
+                  <th scope="col" className="px-3 py-3 text-right">Tepat waktu</th>
+                  <th scope="col" className="px-3 py-3 text-right">Rata-rata</th>
                   <th scope="col" className="px-3 py-3 text-right">Terlambat</th>
                   <th scope="col" className="px-3 py-3 text-right">Ditoleransi</th>
                   <th scope="col" className="px-3 py-3 text-right">Dipotong</th>
                   <th scope="col" className="px-3 py-3 text-right">Potongan</th>
+                  <th scope="col" className="px-3 py-3 text-right">Sisa toleransi</th>
                   <th scope="col" className="px-4 py-3 text-right">Mulai otomatis</th>
                 </tr>
               </thead>
@@ -211,11 +226,21 @@ export default function BreakRecapModule() {
                       </button>
                       <p className="text-xs text-slate-500">{s.position}</p>
                     </td>
-                    <td className="px-3 py-3 text-right text-slate-700">{s.days}</td>
+                    <td className="px-3 py-3 text-right text-slate-700">{s.breaks}</td>
+                    <td className={`px-3 py-3 text-right ${pctOf(s.onTime, s.breaks) < ON_TIME_TARGET ? 'font-medium text-rose-700' : 'text-slate-700'}`}>
+                      {s.onTime} ({pctOf(s.onTime, s.breaks)}%)
+                    </td>
+                    <td className={`px-3 py-3 text-right ${s.avgMinutes > data.outlet.breakLimitMins ? 'text-rose-700' : 'text-slate-700'}`}>
+                      {s.avgMinutes}/{data.outlet.breakLimitMins} mnt
+                    </td>
                     <td className="px-3 py-3 text-right text-slate-700">{s.lateMinutes} mnt</td>
                     <td className="px-3 py-3 text-right text-slate-700">{s.tolerated} mnt</td>
                     <td className={`px-3 py-3 text-right ${s.charged ? 'font-medium text-rose-700' : 'text-slate-500'}`}>{s.charged} mnt</td>
                     <td className={`px-3 py-3 text-right ${s.penalty ? 'font-semibold text-rose-700' : 'text-slate-500'}`}>{s.penalty ? `−${rupiah.format(s.penalty)}` : '-'}</td>
+                    <td className={`px-3 py-3 text-right ${s.toleranceLeft === 0 && data.rules.monthlyTolerance > 0 ? 'font-medium text-rose-700' : 'text-slate-700'}`}>
+                      {s.toleranceLeft} dari {data.rules.monthlyTolerance} mnt
+                      {s.toleranceLeft === 0 && data.rules.monthlyTolerance > 0 && <span className="block text-xs font-normal">habis, telat berikutnya langsung didenda</span>}
+                    </td>
                     <td className="px-4 py-3 text-right text-slate-700">{s.autoStarted || '-'}</td>
                   </tr>
                 ))}

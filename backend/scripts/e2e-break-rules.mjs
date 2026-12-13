@@ -114,6 +114,9 @@ checks.push(['rekap istirahat: terlambat, toleransi, HR mengubah; potongan masuk
   let row = recap.rows.find((r) => r.breakId === brk);
   assert.deepEqual([row.lateMinutes, row.tolerated, row.charged], [12, 5, 7]);
   assert.equal(recap.summary.find((s) => s.employeeId === a.id).penalty, 7000);
+  // Ketepatan dan sisa toleransi periode
+  const sa = recap.summary.find((s) => s.employeeId === a.id);
+  assert.deepEqual([sa.breaks, sa.onTime, sa.avgMinutes, sa.toleranceLeft], [1, 0, 72, recap.rules.monthlyTolerance - 5]);
 
   let list = (await http('POST', '/payroll/generate', { token: admin, body: { outletId: outlet.id, year: cur.periodYear, month: cur.periodMonth } })).body;
   const rowOf = (p) => list.rows.find((r) => r.employeeId === p.id);
