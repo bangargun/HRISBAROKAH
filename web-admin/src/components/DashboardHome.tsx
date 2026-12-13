@@ -1,98 +1,121 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Loader2, RefreshCw } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Loader2, RefreshCw } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import { AdminRequest, AdminRequestsStore, REQUEST_STATUS_LABEL, REQUEST_TYPE_LABEL, actionFor } from '@/lib/requests';
 
-interface Employee {
-  id: string;
+interface Ranked {
+  rank: number;
+  employeeId: string;
   fullName: string;
-  outlet: { name: string };
-  position: { title: string };
-  user: { isActive: boolean };
+  outlet: string;
+  score: number;
+  grade: string | null;
+}
+interface Counts {
+  absent: number;
+  leave: number;
+  off: number;
+}
+interface Turnover {
+  exits: number;
+  averageHeadcount: number;
+  percent: number;
 }
 
-interface AttendanceRow {
-  id: string;
-  employeeId: string;
-  clockInTime: string | null;
-  clockOutTime: string | null;
-  clockInLat: number | null;
-  clockInDistanceM: number | null;
-  clockOutLat: number | null;
-  clockOutDistanceM: number | null;
-  status: string;
-  lateMinutes: number;
-  outlet: { name: string; geofenceRadius: number; breakLimitMins: number };
-  employee: { fullName: string; outlet: { name: string } };
-  scheduleId: string | null;
-  /** Jam mulai kerja cabang yang berlaku hari itu (null bila tidak dijadwalkan) */
-  expectedStart: string | null;
-  breaks: { startBreak: string; endBreak: string | null; isOverLimit: boolean }[];
+interface DashboardData {
+  range: { from: string; to: string };
+  previous: { from: string; to: string };
+  outlets: { id: string; name: string }[];
+  headcount: {
+    outletId: string;
+    name: string;
+    actual: number;
+    ideal: number;
+    positions: { positionId: string; title: string; actual: number; ideal: number }[];
+  }[];
+  absence: { current: Counts; previous: Counts };
+  turnover: { current: Turnover; previous: Turnover };
+  breaksOver: {
+    days: number;
+    penalty: number;
+    top: { employeeId: string; fullName: string; outlet: string; days: number; lateMinutes: number; penalty: number }[];
+  };
+  trainings: {
+    id: string;
+    title: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    mode: string;
+    location: string | null;
+    trainerName: string;
+    participants: number;
+  }[];
+  kpi: {
+    periods: { start: string; end: string }[];
+    byOutlet: { outletId: string; name: string; average: number | null; crew: number }[];
+    ranking: Ranked[];
+    bottom: Ranked[];
+    incomplete: number;
+  };
 }
 
-interface ScheduleRow {
-  employeeId: string;
-  startTime: string;
-  endTime: string;
-}
+// Tautan teks: setinggi 44px di layar sentuh
+const LINK = 'link inline-flex min-h-11 items-center text-sm sm:min-h-0';
 
-// Sama dengan @Roles laporan harian di attendance.controller.ts
-const ATTENDANCE_VIEWERS = ['SUPER_ADMIN', 'HR_ADMIN', 'STORE_MANAGER', 'AREA_MANAGER'];
-// Batas istirahat bila absen tidak terkait jadwal (sama dengan backend)
+// Sama dengan @Roles di dashboard.controller.ts
+const DASHBOARD_VIEWERS = ['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'];
 
-const timeFmt = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit' });
-const dateFmt = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' });
-const todayFmt = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const num = new Intl.NumberFormat('id-ID');
+const oneDecimal = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
+const dayMonth = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' });
+const weekdayDate = new Intl.DateTimeFormat('id-ID', { weekday: 'short', day: 'numeric', month: 'short' });
 
-function formatDistance(m: number) {
-  return m >= 1000 ? `${(m / 1000).toFixed(1).replace('.', ',')} km` : `${Math.round(m)} m`;
-}
+const ymd = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// Tanggal YYYY-MM-DD dibaca sebagai tanggal lokal (bukan UTC) agar tidak bergeser sehari
+const parseYmd = (s: string) => {
+  const [y, m, d] = s.slice(0, 10).split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+const rangeLabel = (from: string, to: string) =>
+  from === to ? dayMonth.format(parseYmd(from)) : `${dayMonth.format(parseYmd(from))} s.d. ${dayMonth.format(parseYmd(to))}`;
 
-/** Absen masuk/pulang yang lokasinya tidak terkirim atau di luar radius cabang (dicatat, tidak ditolak). */
-function locationIssues(rows: AttendanceRow[]) {
-  const issues: { key: string; name: string; meta: string; aside: string; warn: boolean }[] = [];
-  for (const a of rows) {
-    const checks = [
-      { label: 'Masuk', at: a.clockInTime, lat: a.clockInLat, dist: a.clockInDistanceM },
-      { label: 'Pulang', at: a.clockOutTime, lat: a.clockOutLat, dist: a.clockOutDistanceM },
-    ];
-    for (const c of checks) {
-      if (!c.at) continue;
-      const time = timeFmt.format(new Date(c.at));
-      if (c.lat === null || c.dist === null) {
-        issues.push({ key: a.id + c.label, name: a.employee.fullName, meta: `${c.label} ${time} · ${a.outlet.name}`, aside: 'Lokasi tidak terkirim', warn: false });
-      } else if (c.dist > a.outlet.geofenceRadius) {
-        issues.push({
-          key: a.id + c.label,
-          name: a.employee.fullName,
-          meta: `${c.label} ${time} · ${a.outlet.name} (radius ${a.outlet.geofenceRadius} m)`,
-          aside: `${formatDistance(c.dist)} dari cabang`,
-          warn: true,
-        });
-      }
-    }
-  }
-  return issues;
-}
-
-// Jam perangkat bisa sedikit berbeda dari server; durasi tidak boleh negatif
-function minutesSince(iso: string) {
-  return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
-}
-
-function localToday() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-}
+const PRESETS: { id: string; label: string; range: () => [string, string] }[] = [
+  {
+    id: 'this-month',
+    label: 'Bulan ini',
+    range: () => {
+      const now = new Date();
+      return [ymd(new Date(now.getFullYear(), now.getMonth(), 1)), ymd(now)];
+    },
+  },
+  {
+    id: 'last-month',
+    label: 'Bulan lalu',
+    range: () => {
+      const now = new Date();
+      return [ymd(new Date(now.getFullYear(), now.getMonth() - 1, 1)), ymd(new Date(now.getFullYear(), now.getMonth(), 0))];
+    },
+  },
+  {
+    id: 'last-30',
+    label: '30 hari terakhir',
+    range: () => {
+      const now = new Date();
+      return [ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29)), ymd(now)];
+    },
+  },
+];
 
 function requestDetail(r: AdminRequest) {
   if (r.kasbonLoan) return rupiah.format(Number(r.kasbonLoan.amount));
   if (!r.startDate) return '-';
-  const start = dateFmt.format(new Date(r.startDate));
+  const start = dayMonth.format(new Date(r.startDate));
   return r.totalDays && r.totalDays > 1 ? `${start}, ${r.totalDays} hari` : start;
 }
 
@@ -104,367 +127,564 @@ interface Props {
 
 export default function DashboardHome({ requests, onOpen }: Props) {
   const role = getSessionUser()?.role;
-  const canSeeAttendance = !!role && ATTENDANCE_VIEWERS.includes(role);
+  const canSeeDashboard = !!role && DASHBOARD_VIEWERS.includes(role);
+  const awaitingMe = requests.requests.filter((r) => actionFor(r, role));
 
-  const [employees, setEmployees] = useState<Employee[] | null>(null);
-  const [attendance, setAttendance] = useState<AttendanceRow[] | null>(null);
-  const [schedules, setSchedules] = useState<ScheduleRow[] | null>(null);
+  const [from, setFrom] = useState(() => PRESETS[0].range()[0]);
+  const [to, setTo] = useState(() => PRESETS[0].range()[1]);
+  const [outletId, setOutletId] = useState('');
+  const [outlets, setOutlets] = useState<{ id: string; name: string }[]>([]);
+  const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(canSeeDashboard);
+  const latest = useRef(0);
+
+  useEffect(() => {
+    if (!canSeeDashboard) return;
+    apiFetch<{ id: string; name: string; kind?: 'RESTO' | 'KANTOR' }[]>('/outlets')
+      .then((list) => setOutlets((list ?? []).filter((o) => o.kind !== 'KANTOR')))
+      // Tanpa daftar cabang, filter resto disembunyikan; dashboard tetap jalan untuk semua resto
+      .catch(() => setOutlets([]));
+  }, [canSeeDashboard]);
 
   const load = useCallback(async () => {
+    if (!canSeeDashboard || !from || !to) return;
+    const id = ++latest.current;
     setLoading(true);
     try {
-      const ymd = localToday();
-      const [emp, att, sched] = await Promise.all([
-        apiFetch<Employee[]>('/employees'),
-        canSeeAttendance ? apiFetch<AttendanceRow[]>('/attendance/admin/daily-report') : Promise.resolve(null),
-        canSeeAttendance ? apiFetch<ScheduleRow[]>(`/schedules?from=${ymd}&to=${ymd}`) : Promise.resolve(null),
-      ]);
-      setEmployees(emp);
-      setAttendance(att);
-      setSchedules(sched);
+      const res = await apiFetch<DashboardData>(`/dashboard?from=${from}&to=${to}${outletId ? `&outletId=${outletId}` : ''}`);
+      // Abaikan jawaban lama bila filter sudah diganti lagi
+      if (id !== latest.current) return;
+      setData(res);
       setError(null);
     } catch (e) {
+      if (id !== latest.current) return;
       setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (id === latest.current) setLoading(false);
     }
-  }, [canSeeAttendance]);
+  }, [canSeeDashboard, from, to, outletId]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const awaitingMe = requests.requests.filter((r) => actionFor(r, role));
-
-  const today = useMemo(() => {
-    if (!employees) return null;
-    const active = employees.filter((e) => e.user.isActive);
-    const shiftOf = new Map((schedules ?? []).map((s) => [s.employeeId, s]));
-    // Tanpa jadwal sama sekali hari ini, "belum absen" terpaksa memakai semua karyawan aktif
-    const hasSchedule = shiftOf.size > 0;
-    const expected = hasSchedule ? active.filter((e) => shiftOf.has(e.id)) : active;
-    if (!attendance) {
-      return { active, hasSchedule, shiftOf, expected, offToday: 0, present: [], unscheduled: 0, absent: [], late: [], onBreak: [], overLimit: 0 };
-    }
-    const clockedIn = new Set(attendance.filter((a) => a.clockInTime).map((a) => a.employeeId));
-    const onBreak = attendance
-      .map((a) => ({ row: a, open: a.breaks.find((b) => !b.endBreak) }))
-      .filter((x): x is { row: AttendanceRow; open: AttendanceRow['breaks'][number] } => !!x.open)
-      .map(({ row, open }) => ({
-        row,
-        mins: minutesSince(open.startBreak),
-        limit: row.outlet.breakLimitMins,
-      }))
-      .sort((a, b) => b.mins - a.mins);
-    const overLimit =
-      attendance.reduce((n, a) => n + a.breaks.filter((b) => b.isOverLimit).length, 0) +
-      onBreak.filter((b) => b.mins > b.limit).length;
-    return {
-      active,
-      hasSchedule,
-      shiftOf,
-      expected,
-      offToday: hasSchedule ? active.length - expected.length : 0,
-      present: expected.filter((e) => clockedIn.has(e.id)),
-      // Absen tanpa jadwal hari ini (tetap diterima), ditampilkan terpisah agar angka tidak melebihi yang dijadwalkan
-      unscheduled: hasSchedule ? active.filter((e) => clockedIn.has(e.id) && !shiftOf.has(e.id)).length : 0,
-      absent: expected.filter((e) => !clockedIn.has(e.id)),
-      late: attendance.filter((a) => a.status === 'LATE').sort((a, b) => b.lateMinutes - a.lateMinutes),
-      onBreak,
-      overLimit,
-    };
-  }, [employees, attendance, schedules]);
-
-  const stats: { label: string; value: string; hint?: string; onClick?: () => void; tone?: 'warn' }[] = [
-    {
-      label: 'Menunggu tindakan Anda',
-      value: requests.loading && requests.requests.length === 0 ? '…' : String(awaitingMe.length),
-      hint: 'pengajuan',
-      onClick: () => onOpen('requests'),
-      tone: awaitingMe.length ? 'warn' : undefined,
-    },
-    ...(canSeeAttendance
-      ? [
-          {
-            label: 'Sudah absen hari ini',
-            value: today ? String(today.present.length) : '…',
-            hint: today
-              ? today.hasSchedule
-                ? `dari ${today.expected.length} yang dijadwalkan${today.unscheduled ? `, +${today.unscheduled} di luar jadwal` : ''}`
-                : `dari ${today.active.length} karyawan aktif`
-              : undefined,
-            onClick: () => onOpen('attendance', 'daily-timesheet'),
-          },
-          {
-            label: 'Belum absen',
-            value: today ? String(today.absent.length) : '…',
-            hint: today?.hasSchedule ? `${today.offToday} orang libur hari ini` : 'jadwal hari ini belum dibuat',
-            onClick: () => onOpen('attendance', 'work-schedule'),
-          },
-          {
-            label: 'Terlambat hari ini',
-            value: today ? String(today.late.length) : '…',
-            hint: 'dari jam mulai kerja',
-            tone: today?.late.length ? ('warn' as const) : undefined,
-          },
-          {
-            label: 'Istirahat lewat batas',
-            value: today ? String(today.overLimit) : '…',
-            hint: 'sesuai batas cabang',
-            onClick: () => onOpen('attendance', 'break-tracker'),
-            tone: today?.overLimit ? ('warn' as const) : undefined,
-          },
-        ]
-      : [
-          {
-            label: 'Karyawan aktif',
-            value: today ? String(today.active.length) : '…',
-            onClick: () => onOpen('employees'),
-          },
-        ]),
-  ];
+  const activePreset = PRESETS.find((p) => {
+    const [f, t] = p.range();
+    return f === from && t === to;
+  })?.id;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-slate-600">{todayFmt.format(new Date())}</p>
-        <button
-          type="button"
-          onClick={() => {
-            load();
-            requests.reload();
-          }}
-          disabled={loading}
-          className="btn btn-secondary"
-        >
-          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden /> Muat ulang
-        </button>
-      </div>
+    <div className="mx-auto max-w-6xl space-y-5">
+      <AwaitingPanel requests={requests} awaitingMe={awaitingMe} onOpen={onOpen} />
 
-      {error && (
-        <p role="alert" className="alert-error">
-          {error}
-        </p>
-      )}
-
-      <div className={`grid grid-cols-2 gap-3 ${stats.length > 2 ? 'sm:grid-cols-3 lg:grid-cols-5' : ''}`}>
-        {stats.map((s) => {
-          const body = (
-            <>
-              <p className="text-sm text-slate-600">{s.label}</p>
-              <p className={`mt-1 text-2xl font-semibold tabular-nums ${s.tone === 'warn' ? 'text-amber-700' : 'text-slate-900'}`}>
-                {s.value}
-              </p>
-              {s.hint && <p className="text-xs text-slate-500">{s.hint}</p>}
-            </>
-          );
-          const cls = 'card p-4 text-left';
-          return s.onClick ? (
-            <button key={s.label} type="button" onClick={s.onClick} className={`${cls} hover:border-slate-300 hover:bg-slate-50 active:bg-slate-100`}>
-              {body}
-            </button>
-          ) : (
-            <div key={s.label} className={cls}>
-              {body}
+      {canSeeDashboard && (
+        <>
+          <div className="card flex flex-wrap items-end gap-x-4 gap-y-3 p-4">
+            <div>
+              <span className="field-label" id="dash-preset-label">Rentang</span>
+              <div className="segmented mt-1 flex-wrap" role="group" aria-labelledby="dash-preset-label">
+                {PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    aria-pressed={activePreset === p.id}
+                    onClick={() => {
+                      const [f, t] = p.range();
+                      setFrom(f);
+                      setTo(t);
+                    }}
+                    className="segmented-item min-h-11 sm:min-h-0"
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          );
-        })}
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          <section className="rounded-lg border border-slate-200 bg-white" aria-labelledby="dash-awaiting">
-            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-              <h2 id="dash-awaiting" className="text-sm font-semibold text-slate-900">
-                Perlu tindakan Anda
-              </h2>
+            <div className="flex flex-wrap gap-2">
+              <div>
+                <label htmlFor="dash-from" className="field-label">Dari</label>
+                <input id="dash-from" type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className="input mt-1 w-auto" />
+              </div>
+              <div>
+                <label htmlFor="dash-to" className="field-label">Sampai</label>
+                <input id="dash-to" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className="input mt-1 w-auto" />
+              </div>
+            </div>
+            {outlets.length > 1 && (
+              <div>
+                <label htmlFor="dash-outlet" className="field-label">Resto</label>
+                <select id="dash-outlet" value={outletId} onChange={(e) => setOutletId(e.target.value)} className="input mt-1 w-auto">
+                  <option value="">Semua resto</option>
+                  {outlets.map((o) => (
+                    <option key={o.id} value={o.id}>{o.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div className="ml-auto flex flex-wrap items-center gap-3">
+              {loading && data && (
+                <span role="status" className="text-sm text-slate-600">Memperbarui…</span>
+              )}
+              <button type="button" onClick={() => onOpen('attendance', 'daily-timesheet')} className={LINK}>
+                Lihat presensi hari ini
+              </button>
               <button
                 type="button"
-                onClick={() => onOpen('requests')}
-                className="link inline-flex items-center gap-1 text-sm"
+                onClick={() => {
+                  load();
+                  requests.reload();
+                }}
+                disabled={loading}
+                className="btn btn-secondary"
               >
-                Buka Persetujuan <ArrowRight className="h-4 w-4" aria-hidden />
+                <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden /> Muat ulang
               </button>
             </div>
-            {requests.loading && requests.requests.length === 0 ? (
-              <PanelLoading />
-            ) : requests.error && requests.requests.length === 0 ? (
-              <p role="alert" className="p-4 text-sm text-rose-800">{requests.error}</p>
-            ) : awaitingMe.length === 0 ? (
-              <p className="p-6 text-center text-sm text-slate-500">Tidak ada pengajuan yang menunggu keputusan Anda.</p>
-            ) : (
-              <table className="w-full text-left text-sm">
-                <thead className="sr-only">
-                  <tr>
-                    <th>Karyawan</th>
-                    <th>Pengajuan</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {awaitingMe.slice(0, 6).map((r) => (
-                    <tr key={r.id}>
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-slate-900">{r.employee.fullName}</p>
-                        <p className="text-xs text-slate-500">{r.employee.outlet.name}</p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="text-slate-800">{REQUEST_TYPE_LABEL[r.type]}</p>
-                        <p className="text-xs text-slate-500">{requestDetail(r)}</p>
-                      </td>
-                      <td className="hidden px-4 py-3 text-xs text-slate-600 sm:table-cell">{REQUEST_STATUS_LABEL[r.status]}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            {awaitingMe.length > 6 && (
-              <p className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">
-                dan {awaitingMe.length - 6} pengajuan lainnya
-              </p>
-            )}
-          </section>
-
-          {canSeeAttendance && (
-            <PeoplePanel
-              title="Lokasi absen perlu dicek"
-              note="Absen tetap diterima. Daftar ini memuat absen di luar radius cabang atau yang lokasinya tidak terkirim."
-              loading={!attendance && loading}
-              empty="Semua absen hari ini tercatat di dalam radius cabang."
-              rows={attendance ? locationIssues(attendance) : []}
-            />
-          )}
-
-          {canSeeAttendance && (
-            <PeoplePanel
-              title="Terlambat hari ini"
-              loading={!today}
-              empty={today?.hasSchedule ? 'Tidak ada yang terlambat hari ini.' : 'Keterlambatan dihitung setelah jadwal kerja dibuat.'}
-              rows={(today?.late ?? []).map((a) => ({
-                key: a.id,
-                name: a.employee.fullName,
-                meta: `${a.outlet.name}${a.expectedStart ? ` · mulai ${a.expectedStart}` : ''}${
-                  a.clockInTime ? ` · masuk ${timeFmt.format(new Date(a.clockInTime))}` : ''
-                }`,
-                aside: `${a.lateMinutes} menit`,
-                warn: true,
-              }))}
-            />
-          )}
-        </div>
-
-        {canSeeAttendance ? (
-          <div className="space-y-6">
-            <PeoplePanel
-              title="Sedang istirahat"
-              loading={!today}
-              empty="Tidak ada yang sedang istirahat."
-              rows={(today?.onBreak ?? []).map(({ row, mins, limit }) => ({
-                key: row.id,
-                name: row.employee.fullName,
-                meta: `${row.employee.outlet.name} · batas ${limit} menit`,
-                aside: `${mins} menit`,
-                warn: mins > limit,
-              }))}
-            />
-            <PeoplePanel
-              title="Belum absen hari ini"
-              note={
-                today?.hasSchedule
-                  ? 'Karyawan yang dijadwalkan masuk hari ini.'
-                  : 'Jadwal hari ini belum dibuat, jadi daftar ini ikut memuat karyawan yang libur. Susun di Presensi & Shift → Jadwal Kerja.'
-              }
-              loading={!today}
-              empty={today?.hasSchedule ? 'Semua yang dijadwalkan sudah absen.' : 'Semua karyawan aktif sudah absen.'}
-              rows={(today?.absent ?? []).map((e) => {
-                const shift = today?.shiftOf.get(e.id);
-                return {
-                  key: e.id,
-                  name: e.fullName,
-                  meta: shift ? `${e.outlet.name} · mulai ${shift.startTime}` : e.outlet.name,
-                };
-              })}
-              onMore={() => onOpen('attendance', 'work-schedule')}
-            />
           </div>
-        ) : (
-          <section className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
-            Data presensi harian hanya tersedia untuk HR, Supervisor dan Kepala Cabang.
-          </section>
-        )}
-      </div>
+
+          {(!from || !to) && <p className="alert-warning">Isi tanggal awal dan akhir untuk melihat dashboard.</p>}
+
+          {error ? (
+            <div role="alert" className="alert-error flex flex-wrap items-center justify-between gap-2">
+              <span>Dashboard gagal dimuat: {error}</span>
+              <button type="button" onClick={load} className="btn btn-secondary btn-sm">Coba lagi</button>
+            </div>
+          ) : !data ? (
+            <div className="card">
+              <PanelLoading />
+            </div>
+          ) : (
+            <div className="space-y-5" aria-busy={loading}>
+              <HeadcountPanel data={data} onOpen={onOpen} />
+              <div className="grid gap-5 lg:grid-cols-3">
+                <AbsencePanel data={data} />
+                <TurnoverPanel data={data} />
+              </div>
+              <div className="grid gap-5 lg:grid-cols-2">
+                <BreaksPanel data={data} onOpen={onOpen} />
+                <TrainingPanel data={data} onOpen={onOpen} />
+              </div>
+              <KpiPanel data={data} onOpen={onOpen} />
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
 
 function PanelLoading() {
   return (
-    <div className="flex items-center justify-center gap-2 p-6 text-sm text-slate-500">
+    <p className="flex items-center justify-center gap-2 p-8 text-sm text-slate-600">
       <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat…
+    </p>
+  );
+}
+
+function Panel({
+  id,
+  title,
+  note,
+  action,
+  className = '',
+  children,
+}: {
+  id: string;
+  title: string;
+  note?: React.ReactNode;
+  action?: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className={`card ${className}`} aria-labelledby={id}>
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 border-b border-slate-200 px-4 py-3">
+        <div>
+          <h2 id={id} className="text-sm font-semibold text-slate-900">{title}</h2>
+          {note && <p className="mt-0.5 text-xs text-slate-600">{note}</p>}
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** Perubahan dibanding rentang sebelumnya. Untuk angka di sini, naik berarti memburuk. */
+function Change({ now, prev, unit = '', decimals = false }: { now: number; prev: number; unit?: string; decimals?: boolean }) {
+  const fmt = (n: number) => (decimals ? oneDecimal : num).format(n);
+  const diff = Math.round((now - prev) * 10) / 10;
+  if (diff === 0) return <span className="text-slate-600">sama dengan sebelumnya ({fmt(prev)}{unit})</span>;
+  return (
+    <span className={diff > 0 ? 'text-rose-700' : 'text-emerald-700'}>
+      {diff > 0 ? 'naik' : 'turun'} {fmt(Math.abs(diff))}
+      {decimals ? ' poin' : ''} dari {fmt(prev)}{unit}
+    </span>
+  );
+}
+
+function AwaitingPanel({
+  requests,
+  awaitingMe,
+  onOpen,
+}: {
+  requests: AdminRequestsStore;
+  awaitingMe: AdminRequest[];
+  onOpen: Props['onOpen'];
+}) {
+  const first = requests.loading && requests.requests.length === 0;
+  const SHOWN = 3;
+  return (
+    <section className="card" aria-labelledby="dash-awaiting">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <h2 id="dash-awaiting" className="flex items-baseline gap-2 text-sm font-semibold text-slate-900">
+          Menunggu tindakan Anda
+          {!first && (
+            <span className={`text-lg tabular-nums ${awaitingMe.length ? 'text-amber-800' : 'text-slate-600'}`}>
+              {awaitingMe.length}
+              <span className="sr-only"> pengajuan</span>
+            </span>
+          )}
+        </h2>
+        <button type="button" onClick={() => onOpen('requests')} className="btn btn-secondary btn-sm">
+          Buka Persetujuan
+        </button>
+      </div>
+      {first ? (
+        <PanelLoading />
+      ) : requests.error && requests.requests.length === 0 ? (
+        <p role="alert" className="border-t border-slate-100 px-4 py-3 text-sm text-rose-800">{requests.error}</p>
+      ) : awaitingMe.length === 0 ? (
+        <p className="border-t border-slate-100 px-4 py-3 text-sm text-slate-600">Tidak ada pengajuan yang menunggu keputusan Anda.</p>
+      ) : (
+        <ul className="divide-y divide-slate-100 border-t border-slate-100">
+          {awaitingMe.slice(0, SHOWN).map((r) => (
+            <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-4 py-2 text-sm">
+              <span className="min-w-0">
+                <span className="font-medium text-slate-900">{r.employee.fullName}</span>
+                <span className="text-slate-600"> · {r.employee.outlet.name}</span>
+              </span>
+              <span className="text-slate-700">
+                {REQUEST_TYPE_LABEL[r.type]}, {requestDetail(r)}
+                <span className="ml-2 text-xs text-slate-600">{REQUEST_STATUS_LABEL[r.status]}</span>
+              </span>
+            </li>
+          ))}
+          {awaitingMe.length > SHOWN && (
+            <li className="px-4 py-2 text-xs text-slate-600">dan {awaitingMe.length - SHOWN} pengajuan lainnya</li>
+          )}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function HeadcountPanel({ data, onOpen }: { data: DashboardData; onOpen: Props['onOpen'] }) {
+  const rows = data.headcount
+    .map((o) => {
+      const short = o.positions.filter((p) => p.ideal > 0 && p.actual < p.ideal);
+      return { ...o, short, gap: short.reduce((n, p) => n + p.ideal - p.actual, 0) };
+    })
+    .sort((a, b) => b.gap - a.gap || a.name.localeCompare(b.name, 'id'));
+  const totalGap = rows.reduce((n, r) => n + r.gap, 0);
+  const restosShort = rows.filter((r) => r.gap > 0).length;
+  const anyIdeal = rows.some((r) => r.ideal > 0);
+  const setIdeal = (
+    <button type="button" onClick={() => onOpen('outlets', 'outlet-master')} className={LINK}>
+      Atur jumlah ideal
+    </button>
+  );
+
+  return (
+    <Panel id="dash-headcount" title="Karyawan dibanding jumlah ideal" note="Karyawan aktif saat ini per jabatan." action={anyIdeal ? setIdeal : undefined}>
+      {rows.length === 0 ? (
+        <p className="empty-state">Belum ada resto aktif.</p>
+      ) : !anyIdeal ? (
+        <div className="p-4 text-sm text-slate-700">
+          <p>Jumlah ideal per jabatan belum diisi untuk resto mana pun, jadi kekurangan karyawan belum bisa dihitung.</p>
+          <p className="mt-1">
+            Isi di menu Cabang, bagian &ldquo;Jumlah ideal per jabatan&rdquo;.{' '}
+            <button type="button" onClick={() => onOpen('outlets', 'outlet-master')} className="link">
+              Buka menu Cabang
+            </button>
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="border-b border-slate-100 px-4 py-4">
+            {totalGap > 0 ? (
+              <p className="text-slate-700">
+                <span className="text-3xl font-semibold tabular-nums text-rose-700">Kurang {num.format(totalGap)} orang</span>
+                <span className="ml-2 text-sm">
+                  di {restosShort} dari {rows.length} resto
+                </span>
+              </p>
+            ) : (
+              <p className="text-lg font-semibold text-slate-900">Semua jabatan sudah terisi sesuai jumlah ideal.</p>
+            )}
+          </div>
+          <ul className="divide-y divide-slate-100">
+            {rows.map((r) => (
+              <li key={r.outletId} className="grid gap-x-6 gap-y-2 px-4 py-3 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+                <div>
+                  <p className="flex items-baseline justify-between gap-2">
+                    <span className="truncate font-medium text-slate-900">{r.name}</span>
+                    <span className="shrink-0 text-sm tabular-nums text-slate-700">
+                      {r.ideal > 0 ? `${r.actual}/${r.ideal}` : r.actual}
+                    </span>
+                  </p>
+                  {r.ideal > 0 && <FillBar actual={r.actual} ideal={r.ideal} />}
+                </div>
+                <div className="text-sm">
+                  {r.ideal === 0 ? (
+                    <p className="text-slate-600">Jumlah ideal belum diisi.</p>
+                  ) : r.short.length === 0 ? (
+                    <p className="text-slate-600">Tidak ada jabatan yang kurang.</p>
+                  ) : (
+                    <ul className="flex flex-wrap gap-x-4 gap-y-1">
+                      {r.short.map((p) => (
+                        <li key={p.positionId} className="text-slate-800">
+                          {p.title} <span className="tabular-nums">{p.actual}/{p.ideal}</span>
+                          <span className="font-medium text-rose-700"> · kurang {p.ideal - p.actual}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+/** Batang terisi = karyawan ada, sisa merah = kekurangan. Angka di sebelahnya tetap jadi sumber utama. */
+function FillBar({ actual, ideal }: { actual: number; ideal: number }) {
+  const filled = Math.min(100, (actual / ideal) * 100);
+  return (
+    <div className="mt-1.5 flex h-2 overflow-hidden rounded-sm bg-slate-100" aria-hidden>
+      <div className="bg-ink-700" style={{ width: `${filled}%` }} />
+      {filled < 100 && <div className="flex-1 bg-rose-500" />}
     </div>
   );
 }
 
-const PEOPLE_LIMIT = 6;
-
-function PeoplePanel({
-  title,
-  note,
-  loading,
-  empty,
-  rows,
-  onMore,
-}: {
-  title: string;
-  note?: string;
-  loading: boolean;
-  empty: string;
-  rows: { key: string; name: string; meta: string; aside?: string; warn?: boolean }[];
-  onMore?: () => void;
-}) {
+function AbsencePanel({ data }: { data: DashboardData }) {
+  const { current: c, previous: p } = data.absence;
   return (
-    <section className="rounded-lg border border-slate-200 bg-white">
-      <div className="border-b border-slate-200 px-4 py-3">
-        <h2 className="text-sm font-semibold text-slate-900">
-          {title}
-          {!loading && <span className="ml-1.5 font-normal text-slate-500">({rows.length})</span>}
-        </h2>
-        {note && <p className="mt-0.5 text-xs text-slate-500">{note}</p>}
+    <Panel
+      id="dash-absence"
+      title="Tidak hadir"
+      note={`Hari-orang, ${rangeLabel(data.range.from, data.range.to)}. Dibanding ${rangeLabel(data.previous.from, data.previous.to)}.`}
+      className="lg:col-span-2"
+    >
+      <div className="grid gap-4 p-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+        <div>
+          <p className="text-sm font-medium text-slate-700">Alpa (tanpa pengajuan)</p>
+          <p className="mt-1 text-4xl font-semibold tabular-nums text-slate-900">{num.format(c.absent)}</p>
+          <p className="mt-1 text-sm">
+            <Change now={c.absent} prev={p.absent} />
+          </p>
+        </div>
+        <dl className="space-y-3 text-sm sm:border-l sm:border-slate-100 sm:pl-4">
+          <div>
+            <dt className="text-slate-700">Cuti, izin, sakit</dt>
+            <dd className="flex flex-wrap items-baseline gap-x-2">
+              <span className="text-xl font-semibold tabular-nums text-slate-900">{num.format(c.leave)}</span>
+              <Change now={c.leave} prev={p.leave} />
+            </dd>
+          </div>
+          <div>
+            <dt className="text-slate-700">Off disetujui</dt>
+            <dd className="flex flex-wrap items-baseline gap-x-2">
+              <span className="text-xl font-semibold tabular-nums text-slate-900">{num.format(c.off)}</span>
+              <span className="text-slate-600">sebelumnya {num.format(p.off)}</span>
+            </dd>
+          </div>
+        </dl>
       </div>
-      {loading ? (
-        <PanelLoading />
-      ) : rows.length === 0 ? (
-        <p className="p-4 text-sm text-slate-500">{empty}</p>
+    </Panel>
+  );
+}
+
+function TurnoverPanel({ data }: { data: DashboardData }) {
+  const { current: c, previous: p } = data.turnover;
+  return (
+    <Panel id="dash-turnover" title="Turnover" note="Karyawan keluar dibagi rata-rata jumlah karyawan.">
+      <div className="p-4">
+        <p className="text-3xl font-semibold tabular-nums text-slate-900">{oneDecimal.format(c.percent)}%</p>
+        <p className="mt-1 text-sm text-slate-700">
+          {num.format(c.exits)} keluar dari rata-rata {oneDecimal.format(c.averageHeadcount)} orang
+        </p>
+        <p className="mt-2 text-sm">
+          <Change now={c.percent} prev={p.percent} unit="%" decimals />
+        </p>
+      </div>
+    </Panel>
+  );
+}
+
+function BreaksPanel({ data, onOpen }: { data: DashboardData; onOpen: Props['onOpen'] }) {
+  const b = data.breaksOver;
+  return (
+    <Panel
+      id="dash-breaks"
+      title="Istirahat lewat batas"
+      action={
+        <button type="button" onClick={() => onOpen('attendance', 'break-recap')} className={LINK}>
+          Rekap istirahat
+        </button>
+      }
+    >
+      {b.days === 0 ? (
+        <p className="p-4 text-sm text-slate-600">Tidak ada yang telat kembali dari istirahat di rentang ini.</p>
+      ) : (
+        <>
+          <p className="px-4 pt-3 text-sm text-slate-700">
+            <span className="text-xl font-semibold tabular-nums text-slate-900">{num.format(b.days)}</span> hari telat kembali, denda{' '}
+            <span className="font-semibold tabular-nums text-slate-900">{rupiah.format(b.penalty)}</span>
+          </p>
+          <ol className="mt-2 divide-y divide-slate-100 border-t border-slate-100">
+            {b.top.slice(0, 5).map((e) => (
+              <li key={e.employeeId} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
+                <span className="min-w-0">
+                  <span className="block truncate text-slate-900">{e.fullName}</span>
+                  <span className="block truncate text-xs text-slate-600">{e.outlet}</span>
+                </span>
+                <span className="shrink-0 text-right tabular-nums">
+                  <span className="block text-slate-900">{e.days} hari · {e.lateMinutes} menit</span>
+                  <span className="block text-xs text-slate-600">{rupiah.format(e.penalty)}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+function TrainingPanel({ data, onOpen }: { data: DashboardData; onOpen: Props['onOpen'] }) {
+  const open = () => onOpen('development', 'training-schedules');
+  return (
+    <Panel
+      id="dash-training"
+      title="Training mendatang"
+      action={
+        data.trainings.length > 0 ? (
+          <button type="button" onClick={open} className={LINK}>Jadwal pelatihan</button>
+        ) : undefined
+      }
+    >
+      {data.trainings.length === 0 ? (
+        <p className="p-4 text-sm text-slate-600">
+          Belum ada training terjadwal.{' '}
+          <button type="button" onClick={open} className="link">Buat jadwal pelatihan</button>
+        </p>
       ) : (
         <ul className="divide-y divide-slate-100">
-          {rows.slice(0, PEOPLE_LIMIT).map((r) => (
-            <li key={r.key} className="flex items-center justify-between gap-3 px-4 py-2.5">
-              <div className="min-w-0">
-                <p className="truncate text-sm text-slate-900">{r.name}</p>
-                <p className="truncate text-xs text-slate-500">{r.meta}</p>
-              </div>
-              {r.aside && (
-                <span className={`shrink-0 text-xs tabular-nums ${r.warn ? 'font-medium text-rose-700' : 'text-slate-600'}`}>
-                  {r.aside}
+          {data.trainings.map((t) => (
+            <li key={t.id} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3 px-4 py-2.5 text-sm">
+              <span className="tabular-nums">
+                <span className="block font-medium text-slate-900">{weekdayDate.format(parseYmd(t.date))}</span>
+                <span className="block text-xs text-slate-600">{t.startTime}–{t.endTime}</span>
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate font-medium text-slate-900">{t.title}</span>
+                <span className="block text-xs text-slate-600">
+                  {t.trainerName} · {t.participants} peserta · {t.mode === 'ONLINE' ? 'Online' : t.location || 'Lokasi belum diisi'}
                 </span>
-              )}
+              </span>
             </li>
           ))}
         </ul>
       )}
-      {rows.length > PEOPLE_LIMIT && (
-        <div className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">
-          {onMore ? (
-            <button type="button" onClick={onMore} className="link">
-              Lihat {rows.length - PEOPLE_LIMIT} lainnya
-            </button>
-          ) : (
-            `dan ${rows.length - PEOPLE_LIMIT} lainnya`
-          )}
+    </Panel>
+  );
+}
+
+function KpiPanel({ data, onOpen }: { data: DashboardData; onOpen: Props['onOpen'] }) {
+  const k = data.kpi;
+  const noneEnded = k.periods.every((p) => p.end > data.range.to);
+  const periodNote =
+    k.periods.length === 0
+      ? 'Belum ada periode gaji yang selesai di rentang ini.'
+      : `Periode gaji ${k.periods
+          .map((p) => `${rangeLabel(p.start, p.end)}${p.end > data.range.to ? ' (berjalan)' : ''}`)
+          .join(', ')}.${noneEnded ? ' Belum ada periode gaji yang selesai di rentang ini.' : ''}`;
+
+  return (
+    <Panel
+      id="dash-kpi"
+      title="KPI kru"
+      note={periodNote}
+      action={
+        <button type="button" onClick={() => onOpen('performance', 'kpi-matrix')} className={LINK}>
+          Buka KPI Kru
+        </button>
+      }
+    >
+      {k.byOutlet.length === 0 && k.ranking.length === 0 ? (
+        <p className="p-4 text-sm text-slate-600">Belum ada nilai KPI di rentang ini.</p>
+      ) : (
+        <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+          <div className="border-b border-slate-100 p-4 lg:border-b-0 lg:border-r">
+            <h3 className="text-sm font-medium text-slate-700">Rata-rata per resto</h3>
+            <ul className="mt-2 divide-y divide-slate-100 text-sm">
+              {k.byOutlet.map((o) => (
+                <li key={o.outletId} className="flex items-baseline justify-between gap-3 py-1.5">
+                  <span className="min-w-0 truncate text-slate-900">{o.name}</span>
+                  <span className="shrink-0 tabular-nums">
+                    {o.average === null ? (
+                      <span className="text-slate-600">belum ada</span>
+                    ) : (
+                      <span className="font-semibold text-slate-900">{oneDecimal.format(o.average)}</span>
+                    )}
+                    <span className="ml-2 text-xs text-slate-600">{o.crew} kru</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {k.incomplete > 0 && (
+              <p className="mt-3 text-sm text-amber-800">{k.incomplete} kru KPI-nya belum lengkap, tidak masuk peringkat.</p>
+            )}
+          </div>
+          <div className="grid gap-x-6 gap-y-4 p-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+            <RankList title="10 teratas" rows={k.ranking} empty="Belum ada kru dengan KPI lengkap." />
+            {k.bottom.length > 0 && <RankList title="5 terbawah" rows={k.bottom} />}
+          </div>
         </div>
       )}
-    </section>
+    </Panel>
+  );
+}
+
+function RankList({ title, rows, empty }: { title: string; rows: Ranked[]; empty?: string }) {
+  return (
+    <div>
+      <h3 className="text-sm font-medium text-slate-700">{title}</h3>
+      {rows.length === 0 ? (
+        <p className="mt-2 text-sm text-slate-600">{empty}</p>
+      ) : (
+        <ol className="mt-2 space-y-1 text-sm">
+          {rows.map((r) => (
+            <li key={r.employeeId} className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-baseline gap-2">
+              <span className="text-right tabular-nums text-slate-600">{r.rank}.</span>
+              <span className="min-w-0 truncate">
+                <span className="text-slate-900">{r.fullName}</span>
+                <span className="text-xs text-slate-600"> · {r.outlet}</span>
+              </span>
+              <span className="tabular-nums">
+                <span className="font-semibold text-slate-900">{oneDecimal.format(r.score)}</span>
+                {r.grade && <span className="badge badge-neutral ml-1.5">{r.grade}</span>}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
   );
 }

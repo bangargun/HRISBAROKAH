@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException, ConflictException, 
 import { OutletKind, UserRole } from '@prisma/client';
 import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CreateOutletDto, UpdateOutletDto } from './outlets.dto';
+import { CreateOutletDto, SavePositionTargetsDto, UpdateOutletDto } from './outlets.dto';
 import { assertBreakWindow } from '../breaks/break-roster.util';
 
 @Injectable()
@@ -28,6 +28,43 @@ export class OutletsService {
     const outlet = await this.getOrThrow(id);
     assertOutletAccess(actor, outlet.id, 'Anda hanya bisa melihat outlet Anda sendiri');
     return outlet;
+  }
+
+  /** Semua jabatan dengan jumlah ideal di cabang ini dan jumlah karyawan aktif saat ini. */
+  async positionTargets(actor: AuthUser, id: string) {
+    const outlet = await this.getOrThrow(id);
+    assertOutletAccess(actor, outlet.id, 'Anda hanya bisa melihat outlet Anda sendiri');
+    const [positions, targets, counts] = await Promise.all([
+      this.prisma.position.findMany({ select: { id: true, title: true, department: { select: { name: true } } }, orderBy: { title: 'asc' } }),
+      this.prisma.outletPositionTarget.findMany({ where: { outletId: id } }),
+      this.prisma.employeeProfile.groupBy({ by: ['positionId'], where: { outletId: id, user: { isActive: true } }, _count: { _all: true } }),
+    ]);
+    const targetOf = new Map(targets.map((t) => [t.positionId, t.target]));
+    const actualOf = new Map(counts.map((c) => [c.positionId, c._count._all]));
+    return positions.map((p) => ({
+      positionId: p.id,
+      title: p.title,
+      department: p.department.name,
+      target: targetOf.get(p.id) ?? 0,
+      actual: actualOf.get(p.id) ?? 0,
+    }));
+  }
+
+  /** Simpan jumlah ideal; 0 menghapus target jabatan itu. */
+  async savePositionTargets(id: string, dto: SavePositionTargetsDto) {
+    await this.getOrThrow(id);
+    await this.prisma.$transaction(
+      dto.targets.map((t) =>
+        t.target === 0
+          ? this.prisma.outletPositionTarget.deleteMany({ where: { outletId: id, positionId: t.positionId } })
+          : this.prisma.outletPositionTarget.upsert({
+              where: { outletId_positionId: { outletId: id, positionId: t.positionId } },
+              create: { outletId: id, positionId: t.positionId, target: t.target },
+              update: { target: t.target },
+            }),
+      ),
+    );
+    return { saved: dto.targets.length };
   }
 
   private async getOrThrow(id: string) {

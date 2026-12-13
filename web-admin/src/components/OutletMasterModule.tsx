@@ -254,6 +254,103 @@ function RuleCard({ title, badge, onEdit, children }: { title: string; badge?: R
   );
 }
 
+// Sama dengan @Roles PUT /outlets/:id/position-targets
+const TARGET_EDITORS = ['SUPER_ADMIN', 'HR_ADMIN'];
+
+interface PositionTarget {
+  positionId: string;
+  title: string;
+  department: string;
+  target: number;
+  actual: number;
+}
+
+/** Jumlah karyawan ideal per jabatan di cabang ini, dibanding karyawan aktif (dipakai Dashboard). */
+function PositionTargetsCard({ outletId, outletName, canEdit }: { outletId: string; outletName: string; canEdit: boolean }) {
+  const [rows, setRows] = useState<PositionTarget[] | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(() => {
+    apiFetch<PositionTarget[]>(`/outlets/${outletId}/position-targets`)
+      .then(setRows)
+      .catch((e) => setError((e as Error).message));
+  }, [outletId]);
+  useEffect(load, [load]);
+
+  const shown = (rows ?? []).filter((r) => r.target > 0 || r.actual > 0);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      const targets = (rows ?? []).map((r) => ({ positionId: r.positionId, target: Number(draft[r.positionId] ?? r.target) || 0 }));
+      await apiFetch(`/outlets/${outletId}/position-targets`, { method: 'PUT', body: JSON.stringify({ targets }) });
+      setEditing(false);
+      load();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <RuleCard
+      title="Jumlah ideal per jabatan"
+      onEdit={canEdit && rows ? () => { setDraft({}); setEditing(true); } : undefined}
+    >
+      {!rows ? (
+        <p className="text-slate-500">{error ?? 'Memuat…'}</p>
+      ) : shown.length === 0 ? (
+        <p className="text-slate-500">Belum diisi. Isi jumlah ideal agar Dashboard bisa menunjukkan jabatan yang kurang.</p>
+      ) : (
+        shown.map((r) => (
+          <Row key={r.positionId} label={r.title}>
+            <span className={r.target > 0 && r.actual < r.target ? 'font-medium text-rose-700' : ''}>
+              {r.actual} dari {r.target || '–'}
+              {r.target > 0 && r.actual < r.target && ` (kurang ${r.target - r.actual})`}
+            </span>
+          </Row>
+        ))
+      )}
+      {editing && rows && (
+        <Dialog wide title={`Jumlah ideal per jabatan · ${outletName}`} onClose={() => !saving && setEditing(false)}>
+          <form onSubmit={save} className="space-y-3 text-sm">
+            <p className="text-slate-600">Isi 0 untuk jabatan yang tidak ada di cabang ini.</p>
+            <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+              {rows.map((r) => (
+                <label key={r.positionId} className="flex items-center justify-between gap-3">
+                  <span className="text-slate-800">
+                    {r.title} <span className="text-xs text-slate-500">· {r.department} · sekarang {r.actual}</span>
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={500}
+                    inputMode="numeric"
+                    value={draft[r.positionId] ?? String(r.target)}
+                    onChange={(e) => setDraft({ ...draft, [r.positionId]: e.target.value })}
+                    className="input w-20 text-right"
+                  />
+                </label>
+              ))}
+            </div>
+            {error && <p role="alert" className="alert-error">{error}</p>}
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+              <button type="button" disabled={saving} onClick={() => setEditing(false)} className="btn btn-ghost px-4">Batal</button>
+              <button type="submit" disabled={saving} className="btn btn-primary px-4">Simpan</button>
+            </div>
+          </form>
+        </Dialog>
+      )}
+    </RuleCard>
+  );
+}
+
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
@@ -569,6 +666,8 @@ export default function OutletMasterModule() {
                   <Row label="Kepala cabang">{selected.manager?.fullName ?? <span className="text-amber-700">Belum dipilih</span>}</Row>
                   <Row label="Karyawan aktif">{selected._count.employees} orang</Row>
                 </RuleCard>
+
+                {selected.kind !== 'KANTOR' && <PositionTargetsCard key={selected.id} outletId={selected.id} outletName={titleCase(selected.name)} canEdit={TARGET_EDITORS.includes(role)} />}
 
                 <RuleCard title="Tutup buku & gajian" onEdit={canEdit ? () => editOps(selected, ['gaji']) : undefined}>
                   <Row label="Tutup buku">{dayOfMonth(selected.payrollCutoffDay)}</Row>

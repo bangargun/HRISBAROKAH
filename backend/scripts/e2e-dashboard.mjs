@@ -1,0 +1,89 @@
+// Uji dashboard: jumlah ideal per jabatan, tidak hadir, turnover, istirahat lewat batas, training,
+// KPI, dan batas cakupan cabang. Jalankan lewat deploy/check.sh.
+import assert from 'node:assert/strict';
+import { createOutlet, http, sql } from './e2e-kiosk.mjs';
+
+const positionId = sql(`select id from "Position" limit 1`);
+const DAY = 86_400_000;
+const wib = (ms = 0) => new Date(Date.now() + 7 * 3_600_000 + ms).toISOString().slice(0, 10);
+const yesterday = wib(-DAY);
+let seq = 0;
+
+async function person(admin, outlet, role = 'EMPLOYEE') {
+  const tag = `${Date.now().toString(36)}d${seq++}`;
+  const r = await http('POST', '/employees', {
+    token: admin,
+    body: { username: `db.${tag}`, password: 'db-pass-1234', role, nik: `D${tag}`, fullName: `Kru ${tag}`, phone: '0800', outletId: outlet.id, positionId, joinDate: '2025-01-01' },
+  });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const login = await http('POST', '/auth/login', { body: { username: `db.${tag}`, password: 'db-pass-1234' } });
+  return { id: r.body.id, token: login.body.accessToken };
+}
+
+const checks = [];
+
+checks.push(['dashboard: ideal per jabatan, tidak hadir, turnover, istirahat lewat batas, training, cakupan cabang', async ({ admin }) => {
+  const outlet = await createOutlet(admin);
+  const other = await createOutlet(admin);
+  sql(`update "Outlet" set "breakLimitMins"=60 where id='${outlet.id}'`);
+  const a = await person(admin, outlet);
+  const b = await person(admin, outlet);
+  const sm = await person(admin, outlet, 'STORE_MANAGER');
+
+  // Jumlah ideal per jabatan
+  const put = await http('PUT', `/outlets/${outlet.id}/position-targets`, { token: admin, body: { targets: [{ positionId, target: 5 }] } });
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  const targets = (await http('GET', `/outlets/${outlet.id}/position-targets`, { token: admin })).body;
+  const t = targets.find((x) => x.positionId === positionId);
+  assert.deepEqual([t.target, t.actual], [5, 3]);
+  assert.equal((await http('PUT', `/outlets/${outlet.id}/position-targets`, { token: sm.token, body: { targets: [{ positionId, target: 9 }] } })).status, 403);
+  assert.equal((await http('PUT', `/outlets/${outlet.id}/position-targets`, { token: admin, body: { targets: [{ positionId, target: -1 }] } })).status, 400);
+
+  // a dijadwalkan kemarin tapi tidak datang (alpa); b hadir dan istirahat 80 menit (batas 60) lalu keluar kemarin
+  sql(`insert into "ShiftSchedule"(id,"employeeId",date) values (gen_random_uuid(),'${a.id}','${yesterday}')`);
+  const att = sql(`insert into "Attendance"(id,"employeeId","outletId",date,"clockInTime","clockOutTime",source) values (gen_random_uuid(),'${b.id}','${outlet.id}','${yesterday}','${yesterday}T01:00:00Z','${yesterday}T09:00:00Z','TABLET') returning id`).split('\n')[0];
+  sql(`insert into "AttendanceBreak"(id,"attendanceId","startBreak","endBreak","totalMinutes") values (gen_random_uuid(),'${att}','${yesterday}T05:00:00Z','${yesterday}T06:20:00Z',80)`);
+  const adminUser = sql(`select id from "User" where username='admin'`);
+  sql(`insert into "EmployeeExit"(id,"employeeId",type,"submittedDate","lastWorkingDate",reason,"reasonNotes",rehire,"createdById","updatedAt") values (gen_random_uuid(),'${b.id}','RESIGN','${yesterday}','${yesterday}','CAREER_OPPORTUNITY','-','RECOMMENDED','${adminUser}',now())`);
+  // Training besok dengan a sebagai peserta
+  const tomorrow = wib(DAY);
+  const sess = sql(`insert into "TrainingSession"(id,title,date,"startTime","endTime","trainerName","createdById") values (gen_random_uuid(),'Uji SOP dapur','${tomorrow}','09:00','11:00','Trainer','${adminUser}') returning id`).split('\n')[0];
+  sql(`insert into "TrainingSessionParticipant"(id,"sessionId","employeeId") values (gen_random_uuid(),'${sess}','${a.id}')`);
+
+  const q = (token, extra = '') => http('GET', `/dashboard?from=${yesterday}&to=${yesterday}${extra}`, { token });
+  const res = await q(admin, `&outletId=${outlet.id}`);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const d = res.body;
+  const hc = d.headcount.find((h) => h.outletId === outlet.id);
+  assert.deepEqual(hc.positions.find((p) => p.positionId === positionId), { positionId, title: hc.positions.find((p) => p.positionId === positionId).title, actual: 3, ideal: 5 });
+  assert.equal(d.absence.current.absent, 1);
+  assert.equal(d.turnover.current.exits, 1);
+  assert.ok(d.turnover.current.percent > 0);
+  assert.equal(d.breaksOver.days, 1);
+  assert.equal(d.breaksOver.top[0].employeeId, b.id);
+  assert.ok(d.trainings.some((s) => s.id === sess && s.participants === 1));
+  assert.ok(Array.isArray(d.kpi.ranking) && Array.isArray(d.kpi.byOutlet));
+
+  // Kepala cabang hanya melihat cabangnya walau meminta cabang lain
+  const smRes = await q(sm.token, `&outletId=${other.id}`);
+  assert.ok([200, 403].includes(smRes.status));
+  if (smRes.status === 200) assert.ok(smRes.body.headcount.every((h) => h.outletId === outlet.id));
+  assert.ok((await q(sm.token)).body.headcount.every((h) => h.outletId === outlet.id));
+  assert.equal((await q(a.token)).status, 403);
+  assert.equal((await http('GET', `/dashboard?from=2026-01-01&to=2026-12-31`, { token: admin })).status, 400, 'rentang maksimal 93 hari');
+}]);
+
+const login = await http('POST', '/auth/login', { body: { username: process.env.E2E_ADMIN_USER, password: process.env.E2E_ADMIN_PASS } });
+assert.equal(login.status, 201);
+const ctx = { admin: login.body.accessToken };
+let failed = 0;
+for (const [name, fn] of checks) {
+  try {
+    await fn(ctx);
+    console.log(`PASS ${name}`);
+  } catch (e) {
+    failed++;
+    console.log(`FAIL ${name} :: ${String(e.message).split('\n')[0]} ${e.actual !== undefined ? `(actual=${JSON.stringify(e.actual)} expected=${JSON.stringify(e.expected)})` : ''}`);
+  }
+}
+process.exit(failed ? 1 : 0);

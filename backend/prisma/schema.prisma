@@ -155,6 +155,20 @@ model Outlet {
   registrations        EmployeeRegistration[]
   payrollSetting       OutletPayrollSetting?
   breakRosters         BreakRoster[]
+  positionTargets      OutletPositionTarget[]
+}
+
+// Jumlah karyawan ideal per jabatan di satu cabang (untuk dashboard)
+model OutletPositionTarget {
+  id         String   @id @default(uuid())
+  outletId   String
+  outlet     Outlet   @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  positionId String
+  position   Position @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  target     Int
+  updatedAt  DateTime @updatedAt
+
+  @@unique([outletId, positionId])
 }
 
 model Department {
@@ -173,6 +187,7 @@ model Position {
   employees            EmployeeProfile[]
   legalDocumentsTarget LegalDocument[]
   registrations        EmployeeRegistration[]
+  outletTargets        OutletPositionTarget[]
 }
 
 // -------------------------------------------------------------

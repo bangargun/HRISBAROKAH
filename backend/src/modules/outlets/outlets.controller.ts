@@ -1,6 +1,6 @@
 import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { OutletsService } from './outlets.service';
-import { CreateOutletDto, UpdateOutletDto } from './outlets.dto';
+import { CreateOutletDto, SavePositionTargetsDto, UpdateOutletDto } from './outlets.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -31,6 +31,18 @@ export class OutletsController {
   @Get(':id')
   async findOne(@CurrentUser() user, @Param('id') id: string) {
     return this.outletsService.findOne(user, id);
+  }
+
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER)
+  @Get(':id/position-targets')
+  async positionTargets(@CurrentUser() user, @Param('id') id: string) {
+    return this.outletsService.positionTargets(user, id);
+  }
+
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN)
+  @Put(':id/position-targets')
+  async savePositionTargets(@Param('id') id: string, @Body() dto: SavePositionTargetsDto) {
+    return this.outletsService.savePositionTargets(id, dto);
   }
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN)

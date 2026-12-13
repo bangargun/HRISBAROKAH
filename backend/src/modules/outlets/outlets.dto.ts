@@ -1,4 +1,4 @@
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { OutletKind } from '@prisma/client';
 import {
   IsBoolean,
@@ -15,6 +15,9 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  IsArray,
+  ArrayMaxSize,
+  ValidateNested,
 } from 'class-validator';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -159,4 +162,22 @@ export class UpdateOutletDto extends OutletFieldsDto {
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
+}
+
+export class PositionTargetDto {
+  @IsUUID('4', { message: 'Jabatan tidak valid' })
+  positionId: string;
+
+  @IsInt({ message: 'Jumlah ideal harus bilangan bulat' })
+  @Min(0, { message: 'Jumlah ideal tidak boleh negatif' })
+  @Max(500)
+  target: number;
+}
+
+export class SavePositionTargetsDto {
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => PositionTargetDto)
+  targets: PositionTargetDto[];
 }

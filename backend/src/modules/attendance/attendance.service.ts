@@ -255,6 +255,56 @@ export class AttendanceService {
    * Rekap Kehadiran sebulan (YYYY-MM) satu cabang: status tiap hari per karyawan aktif (aturan gaji),
    * absen hari itu dengan rincian istirahat, dan koreksi terakhir yang tidak ditolak.
    */
+  /**
+   * Jumlah hari alpa, cuti/izin/sakit, dan off karyawan cabang dalam rentang (inklusif), dengan aturan
+   * classifyDays yang sama seperti Kehadiran dan gaji. Untuk dashboard.
+   */
+  async dayKindCounts(outletIds: string[], from: string, to: string) {
+    const out = { absent: 0, leave: 0, off: 0 };
+    const days: string[] = [];
+    for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
+    const first = toDateOnly(from);
+    const last = toDateOnly(to);
+    const today = businessDateString();
+    for (const outletId of outletIds) {
+      const ids = (await this.prisma.employeeProfile.findMany({ where: { outletId, user: { isActive: true } }, select: { id: true } })).map((e) => e.id);
+      if (!ids.length) continue;
+      const [attendance, schedules, leaves] = await Promise.all([
+        this.prisma.attendance.findMany({ where: { employeeId: { in: ids }, date: { gte: first, lte: last }, clockInTime: { not: null } }, select: { employeeId: true, date: true, lateMinutes: true } }),
+        this.prisma.shiftSchedule.findMany({ where: { employeeId: { in: ids }, date: { gte: first, lte: last } }, select: { employeeId: true, date: true } }),
+        this.prisma.employeeRequest.findMany({
+          where: {
+            employeeId: { in: ids },
+            status: RequestStatus.APPROVED,
+            type: { in: [RequestType.CUTI_TAHUNAN, RequestType.CUTI_KHUSUS, RequestType.IZIN, RequestType.SAKIT, RequestType.OFF] },
+            startDate: { lte: businessDateTime(to, '23:59') },
+            OR: [{ endDate: { gte: first } }, { endDate: null, startDate: { gte: first } }],
+          },
+          select: { employeeId: true, type: true, startDate: true, endDate: true },
+        }),
+      ]);
+      const ymd = (d: Date) => d.toISOString().slice(0, 10);
+      const rosterDates = Array.from(new Set(schedules.map((s) => ymd(s.date))));
+      for (const id of ids) {
+        const kinds = classifyDays(days, {
+          today,
+          attendance: attendance.filter((a) => a.employeeId === id).map((a) => ({ date: ymd(a.date), lateMinutes: a.lateMinutes })),
+          scheduledDates: schedules.filter((s) => s.employeeId === id).map((s) => ymd(s.date)),
+          rosterDates,
+          approvedLeaves: leaves
+            .filter((l) => l.employeeId === id && l.startDate)
+            .map((l) => ({ type: l.type, start: businessDateString(l.startDate!), end: businessDateString(l.endDate ?? l.startDate!) })),
+        });
+        for (const k of Object.values(kinds)) {
+          if (k === 'MANGKIR') out.absent++;
+          else if (k === 'OFF') out.off++;
+          else if (k === 'CUTI_TAHUNAN' || k === 'CUTI_KHUSUS' || k === 'IZIN' || k === 'SAKIT') out.leave++;
+        }
+      }
+    }
+    return out;
+  }
+
   async getMonthlyRecap(outletId: OutletFilter, month?: string) {
     if (typeof outletId !== 'string') throw new BadRequestException('Pilih cabang');
     const [year, mon] = (month ?? '').split('-').map(Number);

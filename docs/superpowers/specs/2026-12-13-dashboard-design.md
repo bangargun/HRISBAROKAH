@@ -21,7 +21,7 @@ Satu layar bagi pemilik, HR, dan kepala cabang untuk melihat kesehatan SDM resto
   - `trainings`: sesi training dari hari ini ke depan (maksimal 8), dengan jumlah peserta.
   - `kpi`: per periode gaji yang berakhir di dalam rentang (dihitung seperti gaji/HP kru). Isinya rata-rata skor per resto, ranking 10 kru teratas dan 5 terbawah. Hanya KPI lengkap yang diberi nomor peringkat.
 ### Tampilan
-- Filter: rentang tanggal (bawaan: periode gaji berjalan cabang pertama) dan resto (bawaan: semua).
+- Filter: rentang tanggal (bawaan: awal bulan ini s.d. hari ini; pilihan cepat Bulan ini, Bulan lalu, 30 hari terakhir) dan resto (bawaan: semua).
 - Daftar "Menunggu tindakan Anda" tetap ada.
 - Panel: Karyawan vs ideal (batang per jabatan, kekurangan merah), Tidak hadir, Turnover, Istirahat lewat batas, Training mendatang, KPI & ranking.
 - Rancangan visual dan audit akhir dikerjakan agen anti-slop.

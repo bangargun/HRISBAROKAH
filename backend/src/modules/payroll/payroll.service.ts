@@ -619,6 +619,18 @@ export class PayrollService {
    * Hitung gaji (termasuk KPI) semua karyawan cabang untuk satu periode, tanpa menyimpan.
    * Dipakai oleh generate (draf gaji) dan layar KPI agar angkanya selalu sama.
    */
+  /** KPI kru satu cabang untuk periode gaji (year, month), dihitung seperti gaji. Untuk dashboard. */
+  async kpiFor(outlet: { id: string; payrollCutoffDay: number }, year: number, month: number) {
+    const { results } = await this.computePeriod(outlet, year, month);
+    return results.map(({ employee, result }) => ({
+      employeeId: employee.id,
+      fullName: employee.fullName,
+      score: result.kpi.score,
+      grade: result.kpi.grade,
+      complete: result.kpi.complete,
+    }));
+  }
+
   private async computePeriod(outlet: { id: string; payrollCutoffDay: number }, year: number, month: number) {
     const period = payrollPeriod(year, month, outlet.payrollCutoffDay);
     const today = businessDateString();

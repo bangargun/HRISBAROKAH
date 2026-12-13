@@ -7,6 +7,7 @@ import { BreaksModule } from './modules/breaks/breaks.module';
 import { BotModule } from './modules/bot/bot.module';
 import { EmployeesModule } from './modules/employees/employees.module';
 import { AttendanceModule } from './modules/attendance/attendance.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { RequestsModule } from './modules/requests/requests.module';
 import { FaceModule } from './modules/face/face.module';
 import { SchedulesModule } from './modules/schedules/schedules.module';
@@ -41,6 +42,7 @@ import { StripSecretsInterceptor } from './common/interceptors/strip-secrets.int
     OutletsModule,
     EmployeesModule,
     AttendanceModule,
+    DashboardModule,
     RequestsModule,
     FaceModule,
     SchedulesModule,
