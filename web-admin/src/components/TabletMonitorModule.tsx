@@ -1,13 +1,16 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { Loader2, Tablet, Wifi, WifiOff } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Loader2, Maximize2, Tablet, Wifi, WifiOff } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { BACKEND_API } from '@/lib/auth';
 import Board from '@/components/kiosk/Board';
 import type { BootstrapPayload } from '@/lib/kiosk/types';
 
-const REFRESH_MS = 15_000;
+const REFRESH_MS = 5_000;
+// Ukuran layar tablet cabang (landscape); papan digambar di ukuran ini lalu diperkecil utuh
+const TABLET_W = 1280;
+const TABLET_H = 800;
 const UPLOADS_ORIGIN = BACKEND_API.replace(/\/api\/v1\/?$/, '');
 
 interface MonitorData {
@@ -42,13 +45,20 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString('id-ID', { hour: 
 const dayTime = (iso: string) =>
   new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-/** Pantau tablet absen cabang: status tablet, papan seperti di tablet, dan absen terbaru. Diperbarui tiap 15 detik. */
+/** Pantau tablet absen cabang: status tablet, papan persis seperti di tablet, dan absen terbaru. Diperbarui tiap 5 detik. */
 export default function TabletMonitorModule() {
   const [outlets, setOutlets] = useState<{ id: string; name: string }[] | null>(null);
   const [outletId, setOutletId] = useState('');
   const [data, setData] = useState<MonitorData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  // Selisih jam server dan jam browser, agar jam papan berdetik sesuai server
+  const [offsetMs, setOffsetMs] = useState(0);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date(Date.now() + offsetMs)), 1000);
+    return () => clearInterval(t);
+  }, [offsetMs]);
 
   useEffect(() => {
     apiFetch<{ id: string; name: string }[]>('/outlets')
@@ -63,7 +73,9 @@ export default function TabletMonitorModule() {
   const load = useCallback(async () => {
     if (!outletId) return;
     try {
-      setData(await apiFetch<MonitorData>(`/kiosk-monitor/${outletId}`));
+      const d = await apiFetch<MonitorData>(`/kiosk-monitor/${outletId}`);
+      setData(d);
+      setOffsetMs(Date.parse(d.serverTime) - Date.now());
       setUpdatedAt(new Date());
       setError(null);
     } catch (e) {
@@ -78,7 +90,13 @@ export default function TabletMonitorModule() {
       // Tab tersembunyi tidak perlu memuat ulang
       if (document.visibilityState === 'visible') load();
     }, REFRESH_MS);
-    return () => clearInterval(timer);
+    // Kembali ke tab ini: langsung muat
+    const onVisible = () => document.visibilityState === 'visible' && load();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [load]);
 
   if (outlets && outlets.length === 0) {
@@ -95,7 +113,15 @@ export default function TabletMonitorModule() {
           </select>
         </label>
         <span className="text-xs text-slate-500">
-          {updatedAt ? `Diperbarui ${updatedAt.toLocaleTimeString('id-ID')} · otomatis tiap 15 detik` : 'Memuat…'}
+          {updatedAt ? (
+            <>
+              <span className="mr-1 inline-block h-2 w-2 animate-pulse rounded-full bg-rose-500 align-middle" aria-hidden />
+              <span className="font-semibold text-rose-600">LIVE</span> · diperbarui{' '}
+              {Math.max(0, Math.round((Date.now() - updatedAt.getTime()) / 1000))} detik lalu
+            </>
+          ) : (
+            'Memuat…'
+          )}
         </span>
       </div>
 
@@ -133,20 +159,20 @@ export default function TabletMonitorModule() {
           <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <section aria-labelledby="board-preview" className="space-y-2">
               <h2 id="board-preview" className="text-sm font-semibold text-slate-900">Tampilan papan tablet</h2>
-              <div className="overflow-hidden rounded-2xl border-[10px] border-ink bg-ink text-slate-100">
-                <div className="h-[560px] overflow-auto">
-                  <Board
-                    preview
-                    config={{ token: '', deviceId: '', deviceName: 'Pratinjau dari data server', outletName: data.outlet.name, offsetMs: 0, lastSyncAt: data.serverTime }}
-                    sync={null}
-                    bootstrap={data.board}
-                    queued={[]}
-                    now={new Date(data.serverTime)}
-                    onAbsen={() => undefined}
-                    onOtherOutlet={() => undefined}
-                  />
-                </div>
-              </div>
+              <TabletFrame>
+                <Board
+                  preview
+                  config={{ token: '', deviceId: '', deviceName: 'Pratinjau dari data server', outletName: data.outlet.name, offsetMs, lastSyncAt: data.serverTime }}
+                  sync={null}
+                  bootstrap={data.board}
+                  queued={[]}
+                  now={now}
+                  onAbsen={() => undefined}
+                  onOtherOutlet={() => undefined}
+                  onSwapBreak={() => undefined}
+                  onOpenRecap={() => undefined}
+                />
+              </TabletFrame>
               <p className="text-xs text-slate-500">
                 Hanya tampilan: tombol absen tidak aktif. Absen yang masih tertahan di tablet (belum terkirim) belum terlihat di sini.
               </p>
@@ -185,6 +211,46 @@ export default function TabletMonitorModule() {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/** Bingkai tablet: isi digambar di ukuran layar tablet lalu diperkecil utuh mengikuti lebar; bisa layar penuh. */
+function TabletFrame({ children }: { children: React.ReactNode }) {
+  const outer = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0.5);
+  useEffect(() => {
+    const el = outer.current;
+    if (!el) return;
+    const fit = () => {
+      const full = document.fullscreenElement === el;
+      setScale(full ? Math.min(el.clientWidth / TABLET_W, el.clientHeight / TABLET_H) : el.clientWidth / TABLET_W);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    document.addEventListener('fullscreenchange', fit);
+    return () => {
+      ro.disconnect();
+      document.removeEventListener('fullscreenchange', fit);
+    };
+  }, []);
+
+  return (
+    <div className="space-y-2">
+      <div ref={outer} className="flex items-center justify-center overflow-hidden rounded-2xl border-[10px] border-ink bg-ink">
+        <div style={{ width: TABLET_W * scale, height: TABLET_H * scale }}>
+          <div
+            className="overflow-hidden bg-ink text-slate-100"
+            style={{ width: TABLET_W, height: TABLET_H, transform: `scale(${scale})`, transformOrigin: 'top left' }}
+          >
+            {children}
+          </div>
+        </div>
+      </div>
+      <button type="button" onClick={() => outer.current?.requestFullscreen?.()} className="btn btn-secondary">
+        <Maximize2 className="h-4 w-4" aria-hidden /> Layar penuh
+      </button>
     </div>
   );
 }
