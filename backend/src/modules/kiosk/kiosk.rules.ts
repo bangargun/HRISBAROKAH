@@ -1,6 +1,8 @@
 // Aturan murni absen tablet (kiosk): waktu efektif, deteksi offline/jam berubah,
 // dan urutan kejadian yang sah. Tanpa akses database agar mudah diuji.
 
+import { businessDateTime } from '../../common/utils/business-date.util';
+
 export type KioskEventType = 'CLOCK_IN' | 'BREAK_START' | 'BREAK_END' | 'CLOCK_OUT';
 
 // Penanda pada Attendance / AttendanceEvent
@@ -23,6 +25,7 @@ export const REASON_NOT_CLOCKED_IN = 'Belum absen masuk';
 export const REASON_ALREADY_ON_BREAK = 'Masih istirahat';
 export const REASON_NOT_ON_BREAK = 'Tidak sedang istirahat';
 export const REASON_BEFORE_CLOCK_IN = 'Waktu sebelum absen masuk';
+export const REASON_SEVERE_LATE = 'Telat masuk lewat batas jam cabang, tidak dapat jatah istirahat';
 
 // Absen yang belum pulang dianggap tidak lagi terbuka setelah 16 jam
 export const OPEN_ATTENDANCE_MAX_MS = 16 * 3600_000;
@@ -32,6 +35,13 @@ export interface DayState {
   clockIn: Date;
   clockOut: Date | null;
   openBreakStart: Date | null;
+  // Telat berat (isSevereLate): istirahat ditolak
+  noBreak?: boolean;
+}
+
+/** Telat berat: terlambat masuk dan jam masuknya pada/lewat `cutoff` (HH:mm) tanggal absen itu. */
+export function isSevereLate(clockIn: Date, lateMinutes: number, ymd: string, cutoff: string): boolean {
+  return lateMinutes > 0 && clockIn.getTime() >= businessDateTime(ymd, cutoff).getTime();
 }
 
 // offsetAtEventMs = waktu server - waktu tablet saat kejadian
@@ -71,7 +81,8 @@ export function checkTransition(state: DayState | null, type: KioskEventType, at
   }
   if (!state || !isOpen(state, at)) return { ok: false, reason: REASON_NOT_CLOCKED_IN };
   if (type === 'BREAK_START') {
-    return state.openBreakStart ? { ok: false, reason: REASON_ALREADY_ON_BREAK } : { ok: true };
+    if (state.openBreakStart) return { ok: false, reason: REASON_ALREADY_ON_BREAK };
+    return state.noBreak ? { ok: false, reason: REASON_SEVERE_LATE } : { ok: true };
   }
   if (type === 'BREAK_END') {
     return state.openBreakStart ? { ok: true } : { ok: false, reason: REASON_NOT_ON_BREAK };

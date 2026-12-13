@@ -28,6 +28,7 @@ import {
   FLAG_UNSCHEDULED,
   OPEN_ATTENDANCE_MAX_MS,
   checkTransition,
+  isSevereLate,
   clockChanged,
   effectiveTime,
   inFuture,
@@ -313,7 +314,7 @@ export class EventsService {
     const isClockIn = e.type === KioskEventType.CLOCK_IN;
     const include = {
       breaks: { where: { endBreak: null }, orderBy: { startBreak: 'desc' as const }, take: 1 },
-      outlet: { select: { breakLimitMins: true } },
+      outlet: { select: { breakLimitMins: true, severeLateAfter: true } },
     };
     const row = isClockIn
       ? await tx.attendance.findFirst({
@@ -332,9 +333,10 @@ export class EventsService {
           include,
         });
     let openBreak = row?.breaks[0] ?? null;
+    const noBreak = !!row?.clockInTime && isSevereLate(row.clockInTime, row.lateMinutes, ymd(row.date), row.outlet.severeLateAfter);
     // Istirahat otomatis (lewat 10 menit dari mulai sesi) yang belum dibuat timer server: buat dulu,
     // supaya "Selesai istirahat" / "Pulang" berikutnya menutupnya dan "Istirahat" tidak membuat dua
-    if (!isClockIn && row?.clockInTime && !row.clockOutTime && !openBreak) {
+    if (!isClockIn && row?.clockInTime && !row.clockOutTime && !openBreak && !noBreak) {
       const slot = await tx.breakRoster.findUnique({
         where: { employeeId_date: { employeeId: e.employeeId, date: row.date } },
         select: { startAt: true },
@@ -346,7 +348,7 @@ export class EventsService {
       }
     }
     const state: DayState | null = row?.clockInTime
-      ? { attendanceId: row.id, clockIn: row.clockInTime, clockOut: row.clockOutTime, openBreakStart: openBreak?.startBreak ?? null }
+      ? { attendanceId: row.id, clockIn: row.clockInTime, clockOut: row.clockOutTime, openBreakStart: openBreak?.startBreak ?? null, noBreak }
       : null;
 
     const dateYmd = isClockIn || !row ? businessDateString(effective) : ymd(row.date);

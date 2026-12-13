@@ -32,6 +32,8 @@ export interface GreetingProps {
   error: string | null;
   // Sesi istirahat kru hari ini (jadwal istirahat cabang), mis. "15:00–18:00"
   breakSession?: string | null;
+  // Telat lewat jam ini: tidak dapat istirahat hari ini
+  noBreakAfter?: string | null;
   onAction: (type: KioskEventType) => void;
   onNotMe: () => void;
   onRecap: () => void;
@@ -41,7 +43,7 @@ export interface GreetingProps {
 }
 
 /** "Halo {nama}" dengan tombol aksi yang berlaku untuk status kru saat ini. */
-export default function Greeting({ person, day, actions, busy, error, breakSession, onAction, onNotMe, onRecap, onRequest, onSwap }: GreetingProps) {
+export default function Greeting({ person, day, actions, busy, error, breakSession, noBreakAfter, onAction, onNotMe, onRecap, onRequest, onSwap }: GreetingProps) {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-4 py-6 text-center">
       <div>
@@ -54,6 +56,9 @@ export default function Greeting({ person, day, actions, busy, error, breakSessi
         <p className="mt-2 text-lg text-slate-300">{statusLine(day)}</p>
         {breakSession && (day.status === 'IN' || day.status === 'OUT') && (
           <p className="mt-1 text-base text-brand-200">Sesi istirahat Anda {breakSession}</p>
+        )}
+        {noBreakAfter && day.status === 'IN' && (
+          <p className="mt-1 text-base text-amber-200">Masuk lewat {noBreakAfter}: tidak dapat jatah istirahat hari ini</p>
         )}
       </div>
 

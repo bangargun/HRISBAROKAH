@@ -73,7 +73,7 @@ ditransfer; slip menampilkan A. gaji ditransfer, B. di luar gaji, dan total A + 
    - *Off melebihi jatah*: setiap hari off di atas jatah ikut dipotong gaji pokok ÷ 30.
    - Cuti tahunan, cuti khusus dan sakit rawat inap 3 hari pertama **tidak** memotong gaji.
    - Potongan ini tidak melebihi gaji pokok yang diterima.
-2. **Potongan terlambat masuk** = tarif per menit × total menit terlambat di periode itu. Supervisor dan Asisten Supervisor tidak dipotong (menitnya tetap dicatat).
+2. **Potongan terlambat masuk** = potongan tetap × jumlah hari terlambat di periode itu, berapa pun menitnya (telat 1 menit sudah kena). Supervisor dan Asisten Supervisor tidak dipotong (menitnya tetap dicatat). Telat lewat batas jam cabang (awal 12:00, diatur di kartu Istirahat) tetap satu kali potongan, tetapi kru tidak dapat istirahat hari itu dan masuk daftar **Perlu teguran** di menu Kedisiplinan & SP.
    **Terlambat kembali dari istirahat**: menit terlambat per hari = lama istirahat − durasi istirahat cabang. Menit di atas
    5 per hari dipotong; menit yang ditoleransi (maks. 5/hari) dijumlah dan setelah 15 menit per periode sisanya ikut
    dipotong; Rp 1.000 per menit. Istirahat paling lambat dimulai 10 menit setelah sesinya (lewat itu dimulai otomatis);

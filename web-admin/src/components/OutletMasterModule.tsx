@@ -41,6 +41,7 @@ interface Outlet {
   breakWindowStart: string | null;
   breakWindowEnd: string | null;
   breakRosterEnabled: boolean;
+  severeLateAfter: string;
   phoneAttendance: boolean;
   kind: 'RESTO' | 'KANTOR';
   payrollCutoffDay: number;
@@ -54,7 +55,7 @@ type OutletForm = { id?: string } & Record<
   | 'code' | 'name' | 'kind' | 'brand' | 'city' | 'address' | 'managerId'
   | 'weekdayWorkStart' | 'weekdayWorkEnd' | 'weekendWorkStart' | 'weekendWorkEnd' | 'holidayWorkStart' | 'holidayWorkEnd'
   | 'weekdayOpen' | 'weekdayClose' | 'weekendOpen' | 'weekendClose' | 'holidayOpen' | 'holidayClose'
-  | 'breakLimitMins' | 'breakWindowStart' | 'breakWindowEnd' | 'breakRosterEnabled' | 'phoneAttendance' | 'latitude' | 'longitude' | 'geofenceRadius' | 'wifiBssid' | 'payrollCutoffDay' | 'paydayDay',
+  | 'breakLimitMins' | 'breakWindowStart' | 'breakWindowEnd' | 'breakRosterEnabled' | 'severeLateAfter' | 'phoneAttendance' | 'latitude' | 'longitude' | 'geofenceRadius' | 'wifiBssid' | 'payrollCutoffDay' | 'paydayDay',
   string
 >;
 
@@ -89,7 +90,7 @@ const EMPTY_FORM: OutletForm = {
   weekdayOpen: '10:00', weekdayClose: '22:00',
   weekendOpen: '10:00', weekendClose: '23:00',
   holidayOpen: '10:00', holidayClose: '23:00',
-  breakLimitMins: '60', breakWindowStart: '', breakWindowEnd: '', breakRosterEnabled: 'false', phoneAttendance: 'false', latitude: '', longitude: '', geofenceRadius: '50', wifiBssid: '',
+  breakLimitMins: '60', breakWindowStart: '', breakWindowEnd: '', breakRosterEnabled: 'false', severeLateAfter: '12:00', phoneAttendance: 'false', latitude: '', longitude: '', geofenceRadius: '50', wifiBssid: '',
   payrollCutoffDay: '31', paydayDay: '1',
 };
 
@@ -104,7 +105,7 @@ function toForm(o: Outlet): OutletForm {
     weekendOpen: s(o.weekendOpen), weekendClose: s(o.weekendClose),
     holidayOpen: s(o.holidayOpen), holidayClose: s(o.holidayClose),
     breakLimitMins: s(o.breakLimitMins), breakWindowStart: s(o.breakWindowStart), breakWindowEnd: s(o.breakWindowEnd),
-    breakRosterEnabled: String(o.breakRosterEnabled), phoneAttendance: String(o.phoneAttendance), latitude: s(o.latitude), longitude: s(o.longitude),
+    breakRosterEnabled: String(o.breakRosterEnabled), severeLateAfter: o.severeLateAfter ?? '12:00', phoneAttendance: String(o.phoneAttendance), latitude: s(o.latitude), longitude: s(o.longitude),
     geofenceRadius: s(o.geofenceRadius), wifiBssid: s(o.wifiBssid),
     payrollCutoffDay: s(o.payrollCutoffDay), paydayDay: s(o.paydayDay),
   };
@@ -182,8 +183,9 @@ const PAY_CARDS: { title: string; sections: string[]; office: boolean; both?: bo
     sections: ['telatMasuk'],
     office: false,
     rows: [
-      ['Potongan', (v) => (Number(v.latePenaltyPerMinute) > 0 ? `${rp(v.latePenaltyPerMinute)}/menit` : 'Hanya dicatat')],
-      ['Dihitung dari', () => 'Jam mulai shift, tanpa toleransi'],
+      ['Denda per hari telat', (v) => (Number(v.latePenaltyPerMinute) > 0 ? rp(v.latePenaltyPerMinute) : 'Hanya dicatat')],
+      ['Kena sejak', () => 'Menit pertama lewat jam mulai shift'],
+      ['Telat lewat batas jam', () => 'Tanpa istirahat + teguran'],
       ['Tidak dipotong', () => 'Supervisor & Asisten SPV'],
     ],
   },
@@ -282,6 +284,7 @@ export default function OutletMasterModule() {
       breakWindowStart: f.breakWindowStart || null,
       breakWindowEnd: f.breakWindowEnd || null,
       breakRosterEnabled: f.breakRosterEnabled === 'true',
+      ...(f.severeLateAfter && { severeLateAfter: f.severeLateAfter }),
       phoneAttendance: f.phoneAttendance === 'true',
       payrollCutoffDay: Number(f.payrollCutoffDay),
       paydayDay: Number(f.paydayDay),
@@ -528,6 +531,7 @@ export default function OutletMasterModule() {
                     <Row label="Bagi giliran otomatis">
                       {selected.breakRosterEnabled ? <span className="badge badge-success">Aktif</span> : 'Mati'}
                     </Row>
+                    <Row label="Tidak dapat istirahat bila masuk telat lewat">{selected.severeLateAfter}</Row>
                     {selected.breakWindowStart && selected.breakWindowEnd && (
                       <div className="flex flex-wrap gap-2 pt-1">
                         {slotTimes(selected.breakWindowStart, selected.breakWindowEnd, selected.breakLimitMins).map((t) => (
@@ -878,6 +882,19 @@ function OutletFormDialog({
                   Kru yang dijadwalkan masuk dibagi rata ke giliran sepanjang durasi di dalam jendela istirahat, jabatan yang sama disebar, dan
                   urutannya bergeser setiap hari. Bila mati, kru bebas istirahat kapan saja seperti sekarang.
                 </span>
+              </span>
+            </label>
+            <label className="block max-w-xs">
+              <span className="font-medium text-slate-700">Batas telat berat</span>
+              <input
+                type="time"
+                required
+                value={data.severeLateAfter}
+                onChange={(e) => setData({ ...data, severeLateAfter: e.target.value })}
+                className="input mt-1"
+              />
+              <span className="mt-1 block text-xs text-slate-500">
+                Kru yang telat dan baru masuk pada/lewat jam ini tidak dapat istirahat, kena denda telat, dan masuk daftar Perlu teguran.
               </span>
             </label>
             {isEdit && initial.id ? (

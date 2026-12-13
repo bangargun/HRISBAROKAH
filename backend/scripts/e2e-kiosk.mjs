@@ -51,6 +51,8 @@ export async function createOutlet(admin, suffix = Date.now().toString(36).toUpp
     body: { code: `E2E-${suffix}`, name: `Outlet E2E ${suffix}`, address: 'Jl. Uji 1', latitude: -6.2, longitude: 106.8 },
   });
   assert.equal(r.status, 201, `buat outlet gagal: ${JSON.stringify(r.body)}`);
+  // Uji berjalan jam berapa pun: batas telat berat 24:00 (tengah malam berikutnya) = tidak pernah berlaku
+  sql(`update "Outlet" set "severeLateAfter"='24:00' where id='${r.body.id}'`);
   return r.body;
 }
 

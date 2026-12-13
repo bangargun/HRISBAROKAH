@@ -24,6 +24,13 @@ export class SanctionsController {
     return this.service.list(user, outletId, employeeId);
   }
 
+  /** Telat berat 60 hari terakhir yang belum punya surat pada tanggal itu (draf teguran untuk HR). */
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN)
+  @Get('needs-warning')
+  needsWarning() {
+    return this.service.needsWarning();
+  }
+
   @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN)
   @Post()
   create(@CurrentUser() user, @Body() dto: CreateSanctionDto) {

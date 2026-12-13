@@ -133,6 +133,35 @@ checks.push(['absen HP kru resto: tertutup sampai cabang menyalakannya, lalu mas
   assert.equal(sql(`select count(*) from "AttendanceEvent" where "employeeId"='${crew.id}' and "deviceId" is null and applied`), '4');
 }]);
 
+checks.push(['telat lewat batas jam cabang: istirahat ditolak, masuk daftar Perlu teguran sampai surat dibuat', async ({ admin }) => {
+  const resto = await createOutlet(admin, `TB${Date.now().toString(36).toUpperCase()}`);
+  const crew = await person(admin, resto.id);
+  assert.equal((await http('PUT', `/outlets/${resto.id}`, { token: admin, body: { severeLateAfter: '25:00' } })).status, 400, 'jam tidak sah');
+  // Batas 00:00: siapa pun yang telat hari ini termasuk telat berat
+  const put = await http('PUT', `/outlets/${resto.id}`, { token: admin, body: { phoneAttendance: true, severeLateAfter: '00:00' } });
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  const today = sql(`select to_char((now() at time zone 'Asia/Jakarta')::date,'YYYY-MM-DD')`);
+  sql(`insert into "Attendance"(id,"employeeId","outletId",date,"clockInTime",status,"lateMinutes",source) values (gen_random_uuid(),'${crew.id}','${resto.id}','${today}',(now() at time zone 'UTC') - interval '1 minute','LATE',30,'MOBILE')`);
+
+  const brk = await http('POST', '/attendance/phone', { token: crew.token, body: { type: 'BREAK_START', photoBase64: FACE_A } });
+  assert.equal(brk.status, 400, JSON.stringify(brk.body));
+  assert.match(brk.body.message, /tidak dapat jatah istirahat/);
+
+  const mine = (list) => list.filter((r) => r.employeeId === crew.id);
+  let pending = await http('GET', '/sanctions/needs-warning', { token: admin });
+  assert.equal(pending.status, 200, JSON.stringify(pending.body));
+  assert.deepEqual(mine(pending.body).map((r) => [r.date, r.cutoff]), [[today, '00:00']]);
+  assert.equal((await http('GET', '/sanctions/needs-warning', { token: crew.token })).status, 403);
+
+  const sp = await http('POST', '/sanctions', {
+    token: admin,
+    body: { employeeId: crew.id, type: 'TEGURAN_LISAN', incidentDate: today, validUntil: sql(`select to_char((now() at time zone 'Asia/Jakarta')::date + 30,'YYYY-MM-DD')`), violationDesc: 'Telat lewat batas jam' },
+  });
+  assert.equal(sp.status, 201, JSON.stringify(sp.body));
+  pending = await http('GET', '/sanctions/needs-warning', { token: admin });
+  assert.equal(mine(pending.body).length, 0, 'sudah ada surat pada tanggal itu');
+}]);
+
 checks.push(['pengajuan staf kantor: Off ditolak, tanpa kepala cabang langsung ke HR', async ({ admin }) => {
   const office = await officeOutlet(admin);
   const staff = await person(admin, office.id);

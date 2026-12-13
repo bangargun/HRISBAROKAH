@@ -107,7 +107,7 @@ checks.push(['rekap istirahat: terlambat, toleransi, HR mengubah; potongan masuk
   const attA = sql(`insert into "Attendance"(id,"employeeId","outletId",date,"clockInTime","clockOutTime",status,"lateMinutes",source) values (gen_random_uuid(),'${a.id}','${outlet.id}','${day}','${day}T01:00:00Z','${day}T09:00:00Z','LATE',20,'TABLET') returning id`).split('\n')[0];
   const brk = sql(`insert into "AttendanceBreak"(id,"attendanceId","startBreak","endBreak","totalMinutes") values (gen_random_uuid(),'${attA}','${day}T05:00:00Z','${day}T06:12:00Z',72) returning id`).split('\n')[0];
   sql(`insert into "Attendance"(id,"employeeId","outletId",date,"clockInTime","clockOutTime",status,"lateMinutes",source) values (gen_random_uuid(),'${spv.id}','${outlet.id}','${day}','${day}T01:00:00Z','${day}T09:00:00Z','LATE',20,'TABLET')`);
-  sql(`update "PayrollSetting" set "latePenaltyPerMinute"=1000 where id='default'`);
+  sql(`update "PayrollSetting" set "latePenaltyPerMinute"=20000 where id='default'`); // per hari telat
 
   const q = `/break-recap?outletId=${outlet.id}&year=${cur.periodYear}&month=${cur.periodMonth}`;
   let recap = (await http('GET', q, { token: admin })).body;

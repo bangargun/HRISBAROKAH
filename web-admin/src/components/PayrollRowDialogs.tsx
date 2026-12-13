@@ -286,7 +286,7 @@ export function PayslipDialog({ row, outletName, onClose }: { row: PayrollRow; o
             </ul>
             {(b?.late ?? []).length > 0 && (
               <p className="border-t border-slate-100 pt-1 font-medium">
-                Total {row.lateMinutes} menit{Number(row.latePenalty) ? ` · −${rp(row.latePenalty)}` : ''}
+                Total {(b?.late ?? []).length} hari, {row.lateMinutes} menit{Number(row.latePenalty) ? ` · −${rp(row.latePenalty)}` : ''}
               </p>
             )}
             <p className="mt-3 font-semibold text-slate-900">Terlambat istirahat</p>

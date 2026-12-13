@@ -171,7 +171,7 @@ class _PayslipDetail extends StatelessWidget {
     ].where((e) => e.$1 == 'Gaji pokok' || e.$2 != 0).toList();
     final deductions = <(String, double)>[
       ('Potongan tidak masuk (${slip['unpaidLeaveDays']} hari)', n(slip['unpaidDeduction'])),
-      ('Potongan terlambat (${slip['lateMinutes']} menit)', n(slip['latePenalty'])),
+      ('Potongan terlambat (${(slip['breakdown']?['late'] as List?)?.length ?? 0} hari)', n(slip['latePenalty'])),
       ('Denda off (akhir pekan, libur nasional, melebihi jatah)', n(slip['offFine'])),
       ('Denda SOP', n(slip['sopFineDeduction'])),
       ('Tidak masuk tanpa keterangan (${slip['absentDays']} hari)', n(slip['officeAbsentDeduction'])),

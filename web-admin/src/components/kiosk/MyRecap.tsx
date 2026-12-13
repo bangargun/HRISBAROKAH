@@ -38,6 +38,7 @@ interface Fines {
       weekendOffDays: number;
       holidayOffDays: number;
       breakLate?: { date: string; minutes: number; tolerated: number; charged: number }[];
+      late?: { date: string; minutes: number }[];
     };
   } | null;
 }
@@ -187,7 +188,7 @@ function FinesPanel({ data, error }: { data: Fines | null; error: string | null 
   if (!f) return <p className={`${panel} p-4 text-base text-slate-300`}>Belum ada perhitungan untuk periode ini.</p>;
   const b = f.breakdown;
   const items: [string, string, number][] = [
-    [`Terlambat masuk`, `${f.lateMinutes} menit`, Number(f.latePenalty)],
+    [`Terlambat masuk`, `${b?.late?.length ?? 0} hari (${f.lateMinutes} menit), ${rp(data.rules.latePenaltyPerMinute)} per hari telat`, Number(f.latePenalty)],
     [
       `Terlambat kembali istirahat`,
       `${f.breakLateMinutes} menit, ${f.breakLateCharged} dipotong (toleransi ${data.rules.breakLateDailyTolerance} mnt/hari, ${data.rules.breakLateMonthlyTolerance} mnt/periode)`,

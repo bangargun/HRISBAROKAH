@@ -62,6 +62,19 @@ const fmtDate = (ymd: string) =>
   new Date(`${ymd.slice(0, 10)}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** Surat peringatan dan teguran, tersimpan di database dengan nomor surat otomatis. */
+/** Telat berat yang belum diberi surat (GET /sanctions/needs-warning). */
+interface NeedsWarning {
+  employeeId: string;
+  fullName: string;
+  outletName: string;
+  date: string;
+  clockIn: string;
+  cutoff: string;
+}
+type IssuePrefill = Partial<Pick<Sanction, 'type'> & { employeeId: string; category: string; incidentDate: string; violationDesc: string }>;
+
+const jamWib = (iso: string) => new Date(iso).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' });
+
 export default function SanctionsModule({ showToast }: { showToast: (msg: string) => void }) {
   const role = getSessionUser()?.role;
   const canIssue = role === 'SUPER_ADMIN' || role === 'HR_ADMIN';
@@ -70,7 +83,8 @@ export default function SanctionsModule({ showToast }: { showToast: (msg: string
   const [loadError, setLoadError] = useState<string | null>(null);
   const [view, setView] = useState<'active' | 'all'>('active');
   const [keyword, setKeyword] = useState('');
-  const [issuing, setIssuing] = useState(false);
+  const [issuing, setIssuing] = useState<IssuePrefill | null>(null);
+  const [pending, setPending] = useState<NeedsWarning[]>([]);
   const [viewing, setViewing] = useState<Sanction | null>(null);
   const [cancelling, setCancelling] = useState<Sanction | null>(null);
   const [busy, setBusy] = useState(false);
@@ -83,7 +97,8 @@ export default function SanctionsModule({ showToast }: { showToast: (msg: string
         setLoadError(null);
       })
       .catch((e) => setLoadError((e as Error).message));
-  }, []);
+    if (canIssue) apiFetch<NeedsWarning[]>('/sanctions/needs-warning').then(setPending).catch(() => setPending([]));
+  }, [canIssue]);
 
   useEffect(load, [load]);
 
@@ -141,13 +156,49 @@ export default function SanctionsModule({ showToast }: { showToast: (msg: string
         {canIssue && (
           <button
             type="button"
-            onClick={() => setIssuing(true)}
+            onClick={() => setIssuing({})}
             className="btn btn-primary shrink-0"
           >
             <Plus className="h-4 w-4" aria-hidden /> Terbitkan SP
           </button>
         )}
       </div>
+
+      {pending.length > 0 && (
+        <section className="card border-amber-200" aria-labelledby="perlu-teguran">
+          <div className="border-b border-amber-100 bg-amber-50 px-4 py-3">
+            <h2 id="perlu-teguran" className="font-semibold text-slate-900">Perlu teguran · {pending.length}</h2>
+            <p className="text-xs text-slate-600">Telat masuk lewat batas jam cabang dalam 60 hari terakhir dan belum diberi surat pada tanggal itu.</p>
+          </div>
+          <ul className="divide-y divide-slate-100">
+            {pending.map((p) => (
+              <li key={`${p.employeeId}-${p.date}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+                <div>
+                  <p className="font-medium text-slate-900">{p.fullName}</p>
+                  <p className="text-xs text-slate-500">
+                    {p.outletName} · {p.date} · masuk {jamWib(p.clockIn)} (batas {p.cutoff})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() =>
+                    setIssuing({
+                      employeeId: p.employeeId,
+                      type: 'TEGURAN_LISAN',
+                      category: 'Kedisiplinan & Presensi',
+                      incidentDate: p.date,
+                      violationDesc: `Terlambat masuk kerja pada ${p.date}: absen masuk pukul ${jamWib(p.clockIn)}, melewati batas ${p.cutoff}. Tidak mendapat jatah istirahat hari itu dan dikenakan denda terlambat.`,
+                    })
+                  }
+                >
+                  Buat teguran
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="card overflow-hidden">
         {loadError ? (
@@ -230,9 +281,10 @@ export default function SanctionsModule({ showToast }: { showToast: (msg: string
       {issuing && (
         <IssueDialog
           existing={rows ?? []}
-          onClose={() => setIssuing(false)}
+          prefill={issuing}
+          onClose={() => setIssuing(null)}
           onSaved={(s) => {
-            setIssuing(false);
+            setIssuing(null);
             showToast(`${TYPE_LABEL[s.type]} untuk ${s.employee.fullName} diterbitkan (${s.letterNumber}).`);
             load();
             setViewing(s);
@@ -270,10 +322,12 @@ export default function SanctionsModule({ showToast }: { showToast: (msg: string
 
 function IssueDialog({
   existing,
+  prefill,
   onClose,
   onSaved,
 }: {
   existing: Sanction[];
+  prefill: IssuePrefill;
   onClose: () => void;
   onSaved: (s: Sanction) => void;
 }) {
@@ -288,6 +342,7 @@ function IssueDialog({
     actionTaken: '',
     witness: '',
     validUntil: addMonths(today, 6),
+    ...prefill,
   });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -297,7 +352,7 @@ function IssueDialog({
       .then((d) => {
         const active = d.filter((e) => e.user.isActive);
         setEmployees(active);
-        setForm((f) => ({ ...f, employeeId: active[0]?.id ?? '' }));
+        setForm((f) => ({ ...f, employeeId: f.employeeId || (active[0]?.id ?? '') }));
       })
       .catch((e) => {
         setEmployees([]);

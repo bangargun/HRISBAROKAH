@@ -83,6 +83,7 @@ class OutletFieldsDto {
   breakLimitMins?: number;
 
   @Transform(emptyToNull) @ValidateIf((_, v) => v !== null && v !== undefined) @Matches(HH_MM, { message: HH_MM_MESSAGE }) @IsOptional() breakWindowStart?: string | null;
+  @Matches(HH_MM, { message: HH_MM_MESSAGE }) @IsOptional() severeLateAfter?: string;
   @Transform(emptyToNull) @ValidateIf((_, v) => v !== null && v !== undefined) @Matches(HH_MM, { message: HH_MM_MESSAGE }) @IsOptional() breakWindowEnd?: string | null;
 
   @IsBoolean()

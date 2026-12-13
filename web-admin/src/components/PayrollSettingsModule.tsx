@@ -82,7 +82,7 @@ export const PAY_SECTIONS: { id: string; title: string; fields: { key: Key; labe
     id: 'telatMasuk',
     title: 'Terlambat masuk kerja',
     fields: [
-      { key: 'latePenaltyPerMinute', label: 'Potongan per menit', unit: 'rp', hint: 'Dihitung dari jam mulai shift, tanpa toleransi. Supervisor dan Asisten Supervisor tidak dipotong. Isi 0 bila hanya dicatat' },
+      { key: 'latePenaltyPerMinute', label: 'Denda per hari telat', unit: 'rp', hint: 'Sekali per hari telat, berapa pun menitnya (telat 1 menit sudah kena). Supervisor dan Asisten Supervisor tidak dipotong. Isi 0 bila hanya dicatat' },
     ],
   },
   {
@@ -119,7 +119,7 @@ const rp = (n: number | string) => rupiah.format(Number(n) || 0);
 function DeductionGuide({ v }: { v: Record<Key, string> }) {
   const items: [string, string][] = [
     ['Hari tanpa gaji (SOP-HR-006)', 'Gaji pokok ÷ 30 per hari untuk izin, mangkir, sakit rawat jalan, sakit rawat inap hari ke-4 dst, dan off melebihi jatah.'],
-    ['Terlambat masuk', `${rp(v.latePenaltyPerMinute)} per menit terlambat dari jam mulai shift. Supervisor dan Asisten Supervisor tidak dipotong.`],
+    ['Terlambat masuk', `${rp(v.latePenaltyPerMinute)} per hari terlambat dari jam mulai shift, berapa pun menitnya. Telat lewat batas jam cabang: tidak dapat istirahat dan diberi teguran. Supervisor dan Asisten Supervisor tidak dipotong.`],
     [
       'Terlambat kembali dari istirahat',
       `Toleransi ${v.breakLateDailyTolerance} menit per hari dan ${v.breakLateMonthlyTolerance} menit per periode; kelebihannya ${rp(v.breakLatePenaltyPerMinute)} per menit. Istirahat paling lambat dimulai 10 menit setelah sesi (lewat itu dimulai otomatis); belum menekan selesai = dianggap masih istirahat.`,
@@ -353,7 +353,7 @@ function OutletComparison() {
     { key: 'basicSalaryRegular', label: 'Pokok tetap', fmt: (n) => rupiah.format(n) },
     { key: 'probationMonths', label: 'Percobaan', fmt: (n) => `${n} bln` },
     { key: 'mealAllowancePerDay', label: 'Uang makan', fmt: (n) => rupiah.format(n) },
-    { key: 'latePenaltyPerMinute', label: 'Telat/menit', fmt: (n) => rupiah.format(n) },
+    { key: 'latePenaltyPerMinute', label: 'Telat/hari', fmt: (n) => rupiah.format(n) },
     { key: 'kasbonMaxPercent', label: 'Kasbon', fmt: (n) => `${n}%` },
     { key: 'familyAllowance', label: 'Tunj. keluarga', fmt: (n) => rupiah.format(n) },
     { key: 'kpiIncentiveGradeA', label: 'Insentif A', fmt: (n) => rupiah.format(n) },

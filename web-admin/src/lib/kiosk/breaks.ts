@@ -1,6 +1,7 @@
 // Jadwal istirahat di tablet (sama dengan BreakRosterService.outside di backend).
 import type { BootstrapPayload, BootstrapTodayRow, BreakSession } from './types';
 import { businessDate, type CurrentDay, type StatusEvent } from './status';
+import { noBreakAfter } from './today';
 
 // Boleh mulai istirahat paling cepat 10 menit sebelum sesi
 const EARLY_TOLERANCE_MS = 10 * 60_000;
@@ -38,7 +39,7 @@ export function withAutoBreak(
   day: CurrentDay,
   now: Date,
 ): CurrentDay {
-  if (day.status !== 'IN' || !day.clockIn) return day;
+  if (day.status !== 'IN' || !day.clockIn || noBreakAfter(bootstrap, employeeId, day.clockIn)) return day;
   const s = sessionOf(bootstrap, employeeId, now);
   if (!s) return day;
   const start = Date.parse(s.startAt);

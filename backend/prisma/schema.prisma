@@ -124,6 +124,8 @@ model Outlet {
   breakWindowStart   String?
   breakWindowEnd     String?
   breakRosterEnabled Boolean        @default(false)
+  // Telat masuk lewat jam ini (HH:mm): tidak dapat istirahat dan masuk daftar Perlu teguran
+  severeLateAfter    String         @default("12:00")
   // Cara absen kru di cabang ini: HP masing-masing atau tablet bersama
   // Tidak dipakai lagi sejak absen HP ditutup (semua cabang absen lewat tablet); dibiarkan agar data lama aman
   attendanceMode     AttendanceMode @default(MOBILE)
@@ -655,6 +657,7 @@ model PayrollSetting {
   basicSalaryRegular        Decimal  @default(1200000) @db.Decimal(12, 2)
   probationMonths           Int      @default(3)
   mealAllowancePerDay       Decimal  @default(20000) @db.Decimal(12, 2)
+  // Nama lama: sejak Des 2026 berarti potongan tetap per hari terlambat masuk
   latePenaltyPerMinute      Decimal  @default(0) @db.Decimal(12, 2)
   tenureAllowanceMonth7     Decimal  @default(100000) @db.Decimal(12, 2)
   tenureAllowanceMonth13    Decimal  @default(200000) @db.Decimal(12, 2)

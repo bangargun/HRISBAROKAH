@@ -2,7 +2,10 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma, SanctionType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, assertOutletAccess, scopedOutletId, type OutletFilter } from '../../common/utils/outlet-scope.util';
-import { businessToday, parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
+import { addDays, businessDateString, businessToday, parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
+import { isSevereLate } from '../kiosk/kiosk.rules';
+
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
 import { CreateSanctionDto } from './sanctions.dto';
 
 const PREFIX: Record<SanctionType, string> = {
@@ -40,6 +43,39 @@ export class SanctionsService {
       include: INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  async needsWarning() {
+    const since = toDateOnly(addDays(businessDateString(), -60));
+    const rows = await this.prisma.attendance.findMany({
+      where: { date: { gte: since }, lateMinutes: { gt: 0 }, clockInTime: { not: null }, employee: { user: { isActive: true } } },
+      select: {
+        employeeId: true,
+        date: true,
+        clockInTime: true,
+        lateMinutes: true,
+        outlet: { select: { name: true, severeLateAfter: true } },
+        employee: { select: { fullName: true } },
+      },
+      orderBy: { date: 'desc' },
+    });
+    const severe = rows.filter((r) => isSevereLate(r.clockInTime!, r.lateMinutes, ymd(r.date), r.outlet.severeLateAfter));
+    if (!severe.length) return [];
+    const issued = await this.prisma.sanction.findMany({
+      where: { employeeId: { in: [...new Set(severe.map((r) => r.employeeId))] }, incidentDate: { gte: since } },
+      select: { employeeId: true, incidentDate: true },
+    });
+    const done = new Set(issued.map((s) => `${s.employeeId}|${ymd(s.incidentDate)}`));
+    return severe
+      .filter((r) => !done.has(`${r.employeeId}|${ymd(r.date)}`))
+      .map((r) => ({
+        employeeId: r.employeeId,
+        fullName: r.employee.fullName,
+        outletName: r.outlet.name,
+        date: ymd(r.date),
+        clockIn: r.clockInTime!.toISOString(),
+        cutoff: r.outlet.severeLateAfter,
+      }));
   }
 
   /** Surat teguran / SP milik karyawan yang login (aplikasi HP), dengan status masih berlaku. */

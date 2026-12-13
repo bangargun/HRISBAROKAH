@@ -1,3 +1,4 @@
+import { isSevereLate } from '../kiosk/kiosk.rules';
 import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Outlet, RequestStatus, RequestType, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -116,9 +117,10 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
     for (const r of rows) {
       const att = await this.prisma.attendance.findFirst({
         where: { employeeId: r.employeeId, date: toDateOnly(ymd), clockInTime: { not: null }, clockOutTime: null },
-        select: { id: true, clockInTime: true, _count: { select: { breaks: true } } },
+        select: { id: true, date: true, clockInTime: true, lateMinutes: true, outlet: { select: { severeLateAfter: true } }, _count: { select: { breaks: true } } },
       });
       if (!att) continue;
+      if (isSevereLate(att.clockInTime!, att.lateMinutes, ymd, att.outlet.severeLateAfter)) continue;
       const at = BreakRosterService.autoStartAt(r.startAt, att.clockInTime, att._count.breaks > 0, now);
       if (!at) continue;
       // Dua proses serentak: hanya satu yang membuat (cek ulang di dalam transaksi berkunci)

@@ -343,7 +343,8 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
   const fullFamily = input.maritalStatus === MARRIED && input.joinDate < period.start ? Math.round(rules.familyAllowance) : 0;
   const family = employedTo !== period.end ? prorate(fullFamily) : daysEmployed > 0 ? fullFamily : 0;
   const unpaidDeduction = Math.min(basicSalary, Math.round(dailyRate * (unpaidLeaveDays + absentDays + offExcessDays)));
-  const latePenalty = input.exemptLatePenalty ? 0 : Math.round(rules.latePenaltyPerMinute * lateMinutes);
+  // Potongan tetap per hari terlambat, berapa pun menitnya (nama field lama: ...PerMinute)
+  const latePenalty = input.exemptLatePenalty ? 0 : Math.round(rules.latePenaltyPerMinute * lateList.length);
   const breakLate = breakLateCharges((input.breakLate ?? []).filter((b) => inEmployment(b.date)), rules);
   const breakLateMinutes = breakLate.reduce((n, b) => n + b.minutes, 0);
   const breakLateCharged = breakLate.reduce((n, b) => n + b.charged, 0);

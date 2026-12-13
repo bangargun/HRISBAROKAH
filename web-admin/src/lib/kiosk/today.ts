@@ -95,6 +95,13 @@ function awayReason(b: BootstrapPayload, employeeId: string, ymd: string): strin
   return q ? AWAY_LABEL[q.type] : null;
 }
 
+/** Batas jam (HH:mm) bila kru telat berat pada absen ini: tidak dapat istirahat (isSevereLate di backend). */
+export function noBreakAfter(b: BootstrapPayload, employeeId: string, clockIn: Date | null): string | null {
+  const cutoff = b.outlet.severeLateAfter;
+  if (!cutoff || !clockIn || !((lateFor(b, employeeId, clockIn) ?? 0) > 0)) return null;
+  return clockIn.getTime() >= Date.parse(`${businessDate(clockIn)}T${cutoff}:00+07:00`) ? cutoff : null;
+}
+
 /** Lateness hari ini untuk satu kru: dari baris server bila jam masuknya sama, selain itu hitung lokal. */
 function lateFor(b: BootstrapPayload, employeeId: string, clockIn: Date): number | null {
   const row = b.today.find((t) => t.employeeId === employeeId && t.clockIn && Date.parse(t.clockIn) === clockIn.getTime());

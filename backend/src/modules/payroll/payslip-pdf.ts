@@ -193,7 +193,7 @@ function slipPage(doc: Doc, s: SlipData) {
       `Hari tanpa gaji: ${[r.unpaidLeaveDays && `${r.unpaidLeaveDays} izin/sakit tidak dibayar`, r.absentDays && `${r.absentDays} mangkir`, r.offExcessDays && `${r.offExcessDays} off melebihi jatah`].filter(Boolean).join(', ') || '-'}`,
       unpaidDays ? n('unpaidDeduction') : 0,
     ],
-    [`Terlambat masuk (${r.lateMinutes} menit)`, n('latePenalty')],
+    [`Terlambat masuk (${b?.late?.length ?? 0} hari)`, n('latePenalty')],
     [`Terlambat istirahat (${r.breakLateCharged} dari ${r.breakLateMinutes} menit dipotong)`, n('breakLatePenalty')],
     [
       `Denda off${b ? ` (${[b.weekendOffDays && `${b.weekendOffDays} akhir pekan`, b.holidayOffDays && `${b.holidayOffDays} libur nasional`, b.offExcessDays && `${b.offExcessDays} melebihi jatah`].filter(Boolean).join(', ')})` : ''}`,
@@ -255,7 +255,7 @@ function slipPage(doc: Doc, s: SlipData) {
   for (const l of late) {
     row(doc, `${shortDate.format(ymdDate(l.date))}${l.clockIn ? ` · masuk ${l.clockIn}` : ''}`, `${l.minutes} menit`, { indent: 8 });
   }
-  if (late.length) row(doc, 'Total terlambat', `${r.lateMinutes} menit${n('latePenalty') ? ` · -${rp(n('latePenalty'))}` : ''}`, { bold: true });
+  if (late.length) row(doc, 'Total terlambat', `${late.length} hari, ${r.lateMinutes} menit${n('latePenalty') ? ` · -${rp(n('latePenalty'))}` : ''}`, { bold: true });
 
   // Terlambat kembali dari istirahat
   heading(doc, 'Rincian terlambat istirahat');
@@ -279,7 +279,7 @@ function slipPage(doc: Doc, s: SlipData) {
 export function deductionGuideItems(rules: PayrollRules): [string, string][] {
   return [
     ['Hari tanpa gaji (SOP-HR-006)', 'Gaji pokok ÷ 30 per hari untuk izin, mangkir, sakit rawat jalan, sakit rawat inap hari ke-4 dst, dan off melebihi jatah.'],
-    ['Terlambat masuk', `${rp(rules.latePenaltyPerMinute)} per menit terlambat dari jam mulai shift. Supervisor dan Asisten Supervisor tidak dipotong.`],
+    ['Terlambat masuk', `${rp(rules.latePenaltyPerMinute)} per hari terlambat dari jam mulai shift, berapa pun menitnya. Telat lewat batas jam cabang (awal 12:00) juga tidak dapat istirahat dan diberi teguran. Supervisor dan Asisten Supervisor tidak dipotong.`],
     [
       'Terlambat kembali dari istirahat',
       `Toleransi ${rules.breakLateDailyTolerance} menit per hari dan ${rules.breakLateMonthlyTolerance} menit per periode; kelebihannya ${rp(rules.breakLatePenaltyPerMinute)} per menit. Istirahat paling lambat dimulai 10 menit setelah sesi (lewat itu dimulai otomatis); belum menekan selesai = dianggap masih istirahat.`,
