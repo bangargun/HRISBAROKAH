@@ -79,11 +79,17 @@ export const PAY_SECTIONS: { id: string; title: string; fields: { key: Key; labe
     ],
   },
   {
-    id: 'telat',
-    title: 'Denda terlambat',
+    id: 'telatMasuk',
+    title: 'Terlambat masuk kerja',
     fields: [
-      { key: 'latePenaltyPerMinute', label: 'Potongan terlambat masuk per menit', unit: 'rp', hint: 'Supervisor dan Asisten Supervisor tidak dipotong. Isi 0 bila hanya dicatat' },
-      { key: 'breakLatePenaltyPerMinute', label: 'Potongan terlambat istirahat per menit', unit: 'rp', hint: 'Untuk menit di atas toleransi' },
+      { key: 'latePenaltyPerMinute', label: 'Potongan per menit', unit: 'rp', hint: 'Dihitung dari jam mulai shift, tanpa toleransi. Supervisor dan Asisten Supervisor tidak dipotong. Isi 0 bila hanya dicatat' },
+    ],
+  },
+  {
+    id: 'telatIstirahat',
+    title: 'Terlambat kembali dari istirahat',
+    fields: [
+      { key: 'breakLatePenaltyPerMinute', label: 'Potongan per menit', unit: 'rp', hint: 'Hanya untuk menit di atas toleransi' },
       { key: 'breakLateDailyTolerance', label: 'Toleransi terlambat istirahat per hari', unit: 'menit' },
       { key: 'breakLateMonthlyTolerance', label: 'Toleransi terlambat istirahat per periode', unit: 'menit', hint: 'Jumlah menit yang ditoleransi dalam satu periode gaji' },
     ],
