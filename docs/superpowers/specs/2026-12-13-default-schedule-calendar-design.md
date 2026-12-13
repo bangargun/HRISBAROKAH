@@ -8,11 +8,11 @@ Sebelumnya jadwal kosong, jadi tidak ada yang tercatat telat atau alpa. Aturan i
 ## Keputusan pemilik
 - Berlaku untuk cabang resto saja. Cabang kantor tidak ikut.
 - Off hanya lewat pengajuan yang disetujui. Kepala cabang tidak bisa memberi off langsung dari jadwal (`PUT /schedules` dengan `working:false` ditolak untuk kru resto). Penugasan ke cabang lain tetap bisa.
-- Mulai berlaku hari ini, tidak mundur. Hari yang sudah lewat tidak diubah.
+- Mulai berlaku besok, tidak mundur. Hari ini dan hari yang sudah lewat tidak diubah, agar kru yang sudah libur hari ini tidak mendadak alpa.
 
 ## Yang dibangun
 - `ScheduleFillService`:
-  - Mengisi baris `ShiftSchedule` untuk kru aktif cabang resto, dari hari ini sampai akhir periode gaji cabang (`payrollCutoffDay`).
+  - Mengisi baris `ShiftSchedule` untuk kru aktif cabang resto, dari besok sampai akhir periode gaji cabang (`payrollCutoffDay`).
   - Melewati tanggal sebelum tanggal masuk kerja, setelah hari terakhir kerja (keluar yang tidak dibatalkan), dan tanggal yang punya pengajuan disetujui (cuti, izin, sakit, off).
   - Berjalan saat server mulai lalu tiap jam (`createMany skipDuplicates`, aman diulang).
   - `POST /schedules/fill` (HR/Super Admin) menjalankannya sekarang untuk satu cabang.

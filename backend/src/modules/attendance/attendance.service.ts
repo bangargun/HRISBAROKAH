@@ -274,7 +274,10 @@ export class AttendanceService {
         where: { employeeId: { in: ids }, date: { gte: first, lte: last }, clockInTime: { not: null } },
         include: { breaks: true, outlet: { select: { name: true, breakLimitMins: true } } },
       }),
-      this.prisma.shiftSchedule.findMany({ where: { employeeId: { in: ids }, date: { gte: first, lte: last } }, select: { employeeId: true, date: true } }),
+      this.prisma.shiftSchedule.findMany({
+        where: { employeeId: { in: ids }, date: { gte: first, lte: last } },
+        select: { employeeId: true, date: true, outletId: true, outlet: { select: { name: true } } },
+      }),
       this.prisma.employeeRequest.findMany({
         where: {
           employeeId: { in: ids },
@@ -312,9 +315,11 @@ export class AttendanceService {
         });
         const byDate = new Map(mine.map((a) => [ymd(a.date), a]));
         const fixOf = new Map(corrections.filter((c) => c.employeeId === e.id).map((c) => [ymd(c.date), c]));
+        // Ditugaskan ke cabang lain hari itu (nama cabang)
+        const awayOf = new Map(schedules.filter((s) => s.employeeId === e.id && s.outletId && s.outletId !== outletId).map((s) => [ymd(s.date), s.outlet?.name ?? 'cabang lain']));
         return {
           ...e,
-          days: Object.fromEntries(days.map((d) => [d, { kind: kinds[d], attendance: byDate.get(d) ?? null, correction: fixOf.get(d) ?? null }])),
+          days: Object.fromEntries(days.map((d) => [d, { kind: kinds[d], attendance: byDate.get(d) ?? null, correction: fixOf.get(d) ?? null, awayOutlet: awayOf.get(d) ?? null }])),
         };
       }),
     };

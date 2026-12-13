@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { OutletKind } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, assertOutletAccess, scopedOutletId, type OutletFilter } from '../../common/utils/outlet-scope.util';
 import { daysBetween, parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
@@ -65,7 +66,7 @@ export class SchedulesService {
 
     const employeeIds = Array.from(new Set(dto.entries.map((e) => e.employeeId)));
     const [employees, existing] = await Promise.all([
-      this.prisma.employeeProfile.findMany({ where: { id: { in: employeeIds } }, select: { id: true, fullName: true, outletId: true } }),
+      this.prisma.employeeProfile.findMany({ where: { id: { in: employeeIds } }, select: { id: true, fullName: true, outletId: true, outlet: { select: { kind: true } } } }),
       this.prisma.shiftSchedule.findMany({
         where: { OR: dto.entries.map((e) => ({ employeeId: e.employeeId, date: toDateOnly(e.date) })) },
         include: { _count: { select: { attendances: true } } },
@@ -86,6 +87,10 @@ export class SchedulesService {
         if (!activeOutlets.has(e.outletId)) throw new BadRequestException('Cabang tujuan tidak ditemukan atau nonaktif');
         // Store Manager hanya boleh menugaskan ke cabangnya sendiri
         assertOutletAccess(actor, e.outletId, 'Anda hanya bisa menugaskan kru ke outlet Anda');
+      }
+      // Kru resto dianggap masuk setiap hari; libur hanya lewat pengajuan off/cuti yang disetujui
+      if (!e.working && employee.outlet.kind === OutletKind.RESTO) {
+        throw new BadRequestException(`Off untuk ${employee.fullName} hanya lewat pengajuan yang disetujui`);
       }
       const current = existingByKey.get(`${e.employeeId}|${e.date}`);
       if (current && current._count.attendances > 0 && !e.working) {
