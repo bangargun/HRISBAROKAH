@@ -50,6 +50,7 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
     _load();
   }
 
+  static final _rupiah = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
   static String _time(String? iso) => iso == null ? '--:--' : DateFormat('HH:mm').format(DateTime.parse(iso).toLocal());
 
   @override
@@ -158,9 +159,19 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
     final breaks = ((r['breaks'] as List?) ?? const []).cast<Map<String, dynamic>>();
     final outside = breaks.where((b) => b['outsideRoster'] == true).length;
     final over = breaks.where((b) => b['isOverLimit'] == true).length;
+    // Rincian istirahat hari itu dengan denda (rumus gaji); null di server lama
+    final day = r['breakDay'] as Map<String, dynamic>?;
+    final dayBreaks = ((day?['breaks'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final penalty = (day?['penalty'] as num?) ?? 0;
+    final breakLate = (day?['lateMinutes'] as num?) ?? 0;
     final notes = [
+      for (final b in dayBreaks) 'Istirahat ${b['start']}–${b['end'] ?? 'sedang'} (${b['minutes']} menit)',
+      if (breakLate > 0)
+        penalty > 0
+            ? 'Telat istirahat $breakLate menit · denda ${_rupiah.format(penalty)}'
+            : 'Telat istirahat $breakLate menit · masuk toleransi',
       if (outside > 0) 'istirahat di luar giliran',
-      if (over > 0) 'istirahat lewat batas',
+      if (day == null && over > 0) 'istirahat lewat batas',
     ];
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
@@ -169,7 +180,7 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
       child: ListTile(
         title: Text(DateFormat('EEEE, d MMM', 'id_ID').format(date), style: const TextStyle(fontWeight: FontWeight.w600)),
         subtitle: Text(
-          'Masuk ${_time(r['clockInTime'])} · Pulang ${_time(r['clockOutTime'])}${notes.isEmpty ? '' : '\n${notes.join(' · ')}'}',
+          'Masuk ${_time(r['clockInTime'])} · Pulang ${_time(r['clockOutTime'])}${notes.isEmpty ? '' : '\n${notes.join('\n')}'}',
         ),
         trailing: Text(
           lateMin > 0 ? 'Terlambat\n$lateMin menit' : _statusLabel[status] ?? status,

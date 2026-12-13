@@ -3,7 +3,7 @@ import { Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { liveAnnouncementWhere } from '../inbox/inbox.where';
 import { FaceRecognitionService } from '../face/face-recognition.service';
-import { businessDateString, monthDateRange, toDateOnly, addDays } from '../../common/utils/business-date.util';
+import { BUSINESS_TIMEZONE, businessDateString, monthDateRange, toDateOnly, addDays } from '../../common/utils/business-date.util';
 import { OutletHours, holidaysBetween } from '../../common/utils/work-hours.util';
 import { OPEN_ATTENDANCE_MAX_MS, isOpen } from './kiosk.rules';
 import { LEAVE_TYPES } from '../requests/requests.service';
@@ -15,6 +15,8 @@ const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRo
 const GUEST_WINDOW_DAYS = 3; // tamu terjadwal: hari ini .. hari ini + 3
 const HOLIDAY_WINDOW_DAYS = 7;
 
+const hhmm = (d: Date) =>
+  new Intl.DateTimeFormat('en-GB', { timeZone: BUSINESS_TIMEZONE, hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const diffMinutes = (a: Date, b: Date) => Math.max(0, Math.round((b.getTime() - a.getTime()) / 60_000));
 // 5 desimal cukup untuk kemiripan kosinus dan memangkas ukuran paket ~3x
@@ -71,6 +73,8 @@ export interface BootstrapPayload {
       clockOut: string | null;
       lateMinutes: number;
       breakMinutes: number;
+      // Jam mulai-selesai tiap istirahat (HH:mm WIB); end null = belum selesai
+      breaks: { start: string; end: string | null }[];
       // 0 selama belum absen pulang
       workMinutes: number;
     }[];
@@ -272,6 +276,9 @@ export class BootstrapService {
         clockOut: r.clockOutTime?.toISOString() ?? null,
         lateMinutes: r.lateMinutes,
         breakMinutes,
+        breaks: [...r.breaks]
+          .sort((a, b) => a.startBreak.getTime() - b.startBreak.getTime())
+          .map((b) => ({ start: hhmm(b.startBreak), end: b.endBreak ? hhmm(b.endBreak) : null })),
         workMinutes,
       });
     }

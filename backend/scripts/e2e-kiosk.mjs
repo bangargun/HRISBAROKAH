@@ -345,6 +345,9 @@ checks.push(['recap: breakMinutes dan workMinutes untuk hari yang sudah pulang',
   const day = p.recap.find((x) => x.employeeId === a.id).days.find((x) => x.date === today);
   assert.equal(day.breakMinutes, 40);
   assert.equal(day.workMinutes, 240 - 40);
+  assert.equal(day.breaks.length, 2);
+  assert.ok(day.breaks.every((b) => /^\d{2}:\d{2}$/.test(b.start) && /^\d{2}:\d{2}$/.test(b.end)), JSON.stringify(day.breaks));
+  assert.ok(day.breaks[0].start < day.breaks[1].start, 'urut dari istirahat pertama');
 }]);
 
 checks.push(['jadwal: outletId disimpan, dikembalikan findRange, validasi outlet & peran', async (ctx) => {

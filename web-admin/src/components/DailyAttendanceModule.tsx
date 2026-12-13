@@ -24,7 +24,11 @@ interface AttendanceRow {
   scheduleId: string | null;
   outlet: { name: string; geofenceRadius: number; breakLimitMins: number };
   breaks: { startBreak: string; endBreak: string | null; isOverLimit: boolean }[];
+  // Istirahat hari itu dengan denda (rumus gaji); null bila tidak istirahat
+  breakDay: { breaks: { start: string; end: string | null; minutes: number }[]; lateMinutes: number; charged: number; penalty: number } | null;
 }
+
+const rupiah = (n: number) => `Rp ${Math.round(n).toLocaleString('id-ID')}`;
 
 interface ScheduleRow {
   employeeId: string;
@@ -51,9 +55,6 @@ interface Row {
   attendance: AttendanceRow | undefined;
   leave: AdminRequest | undefined;
   status: Status;
-  breakMins: number;
-  breakOpen: boolean;
-  breakOver: boolean;
   awayOutletName?: string;
 }
 
@@ -75,8 +76,6 @@ function localYmd(d = new Date()) {
 }
 const timeFmt = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit' });
 const hhmm = (iso: string | null) => (iso ? timeFmt.format(new Date(iso)) : '');
-const minutesBetween = (from: string, to: string | null) =>
-  Math.max(0, Math.round(((to ? new Date(to) : new Date()).getTime() - new Date(from).getTime()) / 60_000));
 
 const sourceLabel = (a: AttendanceRow) => (a.source === 'TABLET' ? 'Tablet' : 'HP');
 
@@ -183,18 +182,12 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
                 ? 'ABSENT'
                 : 'NOT_YET'
               : 'OFF';
-        const breaks = attendance?.breaks ?? [];
-        const breakMins = breaks.reduce((n, b) => n + minutesBetween(b.startBreak, b.endBreak), 0);
-        const limit = attendance?.outlet.breakLimitMins ?? 60;
         return {
           employee,
           schedule,
           attendance,
           leave,
           status,
-          breakMins,
-          breakOpen: breaks.some((b) => !b.endBreak),
-          breakOver: breaks.some((b) => b.isOverLimit) || breakMins > limit,
           awayOutletName: away ? outletNameOf.get(schedule!.outletId!) : undefined,
         };
       })
@@ -215,7 +208,7 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
 
   function exportCsv() {
     if (!rows) return;
-    const header = ['Tanggal', 'Nama', 'NIK', 'Cabang', 'Jadwal', 'Masuk', 'Pulang', 'Terlambat (mnt)', 'Istirahat (mnt)', 'Status', 'Sumber', 'Penanda'];
+    const header = ['Tanggal', 'Nama', 'NIK', 'Cabang', 'Jadwal', 'Masuk', 'Pulang', 'Terlambat (mnt)', 'Mulai istirahat', 'Selesai istirahat', 'Durasi istirahat (mnt)', 'Denda istirahat', 'Status', 'Sumber', 'Penanda'];
     const lines = rows.map((r) => [
       date,
       r.employee.fullName,
@@ -225,7 +218,10 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
       hhmm(r.attendance?.clockInTime ?? null),
       hhmm(r.attendance?.clockOutTime ?? null),
       r.attendance?.lateMinutes ?? '',
-      r.attendance ? r.breakMins : '',
+      r.attendance?.breakDay?.breaks.map((b) => b.start).join(' / ') ?? '',
+      r.attendance?.breakDay?.breaks.map((b) => b.end ?? 'sedang').join(' / ') ?? '',
+      r.attendance?.breakDay ? r.attendance.breakDay.breaks.reduce((n, b) => n + b.minutes, 0) : '',
+      r.attendance?.breakDay?.penalty ?? '',
       statusLabel(r),
       r.attendance ? sourceLabel(r.attendance) : '',
       r.attendance ? flagsOf(r.attendance.flags, r.attendance.isGuest).map(flagLabel).join('; ') : '',
@@ -332,7 +328,10 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
                   <th scope="col" className="px-4 py-3">Jadwal</th>
                   <th scope="col" className="px-4 py-3">Masuk</th>
                   <th scope="col" className="px-4 py-3">Pulang</th>
-                  <th scope="col" className="px-4 py-3">Istirahat</th>
+                  <th scope="col" className="px-4 py-3">Mulai istirahat</th>
+                  <th scope="col" className="px-4 py-3">Selesai</th>
+                  <th scope="col" className="px-4 py-3">Durasi</th>
+                  <th scope="col" className="px-4 py-3">Denda istirahat</th>
                   <th scope="col" className="px-4 py-3">Sumber</th>
                   <th scope="col" className="px-4 py-3">Status</th>
                 </tr>
@@ -366,18 +365,36 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
                           </p>
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3">
-                        {a && a.breaks.length > 0 ? (
-                          <>
-                            <p className={r.breakOver ? 'font-medium text-rose-700' : 'text-slate-800'}>
-                              {r.breakMins} mnt{r.breakOpen ? ' (sedang)' : ''}
-                            </p>
+                      {a?.breakDay ? (
+                        <>
+                          <td className="whitespace-nowrap px-4 py-3 font-mono text-slate-800">
+                            {a.breakDay.breaks.map((b, i) => <p key={i}>{b.start}</p>)}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 font-mono text-slate-800">
+                            {a.breakDay.breaks.map((b, i) => <p key={i}>{b.end ?? <span className="font-sans text-amber-700">sedang</span>}</p>)}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3">
+                            {a.breakDay.breaks.map((b, i) => (
+                              <p key={i} className={b.minutes > a.outlet.breakLimitMins ? 'font-medium text-rose-700' : 'text-slate-800'}>{b.minutes} mnt</p>
+                            ))}
                             <p className="text-xs text-slate-500">batas {a.outlet.breakLimitMins} mnt</p>
-                          </>
-                        ) : (
-                          <span className="text-slate-400">–</span>
-                        )}
-                      </td>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3">
+                            {a.breakDay.penalty > 0 ? (
+                              <>
+                                <p className="font-medium text-rose-700">{rupiah(a.breakDay.penalty)}</p>
+                                <p className="text-xs text-slate-500">{a.breakDay.charged} dari {a.breakDay.lateMinutes} mnt telat</p>
+                              </>
+                            ) : a.breakDay.lateMinutes > 0 ? (
+                              <p className="text-xs text-slate-500">{a.breakDay.lateMinutes} mnt telat, masuk toleransi</p>
+                            ) : (
+                              <span className="text-slate-400">–</span>
+                            )}
+                          </td>
+                        </>
+                      ) : (
+                        <td colSpan={4} className="px-4 py-3 text-slate-400">–</td>
+                      )}
                       <td className="whitespace-nowrap px-4 py-3 text-slate-800">
                         {a ? sourceLabel(a) : <span className="text-slate-400">–</span>}
                       </td>

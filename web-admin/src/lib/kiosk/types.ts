@@ -51,6 +51,8 @@ export interface BootstrapRecapDay {
   clockOut: string | null;
   lateMinutes: number;
   breakMinutes: number;
+  // Jam mulai-selesai tiap istirahat (HH:mm); paket lama tanpa field ini
+  breaks?: { start: string; end: string | null }[];
   // 0 selama belum absen pulang
   workMinutes: number;
 }

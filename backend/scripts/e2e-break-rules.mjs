@@ -118,6 +118,13 @@ checks.push(['rekap istirahat: terlambat, toleransi, HR mengubah; potongan masuk
   let list = (await http('POST', '/payroll/generate', { token: admin, body: { outletId: outlet.id, year: cur.periodYear, month: cur.periodMonth } })).body;
   const rowOf = (p) => list.rows.find((r) => r.employeeId === p.id);
   assert.deepEqual([rowOf(a).breakLateMinutes, rowOf(a).breakLateCharged, Number(rowOf(a).breakLatePenalty)], [12, 7, 7000]);
+  // Rincian istirahat per hari (Presensi Harian web dan riwayat HP) sama dengan gaji
+  const expectDay = [12, 7, 7000, { start: '12:00', end: '13:12', minutes: 72 }];
+  const dayOf = (bd) => [bd.lateMinutes, bd.charged, bd.penalty, bd.breaks[0]];
+  const daily = (await http('GET', `/attendance/admin/daily-report?date=${day}&outletId=${outlet.id}`, { token: admin })).body;
+  assert.deepEqual(dayOf(daily.find((r) => r.employeeId === a.id).breakDay), expectDay);
+  const hist = (await http('GET', `/attendance/history?year=${day.slice(0, 4)}&month=${Number(day.slice(5, 7))}`, { token: a.token })).body;
+  assert.deepEqual(dayOf(hist.find((r) => r.date.slice(0, 10) === day).breakDay), expectDay);
   assert.deepEqual([Number(rowOf(a).latePenalty), Number(rowOf(spv).latePenalty), rowOf(spv).lateMinutes], [20000, 0, 20], 'Asisten SPV bebas potongan terlambat masuk');
 
   // HR mengubah: kembali 09:03 (telat 3, ditoleransi) -> gaji mengikuti setelah hitung ulang

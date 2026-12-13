@@ -17,6 +17,14 @@ function atTime(date: string, time: string, after?: Date) {
   return after && t.getTime() <= after.getTime() ? new Date(t.getTime() + 86_400_000) : t;
 }
 
+/** Istirahat seorang kru pada satu tanggal, dengan denda hari itu (rumus gaji). */
+export interface DayBreak {
+  breaks: { start: string; end: string | null; minutes: number }[];
+  lateMinutes: number;
+  charged: number;
+  penalty: number;
+}
+
 /**
  * Rekap istirahat per cabang dan periode gaji: setiap istirahat dengan menit terlambat kembali,
  * toleransi harian/periode dan menit yang dipotong (rumus sama dengan gaji). HR bisa mengubah atau
@@ -125,6 +133,37 @@ export class BreakRecapService {
       rows,
       summary,
     };
+  }
+
+  /**
+   * Istirahat dan denda per kru per tanggal (YYYY-MM-DD, inklusif) di satu cabang, key `employeeId|tanggal`.
+   * Memakai recapFor tiap periode gaji yang beririsan, agar toleransi per periode sama dengan gaji.
+   */
+  async dayFines(outletId: string, from: string, to: string): Promise<Map<string, DayBreak>> {
+    const outlet = await this.prisma.outlet.findUnique({ where: { id: outletId }, select: { payrollCutoffDay: true } });
+    const out = new Map<string, DayBreak>();
+    if (!outlet) return out;
+    let [y, m] = from.split('-').map(Number);
+    for (;;) {
+      const period = payrollPeriod(y, m, outlet.payrollCutoffDay);
+      if (period.start > to) break;
+      if (period.end >= from) {
+        const recap = await this.recapFor(outletId, y, m);
+        for (const r of recap.rows) {
+          if (r.date < from || r.date > to) continue;
+          const key = `${r.employeeId}|${r.date}`;
+          const day = out.get(key) ?? { breaks: [], lateMinutes: 0, charged: 0, penalty: 0 };
+          day.breaks.push({ start: r.start, end: r.end, minutes: r.minutes });
+          day.lateMinutes += r.lateMinutes;
+          day.charged += r.charged;
+          day.penalty = Math.round(day.charged * recap.rules.penaltyPerMinute);
+          out.set(key, day);
+        }
+      }
+      [y, m] = m === 12 ? [y + 1, 1] : [y, m + 1];
+    }
+    for (const d of out.values()) d.breaks.sort((a, b) => a.start.localeCompare(b.start));
+    return out;
   }
 
   /** Kru cabang yang punya absen pada tanggal itu (untuk menambah istirahat yang lupa ditekan). */

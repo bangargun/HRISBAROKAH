@@ -148,6 +148,7 @@ export interface RecapRow {
   clockOut: Date | null;
   lateMinutes: number | null;
   breakMinutes: number | null;
+  breaks: { start: string; end: string | null }[];
   workMinutes: number | null;
   onBreak: boolean;
 }
@@ -158,6 +159,7 @@ const fromServer = (d: BootstrapRecapDay): RecapRow => ({
   clockOut: d.clockOut ? new Date(d.clockOut) : null,
   lateMinutes: d.lateMinutes,
   breakMinutes: d.breakMinutes,
+  breaks: d.breaks ?? [],
   workMinutes: d.clockOut ? d.workMinutes : null,
   onBreak: false,
 });
@@ -184,6 +186,7 @@ export function recapFor(b: BootstrapPayload, queued: StatusEvent[], person: Per
       clockOut: day.clockOut,
       lateMinutes: lateFor(b, person.employeeId, day.clockIn),
       breakMinutes: sameAsServer && !day.openBreakStart ? serverToday!.breakMinutes : null,
+      breaks: sameAsServer ? (serverToday!.breaks ?? []) : [],
       workMinutes: sameAsServer && day.clockOut ? serverToday!.workMinutes : null,
       onBreak: day.status === 'ON_BREAK',
     });

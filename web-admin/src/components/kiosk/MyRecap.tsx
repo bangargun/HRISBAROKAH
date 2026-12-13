@@ -130,7 +130,8 @@ export default function MyRecap({
                 <th scope="col" className="px-3 py-2 font-medium">Pulang</th>
                 <th scope="col" className="px-3 py-2 font-medium">Terlambat</th>
                 <th scope="col" className="px-3 py-2 font-medium">Istirahat</th>
-                <th scope="col" className="px-3 py-2 font-medium">Telat istirahat</th>
+                <th scope="col" className="px-3 py-2 font-medium">Durasi</th>
+                <th scope="col" className="px-3 py-2 font-medium">Telat & denda istirahat</th>
                 <th scope="col" className="px-3 py-2 font-medium">Kerja</th>
               </tr>
             </thead>
@@ -141,9 +142,14 @@ export default function MyRecap({
                   <td className="px-3 py-2">{time(r.clockIn)}</td>
                   <td className="px-3 py-2">{r.onBreak ? 'istirahat' : time(r.clockOut)}</td>
                   <td className={`px-3 py-2 ${r.lateMinutes ? 'text-brand-300' : ''}`}>{r.lateMinutes ? `${r.lateMinutes} m` : '–'}</td>
+                  <td className="whitespace-nowrap px-3 py-2">
+                    {r.breaks.length ? r.breaks.map((b, i) => <p key={i}>{b.start}–{b.end ?? 'sedang'}</p>) : '–'}
+                  </td>
                   <td className="px-3 py-2">{minutes(r.breakMinutes)}</td>
                   <td className={`px-3 py-2 ${breakLateBy.get(r.date)?.charged ? 'text-rose-300' : ''}`}>
-                    {breakLateBy.get(r.date) ? `${breakLateBy.get(r.date)!.minutes} m${breakLateBy.get(r.date)!.charged ? `, ${breakLateBy.get(r.date)!.charged} dipotong` : ''}` : '–'}
+                    {breakLateBy.get(r.date)
+                      ? `${breakLateBy.get(r.date)!.minutes} m${breakLateBy.get(r.date)!.charged && fines ? `, denda ${rp(breakLateBy.get(r.date)!.charged * fines.rules.breakLatePenaltyPerMinute)}` : ', ditoleransi'}`
+                      : '–'}
                   </td>
                   <td className="px-3 py-2">{minutes(r.workMinutes)}</td>
                 </tr>

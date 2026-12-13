@@ -1,3 +1,4 @@
+import { BreakRecapService, type DayBreak } from '../breaks/break-recap.service';
 import { BadRequestException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BreakRosterService } from '../breaks/break-roster.service';
@@ -25,7 +26,15 @@ export class AttendanceService {
     private prisma: PrismaService,
     private roster: BreakRosterService,
     private faceEnrollment: FaceEnrollmentService,
+    private breakRecap: BreakRecapService,
   ) {}
+
+  /** Tempelkan rincian istirahat per hari (breakDay) ke absen, memakai aturan cabang absen masing-masing. */
+  private async withBreakDay<T extends { outletId: string; employeeId: string; date: Date }>(rows: T[], from: string, to: string) {
+    const maps = new Map<string, Map<string, DayBreak>>();
+    for (const outletId of new Set(rows.map((r) => r.outletId))) maps.set(outletId, await this.breakRecap.dayFines(outletId, from, to));
+    return rows.map((r) => ({ ...r, breakDay: maps.get(r.outletId)!.get(`${r.employeeId}|${r.date.toISOString().slice(0, 10)}`) ?? null }));
+  }
 
   // ---------- Absen HP staf Kantor ----------
 
@@ -230,7 +239,7 @@ export class AttendanceService {
 
     const { first: startDate, last: endDate } = monthDateRange(targetYear, targetMonth);
 
-    return this.prisma.attendance.findMany({
+    const rows = await this.prisma.attendance.findMany({
       where: {
         employeeId: profile.id,
         date: { gte: startDate, lte: endDate },
@@ -238,6 +247,7 @@ export class AttendanceService {
       include: { breaks: true, outlet: true },
       orderBy: { date: 'desc' },
     });
+    return this.withBreakDay(rows, startDate.toISOString().slice(0, 10), endDate.toISOString().slice(0, 10));
   }
 
   async getAdminDailyReport(outletId?: OutletFilter, dateStr?: string) {
@@ -264,7 +274,7 @@ export class AttendanceService {
     // Jam kerja yang berlaku hari itu, untuk menampilkan "mulai jam ..." dan batas istirahat
     const ymd = targetDate.toISOString().slice(0, 10);
     const dayType = dayTypeFor(ymd, await holidaysBetween(this.prisma, ymd, ymd));
-    return rows.map((r) => {
+    return (await this.withBreakDay(rows, ymd, ymd)).map((r) => {
       const hours = workWindow(r.outlet, dayType);
       return {
         ...r,
