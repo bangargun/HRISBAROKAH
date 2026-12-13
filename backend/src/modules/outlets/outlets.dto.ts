@@ -89,6 +89,11 @@ class OutletFieldsDto {
   @IsOptional()
   breakRosterEnabled?: boolean;
 
+  // Kru resto boleh absen juga lewat HP
+  @IsBoolean()
+  @IsOptional()
+  phoneAttendance?: boolean;
+
   @IsInt()
   @Min(1, { message: 'Tanggal tutup buku 1-31' })
   @Max(31, { message: 'Tanggal tutup buku 1-31' })

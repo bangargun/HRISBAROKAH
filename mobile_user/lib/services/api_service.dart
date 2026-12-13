@@ -81,6 +81,14 @@ class ApiService {
         clockIn ? 'Gagal absen masuk' : 'Gagal absen pulang',
       )) as Map<String, dynamic>;
 
+  // Absen kru resto lewat HP (cabang menyalakan absen HP): type CLOCK_IN / BREAK_START / BREAK_END / CLOCK_OUT
+  static Future<Map<String, dynamic>> phoneAttendance({
+    required String type,
+    required String photoBase64,
+  }) async =>
+      (await _postBody('/attendance/phone', {'type': type, 'photoBase64': photoBase64}, 'Gagal mengirim absen'))
+          as Map<String, dynamic>;
+
   // Requests: Ajukan Kasbon
   static Future<Map<String, dynamic>> submitKasbon({
     required double amount,

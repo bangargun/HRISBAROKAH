@@ -129,6 +129,8 @@ model Outlet {
   attendanceMode     AttendanceMode @default(MOBILE)
   // Resto (aturan kru, absen tablet) atau Kantor (absen HP, jam per orang, gaji manual)
   kind               OutletKind     @default(RESTO)
+  // Kru resto boleh absen juga lewat HP (selfie); mati = hanya tablet
+  phoneAttendance    Boolean        @default(false)
 
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -247,10 +249,10 @@ model EmployeeProfile {
   emergencyPhone    String?
 
   // Foto profil (path relatif terhadap storage/ privat), dari selfie formulir
-  photoPath String?
+  photoPath        String?
   // HR menghapus foto yang tidak sesuai dan meminta kru mengirim foto baru dari aplikasi
-  photoRequestedAt   DateTime?
-  photoRequestNote   String?
+  photoRequestedAt DateTime?
+  photoRequestNote String?
 
   outletId      String
   outlet        Outlet  @relation(fields: [outletId], references: [id])
@@ -1147,8 +1149,9 @@ model AttendanceDevicePairing {
 // Kejadian absen dari tablet (id dibuat tablet, jadi aman dikirim ulang)
 model AttendanceEvent {
   id                String                @id
-  deviceId          String
-  device            AttendanceDevice      @relation(fields: [deviceId], references: [id])
+  // Kosong = absen dari HP kru
+  deviceId          String?
+  device            AttendanceDevice?     @relation(fields: [deviceId], references: [id])
   employeeId        String
   employee          EmployeeProfile       @relation(fields: [employeeId], references: [id])
   outletId          String

@@ -188,6 +188,67 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Future<void> _phoneClock(String type, String title, String done) async {
+    setState(() => _officeBusy = true);
+    try {
+      final photo = await FaceCameraScreen.capture(context, title: title);
+      if (photo == null) return;
+      await ApiService.phoneAttendance(type: type, photoBase64: photo);
+      _snack(done);
+      await _loadTodayAttendance();
+    } catch (e) {
+      _snack(e.toString().replaceAll('Exception: ', ''), error: true);
+    } finally {
+      if (mounted) setState(() => _officeBusy = false);
+    }
+  }
+
+  /// Kru resto di cabang yang membuka absen HP: tombol yang sama dengan tablet.
+  Widget _crewPhoneActions() {
+    final att = _attendanceData?['attendance'] as Map<String, dynamic>?;
+    final open = att?['clockInTime'] != null && att?['clockOutTime'] == null;
+    final onBreak = _attendanceData?['isOnBreak'] == true;
+    final style = ElevatedButton.styleFrom(
+      foregroundColor: Colors.white,
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    );
+    Widget btn(IconData icon, String label, Color color, VoidCallback? onTap) => Expanded(
+          child: ElevatedButton.icon(
+            icon: Icon(icon),
+            label: Text(label),
+            style: style.copyWith(backgroundColor: WidgetStatePropertyAll(color)),
+            onPressed: _officeBusy ? null : onTap,
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(children: [
+          btn(Icons.login, 'Masuk', Colors.teal,
+              att?['clockInTime'] == null ? () => _phoneClock('CLOCK_IN', 'Selfie absen masuk', 'Absen masuk tercatat') : null),
+          const SizedBox(width: 12),
+          btn(Icons.logout, 'Pulang', Colors.deepOrange,
+              open ? () => _phoneClock('CLOCK_OUT', 'Selfie absen pulang', 'Absen pulang tercatat. Terima kasih!') : null),
+        ]),
+        const SizedBox(height: 8),
+        Row(children: [
+          btn(Icons.free_breakfast_outlined, 'Istirahat', Colors.indigo,
+              open && !onBreak ? () => _phoneClock('BREAK_START', 'Selfie mulai istirahat', 'Istirahat dimulai') : null),
+          const SizedBox(width: 12),
+          btn(Icons.work_outline, 'Selesai istirahat', Colors.blueGrey,
+              open && onBreak ? () => _phoneClock('BREAK_END', 'Selfie selesai istirahat', 'Istirahat selesai') : null),
+        ]),
+        const SizedBox(height: 6),
+        Text(
+          _officeBusy ? 'Memproses…' : 'Absen lewat HP dengan selfie, atau lewat tablet cabang.',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 12, color: Colors.black54),
+        ),
+      ],
+    );
+  }
+
   Widget _tabletNotice(String outletName) {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -348,6 +409,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
                           if (_attendanceData?['office']?['isOffice'] == true)
                             _officeActions(_attendanceData!['office'] as Map<String, dynamic>)
+                          else if (_attendanceData?['phoneAttendance'] == true)
+                            _crewPhoneActions()
                           else
                             _tabletNotice(outletName),
                           const SizedBox(height: 12),

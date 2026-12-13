@@ -193,6 +193,8 @@ export class AttendanceService {
       outlet: profile.outlet,
       office,
       workingOutletName: workingOutlet.name,
+      // Cabang bertugas hari ini membuka absen HP untuk kru resto
+      phoneAttendance: workingOutlet.kind === OutletKind.RESTO && workingOutlet.phoneAttendance,
       date: today,
       attendance: attendance || null,
       isOnBreak: !!activeBreak,

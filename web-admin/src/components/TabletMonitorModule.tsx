@@ -30,7 +30,7 @@ interface MonitorData {
     receivedAt: string;
     status: string;
     photoPath: string | null;
-    device: { name: string };
+    device: { name: string } | null;
     employee: { fullName: string };
   }[];
   board: BootstrapPayload;
@@ -169,7 +169,7 @@ export default function TabletMonitorModule() {
                       <div className="min-w-0 flex-1">
                         <div className="truncate font-medium text-slate-900">{e.employee.fullName}</div>
                         <div className="text-xs text-slate-500">
-                          {TYPE_LABEL[e.type] ?? e.type} · {METHOD_LABEL[e.method] ?? e.method} · {e.device.name}
+                          {TYPE_LABEL[e.type] ?? e.type} · {METHOD_LABEL[e.method] ?? e.method} · {e.device?.name ?? 'HP kru'}
                         </div>
                       </div>
                       <div className="text-right">

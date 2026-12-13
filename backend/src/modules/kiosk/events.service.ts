@@ -1,8 +1,9 @@
-import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, GoneException, HttpException, HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { BreakRosterService } from '../breaks/break-roster.service';
-import { AttendanceEventStatus, AttendanceSource, KioskEventType, KioskMethod, Prisma } from '@prisma/client';
+import { AttendanceEventStatus, AttendanceSource, KioskEventType, KioskMethod, OutletKind, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { rm } from 'fs/promises';
+import { randomUUID } from 'crypto';
 import { join } from 'path';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -215,7 +216,7 @@ export class EventsService {
     const photoPath = await saveAttendancePhoto(photo);
     try {
       return await this.prisma.$transaction(
-        (tx) => this.applyInTx(tx, device, e, effective, isGuest, flags, base, photoPath, serverScore, clockIn),
+        (tx) => this.applyInTx(tx, device, e, effective, isGuest, flags, base, photoPath, serverScore, clockIn, false),
         { maxWait: 10_000, timeout: 20_000 },
       );
     } catch (err) {
@@ -236,10 +237,65 @@ export class EventsService {
     return { date, punctuality: await this.attendance.punctuality(employeeId, outlet, date, effective) };
   }
 
+  /**
+   * Absen kru resto dari HP sendiri (cabang menyalakan absen HP): cukup selfie berisi wajah,
+   * lalu diterapkan dengan aturan yang sama dengan tablet. Urutan tidak sah langsung ditolak.
+   */
+  async phone(userId: string, type: KioskEventType, photoBase64: string): Promise<EventResult> {
+    const profile = await this.prisma.employeeProfile.findUnique({
+      where: { userId },
+      select: { id: true, outletId: true, user: { select: { isActive: true } } },
+    });
+    if (!profile) throw new NotFoundException('Profil karyawan tidak ditemukan');
+    const outlet = await this.attendance.workingOutletToday(profile.id);
+    if (!profile.user.isActive || outlet.kind !== OutletKind.RESTO || !outlet.phoneAttendance) {
+      throw new GoneException('Absen hanya lewat tablet cabang');
+    }
+    const photo = decodePhoto(photoBase64, 'Foto absen');
+    const noFace = await this.faceEnrollment.faceProblem(photo.buffer);
+    if (noFace) throw new BadRequestException(`Absen ditolak: ${noFace}`);
+
+    const now = new Date();
+    const e = { id: randomUUID(), employeeId: profile.id, type };
+    const isGuest = profile.outletId !== outlet.id;
+    const flags = new Set<string>(isGuest ? [FLAG_GUEST] : []);
+    const base = {
+      id: e.id,
+      deviceId: null,
+      employeeId: profile.id,
+      outletId: outlet.id,
+      type,
+      method: KioskMethod.FACE_SERVER,
+      deviceTime: now,
+      offsetAtEventMs: 0,
+      effectiveTime: now,
+      localScore: null,
+      receivedAt: now,
+    };
+    const clockIn = type === KioskEventType.CLOCK_IN ? await this.clockInContext(profile.id, outlet.id, now) : null;
+    const photoPath = await saveAttendancePhoto(photo);
+    const device = { deviceId: null, outletId: outlet.id };
+    let result: EventResult;
+    try {
+      result = await this.prisma.$transaction(
+        (tx) => this.applyInTx(tx, device, e, now, isGuest, flags, base, photoPath, null, clockIn, true),
+        { maxWait: 10_000, timeout: 20_000 },
+      );
+    } catch (err) {
+      await rm(join(UPLOADS_ROOT, photoPath.replace(/^\/uploads\//, '')), { force: true }).catch(() => undefined);
+      throw err;
+    }
+    if (result.status === AttendanceEventStatus.NEEDS_REVIEW) {
+      this.notifications.fire(() => this.notifications.reviewNeeded(outlet.id));
+    }
+    return result;
+  }
+
   private async applyInTx(
     tx: Tx,
-    device: DeviceContext,
-    e: KioskEventDto,
+    // deviceId null = HP kru
+    device: { deviceId: string | null; outletId: string },
+    e: Pick<KioskEventDto, 'id' | 'employeeId' | 'type'>,
     effective: Date,
     isGuest: boolean,
     flags: Set<string>,
@@ -247,6 +303,8 @@ export class EventsService {
     photoPath: string,
     serverScore: number | null,
     clockIn: ClockInContext | null,
+    // HP: kru masih di layar, urutan tidak sah dijawab sebagai galat (tidak disimpan)
+    rejectInvalid: boolean,
   ): Promise<EventResult> {
     // Event seorang kru diterapkan bergiliran (dua tablet / dua kiriman serentak)
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${e.employeeId}))`;
@@ -302,6 +360,7 @@ export class EventsService {
 
     const transition = checkTransition(state, e.type, effective);
     if ('reason' in transition) {
+      if (rejectInvalid) throw new BadRequestException(transition.reason);
       // Urutan tidak sah: disimpan agar terlihat, tidak diterapkan
       await tx.attendanceEvent.create({
         data: {
@@ -335,7 +394,7 @@ export class EventsService {
         clockInPhotoUrl: photoPath,
         clockInFaceScore: serverScore,
         ...punctuality,
-        source: AttendanceSource.TABLET,
+        source: device.deviceId ? AttendanceSource.TABLET : AttendanceSource.MOBILE,
         deviceId: device.deviceId,
         isGuest,
       };

@@ -103,6 +103,36 @@ checks.push(['staf kantor: foto tanpa wajah ditolak, absen tanpa lokasi dan tanp
   assert.equal((await http('POST', '/attendance/break/start', { token: staff.token })).status, 410);
 }]);
 
+checks.push(['absen HP kru resto: tertutup sampai cabang menyalakannya, lalu masuk-istirahat-pulang lewat aturan tablet', async ({ admin }) => {
+  const resto = await createOutlet(admin, `HP${Date.now().toString(36).toUpperCase()}`);
+  const crew = await person(admin, resto.id);
+  const phone = (type, photoBase64 = FACE_A) => http('POST', '/attendance/phone', { token: crew.token, body: { type, photoBase64 } });
+
+  assert.equal((await phone('CLOCK_IN')).status, 410, 'mati = hanya tablet');
+  assert.equal((await http('GET', '/attendance/today', { token: crew.token })).body.phoneAttendance, false);
+
+  const on = await http('PUT', `/outlets/${resto.id}`, { token: admin, body: { phoneAttendance: true } });
+  assert.equal(on.status, 200, JSON.stringify(on.body));
+  assert.equal((await http('GET', '/attendance/today', { token: crew.token })).body.phoneAttendance, true);
+
+  const early = await phone('BREAK_START');
+  assert.equal(early.status, 400, JSON.stringify(early.body));
+  assert.match(early.body.message, /Belum absen masuk/);
+  assert.equal((await phone('CLOCK_IN', BLANK)).status, 400, 'foto tanpa wajah ditolak');
+  assert.equal(sql(`select count(*) from "AttendanceEvent" where "employeeId"='${crew.id}'`), '0', 'yang ditolak tidak disimpan');
+
+  for (const type of ['CLOCK_IN', 'BREAK_START', 'BREAK_END', 'CLOCK_OUT']) {
+    const r = await phone(type);
+    assert.equal(r.status, 201, `${type}: ${JSON.stringify(r.body)}`);
+    assert.equal(r.body.status, 'APPLIED', type);
+  }
+  assert.equal((await phone('CLOCK_OUT')).status, 400, 'tidak bisa pulang dua kali');
+
+  const row = sql(`select a.source||'|'||(a."clockOutTime" is not null)||'|'||(select count(*) from "AttendanceBreak" b where b."attendanceId"=a.id and b."endBreak" is not null) from "Attendance" a where a."employeeId"='${crew.id}'`);
+  assert.equal(row, 'MOBILE|true|1');
+  assert.equal(sql(`select count(*) from "AttendanceEvent" where "employeeId"='${crew.id}' and "deviceId" is null and applied`), '4');
+}]);
+
 checks.push(['pengajuan staf kantor: Off ditolak, tanpa kepala cabang langsung ke HR', async ({ admin }) => {
   const office = await officeOutlet(admin);
   const staff = await person(admin, office.id);

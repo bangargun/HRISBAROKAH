@@ -41,6 +41,7 @@ interface Outlet {
   breakWindowStart: string | null;
   breakWindowEnd: string | null;
   breakRosterEnabled: boolean;
+  phoneAttendance: boolean;
   kind: 'RESTO' | 'KANTOR';
   payrollCutoffDay: number;
   paydayDay: number;
@@ -53,7 +54,7 @@ type OutletForm = { id?: string } & Record<
   | 'code' | 'name' | 'kind' | 'brand' | 'city' | 'address' | 'managerId'
   | 'weekdayWorkStart' | 'weekdayWorkEnd' | 'weekendWorkStart' | 'weekendWorkEnd' | 'holidayWorkStart' | 'holidayWorkEnd'
   | 'weekdayOpen' | 'weekdayClose' | 'weekendOpen' | 'weekendClose' | 'holidayOpen' | 'holidayClose'
-  | 'breakLimitMins' | 'breakWindowStart' | 'breakWindowEnd' | 'breakRosterEnabled' | 'latitude' | 'longitude' | 'geofenceRadius' | 'wifiBssid' | 'payrollCutoffDay' | 'paydayDay',
+  | 'breakLimitMins' | 'breakWindowStart' | 'breakWindowEnd' | 'breakRosterEnabled' | 'phoneAttendance' | 'latitude' | 'longitude' | 'geofenceRadius' | 'wifiBssid' | 'payrollCutoffDay' | 'paydayDay',
   string
 >;
 
@@ -88,7 +89,7 @@ const EMPTY_FORM: OutletForm = {
   weekdayOpen: '10:00', weekdayClose: '22:00',
   weekendOpen: '10:00', weekendClose: '23:00',
   holidayOpen: '10:00', holidayClose: '23:00',
-  breakLimitMins: '60', breakWindowStart: '', breakWindowEnd: '', breakRosterEnabled: 'false', latitude: '', longitude: '', geofenceRadius: '50', wifiBssid: '',
+  breakLimitMins: '60', breakWindowStart: '', breakWindowEnd: '', breakRosterEnabled: 'false', phoneAttendance: 'false', latitude: '', longitude: '', geofenceRadius: '50', wifiBssid: '',
   payrollCutoffDay: '31', paydayDay: '1',
 };
 
@@ -103,7 +104,7 @@ function toForm(o: Outlet): OutletForm {
     weekendOpen: s(o.weekendOpen), weekendClose: s(o.weekendClose),
     holidayOpen: s(o.holidayOpen), holidayClose: s(o.holidayClose),
     breakLimitMins: s(o.breakLimitMins), breakWindowStart: s(o.breakWindowStart), breakWindowEnd: s(o.breakWindowEnd),
-    breakRosterEnabled: String(o.breakRosterEnabled), latitude: s(o.latitude), longitude: s(o.longitude),
+    breakRosterEnabled: String(o.breakRosterEnabled), phoneAttendance: String(o.phoneAttendance), latitude: s(o.latitude), longitude: s(o.longitude),
     geofenceRadius: s(o.geofenceRadius), wifiBssid: s(o.wifiBssid),
     payrollCutoffDay: s(o.payrollCutoffDay), paydayDay: s(o.paydayDay),
   };
@@ -156,6 +157,7 @@ export default function OutletMasterModule() {
       breakWindowStart: f.breakWindowStart || null,
       breakWindowEnd: f.breakWindowEnd || null,
       breakRosterEnabled: f.breakRosterEnabled === 'true',
+      phoneAttendance: f.phoneAttendance === 'true',
       payrollCutoffDay: Number(f.payrollCutoffDay),
       paydayDay: Number(f.paydayDay),
     };
@@ -307,6 +309,7 @@ export default function OutletMasterModule() {
                         Istirahat {o.breakLimitMins} menit
                         {o.breakWindowStart && o.breakWindowEnd && <> · {o.breakWindowStart}–{o.breakWindowEnd}</>}
                         {o.breakRosterEnabled && <> · giliran otomatis</>}
+                        {o.phoneAttendance && <> · absen HP</>}
                       </p>
                       </>)}
                     </td>
@@ -639,7 +642,22 @@ function OutletFormDialog({
 
           <div className={section}>
             <p className={heading}>Tablet absen</p>
-            <p className="text-xs text-slate-500">Kru absen hanya lewat tablet cabang. Pasangkan tablet setelah cabang disimpan.</p>
+            <p className="text-xs text-slate-500">Pasangkan tablet setelah cabang disimpan.</p>
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                checked={data.phoneAttendance === 'true'}
+                onChange={(e) => setData({ ...data, phoneAttendance: String(e.target.checked) })}
+                className="mt-1"
+              />
+              <span>
+                <span className="font-medium text-slate-700">Kru boleh absen juga lewat HP</span>
+                <span className="block text-xs text-slate-500">
+                  Masuk, istirahat dan pulang bisa dari aplikasi HP kru dengan selfie (lokasi tidak dicek). Hitungan telat dan istirahat sama
+                  dengan tablet. Bila mati, kru hanya bisa absen lewat tablet.
+                </span>
+              </span>
+            </label>
           </div>
 
           {isEdit && canManageDevices && initial.id && <OutletDevicesPanel outletId={initial.id} canManage />}

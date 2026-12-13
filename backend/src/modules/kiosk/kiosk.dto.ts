@@ -233,3 +233,14 @@ export class KioskClientErrorDto {
   @MaxLength(300)
   userAgent?: string;
 }
+
+/** Absen kru resto dari HP sendiri: jenis absen dan selfie. */
+export class PhoneAttendanceDto {
+  @IsEnum(KioskEventType, { message: 'Jenis absen tidak dikenal' })
+  type: KioskEventType;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Foto selfie wajib disertakan' })
+  @MaxLength(MAX_KIOSK_PHOTO_BASE64_LENGTH, { message: 'Ukuran foto selfie terlalu besar' })
+  photoBase64: string;
+}
