@@ -4,10 +4,14 @@ import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateOutletDto, SavePositionTargetsDto, UpdateOutletDto } from './outlets.dto';
 import { assertBreakWindow } from '../breaks/break-roster.util';
+import { AttendanceService } from '../attendance/attendance.service';
 
 @Injectable()
 export class OutletsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private attendance: AttendanceService,
+  ) {}
 
   async findAll(actor: AuthUser, onlyActive = true) {
     const ownOutlet = scopedOutletId(actor);
@@ -119,11 +123,14 @@ export class OutletsService {
       throw new ForbiddenException('Hanya Super Admin atau HR yang bisa mengaktifkan atau menonaktifkan cabang');
     }
     if (dto.isActive === false) await this.assertNoActiveStaff(id);
-    return this.prisma.outlet.update({
+    const updated = await this.prisma.outlet.update({
       where: { id },
       data: dto,
       include: { manager: { select: { id: true, fullName: true } }, _count: { select: { employees: true } } },
     });
+    const hoursChanged = (['weekdayWorkStart', 'weekendWorkStart', 'holidayWorkStart'] as const).some((k) => current[k] !== updated[k]);
+    if (hoursChanged) await this.attendance.recomputeLatenessToday(id);
+    return updated;
   }
 
   /** Cabang Kantor tidak memakai giliran istirahat. */

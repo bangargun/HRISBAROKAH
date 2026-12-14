@@ -149,6 +149,16 @@ export class KioskRequestDto {
   pin?: string;
 }
 
+/** Periksa PIN absen langsung (tablet online) sebelum absen diantrekan. */
+export class KioskPinCheckDto {
+  @IsUUID('4', { message: 'Karyawan tidak valid' })
+  employeeId: string;
+
+  @IsString()
+  @Matches(/^\d{4,8}$/, { message: 'PIN 4-8 angka' })
+  pin: string;
+}
+
 /** Daftar wajah sendiri di tablet: kru memilih namanya, memasukkan PIN absen, lalu 3 foto. */
 export class KioskFaceEnrollDto {
   @IsUUID('4', { message: 'Karyawan tidak valid' })

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { syncNow } from '@/lib/kiosk/sync';
+import { checkPinOnline } from '@/lib/kiosk/api';
 import { Delete } from 'lucide-react';
 import type { Person } from '@/lib/kiosk/today';
 import { btnPrimary, btnQuiet } from './ui';
@@ -26,11 +27,34 @@ export default function PinPad({
   onCancel: () => void;
 }) {
   const [pin, setPin] = useState('');
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // PIN salah ditolak di sini, bukan tampak "tercatat" lalu hilang diam-diam saat sinkron
+  const submit = async () => {
+    setChecking(true);
+    setError(null);
+    try {
+      const problem = await checkPinOnline(person.employeeId, pin);
+      if (problem) {
+        setError(problem);
+        setPin('');
+        return;
+      }
+    } catch {
+      return; // perangkat dicabut: halaman sudah dialihkan
+    } finally {
+      setChecking(false);
+    }
+    onSubmit(pin);
+  };
   // PIN yang baru dibuat HR belum ada di data tablet: minta data terbaru sekarang
   useEffect(() => {
     if (hasPin === false) syncNow();
   }, [hasPin]);
-  const press = (d: string) => setPin((p) => (p.length < PIN_LENGTH ? p + d : p));
+  const press = (d: string) => {
+    setError(null);
+    setPin((p) => (p.length < PIN_LENGTH ? p + d : p));
+  };
   const back = () => setPin((p) => p.slice(0, -1));
   const keyClass =
     'flex min-h-16 items-center justify-center rounded-lg border border-ink-700 bg-ink-800 text-3xl font-semibold text-white hover:bg-ink-700 active:bg-ink-900';
@@ -46,6 +70,12 @@ export default function PinPad({
         <p role="alert" className="text-center text-base text-amber-200">
           Menurut data tablet, kru ini belum punya PIN absen. Bila PIN baru saja dibuat, masukkan saja lalu tekan Lanjut; server
           yang memeriksa. Belum punya PIN? Minta HR membuatkan, atau atur di aplikasi kru menu Akun.
+        </p>
+      )}
+
+      {error && (
+        <p role="alert" className="text-center text-base font-semibold text-red-300">
+          {error}
         </p>
       )}
 
@@ -74,11 +104,11 @@ export default function PinPad({
         <button
           type="button"
           // Data PIN di tablet bisa tertinggal sampai sinkron berikutnya: jangan dikunci, server yang memeriksa
-          disabled={pin.length !== PIN_LENGTH}
-          onClick={() => onSubmit(pin)}
+          disabled={pin.length !== PIN_LENGTH || checking}
+          onClick={() => void submit()}
           className={`${btnPrimary} min-h-16 sm:min-h-16`}
         >
-          Lanjut
+          {checking ? 'Memeriksa…' : 'Lanjut'}
         </button>
       </div>
 

@@ -21,6 +21,12 @@ import {
 // Toleransi terlambat dalam menit (menit terlambat tetap dicatat apa adanya)
 const LATE_GRACE_MINUTES = Math.max(0, Number(process.env.LATE_GRACE_MINUTES ?? 0) || 0);
 
+/** Menit terlambat dari jam mulai kerja `startTime` pada tanggal bisnis `ymd` sampai `at`. */
+function lateness(ymd: string, startTime: string, at: Date) {
+  const lateMinutes = Math.max(0, Math.floor((at.getTime() - businessDateTime(ymd, startTime).getTime()) / 60_000));
+  return { lateMinutes, status: lateMinutes > LATE_GRACE_MINUTES ? AttendanceStatus.LATE : AttendanceStatus.PRESENT };
+}
+
 /** Jumlah orang per status pada satu hari (hadir termasuk yang telat). */
 export interface DayCounts {
   present: number;
@@ -132,14 +138,33 @@ export class AttendanceService {
       return { scheduleId: null, lateMinutes: 0, status: AttendanceStatus.PRESENT };
     }
     const ymd = date.toISOString().slice(0, 10);
-    const { start: startTime } = workWindow(outlet, dayTypeFor(ymd, await holidaysBetween(this.prisma, ymd, ymd)));
-    const start = businessDateTime(ymd, startTime);
-    const lateMinutes = Math.max(0, Math.floor((at.getTime() - start.getTime()) / 60_000));
-    return {
-      scheduleId: schedule.id,
-      lateMinutes,
-      status: lateMinutes > LATE_GRACE_MINUTES ? AttendanceStatus.LATE : AttendanceStatus.PRESENT,
-    };
+    const { start } = workWindow(outlet, dayTypeFor(ymd, await holidaysBetween(this.prisma, ymd, ymd)));
+    return { scheduleId: schedule.id, ...lateness(ymd, start, at) };
+  }
+
+  /**
+   * Jam kerja cabang diubah: absen masuk hari ini di cabang itu dihitung ulang dengan jam baru.
+   * Hari sebelumnya tetap memakai jam yang berlaku saat itu.
+   */
+  async recomputeLatenessToday(outletId: string) {
+    const ymd = businessDateString(new Date());
+    const outlet = await this.prisma.outlet.findUniqueOrThrow({ where: { id: outletId } });
+    const { start } = workWindow(outlet, dayTypeFor(ymd, await holidaysBetween(this.prisma, ymd, ymd)));
+    const rows = await this.prisma.attendance.findMany({
+      where: {
+        outletId,
+        date: toDateOnly(ymd),
+        clockInTime: { not: null },
+        scheduleId: { not: null },
+        status: { in: [AttendanceStatus.PRESENT, AttendanceStatus.LATE] },
+      },
+      select: { id: true, clockInTime: true, lateMinutes: true, status: true },
+    });
+    for (const r of rows) {
+      const next = lateness(ymd, start, r.clockInTime!);
+      if (next.lateMinutes === r.lateMinutes && next.status === r.status) continue;
+      await this.prisma.attendance.update({ where: { id: r.id }, data: next });
+    }
   }
 
   /** Cabang tempat kru bertugas hari ini: jadwal hari itu bila menunjuk cabang, selain itu cabang asal. */

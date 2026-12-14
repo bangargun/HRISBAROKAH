@@ -619,6 +619,20 @@ checks.push(['events: masuk 18:00 hari D, pulang 01:30 D+1, dikirim 3 hari kemud
   assert.match(eventRow(batch[1].id), /^APPLIED\|true\|\|OFFLINE$/);
 }]);
 
+checks.push(['jam mulai kerja cabang diubah -> absen masuk hari ini dihitung ulang', async (ctx) => {
+  const { out, dev } = await tabletOutlet(ctx, 'E4b');
+  sql(`update "Outlet" set "weekdayWorkStart"='00:00',"weekendWorkStart"='00:00',"holidayWorkStart"='00:00' where id='${out.id}'`);
+  const crew = await enrolledCrew(ctx.admin, out.id);
+  sql(`insert into "ShiftSchedule"(id,"employeeId",date) values (gen_random_uuid(),'${crew.id}','${jakartaYmd(0)}')`);
+  const r = await postEvents(dev.token, [ev(crew.id, 'CLOCK_IN')]);
+  assert.equal(r.body.results[0].status, 'APPLIED', JSON.stringify(r.body));
+  const late = () => sql(`select "lateMinutes"||'|'||status from "Attendance" where "employeeId"='${crew.id}'`);
+  assert.match(late(), /^\d+\|(LATE|PRESENT)$/);
+  const u = await http('PUT', `/outlets/${out.id}`, { token: ctx.admin, body: { weekdayWorkStart: '23:59', weekendWorkStart: '23:59', holidayWorkStart: '23:59' } });
+  assert.equal(u.status, 200, JSON.stringify(u.body));
+  assert.equal(late(), '0|PRESENT');
+}]);
+
 checks.push(['events: CLOCK_IN kedua di hari sama -> NEEDS_REVIEW tidak diterapkan, "Sudah absen masuk"', async (ctx) => {
   const { out, dev } = await tabletOutlet(ctx, 'E5');
   const crew = await enrolledCrew(ctx.admin, out.id);
@@ -662,6 +676,21 @@ checks.push(['events: PIN benar tanpa wajah terdaftar -> APPLIED; PIN salah -> R
   const noPin = await createCrew(ctx.admin, out.id, 'EMPLOYEE', 'Tanpa PIN');
   const np = ev(noPin.id, 'CLOCK_IN', { method: 'PIN', pin: '000000' });
   assert.equal((await postEvents(dev.token, [np])).body.results[0].reason, 'PIN salah');
+}]);
+
+checks.push(['pin-check: PIN benar 200, salah 403, belum diatur 400', async (ctx) => {
+  const { out, dev } = await tabletOutlet(ctx, 'E7b');
+  const crew = await createCrew(ctx.admin, out.id, 'EMPLOYEE', 'Cek PIN');
+  const noPin = await createCrew(ctx.admin, out.id, 'EMPLOYEE', 'Cek Tanpa PIN');
+  const check = (employeeId, pin) => http('POST', '/kiosk/pin-check', { token: dev.token, body: { employeeId, pin } });
+  assert.equal((await check(crew.id, '123456')).status, 400, 'PIN belum diatur');
+  setPin(crew.id, '123456');
+  assert.equal((await check(crew.id, '123456')).status, 200, 'PIN baru langsung berlaku');
+  const wrong = await check(crew.id, '654321');
+  assert.equal(wrong.status, 403);
+  assert.equal(wrong.body.message, 'PIN salah');
+  assert.equal((await check(noPin.id, '123456')).status, 400);
+  assert.equal((await http('POST', '/kiosk/pin-check', { body: { employeeId: crew.id, pin: '123456' } })).status, 401);
 }]);
 
 checks.push(['events: offsetAtEventMs beda 5 menit dari offset sekarang -> CLOCK_CHANGED', async (ctx) => {

@@ -33,7 +33,7 @@ export class KioskApiError extends Error {
   }
 }
 
-async function errorMessage(res: Response, fallback: string): Promise<string> {
+export async function errorMessage(res: Response, fallback: string): Promise<string> {
   try {
     const body = await res.json();
     const msg = Array.isArray(body?.message) ? body.message[0] : body?.message;
@@ -85,4 +85,23 @@ export async function pairDevice(code: string): Promise<PairResponse> {
   }
   if (!res.ok) throw new KioskApiError(await errorMessage(res, 'Kode tidak berlaku'), res.status);
   return res.json();
+}
+
+/**
+ * Periksa PIN absen ke server saat itu juga. null = PIN benar, atau server tidak terjangkau
+ * (tablet offline: absen tetap diantrekan dan PIN diperiksa saat sinkron). Selain itu: pesan galat.
+ */
+export async function checkPinOnline(employeeId: string, pin: string): Promise<string | null> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8_000);
+  try {
+    const res = await kioskFetch('/kiosk/pin-check', { method: 'POST', body: JSON.stringify({ employeeId, pin }), signal: ctrl.signal });
+    if (res.ok || res.status >= 500) return null;
+    return await errorMessage(res, 'PIN tidak bisa diperiksa');
+  } catch (err) {
+    if (err instanceof KioskNetworkError) return null;
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }

@@ -3,7 +3,7 @@ import { OutletRecapService } from './outlet-recap.service';
 import { CurrentDevice, DeviceAuthGuard, DeviceContext } from './device-auth.guard';
 import { DevicesService } from './devices.service';
 import { BootstrapService } from './bootstrap.service';
-import { KioskClientErrorDto, IdentifyDto, KioskEventsDto, KioskBreakSwapDto, KioskFaceEnrollDto, KioskRecapDto, KioskRequestDto, PairDeviceDto } from './kiosk.dto';
+import { KioskClientErrorDto, IdentifyDto, KioskEventsDto, KioskBreakSwapDto, KioskFaceEnrollDto, KioskPinCheckDto, KioskRecapDto, KioskRequestDto, PairDeviceDto } from './kiosk.dto';
 import { KioskRequestsService } from './requests.service';
 import { EventsService } from './events.service';
 
@@ -90,6 +90,14 @@ export class KioskController {
   @Post('recap')
   recap(@CurrentDevice() device: DeviceContext, @Body() dto: KioskRecapDto) {
     return this.requestsService.recap(device, dto);
+  }
+
+  /** PIN absen diperiksa saat itu juga agar PIN salah tidak tampak "tercatat" lalu hilang saat sinkron. */
+  @UseGuards(DeviceAuthGuard)
+  @Post('pin-check')
+  @HttpCode(200)
+  pinCheck(@CurrentDevice() device: DeviceContext, @Body() dto: KioskPinCheckDto) {
+    return this.requestsService.pinCheck(device, dto);
   }
 
   /** Kru mendaftarkan wajahnya sendiri (PIN absen sebagai bukti; hanya bila belum punya wajah). */

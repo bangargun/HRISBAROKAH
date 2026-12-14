@@ -8,7 +8,7 @@ import { FaceEnrollmentService } from '../face/face-enrollment.service';
 import { RequestsService } from '../requests/requests.service';
 import { DeviceContext } from './device-auth.guard';
 import { EventsService } from './events.service';
-import { KioskBreakSwapDto, KioskFaceEnrollDto, KioskProofDto, KioskRecapDto, KioskRequestDto } from './kiosk.dto';
+import { KioskBreakSwapDto, KioskFaceEnrollDto, KioskPinCheckDto, KioskProofDto, KioskRecapDto, KioskRequestDto } from './kiosk.dto';
 import { BreakSwapService } from '../breaks/break-swap.service';
 import { PayrollService } from '../payroll/payroll.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -109,6 +109,22 @@ export class KioskRequestsService {
       await this.notifications.notify(managers, `🙂 ${employee.fullName} mendaftarkan wajahnya di tablet cabang. Bila bukan dia, hapus wajahnya lewat menu kelola wajah dan hubungi HR.`);
     });
     return { enrolled: true };
+  }
+
+  /** Kru tamu (cabang lain) juga boleh: absen PIN di tablet mana pun diperiksa dengan cara yang sama. */
+  async pinCheck(device: DeviceContext, dto: KioskPinCheckDto) {
+    const employee = await this.prisma.employeeProfile.findUnique({
+      where: { id: dto.employeeId },
+      select: { attendancePinHash: true, user: { select: { isActive: true } } },
+    });
+    if (!employee || !employee.user.isActive) throw new NotFoundException('Karyawan tidak ditemukan atau sudah nonaktif');
+    if (!employee.attendancePinHash) {
+      throw new BadRequestException('PIN absen belum diatur. Minta HR mengatur PIN, atau atur di aplikasi kru menu Akun.');
+    }
+    const pin = await this.events.checkPin(device.deviceId, employee.attendancePinHash, dto.pin);
+    if (pin === 'budget') throw new HttpException('Terlalu banyak PIN salah, coba lagi nanti', HttpStatus.TOO_MANY_REQUESTS);
+    if (pin === 'wrong') throw new ForbiddenException('PIN salah');
+    return { ok: true };
   }
 
   async create(device: DeviceContext, dto: KioskRequestDto) {
