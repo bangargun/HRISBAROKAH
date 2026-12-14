@@ -574,6 +574,17 @@ checks.push(['events: CLOCK_IN wajah cocok -> APPLIED, Attendance source TABLET 
   // Wajah tidak dicocokkan lagi: tanpa skor
   const evRow = sql(`select "attendanceId" is not null and "serverScore" is null and "photoPath" is not null from "AttendanceEvent" where id='${e.id}'`);
   assert.equal(evRow, 't');
+  // Laporan harian dan rekap bulanan admin membawa foto tiap aktivitas
+  const day = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+  const daily = await http('GET', `/attendance/admin/daily-report?date=${day}&outletId=${out.id}`, { token: ctx.admin });
+  assert.equal(daily.status, 200, JSON.stringify(daily.body).slice(0, 200));
+  const mine = daily.body.find((x) => x.employeeId === crew.id);
+  assert.deepEqual(mine.events.map((x) => x.type), ['CLOCK_IN']);
+  assert.match(mine.events[0].photoPath, /^\/uploads\/attendance\//);
+  assert.equal((await fetch(`${process.env.E2E_API.replace(/\/api\/v1\/?$/, '')}${mine.events[0].photoPath}`)).status, 200, 'foto bisa dibuka');
+  const month = await http('GET', `/attendance/admin/monthly?month=${day.slice(0, 7)}&outletId=${out.id}`, { token: ctx.admin });
+  assert.equal(month.status, 200);
+  assert.equal(month.body.employees.find((x) => x.id === crew.id).days[day].attendance.events[0].photoPath, mine.events[0].photoPath);
 }]);
 
 checks.push(['events: batch sama dikirim dua kali (dan serentak) -> hasil identik, satu Attendance, satu event', async (ctx) => {

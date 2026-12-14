@@ -3,11 +3,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, Loader2, RefreshCw } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import ActivityPhotos, { WithActivityPhotos } from '@/components/ActivityPhotos';
 import { AdminRequest, REQUEST_TYPE_LABEL, RequestType } from '@/lib/requests';
 import type { EmployeeRecord } from '@/components/EmployeeDialog';
 import { flagClass, flagLabel, flagsOf } from '@/lib/attendanceFlags';
 
-interface AttendanceRow {
+interface AttendanceRow extends WithActivityPhotos {
   employeeId: string;
   source?: 'MOBILE' | 'TABLET';
   isGuest?: boolean;
@@ -392,6 +393,7 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
                   <th scope="col" className="px-4 py-3">Selesai</th>
                   <th scope="col" className="px-4 py-3">Durasi</th>
                   <th scope="col" className="px-4 py-3">Denda istirahat</th>
+                  <th scope="col" className="px-4 py-3">Foto</th>
                   <th scope="col" className="px-4 py-3">Sumber</th>
                   <th scope="col" className="px-4 py-3">Status</th>
                 </tr>
@@ -457,6 +459,9 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
                       ) : (
                         <td colSpan={4} className="px-4 py-3 text-slate-400">–</td>
                       )}
+                      <td className="min-w-[8rem] px-4 py-3">
+                        {a ? <ActivityPhotos row={a} name={r.employee.fullName} /> : <span className="text-slate-400">–</span>}
+                      </td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-800">
                         {a ? sourceLabel(a) : <span className="text-slate-400">–</span>}
                       </td>

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, LayoutDashboard, Loader2, RefreshCw } from 'lucide-react';
+import { Download, LayoutDashboard, Loader2, RefreshCw, Share2, X } from 'lucide-react';
 import { kioskFetch } from '@/lib/kiosk/api';
 import { panel } from './ui';
 import { downloadBlob, renderRecapPng } from '@/lib/kiosk/recapImage';
@@ -115,6 +115,23 @@ export default function OutletRecap({
   const [loading, setLoading] = useState(false);
   const idle = useRef<ReturnType<typeof setTimeout>>();
   const [saving, setSaving] = useState<string | null>(null);
+  // Gambar rekap yang sudah dibuat, ditampilkan di layar: tablet mode layar penuh tidak menampilkan unduhan
+  const [image, setImage] = useState<{ url: string; file: File } | null>(null);
+  const closeImage = () => {
+    if (image) URL.revokeObjectURL(image.url);
+    setImage(null);
+  };
+  const canShare = !!image && typeof navigator !== 'undefined' && !!navigator.canShare?.({ files: [image.file] });
+
+  async function shareImage() {
+    if (!image) return;
+    try {
+      await navigator.share({ files: [image.file], title: image.file.name });
+    } catch (e) {
+      // Batal dari menu bagikan bukan kesalahan
+      if ((e as Error).name !== 'AbortError') setSaving('Gagal membagikan. Tekan Simpan gambar, atau tekan lama gambarnya.');
+    }
+  }
 
   // Gambar rekap hari ini (jam masuk, telat, sesi istirahat) untuk dikirim ke grup WhatsApp
   async function downloadToday() {
@@ -130,12 +147,13 @@ export default function OutletRecap({
         sessions,
       });
       const slug = data.outlet.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-      downloadBlob(blob, `rekap-${slug}-${data.today}.png`);
-      setSaving('Gambar tersimpan di folder Unduhan');
+      const file = new File([blob], `rekap-${slug}-${data.today}.png`, { type: 'image/png' });
+      setImage({ url: URL.createObjectURL(blob), file });
+      setSaving(null);
     } catch (e) {
       setSaving((e as Error).message || 'Gagal membuat gambar');
+      setTimeout(() => setSaving(null), 4000);
     }
-    setTimeout(() => setSaving(null), 4000);
   }
 
   const load = useCallback(async () => {
@@ -181,6 +199,38 @@ export default function OutletRecap({
         </nav>
       </header>
 
+      {image && (
+        <div role="dialog" aria-modal="true" aria-label="Gambar rekap hari ini" className="fixed inset-0 z-50 flex flex-col gap-3 bg-ink/95 p-4">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {canShare && (
+              <button type="button" onClick={() => void shareImage()} className="flex min-h-12 items-center gap-2 rounded-lg bg-brand-400 px-4 text-base font-semibold text-ink">
+                <Share2 className="h-5 w-5" aria-hidden /> Bagikan (WhatsApp)
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                downloadBlob(image.file, image.file.name);
+                setSaving('Gambar disimpan ke folder Unduhan (Download)');
+                setTimeout(() => setSaving(null), 4000);
+              }}
+              className="flex min-h-12 items-center gap-2 rounded-lg border border-ink-700 bg-ink-800 px-4 text-base font-semibold text-slate-100"
+            >
+              <Download className="h-5 w-5" aria-hidden /> Simpan gambar
+            </button>
+            <button type="button" onClick={closeImage} className="flex min-h-12 min-w-12 items-center justify-center rounded-lg border border-ink-700 bg-ink-800 text-slate-100" aria-label="Tutup gambar">
+              <X className="h-5 w-5" aria-hidden />
+            </button>
+          </div>
+          {saving && <p role="status" className="rounded-lg bg-ink-800 px-4 py-2 text-base text-slate-200">{saving}</p>}
+          <div className="min-h-0 flex-1 overflow-auto rounded-lg bg-white">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={image.url} alt="Rekap absen hari ini" className="mx-auto w-full max-w-3xl" />
+          </div>
+          <p className="text-center text-sm text-slate-400">Bila tombol tidak berfungsi di tablet ini, tekan lama gambarnya lalu pilih Simpan atau Bagikan gambar.</p>
+        </div>
+      )}
+
       <main className="flex flex-1 flex-col gap-4 px-4 py-5 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div role="tablist" aria-label="Rekapan" className="flex gap-1 rounded-lg border border-ink-700 bg-ink-800 p-1">
@@ -196,7 +246,7 @@ export default function OutletRecap({
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {tab !== 'leave' && (
               <div role="group" aria-label="Rentang" className="flex gap-1 rounded-lg border border-ink-700 bg-ink-800 p-1">
                 <button type="button" aria-pressed={range === 'today'} onClick={() => setRange('today')} className={seg(range === 'today')}>

@@ -3,7 +3,7 @@ import { BadRequestException, GoneException, Injectable, NotFoundException } fro
 import { PrismaService } from '../../prisma/prisma.service';
 import { BreakRosterService } from '../breaks/break-roster.service';
 import type { OutletFilter } from '../../common/utils/outlet-scope.util';
-import { AttendanceSource, AttendanceStatus, FaceCheckKind, OutletKind, RequestStatus, RequestType } from '@prisma/client';
+import { AttendanceSource, AttendanceStatus, FaceCheckKind, OutletKind, Prisma, RequestStatus, RequestType } from '@prisma/client';
 import { classifyDays, withManualDays } from '../payroll/payroll.calculator';
 import { manualDaysFor } from '../../common/utils/manual-attendance.util';
 import { FaceEnrollmentService } from '../face/face-enrollment.service';
@@ -36,6 +36,13 @@ export interface DayCounts {
   leave: number;
   off: number;
 }
+
+// Foto tiap aktivitas (masuk, mulai/selesai istirahat, pulang) dari tablet dan HP kru, untuk cek kecurangan
+const ACTIVITY_PHOTOS = {
+  where: { photoPath: { not: null } },
+  select: { type: true, effectiveTime: true, photoPath: true, status: true },
+  orderBy: { effectiveTime: 'asc' },
+} satisfies Prisma.Attendance$eventsArgs;
 
 @Injectable()
 export class AttendanceService {
@@ -368,7 +375,7 @@ export class AttendanceService {
     const [attendance, schedules, leaves, corrections] = await Promise.all([
       this.prisma.attendance.findMany({
         where: { employeeId: { in: ids }, date: { gte: first, lte: last }, clockInTime: { not: null } },
-        include: { breaks: true, outlet: { select: { name: true, breakLimitMins: true } } },
+        include: { breaks: true, outlet: { select: { name: true, breakLimitMins: true } }, events: ACTIVITY_PHOTOS },
       }),
       this.prisma.shiftSchedule.findMany({
         where: { employeeId: { in: ids }, date: { gte: first, lte: last } },
@@ -448,6 +455,7 @@ export class AttendanceService {
         },
         outlet: true,
         breaks: true,
+        events: ACTIVITY_PHOTOS,
       },
       orderBy: { clockInTime: 'asc' },
     });

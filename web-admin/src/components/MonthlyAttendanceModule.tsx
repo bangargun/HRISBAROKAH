@@ -3,13 +3,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2, RefreshCw } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import ActivityPhotos, { WithActivityPhotos } from '@/components/ActivityPhotos';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
 import { flagClass, flagLabel, flagsOf } from '@/lib/attendanceFlags';
 
 type Kind = 'HADIR' | 'TELAT' | 'MANGKIR' | 'OFF' | 'BELUM' | 'CUTI_TAHUNAN' | 'CUTI_KHUSUS' | 'IZIN' | 'SAKIT';
 
-interface DayAttendance {
+interface DayAttendance extends WithActivityPhotos {
   clockInTime: string | null;
   clockOutTime: string | null;
   lateMinutes: number;
@@ -329,6 +330,12 @@ function DayDialog({
                     {' '}· telat {a.breakDay.lateMinutes} mnt, {a.breakDay.penalty > 0 ? `denda ${rupiah(a.breakDay.penalty)}` : 'masuk toleransi'}
                   </span>
                 )}
+              </dd>
+            </div>
+            <div className="col-span-2 sm:col-span-4">
+              <dt className="mb-1 text-xs text-slate-500">Foto tiap aktivitas</dt>
+              <dd>
+                <ActivityPhotos row={a} name={emp.fullName} size="lg" />
               </dd>
             </div>
             {flagsOf(a.flags, a.isGuest).length > 0 && (
