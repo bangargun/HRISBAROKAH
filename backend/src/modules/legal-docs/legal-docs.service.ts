@@ -153,8 +153,16 @@ export class LegalDocsService {
     });
   }
 
+  /** SK yang dibuat dari Mutasi mengikuti mutasinya: diterapkan otomatis, dibatalkan lewat Mutasi. */
+  private async assertNotFromTransfer(id: string) {
+    if (await this.prisma.employeeTransfer.findUnique({ where: { legalDocId: id }, select: { id: true } })) {
+      throw new BadRequestException('Surat ini dibuat dari Mutasi: diterapkan otomatis pada tanggal berlaku, dan dibatalkan lewat Mutasi di Data Karyawan');
+    }
+  }
+
   async cancel(actor: AuthUser, id: string, dto: CancelLegalDocDto) {
     const doc = await this.getOrThrow(id);
+    await this.assertNotFromTransfer(id);
     if (doc.appliedAt) throw new BadRequestException('Surat yang sudah diterapkan ke data karyawan tidak bisa dibatalkan; terbitkan surat baru');
     const { count } = await this.prisma.legalDocument.updateMany({
       where: { id, status: LegalDocStatus.ISSUED, appliedAt: null },
@@ -170,6 +178,7 @@ export class LegalDocsService {
     if (!APPLICABLE.includes(doc.docType)) throw new BadRequestException('Jenis surat ini tidak mengubah data karyawan');
     if (doc.status !== LegalDocStatus.ISSUED) throw new BadRequestException('Surat yang dibatalkan tidak bisa diterapkan');
     if (doc.appliedAt) throw new BadRequestException('Surat ini sudah diterapkan');
+    await this.assertNotFromTransfer(id);
     const effective = doc.effectiveDate.toISOString().slice(0, 10);
     if (effective > businessDateString()) throw new BadRequestException(`Surat ini baru bisa diterapkan mulai ${effective}`);
     if (!doc.employeeId) throw new BadRequestException('Karyawan pada surat ini sudah tidak ada');

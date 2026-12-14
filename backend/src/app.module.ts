@@ -23,6 +23,7 @@ import { KioskModule } from './modules/kiosk/kiosk.module';
 import { AccessModule } from './modules/access/access.module';
 import { CoachingModule } from './modules/coaching/coaching.module';
 import { LegalDocsModule } from './modules/legal-docs/legal-docs.module';
+import { TransfersModule } from './modules/transfers/transfers.module';
 import { TrainingModule } from './modules/training/training.module';
 import { HealthModule } from './modules/health/health.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
@@ -58,6 +59,7 @@ import { StripSecretsInterceptor } from './common/interceptors/strip-secrets.int
     AccessModule,
     CoachingModule,
     LegalDocsModule,
+    TransfersModule,
     TrainingModule,
     HealthModule,
     NotificationsModule,

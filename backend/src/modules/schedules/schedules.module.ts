@@ -6,5 +6,6 @@ import { ScheduleFillService } from './schedule-fill.service';
 @Module({
   controllers: [SchedulesController],
   providers: [SchedulesService, ScheduleFillService],
+  exports: [ScheduleFillService],
 })
 export class SchedulesModule {}

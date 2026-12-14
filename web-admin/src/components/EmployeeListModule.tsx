@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Award, FileSpreadsheet, FileText, Loader2, Pencil, Printer, Search, Upload, X } from 'lucide-react';
+import { ArrowRightLeft, Award, FileSpreadsheet, FileText, Loader2, Pencil, Printer, Search, Upload, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
 import EmployeeDialog, { EmployeeRecord } from '@/components/EmployeeDialog';
 import ImportEmployeesDialog from '@/components/ImportEmployeesDialog';
 import EmployeeDocumentsDialog from '@/components/EmployeeDocumentsDialog';
+import EmployeeTransferDialog from '@/components/EmployeeTransferDialog';
 import { ROLE_LABEL } from '@/lib/navigation';
 import { downloadWorkbook, newWorkbook, styleHeader } from '@/lib/excel';
 
@@ -163,6 +164,7 @@ export default function EmployeeListModule({
   const [actionError, setActionError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [docsFor, setDocsFor] = useState<EmployeeRecord | null>(null);
+  const [transferFor, setTransferFor] = useState<EmployeeRecord | null>(null);
   const [exporting, setExporting] = useState(false);
 
   const load = useCallback(() => {
@@ -413,6 +415,11 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
                               <Pencil className="h-4 w-4" aria-hidden /> Ubah
                             </button>
                           )}
+                          {editable && view === 'active' && (
+                            <button type="button" onClick={() => setTransferFor(emp)} className={btn}>
+                              <ArrowRightLeft className="h-4 w-4" aria-hidden /> Mutasi
+                            </button>
+                          )}
                           {editable && (
                             <button type="button" onClick={() => setDocsFor(emp)} className={btn}>
                               <FileText className="h-4 w-4" aria-hidden /> Dokumen
@@ -446,6 +453,19 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
           onClose={() => setImporting(false)}
           onImported={(count) => {
             showToast(`${count} karyawan berhasil diimpor.`);
+            load();
+            onChanged();
+          }}
+        />
+      )}
+
+      {transferFor && (
+        <EmployeeTransferDialog
+          employee={transferFor}
+          onClose={() => setTransferFor(null)}
+          onDone={(msg) => {
+            setTransferFor(null);
+            showToast(msg);
             load();
             onChanged();
           }}

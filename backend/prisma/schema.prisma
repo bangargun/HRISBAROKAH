@@ -156,6 +156,8 @@ model Outlet {
   payrollSetting       OutletPayrollSetting?
   breakRosters         BreakRoster[]
   positionTargets      OutletPositionTarget[]
+  transfersOut         EmployeeTransfer[]        @relation("TransferFrom")
+  transfersIn          EmployeeTransfer[]        @relation("TransferTo")
 }
 
 // Jumlah karyawan ideal per jabatan di satu cabang (untuk dashboard)
@@ -188,6 +190,8 @@ model Position {
   legalDocumentsTarget LegalDocument[]
   registrations        EmployeeRegistration[]
   outletTargets        OutletPositionTarget[]
+  transfersFrom        EmployeeTransfer[]     @relation("TransferFromPosition")
+  transfersTo          EmployeeTransfer[]     @relation("TransferToPosition")
 }
 
 // -------------------------------------------------------------
@@ -239,6 +243,7 @@ model User {
   inboxReads              InboxRead[]
   telegramLink            TelegramLink?
   telegramLinkCodes       TelegramLinkCode[]
+  transfersCreated        EmployeeTransfer[]        @relation("TransferCreatedBy")
 }
 
 model EmployeeProfile {
@@ -329,6 +334,7 @@ model EmployeeProfile {
   bankChanges        BankAccountChange[]
   registrations      EmployeeRegistration[]
   breakRosters       BreakRoster[]
+  transfers          EmployeeTransfer[]
 }
 
 // -------------------------------------------------------------
@@ -1276,12 +1282,12 @@ enum LegalDocStatus {
 }
 
 model LegalDocument {
-  id               String           @id @default(uuid())
-  docNumber        String           @unique
+  id               String            @id @default(uuid())
+  docNumber        String            @unique
   docType          LegalDocType
   category         LegalDocCategory
   employeeId       String?
-  employee         EmployeeProfile? @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  employee         EmployeeProfile?  @relation(fields: [employeeId], references: [id], onDelete: SetNull)
   // Data karyawan saat surat terbit (surat tetap utuh walau data karyawan berubah)
   employeeName     String?
   employeeNik      String?
@@ -1290,31 +1296,32 @@ model LegalDocument {
   // Cabang karyawan saat terbit (dasar pembatasan Kepala Cabang)
   outletId         String?
   targetPositionId String?
-  targetPosition   Position?        @relation(fields: [targetPositionId], references: [id])
+  targetPosition   Position?         @relation(fields: [targetPositionId], references: [id])
   targetOutletId   String?
-  targetOutlet     Outlet?          @relation("LegalDocTargetOutlet", fields: [targetOutletId], references: [id])
-  salaryAmount     Decimal?         @db.Decimal(12, 2)
+  targetOutlet     Outlet?           @relation("LegalDocTargetOutlet", fields: [targetOutletId], references: [id])
+  salaryAmount     Decimal?          @db.Decimal(12, 2)
   audience         String?
   subject          String?
   title            String
-  effectiveDate    DateTime         @db.Date
-  expiredDate      DateTime?        @db.Date
+  effectiveDate    DateTime          @db.Date
+  expiredDate      DateTime?         @db.Date
   signatoryName    String
   signatoryRole    String
   contentBody      String
-  considerations   String[]         @default([])
-  decisions        String[]         @default([])
-  status           LegalDocStatus   @default(ISSUED)
+  considerations   String[]          @default([])
+  decisions        String[]          @default([])
+  status           LegalDocStatus    @default(ISSUED)
   cancelReason     String?
   cancelledById    String?
-  cancelledBy      User?            @relation("LegalDocCancelledBy", fields: [cancelledById], references: [id])
+  cancelledBy      User?             @relation("LegalDocCancelledBy", fields: [cancelledById], references: [id])
   cancelledAt      DateTime?
   appliedAt        DateTime?
   appliedById      String?
-  appliedBy        User?            @relation("LegalDocAppliedBy", fields: [appliedById], references: [id])
+  appliedBy        User?             @relation("LegalDocAppliedBy", fields: [appliedById], references: [id])
   createdById      String
-  createdBy        User             @relation("LegalDocCreatedBy", fields: [createdById], references: [id])
-  createdAt        DateTime         @default(now())
+  createdBy        User              @relation("LegalDocCreatedBy", fields: [createdById], references: [id])
+  createdAt        DateTime          @default(now())
+  transfer         EmployeeTransfer?
 
   @@index([category, createdAt])
   @@index([employeeId])
@@ -1707,4 +1714,39 @@ model ManualAttendanceDay {
 
   @@unique([employeeId, date])
   @@index([date])
+}
+
+enum TransferStatus {
+  PENDING
+  DONE
+  CANCELLED
+}
+
+// Mutasi karyawan antar cabang. Tanggal berlaku hari ini langsung diterapkan; yang akan datang
+// diterapkan otomatis pada tanggalnya.
+model EmployeeTransfer {
+  id             String          @id @default(uuid())
+  employeeId     String
+  employee       EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  fromOutletId   String
+  fromOutlet     Outlet          @relation("TransferFrom", fields: [fromOutletId], references: [id])
+  toOutletId     String
+  toOutlet       Outlet          @relation("TransferTo", fields: [toOutletId], references: [id])
+  fromPositionId String
+  fromPosition   Position        @relation("TransferFromPosition", fields: [fromPositionId], references: [id])
+  toPositionId   String
+  toPosition     Position        @relation("TransferToPosition", fields: [toPositionId], references: [id])
+  effectiveDate  DateTime        @db.Date
+  reason         String
+  status         TransferStatus  @default(PENDING)
+  legalDocId     String?         @unique
+  legalDoc       LegalDocument?  @relation(fields: [legalDocId], references: [id], onDelete: SetNull)
+  createdById    String
+  createdBy      User            @relation("TransferCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime        @default(now())
+  appliedAt      DateTime?
+  cancelledAt    DateTime?
+
+  @@index([status, effectiveDate])
+  @@index([employeeId])
 }
