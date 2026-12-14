@@ -126,6 +126,47 @@ checks.push(['giliran: pindah kru memberi tahu kru, Kepala Cabang cabang lain di
   assert.ok(Math.max(...sizes(re.body)) - Math.min(...sizes(re.body)) <= 1);
 }]);
 
+checks.push(['sesi manual: jam + jumlah orang, divalidasi, dibagi tanpa melewati kapasitas, kelebihan ke sesi tersepi, bisa dipindah dan dimatikan', async ({ admin }) => {
+  const outlet = await createOutlet(admin);
+  const put = (body) => http('PUT', `/outlets/${outlet.id}`, { token: admin, body });
+  const sessions = [
+    { start: '15:30', end: '16:30', capacity: 1 },
+    { start: '13:00', end: '14:00', capacity: 2 },
+    { start: '14:00', end: '15:30', capacity: 1 },
+  ];
+  assert.equal((await put({ breakSessions: [{ start: '14:00', end: '13:00', capacity: 1 }], breakRosterEnabled: true })).status, 400, 'selesai sebelum mulai');
+  assert.equal((await put({ breakSessions: [{ start: '07:00', end: '08:00', capacity: 1 }], breakRosterEnabled: true })).status, 400, 'di luar jam kerja');
+  assert.equal((await put({ breakSessions: [{ start: '13:00', end: '14:00', capacity: 0 }] })).status, 400, 'jumlah orang minimal 1');
+  const ok = await put({ breakSessions: sessions, breakRosterEnabled: true });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.deepEqual([ok.body.breakWindowStart, ok.body.breakWindowEnd], ['13:00', '16:30'], 'jendela mengikuti sesi');
+
+  const crew = [];
+  for (let i = 0; i < 5; i++) crew.push(await person(admin, outlet));
+  crew.forEach(schedule);
+  const sim = await http('POST', `/break-roster/${outlet.id}/simulate`, { token: admin, body: { date: today, breakWindowStart: '13:00', breakWindowEnd: '16:30', breakSessions: sessions } });
+  assert.equal(sim.status, 201, JSON.stringify(sim.body));
+  assert.equal(sizes(sim.body).reduce((a, b) => a + b, 0), 5);
+
+  const v = (await http('GET', `/break-roster/${outlet.id}?date=${today}`, { token: admin })).body;
+  assert.deepEqual(v.slots.map((s) => `${s.start}-${s.end}/${s.capacity}`), ['13:00-14:00/2', '14:00-15:30/1', '15:30-16:30/1']);
+  // 4 tempat untuk 5 kru: semua sesi terisi penuh, kelebihan 1 masuk sesi yang paling sepi (bukan 13:00 yang sudah 2)
+  const [a, b, c] = sizes(v);
+  assert.equal(a, 2, JSON.stringify(sizes(v)));
+  assert.deepEqual([b, c].sort(), [1, 2]);
+
+  const one = v.slots[0].crew[0].employeeId;
+  const mv = await http('PUT', `/break-roster/${outlet.id}/move`, { token: admin, body: { date: today, employeeId: one, start: '14:00' } });
+  assert.equal(mv.status, 200, JSON.stringify(mv.body));
+  assert.equal(slotOf(mv.body, one), '14:00');
+
+  const off = await put({ breakSessions: null, breakWindowStart: '13:00', breakWindowEnd: '15:00', breakLimitMins: 60 });
+  assert.equal(off.status, 200, JSON.stringify(off.body));
+  assert.equal(off.body.breakSessions, null);
+  const re = await http('POST', `/break-roster/${outlet.id}/regenerate`, { token: admin, body: { date: today } });
+  assert.deepEqual(re.body.slots.map((s) => s.start), ['13:00', '14:00'], 'kembali ke giliran dari jendela + durasi');
+}]);
+
 checks.push(['Telegram: pesan pagi ke Kepala Cabang dan kru, /istirahat, simulasi hanya ke pengirim', async ({ admin, outlet, crew }) => {
   const sm = await person(admin, outlet, { role: 'STORE_MANAGER' });
   const smChat = `br-sm-${Date.now()}`;

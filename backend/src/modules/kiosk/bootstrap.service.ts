@@ -45,7 +45,7 @@ export interface BootstrapPayload {
   breakRoster: {
     date: string;
     durationMins: number;
-    sessions: { start: string; end: string; startAt: string; endAt: string; crew: { employeeId: string; fullName: string }[] }[];
+    sessions: { start: string; end: string; startAt: string; endAt: string; crew: { employeeId: string; fullName: string; autoStartMins: number }[] }[];
   } | null;
   roster: {
     employeeId: string;

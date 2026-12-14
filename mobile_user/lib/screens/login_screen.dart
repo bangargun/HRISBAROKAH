@@ -118,7 +118,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 TextField(
                   controller: _usernameController,
                   decoration: InputDecoration(
-                    labelText: 'Username atau NIK',
+                    labelText: 'Nomor induk (BKN…) atau username',
                     prefixIcon: const Icon(Icons.badge_outlined),
                     filled: true,
                     fillColor: Colors.white,

@@ -195,6 +195,15 @@ export class CreateEmployeeDto extends PersonalExtraDto {
 }
 
 export class UpdateEmployeeDto extends PersonalExtraDto {
+  // Toleransi mulai istirahat khusus (menit); null = ikut cabang. Hanya admin (tidak di profil kru).
+  @ValidateIf((_, v) => v !== null && v !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(1, { message: 'Toleransi mulai istirahat minimal 1 menit' })
+  @Max(120, { message: 'Toleransi mulai istirahat maksimal 120 menit' })
+  @IsOptional()
+  breakAutoStartMins?: number | null;
+
   @Transform(trim)
   @IsString()
   @IsNotEmpty({ message: 'Nama lengkap wajib diisi' })

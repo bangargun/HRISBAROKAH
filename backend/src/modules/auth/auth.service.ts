@@ -21,6 +21,7 @@ export class AuthService {
           { username: username },
           { email: username },
           { profile: { nik: username } },
+          { profile: { employeeNo: username.trim().toUpperCase() } },
         ],
       },
       include: {

@@ -14,6 +14,8 @@ interface RosterCrew {
 interface RosterSlot {
   start: string;
   end: string;
+  // Jumlah orang maksimal sesi manual
+  capacity?: number;
   crew: RosterCrew[];
 }
 export interface RosterView {
@@ -45,7 +47,9 @@ function SlotList({ view, onMove, busy }: { view: RosterView; onMove?: (employee
           <div key={s.start} className="rounded-lg border border-slate-200 p-3">
             <p className="flex items-center justify-between font-semibold tabular-nums text-slate-900">
               <span>{s.start}–{s.end}</span>
-              <span className="text-xs font-normal text-slate-500">{s.crew.length} orang</span>
+              <span className={`text-xs ${s.capacity && s.crew.length > s.capacity ? 'font-semibold text-rose-700' : 'font-normal text-slate-500'}`}>
+                {s.capacity ? `${s.crew.length}/${s.capacity} orang${s.crew.length > s.capacity ? ', lebih' : ''}` : `${s.crew.length} orang`}
+              </span>
             </p>
             {s.crew.length === 0 ? (
               <p className="mt-1 text-xs text-slate-400">Kosong</p>
@@ -87,7 +91,12 @@ export function BreakSimulation({
   settings,
 }: {
   outletId: string;
-  settings: { breakWindowStart: string; breakWindowEnd: string; breakLimitMins: string };
+  settings: {
+    breakWindowStart?: string;
+    breakWindowEnd?: string;
+    breakLimitMins: string;
+    breakSessions?: { start: string; end: string; capacity: number }[] | null;
+  };
 }) {
   const [date, setDate] = useState(todayWib());
   const [view, setView] = useState<RosterView | null>(null);
@@ -100,6 +109,7 @@ export function BreakSimulation({
       breakWindowStart: settings.breakWindowStart,
       breakWindowEnd: settings.breakWindowEnd,
       breakLimitMins: Number(settings.breakLimitMins),
+      breakSessions: settings.breakSessions ?? null,
     });
 
   async function simulate() {

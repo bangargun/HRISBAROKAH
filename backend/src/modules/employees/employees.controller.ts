@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Patch, Body, Param, ParseEnumPipe, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, HttpCode, Post, Put, Patch, Body, Param, ParseEnumPipe, Query, UseGuards } from '@nestjs/common';
 import { EmployeesService } from './employees.service';
 import { CreateEmployeeDto, ImportEmployeesDto, ResetPasswordDto, SetActiveDto, SetAttendancePinDto, SetOutletScopeDto, UpdateEmployeeDto } from './employees.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -66,6 +66,14 @@ export class EmployeesController {
   @Put(':id/outlet-scope')
   setOutletScope(@Param('id') id: string, @Body() dto: SetOutletScopeDto) {
     return this.employeesService.setOutletScope(id, dto.outletIds);
+  }
+
+  // Super Admin: nomor induk + password awal untuk semua akun aktif (kecuali Super Admin)
+  @Roles(UserRole.SUPER_ADMIN)
+  @Post('issue-logins')
+  @HttpCode(200)
+  issueLogins(@CurrentUser() user, @Body() dto: ResetPasswordDto) {
+    return this.employeesService.issueLogins(user, dto.newPassword);
   }
 
   // Karyawan lupa password: HR membuat password sementara; sesi lama karyawan itu keluar

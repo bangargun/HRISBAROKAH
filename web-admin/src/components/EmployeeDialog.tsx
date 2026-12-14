@@ -45,6 +45,8 @@ export interface EmployeeRecord {
   emergencyPhone: string | null;
   officeWorkStart?: string | null;
   officeWorkEnd?: string | null;
+  employeeNo?: string | null;
+  breakAutoStartMins?: number | null;
   photoPath: string | null;
   photoRequestedAt?: string | null;
   photoRequestNote?: string | null;
@@ -124,6 +126,7 @@ export default function EmployeeDialog({
     emergencyPhone: employee?.emergencyPhone ?? '',
     officeWorkStart: employee?.officeWorkStart ?? '',
     officeWorkEnd: employee?.officeWorkEnd ?? '',
+    breakAutoStartMins: employee?.breakAutoStartMins?.toString() ?? '',
     username: '',
     password: '',
   });
@@ -183,13 +186,15 @@ export default function EmployeeDialog({
     setError(null);
     try {
       if (employee) {
-        const { username, password, role, ...rest } = form;
+        const { username, password, role, breakAutoStartMins, ...fields } = form;
+        const rest = { ...fields, breakAutoStartMins: breakAutoStartMins ? Number(breakAutoStartMins) : null };
         await apiFetch(`/employees/${employee.id}`, {
           method: 'PUT',
           body: JSON.stringify(roleLocked ? rest : { ...rest, role }),
         });
       } else {
-        await apiFetch('/employees', { method: 'POST', body: JSON.stringify(form) });
+        const { breakAutoStartMins: _unused, ...create } = form;
+        await apiFetch('/employees', { method: 'POST', body: JSON.stringify(create) });
       }
       onSaved(form.fullName.trim());
     } catch (err) {
@@ -403,6 +408,23 @@ export default function EmployeeDialog({
                     Berlaku Senin–Sabtu. Terlambat hanya dicatat (tanpa denda). Staf kantor absen lewat aplikasi HP di lokasi kantor.
                   </p>
                 </div>
+              )}
+              {isEdit && outlets.find((o) => o.id === form.outletId)?.kind !== 'KANTOR' && (
+                <label className="block space-y-1 sm:col-span-2">
+                  <span className="font-medium text-slate-700">Toleransi mulai istirahat khusus (menit)</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={120}
+                    value={form.breakAutoStartMins}
+                    onChange={set('breakAutoStartMins')}
+                    placeholder="Kosongkan = ikut pengaturan cabang"
+                    className={`${field} sm:w-1/2`}
+                  />
+                  <span className="block text-xs text-slate-500">
+                    Bila diisi, istirahat kru ini dimulai otomatis setelah sekian menit dari jam mulai gilirannya, menggantikan toleransi cabang.
+                  </span>
+                </label>
               )}
               <label className="block space-y-1">
                 <span className="font-medium text-slate-700">Tanggal masuk</span>

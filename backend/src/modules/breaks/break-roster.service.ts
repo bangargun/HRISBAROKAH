@@ -10,7 +10,7 @@ import {
   toDateOnly,
 } from '../../common/utils/business-date.util';
 import { NotificationsService } from '../notifications/notifications.service';
-import { BreakSettings, Slot, assertBreakWindow, assignSlots, leastLoaded, slotsFor } from './break-roster.util';
+import { BreakSettings, Slot, assertBreakWindow, assignWithCapacity, leastLoaded, slotsOf } from './break-roster.util';
 
 const STATE_KEY = 'break-roster-date';
 const SEND_FROM_HOUR = 7;
@@ -109,7 +109,7 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
     const ymd = businessDateString(now);
     const rows = await this.prisma.breakRoster.findMany({
       where: { date: toDateOnly(ymd), startAt: { lte: now } },
-      select: { employeeId: true, startAt: true, outlet: { select: { breakAutoStartMins: true } } },
+      select: { employeeId: true, startAt: true, outlet: { select: { breakAutoStartMins: true } }, employee: { select: { breakAutoStartMins: true } } },
     });
     let started = 0;
     for (const r of rows) {
@@ -119,7 +119,7 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
       });
       if (!att) continue;
       if (isSevereLate(att.clockInTime!, att.lateMinutes, ymd, att.outlet.severeLateAfter)) continue;
-      const at = BreakRosterService.autoStartAt(r.startAt, att.clockInTime, att._count.breaks > 0, now, r.outlet.breakAutoStartMins);
+      const at = BreakRosterService.autoStartAt(r.startAt, att.clockInTime, att._count.breaks > 0, now, r.employee.breakAutoStartMins ?? r.outlet.breakAutoStartMins);
       if (!at) continue;
       // Dua proses serentak: hanya satu yang membuat (cek ulang di dalam transaksi berkunci)
       await this.prisma.$transaction(async (tx) => {
@@ -191,7 +191,7 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
     const s = o as BreakSettings;
     // Cabang Kantor tidak punya istirahat
     const active = !!(s.breakRosterEnabled && s.breakWindowStart && s.breakWindowEnd) && (o as Outlet).kind !== 'KANTOR';
-    const slots = active ? slotsFor(s.breakWindowStart!, s.breakWindowEnd!, s.breakLimitMins) : [];
+    const slots = active ? slotsOf(s) : [];
     return { active: active && slots.length > 0, slots };
   }
 
@@ -212,11 +212,13 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
     if (missing.length) {
       let placed: Array<{ member: CrewMember; slot: number }>;
       if (kept.length === 0) {
-        placed = assignSlots(missing, slots.length, ymd);
+        placed = assignWithCapacity(missing, slots, ymd);
       } else {
         const counts = slots.map((s) => kept.filter((r) => hhmm(r.startAt) === s.start).length);
         placed = missing.map((member) => {
-          const slot = leastLoaded(counts);
+          // Giliran tersepi yang belum penuh; bila semua penuh, yang tersepi
+          const open = counts.map((c, i) => (slots[i].capacity && c >= slots[i].capacity! ? Infinity : c));
+          const slot = open.some((c) => c !== Infinity) ? leastLoaded(open) : leastLoaded(counts);
           counts[slot]++;
           return { member, slot };
         });
@@ -313,10 +315,10 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
     const outlet = await this.outletOrThrow(outletId);
     const settings = { ...outlet, ...overrides, breakRosterEnabled: true };
     assertBreakWindow(settings);
-    const slots = slotsFor(settings.breakWindowStart!, settings.breakWindowEnd!, settings.breakLimitMins);
+    const slots = slotsOf(settings);
     const { crew, hasSchedules } = await this.scheduledCrew(outletId, ymd);
     const groups: RosterSlot[] = slots.map((s) => ({ ...s, crew: [] }));
-    for (const { member, slot } of assignSlots(crew, slots.length, ymd)) {
+    for (const { member, slot } of assignWithCapacity(crew, slots, ymd)) {
       groups[slot].crew.push({ employeeId: member.employeeId, fullName: member.fullName, position: member.position });
     }
     const result: RosterView = {
@@ -351,6 +353,15 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
     const outlet = await this.prisma.outlet.findUnique({ where: { id: outletId } });
     if (!outlet || !this.settingsOf(outlet).active) return null;
     const v = await this.view(outlet, ymd, true);
+    // Toleransi mulai istirahat: khusus kru bila diatur, selain itu ikut cabang
+    const custom = new Map(
+      (
+        await this.prisma.employeeProfile.findMany({
+          where: { id: { in: v.slots.flatMap((s) => s.crew.map((c) => c.employeeId)) }, breakAutoStartMins: { not: null } },
+          select: { id: true, breakAutoStartMins: true },
+        })
+      ).map((e) => [e.id, e.breakAutoStartMins!]),
+    );
     return {
       date: ymd,
       durationMins: v.durationMins,
@@ -359,7 +370,7 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
         end: s.end,
         startAt: businessDateTime(ymd, s.start).toISOString(),
         endAt: businessDateTime(ymd, s.end).toISOString(),
-        crew: s.crew.map((c) => ({ employeeId: c.employeeId, fullName: c.fullName })),
+        crew: s.crew.map((c) => ({ employeeId: c.employeeId, fullName: c.fullName, autoStartMins: custom.get(c.employeeId) ?? outlet.breakAutoStartMins })),
       })),
     };
   }

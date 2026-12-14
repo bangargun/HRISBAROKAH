@@ -60,7 +60,7 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} className="space-y-4 rounded-lg bg-white p-6 text-slate-900" noValidate>
             <div>
               <label htmlFor="username" className="field-label mb-1.5">
-                Username, email, atau NIK
+                Nomor induk, username, email, atau NIK
               </label>
               <input
                 id="username"

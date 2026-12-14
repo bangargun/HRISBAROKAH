@@ -1,8 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException, ConflictException, ForbiddenException } from '@nestjs/common';
-import { OutletKind, UserRole } from '@prisma/client';
+import { OutletKind, Prisma, UserRole } from '@prisma/client';
 import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CreateOutletDto, SavePositionTargetsDto, UpdateOutletDto } from './outlets.dto';
+import { BreakSessionDto, CreateOutletDto, SavePositionTargetsDto, UpdateOutletDto } from './outlets.dto';
 import { assertBreakWindow } from '../breaks/break-roster.util';
 import { AttendanceService } from '../attendance/attendance.service';
 
@@ -100,23 +100,27 @@ export class OutletsService {
       throw new ConflictException(`Kode cabang ${dto.code} sudah digunakan`);
     }
 
-    dto = { ...dto, ...this.kindRules(dto.kind) };
+    const { breakSessions: createSessions, ...createFields } = dto;
+    const createData = { ...createFields, ...this.kindRules(dto.kind), ...this.sessionRules(createSessions) };
+    dto = createData as CreateOutletDto;
     this.assertHours(dto);
-    assertBreakWindow({ breakLimitMins: 60, ...dto });
+    assertBreakWindow({ breakLimitMins: 60, ...createData, breakSessions: createSessions });
     // Cabang baru belum punya karyawan, jadi Kepala Cabang dipilih setelah karyawannya didaftarkan
     if (dto.managerId) throw new BadRequestException('Pilih Kepala Cabang setelah karyawannya terdaftar di cabang ini');
 
     return this.prisma.outlet.create({
-      data: { ...dto, managerId: undefined },
+      data: { ...createData, managerId: undefined },
       include: { manager: { select: { id: true, fullName: true } }, _count: { select: { employees: true } } },
     });
   }
 
   async update(actor: AuthUser, id: string, dto: UpdateOutletDto) {
     const current = await this.getOrThrow(id);
-    dto = { ...dto, ...this.kindRules(dto.kind ?? current.kind) };
+    const { breakSessions, ...fields } = dto;
+    const data = { ...fields, ...this.kindRules(dto.kind ?? current.kind), ...this.sessionRules(breakSessions) };
+    dto = data as UpdateOutletDto;
     this.assertHours({ ...current, ...dto });
-    assertBreakWindow({ ...current, ...dto });
+    assertBreakWindow({ ...current, ...data, breakSessions: breakSessions === undefined ? current.breakSessions : breakSessions });
     if (dto.managerId) await this.assertManager(id, dto.managerId);
     // Status aktif mengikuti aturan hapus (DELETE): hanya Super Admin dan HR
     if (dto.isActive !== undefined && actor.role !== UserRole.SUPER_ADMIN && actor.role !== UserRole.HR_ADMIN) {
@@ -125,7 +129,7 @@ export class OutletsService {
     if (dto.isActive === false) await this.assertNoActiveStaff(id);
     const updated = await this.prisma.outlet.update({
       where: { id },
-      data: dto,
+      data,
       include: { manager: { select: { id: true, fullName: true } }, _count: { select: { employees: true } } },
     });
     // Simpan ulang jam yang sama juga menghitung ulang: memperbaiki absen hari ini yang tercatat dengan jam lama
@@ -137,6 +141,17 @@ export class OutletsService {
   /** Cabang Kantor tidak memakai giliran istirahat. */
   private kindRules(kind: OutletKind | undefined) {
     return kind === OutletKind.KANTOR ? { breakRosterEnabled: false } : {};
+  }
+
+  /** Sesi manual menentukan jendela istirahat (sesi paling awal s.d. paling akhir). */
+  private sessionRules(sessions: BreakSessionDto[] | null | undefined) {
+    if (sessions === undefined) return {};
+    if (!sessions?.length) return { breakSessions: Prisma.DbNull };
+    return {
+      breakSessions: sessions.map((s) => ({ start: s.start, end: s.end, capacity: s.capacity })),
+      breakWindowStart: sessions.map((s) => s.start).sort()[0],
+      breakWindowEnd: sessions.map((s) => s.end).sort().at(-1)!,
+    };
   }
 
   async remove(id: string) {

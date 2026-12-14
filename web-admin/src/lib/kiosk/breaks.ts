@@ -41,8 +41,9 @@ export function withAutoBreak(
   const s = sessionOf(bootstrap, employeeId, now);
   if (!s) return day;
   const start = Date.parse(s.startAt);
-  // Toleransi cabang (Outlet.breakAutoStartMins); paket tablet lama tanpa nilai ini = 15 menit
-  const AUTO_START_AFTER_MS = (bootstrap.outlet.breakAutoStartMins ?? 15) * 60_000;
+  // Toleransi khusus kru, lalu cabang (Outlet.breakAutoStartMins); paket tablet lama tanpa nilai ini = 15 menit
+  const mins = s.crew.find((c) => c.employeeId === employeeId)?.autoStartMins ?? bootstrap.outlet.breakAutoStartMins ?? 15;
+  const AUTO_START_AFTER_MS = mins * 60_000;
   if (day.clockIn.getTime() > start || now.getTime() < start + AUTO_START_AFTER_MS) return day;
   const serverHadBreak = todayRows.some((r) => r.employeeId === employeeId && r.hadBreak);
   const localBreak = queued.some((e) => e.employeeId === employeeId && (e.type === 'BREAK_START' || e.type === 'BREAK_END'));

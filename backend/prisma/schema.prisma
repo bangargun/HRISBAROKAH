@@ -122,6 +122,8 @@ model Outlet {
   breakLimitMins     Int            @default(60)
   // Paling lambat mulai istirahat sekian menit setelah giliran dimulai; lewat itu dimulai otomatis
   breakAutoStartMins Int            @default(15)
+  // Sesi istirahat yang diisi manual: [{ start, end, capacity }]; kosong = dibagi dari jendela + durasi
+  breakSessions      Json?
   // Jendela istirahat (HH:mm) dan pembagian giliran otomatis; kosong = kru bebas istirahat
   breakWindowStart   String?
   breakWindowEnd     String?
@@ -298,6 +300,12 @@ model EmployeeProfile {
   attendancePinHash String?
 
   // Jam masuk/pulang pribadi (HH:mm) staf cabang Kantor; Senin-Sabtu
+  // Nomor induk karyawan (BKN + 2 digit tahun bergabung + urut), dipakai untuk login
+  employeeNo String? @unique
+
+  // Toleransi mulai istirahat khusus kru ini (menit); kosong = ikut cabang
+  breakAutoStartMins Int?
+
   officeWorkStart String?
   officeWorkEnd   String?
 

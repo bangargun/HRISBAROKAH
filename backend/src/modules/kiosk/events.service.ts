@@ -339,10 +339,10 @@ export class EventsService {
     if (!isClockIn && row?.clockInTime && !row.clockOutTime && !openBreak && !noBreak) {
       const slot = await tx.breakRoster.findUnique({
         where: { employeeId_date: { employeeId: e.employeeId, date: row.date } },
-        select: { startAt: true, outlet: { select: { breakAutoStartMins: true } } },
+        select: { startAt: true, outlet: { select: { breakAutoStartMins: true } }, employee: { select: { breakAutoStartMins: true } } },
       });
       const hadBreak = slot ? (await tx.attendanceBreak.count({ where: { attendanceId: row.id } })) > 0 : true;
-      const autoAt = slot ? BreakRosterService.autoStartAt(slot.startAt, row.clockInTime, hadBreak, effective, slot.outlet.breakAutoStartMins) : null;
+      const autoAt = slot ? BreakRosterService.autoStartAt(slot.startAt, row.clockInTime, hadBreak, effective, slot.employee.breakAutoStartMins ?? slot.outlet.breakAutoStartMins) : null;
       if (autoAt) {
         openBreak = await tx.attendanceBreak.create({ data: { attendanceId: row.id, startBreak: autoAt, autoStarted: true } });
       }

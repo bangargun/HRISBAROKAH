@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException,
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateEmployeeDto, ImportEmployeeRow, MARITAL_STATUSES, RELIGIONS, UpdateEmployeeDto } from './employees.dto';
 import * as bcrypt from 'bcrypt';
+import { nextEmployeeNo } from '../../common/utils/employee-no.util';
 import { randomInt } from 'crypto';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
@@ -200,6 +201,7 @@ export class EmployeesService {
     return tx.employeeProfile.create({
       data: {
         userId: user.id,
+        employeeNo: await nextEmployeeNo(tx, joinDate),
         nik: dto.nik,
         fullName: dto.fullName,
         phone: dto.phone,
@@ -518,6 +520,7 @@ export class EmployeesService {
           bankName: dto.bankName,
           bankAccountNumber: dto.bankAccountNumber,
           bankAccountHolder: dto.bankAccountHolder,
+          breakAutoStartMins: dto.breakAutoStartMins,
           ...pickExtra(dto),
         },
         { role: roleChanges ? dto.role : undefined, email: email === employee.user.email ? undefined : email },
@@ -596,6 +599,37 @@ export class EmployeesService {
       message: `${employee.fullName} sekarang ${isActive ? 'aktif' : 'nonaktif'}`,
       isActive,
     };
+  }
+
+  /**
+   * Super Admin: beri nomor induk ke yang belum punya, lalu atur password semua akun aktif kecuali
+   * Super Admin menjadi password awal (sesi lama keluar). Hasilnya daftar untuk PDF per cabang.
+   */
+  async issueLogins(actor: AuthUser, password: string) {
+    if (actor.role !== UserRole.SUPER_ADMIN) throw new ForbiddenException('Hanya Super Admin yang boleh mereset login massal');
+    const hash = await bcrypt.hash(password, 10);
+    const now = new Date();
+    await this.prisma.$transaction(
+      async (tx) => {
+        const missing = await tx.employeeProfile.findMany({
+          where: { employeeNo: null },
+          select: { id: true, joinDate: true },
+          orderBy: [{ joinDate: 'asc' }, { fullName: 'asc' }],
+        });
+        for (const p of missing) await tx.employeeProfile.update({ where: { id: p.id }, data: { employeeNo: await nextEmployeeNo(tx, p.joinDate) } });
+        await tx.user.updateMany({
+          where: { isActive: true, role: { not: UserRole.SUPER_ADMIN }, profile: { isNot: null } },
+          data: { passwordHash: hash, passwordChangedAt: now },
+        });
+      },
+      { timeout: 120_000 },
+    );
+    const rows = await this.prisma.employeeProfile.findMany({
+      where: { user: { isActive: true, role: { not: UserRole.SUPER_ADMIN } } },
+      select: { fullName: true, employeeNo: true, user: { select: { username: true } }, outlet: { select: { name: true } }, position: { select: { title: true } } },
+      orderBy: [{ outlet: { name: 'asc' } }, { fullName: 'asc' }],
+    });
+    return rows.map((r) => ({ outlet: r.outlet.name, fullName: r.fullName, position: r.position.title, employeeNo: r.employeeNo!, username: r.user.username }));
   }
 
   async resetPassword(actor: AuthUser, id: string, newPassword: string) {

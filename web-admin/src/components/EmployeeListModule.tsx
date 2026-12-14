@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRightLeft, Award, FileSpreadsheet, FileText, Loader2, Pencil, Printer, Search, Upload, X } from 'lucide-react';
+import { ArrowRightLeft, Award, KeyRound, FileSpreadsheet, FileText, Loader2, Pencil, Printer, Search, Upload, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
@@ -20,6 +20,38 @@ const STATUS_LABEL: Record<string, string> = {
   INTERN: 'Magang',
 };
 const ADMIN_ROLES = ['SUPER_ADMIN', 'HR_ADMIN', 'FINANCE_ADMIN'];
+const DEFAULT_PASSWORD = '123456';
+
+interface LoginRow {
+  outlet: string;
+  fullName: string;
+  position: string;
+  employeeNo: string;
+  username: string;
+}
+
+/** Daftar login per cabang, satu halaman per cabang; disimpan sebagai PDF lewat dialog cetak. */
+function printLogins(rows: LoginRow[]) {
+  const w = window.open('', '_blank', 'width=900,height=800');
+  if (!w) return;
+  const byOutlet = new Map<string, LoginRow[]>();
+  for (const r of rows) byOutlet.set(r.outlet, [...(byOutlet.get(r.outlet) ?? []), r]);
+  const pages = Array.from(byOutlet.entries())
+    .map(
+      ([outlet, list]) => `<section><h1>Akun login HRIS · ${escapeHtml(outlet)}</h1>
+<p>${list.length} karyawan · login di aplikasi kru (https://hris.barokahgroupindonesia.tech/kru/) dengan nomor induk dan password di bawah. Segera ganti password setelah login.</p>
+<table><thead><tr><th>No</th><th>Nama</th><th>Jabatan</th><th>Nomor induk (login)</th><th>Username lama</th><th>Password</th></tr></thead><tbody>
+${list.map((r, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(r.fullName)}</td><td>${escapeHtml(r.position)}</td><td class="m">${escapeHtml(r.employeeNo)}</td><td class="m">${escapeHtml(r.username)}</td><td class="m">${DEFAULT_PASSWORD}</td></tr>`).join('')}
+</tbody></table></section>`,
+    )
+    .join('');
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Akun login karyawan per cabang</title>
+<style>@page{size:A4;margin:14mm}body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#15181e}
+section{break-after:page}section:last-child{break-after:auto}h1{font-size:15px;margin:0 0 4px}p{margin:0 0 10px;color:#5a6779}
+table{width:100%;border-collapse:collapse}th,td{border:1px solid #cfd6de;padding:5px 6px;text-align:left}th{background:#e8ebef}.m{font-family:monospace;font-size:12px}</style></head><body>
+${pages}<script>window.onload=function(){window.print()}</script></body></html>`);
+  w.document.close();
+}
 
 const escapeHtml = (v: string) =>
   v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -165,6 +197,8 @@ export default function EmployeeListModule({
   const [importing, setImporting] = useState(false);
   const [docsFor, setDocsFor] = useState<EmployeeRecord | null>(null);
   const [transferFor, setTransferFor] = useState<EmployeeRecord | null>(null);
+  // Reset login massal (Super Admin): null = tertutup, 'confirm' = konfirmasi, array = hasil untuk PDF
+  const [logins, setLogins] = useState<'confirm' | LoginRow[] | null>(null);
   const [exporting, setExporting] = useState(false);
 
   const load = useCallback(() => {
@@ -190,7 +224,7 @@ export default function EmployeeListModule({
   const inOutlet = inView.filter((e) => outletFilter === 'ALL' || e.outlet.name === outletFilter);
   const visible = inOutlet.filter((e) => {
     if (insight && !insightTest(insight)(e)) return false;
-    return !q || [e.fullName, e.nik, e.position.title, e.user.username].some((v) => v.toLowerCase().includes(q));
+    return !q || [e.fullName, e.nik, e.position.title, e.user.username, e.employeeNo ?? ''].some((v) => v.toLowerCase().includes(q));
   });
   const inactiveCount = (employees ?? []).filter((e) => !e.user.isActive).length;
 
@@ -253,6 +287,19 @@ export default function EmployeeListModule({
   }
 
   // PDF lewat dialog cetak browser (pilih "Simpan sebagai PDF")
+  async function issueLogins() {
+    setBusy(true);
+    setActionError(null);
+    try {
+      setLogins(await apiFetch<LoginRow[]>('/employees/issue-logins', { method: 'POST', body: JSON.stringify({ newPassword: DEFAULT_PASSWORD }) }));
+      load();
+    } catch (e) {
+      setActionError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function printPdf() {
     const w = window.open('', '_blank', 'width=1100,height=800');
     if (!w) return;
@@ -321,6 +368,18 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
               {visible.length === inView.length ? `${inView.length} karyawan` : `${visible.length} dari ${inView.length} karyawan`}
             </p>
           )}
+          {session?.role === 'SUPER_ADMIN' && (
+            <button
+              type="button"
+              onClick={() => {
+                setActionError(null);
+                setLogins('confirm');
+              }}
+              className={btn}
+            >
+              <KeyRound className="h-4 w-4" aria-hidden /> Nomor induk & reset password
+            </button>
+          )}
           {canEdit && (
             <button type="button" onClick={() => setImporting(true)} className={btn}>
               <Upload className="h-4 w-4" aria-hidden /> Impor Excel
@@ -386,7 +445,7 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
                     <tr key={emp.id} className="hover:bg-slate-50">
                       <td className="px-4 py-3">
                         <p className="font-medium text-slate-900">{emp.fullName}</p>
-                        <p className="font-mono text-xs text-slate-500">NIK {emp.nik} · {emp.user.username}</p>
+                        <p className="font-mono text-xs text-slate-500">{emp.employeeNo ? `${emp.employeeNo} · ` : ''}NIK {emp.nik} · {emp.user.username}</p>
                         {insight === 'INCOMPLETE' && (
                           <p className="text-xs text-amber-700">Belum diisi: {missingData(emp).join(', ')}</p>
                         )}
@@ -457,6 +516,41 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
             onChanged();
           }}
         />
+      )}
+
+      {logins && (
+        <Dialog title={logins === 'confirm' ? 'Buat nomor induk & reset password semua akun?' : 'Login karyawan sudah dibuat'} onClose={() => !busy && setLogins(null)}>
+          {logins === 'confirm' ? (
+            <div className="space-y-3 text-slate-700">
+              <p>
+                Karyawan yang belum punya nomor induk diberi nomor baru (BKN + tahun bergabung + urut, misalnya BKN26001). Lalu password{' '}
+                <b>semua akun aktif kecuali Super Admin</b> diganti menjadi <b className="font-mono">{DEFAULT_PASSWORD}</b>.
+              </p>
+              <p>Password lama tidak bisa dikembalikan, dan semua yang sedang login (termasuk HR dan Kepala Cabang) akan keluar.</p>
+              {actionError && <p role="alert" className="alert-error">{actionError}</p>}
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                <button type="button" disabled={busy} onClick={() => setLogins(null)} className="btn btn-ghost px-4">Batal</button>
+                <button type="button" disabled={busy} onClick={issueLogins} className="btn btn-danger px-4">
+                  {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+                  Ya, reset semua
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3 text-slate-700">
+              <p>
+                {logins.length} akun sekarang login dengan nomor induk dan password <b className="font-mono">{DEFAULT_PASSWORD}</b>. Unduh daftarnya per
+                cabang, lalu pilih &quot;Simpan sebagai PDF&quot; di jendela cetak.
+              </p>
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                <button type="button" onClick={() => setLogins(null)} className="btn btn-ghost px-4">Tutup</button>
+                <button type="button" onClick={() => printLogins(logins)} className="btn btn-primary px-4">
+                  <Printer className="h-4 w-4" aria-hidden /> Unduh PDF per cabang
+                </button>
+              </div>
+            </div>
+          )}
+        </Dialog>
       )}
 
       {transferFor && (

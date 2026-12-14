@@ -30,6 +30,21 @@ const HH_MM_MESSAGE = 'Format jam harus HH:mm, misalnya 09:00';
 const BSSID = /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/;
 
 /** Isian cabang yang sama untuk tambah dan ubah (lihat form Daftar Cabang). */
+/** Satu sesi istirahat yang diisi manual. */
+export class BreakSessionDto {
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'Jam sesi istirahat harus HH:mm, misalnya 14:00' })
+  start: string;
+
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'Jam sesi istirahat harus HH:mm, misalnya 15:00' })
+  end: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1, { message: 'Jumlah orang per sesi minimal 1' })
+  @Max(100, { message: 'Jumlah orang per sesi maksimal 100' })
+  capacity: number;
+}
+
 class OutletFieldsDto {
   @IsEnum(OutletKind, { message: 'Tipe cabang harus Resto atau Kantor' })
   @IsOptional()
@@ -90,6 +105,15 @@ class OutletFieldsDto {
   @Max(120, { message: 'Toleransi mulai istirahat maksimal 120 menit' })
   @IsOptional()
   breakAutoStartMins?: number;
+
+  // Sesi istirahat manual; [] atau null = kembali ke giliran dari jendela + durasi
+  @ValidateIf((_, v) => v !== null && v !== undefined)
+  @IsArray()
+  @ArrayMaxSize(12, { message: 'Maksimal 12 sesi istirahat' })
+  @ValidateNested({ each: true })
+  @Type(() => BreakSessionDto)
+  @IsOptional()
+  breakSessions?: BreakSessionDto[] | null;
 
   @Transform(emptyToNull) @ValidateIf((_, v) => v !== null && v !== undefined) @Matches(HH_MM, { message: HH_MM_MESSAGE }) @IsOptional() breakWindowStart?: string | null;
   @Matches(HH_MM, { message: HH_MM_MESSAGE }) @IsOptional() severeLateAfter?: string;

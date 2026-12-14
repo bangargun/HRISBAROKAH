@@ -62,7 +62,8 @@ export interface BreakSession {
   end: string;
   startAt: string; // ISO
   endAt: string;
-  crew: { employeeId: string; fullName: string }[];
+  // autoStartMins: toleransi mulai istirahat kru (khusus atau ikut cabang); paket lama tanpa nilai ini
+  crew: { employeeId: string; fullName: string; autoStartMins?: number }[];
 }
 
 export interface BootstrapPayload {

@@ -1,5 +1,6 @@
-import { Transform } from 'class-transformer';
-import { IsBoolean, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { BreakSessionDto } from '../outlets/outlets.dto';
+import { ArrayMaxSize, IsArray, IsBoolean, IsInt, ValidateIf, ValidateNested, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 
 const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const HH_MM_MESSAGE = 'Format jam harus HH:mm, misalnya 14:00';
@@ -33,6 +34,15 @@ export class SimulateRosterDto extends RosterDateDto {
   @Max(240, { message: 'Durasi istirahat maksimal 240 menit' })
   @IsOptional()
   breakLimitMins?: number;
+
+  // Sesi manual dari form; null = form memakai giliran dari jendela + durasi
+  @ValidateIf((_, v) => v !== null && v !== undefined)
+  @IsArray()
+  @ArrayMaxSize(12)
+  @ValidateNested({ each: true })
+  @Type(() => BreakSessionDto)
+  @IsOptional()
+  breakSessions?: BreakSessionDto[] | null;
 }
 
 export class SwapRequestDto {
