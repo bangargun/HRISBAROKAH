@@ -128,8 +128,9 @@ export class OutletsService {
       data: dto,
       include: { manager: { select: { id: true, fullName: true } }, _count: { select: { employees: true } } },
     });
-    const hoursChanged = (['weekdayWorkStart', 'weekendWorkStart', 'holidayWorkStart'] as const).some((k) => current[k] !== updated[k]);
-    if (hoursChanged) await this.attendance.recomputeLatenessToday(id);
+    // Simpan ulang jam yang sama juga menghitung ulang: memperbaiki absen hari ini yang tercatat dengan jam lama
+    const hoursSaved = (['weekdayWorkStart', 'weekendWorkStart', 'holidayWorkStart'] as const).some((k) => dto[k] !== undefined);
+    if (hoursSaved) await this.attendance.recomputeLatenessToday(id);
     return updated;
   }
 
