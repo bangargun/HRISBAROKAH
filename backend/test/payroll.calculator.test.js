@@ -1,7 +1,7 @@
 // Uji aturan gaji (docs/payroll-rules.md). Jalankan: npm test (build lalu node --test).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { calculatePayroll, classifyDays, payrollPeriod, completedMonths, tenureAllowance, breakLateCharges } = require('../dist/modules/payroll/payroll.calculator');
+const { calculatePayroll, classifyDays, withManualDays, payrollPeriod, completedMonths, tenureAllowance, breakLateCharges } = require('../dist/modules/payroll/payroll.calculator');
 
 const rules = {
   basicSalaryProbation: 1_000_000,
@@ -409,4 +409,30 @@ test('classifyDays: status per hari sama dengan hitungan gaji', () => {
   const r = calculatePayroll(sop, { ...input, period: { start: '2026-11-01', end: '2026-11-12' } });
   assert.equal(r.absentDays, Object.values(k).filter((x) => x === 'MANGKIR').length);
   assert.equal(r.breakdown.days.filter((d) => d.kind === 'OFF').length, Object.values(k).filter((x) => x === 'OFF').length);
+});
+
+test('sebelum tanggal mulai: hanya isian manual; sel kosong tidak dihitung alpa maupun off', () => {
+  const input = {
+    attendance: [{ date: '2026-12-01', lateMinutes: 30 }, { date: '2026-12-05', lateMinutes: 0 }],
+    scheduledDates: ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-05'],
+    rosterDates: ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'],
+    breakLate: [{ date: '2026-12-01', minutes: 9 }, { date: '2026-12-05', minutes: 3 }],
+  };
+  const manual = [
+    { date: '2026-12-01', kind: 'HADIR', lateMinutes: 0 },
+    { date: '2026-12-02', kind: 'TELAT', lateMinutes: 12 },
+    { date: '2026-12-03', kind: 'ALPA', lateMinutes: 0 },
+    { date: '2026-12-04', kind: 'OFF', lateMinutes: 0 },
+    { date: '2026-12-06', kind: 'ALPA', lateMinutes: 0 }, // sesudah tanggal mulai: diabaikan
+  ];
+  const out = withManualDays(input, '2026-12-05', manual);
+  assert.deepEqual(out.breakLate, [{ date: '2026-12-05', minutes: 3 }]);
+  const k = classifyDays(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'], { today: '2026-12-07', approvedLeaves: [], ...out });
+  assert.deepEqual(k, { '2026-12-01': 'HADIR', '2026-12-02': 'TELAT', '2026-12-03': 'MANGKIR', '2026-12-04': 'OFF', '2026-12-05': 'HADIR', '2026-12-06': null });
+  // Tanpa isian manual untuk 1-4 Des: tidak ada alpa/off/telat dari data otomatis lama
+  const empty = withManualDays(input, '2026-12-05', []);
+  const k2 = classifyDays(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'], { today: '2026-12-07', approvedLeaves: [], ...empty });
+  assert.deepEqual(Object.values(k2), [null, null, null, null]);
+  // Tanggal mulai kosong: isian manual diabaikan
+  assert.equal(withManualDays(input, null, manual), input);
 });

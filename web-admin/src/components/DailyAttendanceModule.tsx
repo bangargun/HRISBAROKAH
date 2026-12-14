@@ -45,7 +45,13 @@ interface OutletOption {
 }
 
 // AWAY = kru cabang ini yang hari itu dijadwalkan bertugas di cabang lain
-type Status = 'LATE' | 'ABSENT' | 'NOT_YET' | 'PRESENT' | 'LEAVE' | 'AWAY' | 'OFF';
+// UNFILLED = tanggal sebelum hitung otomatis yang belum diisi manual
+type Status = 'LATE' | 'ABSENT' | 'NOT_YET' | 'PRESENT' | 'LEAVE' | 'AWAY' | 'OFF' | 'UNFILLED';
+interface ManualEntry {
+  employeeId: string;
+  kind: 'HADIR' | 'TELAT' | 'ALPA' | 'OFF';
+  lateMinutes: number;
+}
 
 /** Kru di tabel: dari daftar karyawan cabang (punya akun) atau kru tamu dari baris absen (tanpa akun). */
 type RowEmployee = Pick<EmployeeRecord, 'id' | 'nik' | 'fullName' | 'position' | 'outlet'> &
@@ -58,11 +64,12 @@ interface Row {
   leave: AdminRequest | undefined;
   status: Status;
   awayOutletName?: string;
+  manual?: ManualEntry;
 }
 
 // Cuti, izin dan sakit yang disetujui menutup kewajiban hadir hari itu
 const ABSENCE_TYPES: RequestType[] = ['CUTI_TAHUNAN', 'CUTI_KHUSUS', 'IZIN', 'SAKIT'];
-const STATUS_ORDER: Status[] = ['ABSENT', 'LATE', 'NOT_YET', 'PRESENT', 'LEAVE', 'AWAY', 'OFF'];
+const STATUS_ORDER: Status[] = ['ABSENT', 'LATE', 'NOT_YET', 'UNFILLED', 'PRESENT', 'LEAVE', 'AWAY', 'OFF'];
 const STATUS_STYLE: Record<Status, string> = {
   ABSENT: 'bg-rose-50 text-rose-800 border-rose-200',
   LATE: 'bg-amber-50 text-amber-800 border-amber-200',
@@ -71,6 +78,7 @@ const STATUS_STYLE: Record<Status, string> = {
   LEAVE: 'bg-sky-50 text-sky-800 border-sky-200',
   AWAY: 'bg-indigo-50 text-indigo-800 border-indigo-200',
   OFF: 'bg-slate-50 text-slate-500 border-slate-200',
+  UNFILLED: 'bg-white text-slate-500 border-dashed border-slate-300',
 };
 
 function localYmd(d = new Date()) {
@@ -87,7 +95,7 @@ const sourceLabel = (a: AttendanceRow) => (a.source === 'TABLET' ? 'Tablet' : 'H
 function statusLabel(r: Row) {
   switch (r.status) {
     case 'LATE':
-      return `Terlambat ${r.attendance!.lateMinutes} mnt`;
+      return `Terlambat ${r.manual ? r.manual.lateMinutes : r.attendance!.lateMinutes} mnt`;
     case 'ABSENT':
       return 'Tidak hadir';
     case 'NOT_YET':
@@ -99,7 +107,9 @@ function statusLabel(r: Row) {
     case 'AWAY':
       return `Bertugas di ${r.awayOutletName ?? 'cabang lain'}`;
     case 'OFF':
-      return 'Libur';
+      return r.manual ? 'Off' : 'Libur';
+    case 'UNFILLED':
+      return 'Belum diisi';
   }
 }
 
@@ -126,6 +136,7 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
     attendance: AttendanceRow[];
     schedules: ScheduleRow[];
     holidays: { date: string; religious: boolean }[];
+    manual: { autoStart: string | null; entries: ManualEntry[] };
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -138,13 +149,14 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
     setLoading(true);
     try {
       const outletQ = outletId ? `&outletId=${outletId}` : '';
-      const [employees, attendance, schedules, holidays] = await Promise.all([
+      const [employees, attendance, schedules, holidays, manual] = await Promise.all([
         apiFetch<EmployeeRecord[]>(`/employees${outletId ? `?outletId=${outletId}` : ''}`),
         apiFetch<AttendanceRow[]>(`/attendance/admin/daily-report?date=${date}${outletQ}`),
         apiFetch<ScheduleRow[]>(`/schedules?from=${date}&to=${date}${outletQ}`),
         apiFetch<{ date: string; religious: boolean }[]>(`/holidays?year=${date.slice(0, 4)}`).catch(() => []),
+        apiFetch<{ autoStart: string | null; entries: ManualEntry[] }>(`/attendance-manual/day?date=${date}${outletQ}`).catch(() => ({ autoStart: null, entries: [] })),
       ]);
-      setData({ employees, attendance, schedules, holidays });
+      setData({ employees, attendance, schedules, holidays, manual });
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -162,6 +174,9 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
     const attendanceOf = new Map(data.attendance.map((a) => [a.employeeId, a]));
     const scheduleOf = new Map(data.schedules.map((s) => [s.employeeId, s]));
     const outletNameOf = new Map(outlets.map((o) => [o.id, o.name]));
+    // Sebelum tanggal mulai hitung otomatis: status hanya dari isian manual HR
+    const beforeAuto = !!data.manual.autoStart && date < data.manual.autoStart;
+    const manualOf = new Map(data.manual.entries.map((m) => [m.employeeId, m]));
     const officeIds = new Set(outlets.filter((o) => o.kind === 'KANTOR').map((o) => o.id));
     // Staf kantor tidak memakai Jadwal Kerja: masuk Senin-Sabtu kecuali tanggal merah keagamaan (sama dengan server)
     const officeWorkday =
@@ -197,7 +212,13 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
         const clockedIn = !!attendance?.clockInTime;
         // Dilihat per cabang: kru yang hari itu ditugaskan ke cabang lain absen di sana, bukan di sini
         const away = !!outletId && !!schedule?.outletId && schedule.outletId !== outletId;
-        const status: Status = clockedIn
+        const manual = beforeAuto ? manualOf.get(employee.id) : undefined;
+        const manualStatus: Status | null = !beforeAuto
+          ? null
+          : !manual
+            ? 'UNFILLED'
+            : ({ HADIR: 'PRESENT', TELAT: 'LATE', ALPA: 'ABSENT', OFF: 'OFF' } as const)[manual.kind];
+        const status: Status = manualStatus ?? (clockedIn
           ? attendance!.status === 'LATE'
             ? 'LATE'
             : 'PRESENT'
@@ -209,8 +230,9 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
               ? date < today
                 ? 'ABSENT'
                 : 'NOT_YET'
-              : 'OFF';
+              : 'OFF');
         return {
+          manual,
           employee,
           schedule,
           attendance,
@@ -229,7 +251,10 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
   const count = (...s: Status[]) => rows?.filter((r) => s.includes(r.status)).length ?? 0;
   // Yang wajib hadir: dijadwalkan dan tidak cuti
   // Kru yang ditugaskan ke cabang lain hari itu tidak wajib hadir di cabang ini
-  const expected = rows?.filter((r) => r.schedule && r.status !== 'LEAVE' && r.status !== 'AWAY') ?? [];
+  const autoStart = data?.manual.autoStart ?? null;
+  const beforeAuto = !!autoStart && date < autoStart;
+  const expected =
+    rows?.filter((r) => (beforeAuto ? r.manual && r.manual.kind !== 'OFF' : r.schedule && r.status !== 'LEAVE' && r.status !== 'AWAY')) ?? [];
   const attended = expected.filter((r) => r.status === 'PRESENT' || r.status === 'LATE').length;
   const rate = expected.length ? Math.round((attended / expected.length) * 1000) / 10 : null;
   const unscheduledIn = rows?.filter((r) => !r.schedule && !r.attendance?.scheduleId && (r.status === 'PRESENT' || r.status === 'LATE')).length ?? 0;
@@ -332,7 +357,14 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
           </div>
         ))}
       </div>
-      {unscheduledIn > 0 && (
+      {beforeAuto && autoStart && (
+        <p className="rounded-md border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-600">
+          Tanggal ini sebelum absensi dihitung otomatis (mulai{' '}
+          {new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${autoStart}T00:00:00Z`))}): status
+          diambil dari tab Isian Manual.
+        </p>
+      )}
+      {!beforeAuto && unscheduledIn > 0 && (
         <p className="text-xs text-slate-500">
           {unscheduledIn} karyawan absen di luar jadwal (tidak dijadwalkan masuk hari ini); tidak dihitung dalam tingkat kehadiran.
         </p>
@@ -408,7 +440,9 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
                             <p className="text-xs text-slate-500">batas {a.outlet.breakLimitMins} mnt</p>
                           </td>
                           <td className="whitespace-nowrap px-4 py-3">
-                            {a.breakDay.penalty > 0 ? (
+                            {beforeAuto ? (
+                              <span className="text-xs text-slate-500">tidak dihitung (sebelum hitung otomatis)</span>
+                            ) : a.breakDay.penalty > 0 ? (
                               <>
                                 <p className="font-medium text-rose-700">{rupiah(a.breakDay.penalty)}</p>
                                 <p className="text-xs text-slate-500">{a.breakDay.charged} dari {a.breakDay.lateMinutes} mnt telat</p>
@@ -430,7 +464,8 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
                         <span className={`inline-block rounded border px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[r.status]}`}>
                           {statusLabel(r)}
                         </span>
-                        {a?.clockInTime && !r.schedule && !a.scheduleId && <p className="mt-1 text-xs text-slate-500">di luar jadwal</p>}
+                        {r.manual && <p className="mt-1 text-xs text-slate-500">isian manual</p>}
+                        {!beforeAuto && a?.clockInTime && !r.schedule && !a.scheduleId && <p className="mt-1 text-xs text-slate-500">di luar jadwal</p>}
                         {a && flagsOf(a.flags, a.isGuest).length > 0 && (
                           <div className="mt-1 flex max-w-[16rem] flex-wrap gap-1">
                             {flagsOf(a.flags, a.isGuest).map((f) => (

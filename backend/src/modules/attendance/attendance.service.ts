@@ -4,7 +4,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { BreakRosterService } from '../breaks/break-roster.service';
 import type { OutletFilter } from '../../common/utils/outlet-scope.util';
 import { AttendanceSource, AttendanceStatus, FaceCheckKind, OutletKind, RequestStatus, RequestType } from '@prisma/client';
-import { classifyDays } from '../payroll/payroll.calculator';
+import { classifyDays, withManualDays } from '../payroll/payroll.calculator';
+import { manualDaysFor } from '../../common/utils/manual-attendance.util';
 import { FaceEnrollmentService } from '../face/face-enrollment.service';
 import { OfficeClockDto } from './attendance.dto';
 import { OutletHours, dayTypeFor, holidaysBetween, workWindow } from '../../common/utils/work-hours.util';
@@ -316,12 +317,19 @@ export class AttendanceService {
       ]);
       const ymd = (d: Date) => d.toISOString().slice(0, 10);
       const rosterDates = Array.from(new Set(schedules.map((s) => ymd(s.date))));
+      const manual = await manualDaysFor(this.prisma, ids, from, to);
       for (const id of ids) {
         const kinds = classifyDays(days, {
           today,
-          attendance: attendance.filter((a) => a.employeeId === id).map((a) => ({ date: ymd(a.date), lateMinutes: a.lateMinutes })),
-          scheduledDates: schedules.filter((s) => s.employeeId === id).map((s) => ymd(s.date)),
-          rosterDates,
+          ...withManualDays(
+            {
+              attendance: attendance.filter((a) => a.employeeId === id).map((a) => ({ date: ymd(a.date), lateMinutes: a.lateMinutes })),
+              scheduledDates: schedules.filter((s) => s.employeeId === id).map((s) => ymd(s.date)),
+              rosterDates,
+            },
+            manual.autoStart,
+            manual.byEmployee.get(id) ?? [],
+          ),
           approvedLeaves: leaves
             .filter((l) => l.employeeId === id && l.startDate)
             .map((l) => ({ type: l.type, start: businessDateString(l.startDate!), end: businessDateString(l.endDate ?? l.startDate!) })),
@@ -385,18 +393,28 @@ export class AttendanceService {
     const withBreaks = await this.withBreakDay(attendance, days[0], days[days.length - 1]);
     const rosterDates = Array.from(new Set(schedules.map((s) => ymd(s.date))));
     const today = businessDateString();
+    const manual = await manualDaysFor(this.prisma, ids, days[0], days[days.length - 1]);
 
     return {
       month,
       days,
       today,
+      autoStart: manual.autoStart,
       employees: employees.map((e) => {
         const mine = withBreaks.filter((a) => a.employeeId === e.id);
+        const manualMine = manual.byEmployee.get(e.id) ?? [];
+        const manualOf = new Map(manualMine.map((m) => [m.date, m]));
         const kinds = classifyDays(days, {
           today,
-          attendance: mine.map((a) => ({ date: ymd(a.date), lateMinutes: a.lateMinutes })),
-          scheduledDates: schedules.filter((s) => s.employeeId === e.id).map((s) => ymd(s.date)),
-          rosterDates,
+          ...withManualDays(
+            {
+              attendance: mine.map((a) => ({ date: ymd(a.date), lateMinutes: a.lateMinutes })),
+              scheduledDates: schedules.filter((s) => s.employeeId === e.id).map((s) => ymd(s.date)),
+              rosterDates,
+            },
+            manual.autoStart,
+            manualMine,
+          ),
           approvedLeaves: leaves
             .filter((l) => l.employeeId === e.id && l.startDate)
             .map((l) => ({ type: l.type, start: businessDateString(l.startDate!), end: businessDateString(l.endDate ?? l.startDate!) })),
@@ -407,7 +425,7 @@ export class AttendanceService {
         const awayOf = new Map(schedules.filter((s) => s.employeeId === e.id && s.outletId && s.outletId !== outletId).map((s) => [ymd(s.date), s.outlet?.name ?? 'cabang lain']));
         return {
           ...e,
-          days: Object.fromEntries(days.map((d) => [d, { kind: kinds[d], attendance: byDate.get(d) ?? null, correction: fixOf.get(d) ?? null, awayOutlet: awayOf.get(d) ?? null }])),
+          days: Object.fromEntries(days.map((d) => [d, { kind: kinds[d], manual: manualOf.get(d) ?? null, attendance: byDate.get(d) ?? null, correction: fixOf.get(d) ?? null, awayOutlet: awayOf.get(d) ?? null }])),
         };
       }),
     };

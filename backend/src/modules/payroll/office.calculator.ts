@@ -25,6 +25,9 @@ export interface OfficeInput {
   manual: OfficeManual;
   absentFine: number;
   today: string;
+  /** Sebelum tanggal ini hanya isian manual HR yang berlaku (HADIR/TELAT hadir, ALPA alpa, lainnya tidak dihitung). */
+  autoStart?: string | null;
+  manualDays?: { date: string; kind: string }[];
 }
 
 export interface OfficeResult extends OfficeManual {
@@ -59,11 +62,15 @@ export function officeNet(m: OfficeManual, officeAbsentDeduction: number) {
 
 export function calculateOfficePayroll(input: OfficeInput): OfficeResult {
   const work = officeWorkDays(input.period, input.joinDate, input.endDate, input.religiousHolidays);
-  const present = new Set(input.presentDates);
+  const start = input.autoStart ?? null;
+  const manual = new Map((input.manualDays ?? []).map((m) => [m.date, m.kind]));
+  const before = (d: string) => !!start && d < start;
+  const present = new Set(input.presentDates.filter((d) => !before(d)));
+  for (const [d, k] of manual) if (before(d) && (k === 'HADIR' || k === 'TELAT')) present.add(d);
   const excused = new Set(input.excusedDates);
   const passed = work.filter((d) => d <= input.today);
   const daysPresent = passed.filter((d) => present.has(d)).length;
-  const absentDays = passed.filter((d) => !present.has(d) && !excused.has(d)).length;
+  const absentDays = passed.filter((d) => !present.has(d) && !excused.has(d) && (!before(d) || manual.get(d) === 'ALPA')).length;
   const officeAbsentDeduction = absentDays * input.absentFine;
   return {
     ...input.manual,

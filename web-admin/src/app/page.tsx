@@ -17,6 +17,7 @@ import BankChangesModule from '@/components/BankChangesModule';
 import RegistrationsModule from '@/components/RegistrationsModule';
 import MonthlyAttendanceModule from '@/components/MonthlyAttendanceModule';
 import TabletMonitorModule from '@/components/TabletMonitorModule';
+import ManualAttendanceModule from '@/components/ManualAttendanceModule';
 import DailyAttendanceModule from '@/components/DailyAttendanceModule';
 import BreakRecapModule from '@/components/BreakRecapModule';
 import CrewAppPreview from '@/components/CrewAppPreview';
@@ -1087,6 +1088,7 @@ export default function AdminDashboard() {
         { id: 'work-schedule', label: 'Jadwal Kerja' },
         { id: 'break-recap', label: 'Rekap Istirahat' },
         { id: 'tablet-monitor', label: 'Pantau Tablet' },
+        { id: 'manual-attendance', label: 'Isian Manual' },
       ],
     },
     payroll: {
@@ -1578,6 +1580,8 @@ export default function AdminDashboard() {
                 <MonthlyAttendanceModule />
               ) : activeSubTab === 'break-recap' ? (
                 <BreakRecapModule />
+              ) : activeSubTab === 'manual-attendance' ? (
+                <ManualAttendanceModule />
               ) : activeSubTab === 'tablet-monitor' ? (
                 <TabletMonitorModule />
               ) : (

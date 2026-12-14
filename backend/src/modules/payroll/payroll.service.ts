@@ -5,11 +5,12 @@ import { renderPayslips } from './payslip-pdf';
 import { AttendanceStatus, OutletKind, Prisma, PayrollStatus, RequestStatus, RequestType, ExitStatus, ExitType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { businessDateString, businessDateTime, toDateOnly } from '../../common/utils/business-date.util';
-import { PayrollRules, SOP_FINES, SopFineCode, addMonths, calculatePayroll, completedMonths, kasbonWindow, payrollPeriod } from './payroll.calculator';
+import { PayrollRules, SOP_FINES, SopFineCode, addMonths, calculatePayroll, withManualDays, completedMonths, kasbonWindow, payrollPeriod } from './payroll.calculator';
 import { BUSINESS_TIMEZONE } from '../../common/utils/business-date.util';
 import { holidaysBetween } from '../../common/utils/work-hours.util';
 import { breakLateMinutes, effectiveBreakEnd } from '../breaks/break-late.util';
 import { OfficePayrollAdjustmentDto, PayrollAdjustmentDto, PayrollPeriodDto, PayrollYearMonthDto, UpdatePayrollSettingsDto } from './payroll.dto';
+import { manualDaysFor } from '../../common/utils/manual-attendance.util';
 import { OFFICE_MANUAL_KEYS, OfficeManual, calculateOfficePayroll, officeNet } from './office.calculator';
 import { AuthUser, allowedOutlets, assertNotOwn, assertOutletAccess } from '../../common/utils/outlet-scope.util';
 
@@ -554,6 +555,7 @@ export class PayrollService {
     ]);
     const skip = new Set(excluded.map((x) => x.employeeId));
     const religious = holidays.map((h) => ymd(h.date));
+    const manualDays = await manualDaysFor(this.prisma, ids, period.start, period.end);
     const pick = (row: Record<string, unknown>) =>
       Object.fromEntries(OFFICE_MANUAL_KEYS.map((k) => [k, Number(row[k] ?? 0)])) as unknown as OfficeManual;
 
@@ -592,6 +594,8 @@ export class PayrollService {
         manual,
         absentFine: rules.officeAbsentFine,
         today,
+        autoStart: manualDays.autoStart,
+        manualDays: manualDays.byEmployee.get(e.id) ?? [],
       });
       data.push({
         ...manual,
@@ -709,13 +713,14 @@ export class PayrollService {
     // Tanggal yang jadwal cabangnya sudah disusun (ada kru cabang ini yang dijadwalkan)
     const rosterDates = Array.from(new Set(schedules.map((x) => ymd(x.date))));
     const surveyOf = new Map(surveys.map((s) => [s.targetId, s._avg.average]));
+    const manualDays = await manualDaysFor(this.prisma, employees.map((e) => e.id), period.start, period.end);
     const results: { employee: (typeof employees)[number]; result: ReturnType<typeof calculatePayroll> }[] = [];
     for (const e of employees) {
       if (finalizedElsewhere.has(e.id)) continue;
       // Mengundurkan diri: gaji periode terakhir tidak dibayar (kesepakatan). PHK: prorata sampai hari terakhir.
       const exit = e.exits[0];
       if (exit?.type === ExitType.RESIGN) continue;
-      const r = calculatePayroll(rules, {
+      const r = calculatePayroll(rules, withManualDays({
         joinDate: ymd(e.joinDate),
         endDate: exit ? ymd(exit.lastWorkingDate) : null,
         maritalStatus: e.maritalStatus,
@@ -764,7 +769,7 @@ export class PayrollService {
           monthlyDeduction: Number(k.monthlyDeduction),
           remainingAmount: Number(k.remainingAmount),
         })),
-      });
+      }, manualDays.autoStart, manualDays.byEmployee.get(e.id) ?? []));
       results.push({ employee: e, result: r });
     }
     return { period, start, end, today, employees, finalizedElsewhere, results };
@@ -930,7 +935,7 @@ export class PayrollService {
     }
   }
 
-  private toRules(row: Omit<Awaited<ReturnType<PayrollService['settingsRow']>>, 'id'>): PayrollRules & { updatedAt: Date } {
+  private toRules(row: Omit<Awaited<ReturnType<PayrollService['settingsRow']>>, 'id' | 'attendanceAutoStart'>): PayrollRules & { updatedAt: Date } {
     return {
       basicSalaryProbation: Number(row.basicSalaryProbation),
       basicSalaryRegular: Number(row.basicSalaryRegular),

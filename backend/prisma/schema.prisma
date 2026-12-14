@@ -222,6 +222,7 @@ model User {
   devicesCreated          AttendanceDevice[]        @relation("DeviceCreatedBy")
   pairingsCreated         AttendanceDevicePairing[] @relation("PairingCreatedBy")
   eventsReviewed          AttendanceEvent[]         @relation("EventReviewedBy")
+  manualDaysEntered       ManualAttendanceDay[]
   coachingAsCoach         CoachingSession[]         @relation("CoachingCoach")
   coachingCreated         CoachingSession[]         @relation("CoachingCreatedBy")
   legalDocsCreated        LegalDocument[]           @relation("LegalDocCreatedBy")
@@ -301,6 +302,7 @@ model EmployeeProfile {
   // Relasi Modul
   shiftSchedules     ShiftSchedule[]
   attendances        Attendance[]
+  manualDays         ManualAttendanceDay[]
   requests           EmployeeRequest[]
   kasbonLoans        KasbonLoan[]
   payrolls           Payroll[]
@@ -667,45 +669,47 @@ model Payroll {
 
 // Angka aturan gaji yang bisa diubah HR (satu baris, id "default")
 model PayrollSetting {
-  id                        String   @id @default("default")
-  basicSalaryProbation      Decimal  @default(1000000) @db.Decimal(12, 2)
-  basicSalaryRegular        Decimal  @default(1200000) @db.Decimal(12, 2)
-  probationMonths           Int      @default(3)
-  mealAllowancePerDay       Decimal  @default(20000) @db.Decimal(12, 2)
+  id                        String    @id @default("default")
+  basicSalaryProbation      Decimal   @default(1000000) @db.Decimal(12, 2)
+  basicSalaryRegular        Decimal   @default(1200000) @db.Decimal(12, 2)
+  probationMonths           Int       @default(3)
+  mealAllowancePerDay       Decimal   @default(20000) @db.Decimal(12, 2)
   // Nama lama: sejak Des 2026 berarti potongan tetap per hari terlambat masuk
-  latePenaltyPerMinute      Decimal  @default(0) @db.Decimal(12, 2)
-  tenureAllowanceMonth7     Decimal  @default(100000) @db.Decimal(12, 2)
-  tenureAllowanceMonth13    Decimal  @default(200000) @db.Decimal(12, 2)
-  tenureAllowanceMonth19    Decimal  @default(250000) @db.Decimal(12, 2)
-  tenureAllowanceStep       Decimal  @default(50000) @db.Decimal(12, 2)
-  kasbonMaxPercent          Int      @default(50)
+  latePenaltyPerMinute      Decimal   @default(0) @db.Decimal(12, 2)
+  tenureAllowanceMonth7     Decimal   @default(100000) @db.Decimal(12, 2)
+  tenureAllowanceMonth13    Decimal   @default(200000) @db.Decimal(12, 2)
+  tenureAllowanceMonth19    Decimal   @default(250000) @db.Decimal(12, 2)
+  tenureAllowanceStep       Decimal   @default(50000) @db.Decimal(12, 2)
+  kasbonMaxPercent          Int       @default(50)
   // Pengajuan kasbon: dibuka N hari setelah gajian, ditutup N hari sebelum gajian berikutnya; minimal masa kerja
-  kasbonOpenAfterPayday     Int      @default(10)
-  kasbonCloseBeforePayday   Int      @default(7)
-  kasbonMinMonths           Int      @default(1)
+  kasbonOpenAfterPayday     Int       @default(10)
+  kasbonCloseBeforePayday   Int       @default(7)
+  kasbonMinMonths           Int       @default(1)
   // Insentif KPI nilai A (>= 90)
-  kpiIncentiveGradeA        Decimal  @default(100000) @db.Decimal(12, 2)
+  kpiIncentiveGradeA        Decimal   @default(100000) @db.Decimal(12, 2)
   // Tunjangan keluarga per bulan (karyawan berstatus Menikah, mulai gajian kedua)
-  familyAllowance           Decimal  @default(200000) @db.Decimal(12, 2)
+  familyAllowance           Decimal   @default(200000) @db.Decimal(12, 2)
   // Kehadiran & off (SOP-HR-001/003/006)
-  offQuota                  Int      @default(2)
-  attendanceAllowancePerDay Decimal  @default(75000) @db.Decimal(12, 2)
-  weekendOffFine            Decimal  @default(200000) @db.Decimal(12, 2)
-  holidayOffFine            Decimal  @default(250000) @db.Decimal(12, 2)
-  excessOffFineStaff        Decimal  @default(15000) @db.Decimal(12, 2)
-  excessOffFineLeader       Decimal  @default(25000) @db.Decimal(12, 2)
+  offQuota                  Int       @default(2)
+  attendanceAllowancePerDay Decimal   @default(75000) @db.Decimal(12, 2)
+  weekendOffFine            Decimal   @default(200000) @db.Decimal(12, 2)
+  holidayOffFine            Decimal   @default(250000) @db.Decimal(12, 2)
+  excessOffFineStaff        Decimal   @default(15000) @db.Decimal(12, 2)
+  excessOffFineLeader       Decimal   @default(25000) @db.Decimal(12, 2)
   // Denda SOP yang dipilih HR per kejadian
-  fineShortNotice           Decimal  @default(50000) @db.Decimal(12, 2)
-  fineSickNoLetter          Decimal  @default(50000) @db.Decimal(12, 2)
-  fineHalfDay               Decimal  @default(100000) @db.Decimal(12, 2)
-  fineQuarterDay            Decimal  @default(200000) @db.Decimal(12, 2)
+  fineShortNotice           Decimal   @default(50000) @db.Decimal(12, 2)
+  fineSickNoLetter          Decimal   @default(50000) @db.Decimal(12, 2)
+  fineHalfDay               Decimal   @default(100000) @db.Decimal(12, 2)
+  fineQuarterDay            Decimal   @default(200000) @db.Decimal(12, 2)
   // Terlambat kembali dari istirahat: toleransi per hari dan per periode, lalu potongan per menit
-  breakLatePenaltyPerMinute Decimal  @default(1000) @db.Decimal(12, 2)
-  breakLateDailyTolerance   Int      @default(5)
-  breakLateMonthlyTolerance Int      @default(15)
+  breakLatePenaltyPerMinute Decimal   @default(1000) @db.Decimal(12, 2)
+  breakLateDailyTolerance   Int       @default(5)
+  breakLateMonthlyTolerance Int       @default(15)
   // Potongan per hari alpa staf Kantor
-  officeAbsentFine          Decimal  @default(50000) @db.Decimal(12, 2)
-  updatedAt                 DateTime @updatedAt
+  officeAbsentFine          Decimal   @default(50000) @db.Decimal(12, 2)
+  // Absensi dihitung otomatis sejak tanggal ini; sebelumnya diisi manual (ManualAttendanceDay). Kosong = semua otomatis
+  attendanceAutoStart       DateTime? @db.Date
+  updatedAt                 DateTime  @updatedAt
   updatedById               String?
 }
 
@@ -1680,4 +1684,27 @@ model RoleAccessOverride {
   updatedAt   DateTime @updatedAt
 
   @@unique([role, module, write])
+}
+
+enum ManualDayKind {
+  HADIR
+  TELAT
+  ALPA
+  OFF
+}
+
+/// Absensi yang diisi HR untuk tanggal sebelum PayrollSetting.attendanceAutoStart (sebelum aplikasi dipakai)
+model ManualAttendanceDay {
+  id          String          @id @default(uuid())
+  employeeId  String
+  employee    EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date        DateTime        @db.Date
+  kind        ManualDayKind
+  lateMinutes Int             @default(0)
+  enteredById String
+  enteredBy   User            @relation(fields: [enteredById], references: [id])
+  updatedAt   DateTime        @updatedAt
+
+  @@unique([employeeId, date])
+  @@index([date])
 }

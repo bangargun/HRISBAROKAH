@@ -1,0 +1,119 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { ManualDayKind, PayrollStatus } from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
+import { AuthUser, OutletFilter, assertOutletAccess } from '../../common/utils/outlet-scope.util';
+import { attendanceAutoStart } from '../../common/utils/manual-attendance.util';
+import { businessDateString, monthDateRange, toDateOnly } from '../../common/utils/business-date.util';
+import { payrollPeriod } from '../payroll/payroll.calculator';
+import { SaveManualDaysDto } from './manual-attendance.dto';
+
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+
+/** Isian absensi manual HR untuk tanggal sebelum absensi dihitung otomatis. */
+@Injectable()
+export class ManualAttendanceService {
+  constructor(private prisma: PrismaService) {}
+
+  async setAutoStart(actorId: string, date: string | null) {
+    await this.prisma.payrollSetting.upsert({
+      where: { id: 'default' },
+      create: { id: 'default', attendanceAutoStart: date ? toDateOnly(date) : null, updatedById: actorId },
+      update: { attendanceAutoStart: date ? toDateOnly(date) : null, updatedById: actorId },
+    });
+    return { autoStart: date };
+  }
+
+  /** Tabel satu cabang satu bulan: tanggal sebelum tanggal mulai, karyawan, isian, dan tanggal terkunci (gaji final). */
+  async grid(actor: AuthUser, outletId: string, month?: string) {
+    if (!outletId) throw new BadRequestException('Pilih cabang');
+    assertOutletAccess(actor, outletId, 'Anda tidak punya izin untuk cabang ini');
+    const autoStart = await attendanceAutoStart(this.prisma);
+    const { days: monthDays } = this.monthDays(month);
+    const days = autoStart ? monthDays.filter((d) => d < autoStart) : [];
+    const employees = await this.prisma.employeeProfile.findMany({
+      where: {
+        outletId,
+        OR: [{ user: { isActive: true } }, { manualDays: { some: { date: { gte: toDateOnly(monthDays[0]), lte: toDateOnly(monthDays[monthDays.length - 1]) } } } }],
+      },
+      select: { id: true, fullName: true, joinDate: true, position: { select: { title: true } } },
+      orderBy: { fullName: 'asc' },
+    });
+    const ids = employees.map((e) => e.id);
+    const entries = days.length
+      ? await this.prisma.manualAttendanceDay.findMany({
+          where: { employeeId: { in: ids }, date: { gte: toDateOnly(days[0]), lte: toDateOnly(days[days.length - 1]) } },
+          select: { employeeId: true, date: true, kind: true, lateMinutes: true },
+        })
+      : [];
+    const locked = await this.lockedDates(ids, days);
+    return {
+      autoStart,
+      days,
+      employees: employees.map((e) => ({ id: e.id, fullName: e.fullName, joinDate: ymd(e.joinDate), position: e.position?.title ?? null, lockedDates: locked.get(e.id) ?? [] })),
+      entries: entries.map((x) => ({ employeeId: x.employeeId, date: ymd(x.date), kind: x.kind, lateMinutes: x.lateMinutes })),
+    };
+  }
+
+  /** Isian satu tanggal (Presensi Harian); kosong bila tanggal itu sudah dihitung otomatis. */
+  async day(outletId: OutletFilter, date: string) {
+    const autoStart = await attendanceAutoStart(this.prisma);
+    if (!autoStart || date >= autoStart) return { autoStart, entries: [] };
+    const rows = await this.prisma.manualAttendanceDay.findMany({
+      where: { date: toDateOnly(date), ...(outletId && { employee: { outletId } }) },
+      select: { employeeId: true, kind: true, lateMinutes: true },
+    });
+    return { autoStart, entries: rows };
+  }
+
+  async save(actor: AuthUser, dto: SaveManualDaysDto) {
+    assertOutletAccess(actor, dto.outletId, 'Anda tidak punya izin untuk cabang ini');
+    const autoStart = await attendanceAutoStart(this.prisma);
+    if (!autoStart) throw new BadRequestException('Atur dulu tanggal mulai hitung absensi otomatis');
+    const ids = [...new Set(dto.entries.map((e) => e.employeeId))];
+    const employees = await this.prisma.employeeProfile.findMany({ where: { id: { in: ids }, outletId: dto.outletId }, select: { id: true, joinDate: true } });
+    const joinOf = new Map(employees.map((e) => [e.id, ymd(e.joinDate)]));
+    const dates = [...new Set(dto.entries.map((e) => e.date))].sort();
+    const locked = await this.lockedDates(ids, dates);
+    for (const e of dto.entries) {
+      if (!joinOf.has(e.employeeId)) throw new BadRequestException('Karyawan bukan dari cabang ini');
+      if (e.date >= autoStart) throw new BadRequestException(`Tanggal ${e.date} sudah dihitung otomatis; isian manual hanya sebelum ${autoStart}`);
+      if (e.date < joinOf.get(e.employeeId)!) throw new BadRequestException(`Tanggal ${e.date} sebelum karyawan bergabung`);
+      if (locked.get(e.employeeId)?.includes(e.date)) throw new BadRequestException(`Gaji periode tanggal ${e.date} sudah final; isian tidak bisa diubah`);
+      if (e.kind === ManualDayKind.TELAT && !e.lateMinutes) throw new BadRequestException('Isi menit telat');
+    }
+    await this.prisma.$transaction(
+      dto.entries.map((e) => {
+        const where = { employeeId_date: { employeeId: e.employeeId, date: toDateOnly(e.date) } };
+        if (!e.kind) return this.prisma.manualAttendanceDay.deleteMany({ where: { employeeId: e.employeeId, date: toDateOnly(e.date) } });
+        const data = { kind: e.kind, lateMinutes: e.kind === ManualDayKind.TELAT ? e.lateMinutes! : 0, enteredById: actor.id };
+        return this.prisma.manualAttendanceDay.upsert({ where, create: { employeeId: e.employeeId, date: toDateOnly(e.date), ...data }, update: data });
+      }),
+    );
+    return { saved: dto.entries.length };
+  }
+
+  /** Tanggal per karyawan yang gajinya sudah final (tidak boleh diubah lagi). */
+  private async lockedDates(employeeIds: string[], dates: string[]) {
+    const out = new Map<string, string[]>();
+    if (!employeeIds.length || !dates.length) return out;
+    const finals = await this.prisma.payroll.findMany({
+      where: { employeeId: { in: employeeIds }, status: PayrollStatus.FINALIZED },
+      select: { employeeId: true, periodYear: true, periodMonth: true, outlet: { select: { payrollCutoffDay: true } } },
+    });
+    for (const p of finals) {
+      const period = payrollPeriod(p.periodYear, p.periodMonth, p.outlet.payrollCutoffDay);
+      const hit = dates.filter((d) => d >= period.start && d <= period.end);
+      if (hit.length) out.set(p.employeeId, [...(out.get(p.employeeId) ?? []), ...hit]);
+    }
+    return out;
+  }
+
+  private monthDays(month?: string) {
+    const m = (month && /^\d{4}-\d{2}$/.test(month) ? month : businessDateString().slice(0, 7)).split('-').map(Number);
+    if (m[1] < 1 || m[1] > 12) throw new BadRequestException('Bulan tidak valid');
+    const { first, last } = monthDateRange(m[0], m[1]);
+    const days: string[] = [];
+    for (let t = first.getTime(); t <= last.getTime(); t += 86_400_000) days.push(ymd(new Date(t)));
+    return { days };
+  }
+}

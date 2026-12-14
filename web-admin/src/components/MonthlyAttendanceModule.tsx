@@ -31,6 +31,8 @@ interface DayCorrection {
 
 interface DayCell {
   kind: Kind | null;
+  // Isian manual HR (tanggal sebelum absensi dihitung otomatis)
+  manual?: { kind: string; lateMinutes: number } | null;
   attendance: DayAttendance | null;
   correction: DayCorrection | null;
 }
@@ -46,6 +48,7 @@ interface EmployeeMonth {
 interface MonthData {
   days: string[];
   today: string;
+  autoStart?: string | null;
   employees: EmployeeMonth[];
 }
 
@@ -150,7 +153,15 @@ export default function MonthlyAttendanceModule() {
           <span className="inline-block h-5 w-5 rounded ring-2 ring-inset ring-amber-400" /> Koreksi menunggu HR
         </span>
         <span>Kosong = jadwal belum disusun</span>
+        <span className="flex items-center gap-1.5">
+          <span className="inline-block h-5 w-5 rounded border border-dashed border-slate-400" /> Isian manual
+        </span>
       </div>
+      {data?.autoStart && data.days[0] < data.autoStart && (
+        <p className="text-xs text-slate-600">
+          Absensi dihitung otomatis sejak {dayLabel(data.autoStart)}. Tanggal sebelumnya mengikuti tab Isian Manual.
+        </p>
+      )}
 
       {error && <p role="alert" className="alert-error">{error}</p>}
 
@@ -194,7 +205,7 @@ export default function MonthlyAttendanceModule() {
                             type="button"
                             onClick={() => setOpen({ emp, date: d })}
                             aria-label={`${emp.fullName}, ${dayLabel(d)}: ${k ? k[1] : 'jadwal belum disusun'}${pending ? ', koreksi menunggu' : ''}`}
-                            className={`flex h-7 w-7 items-center justify-center rounded text-xs font-semibold hover:ring-2 hover:ring-slate-400 ${k?.[2] ?? 'text-slate-300'} ${pending ? 'ring-2 ring-inset ring-amber-400' : ''}`}
+                            className={`flex h-7 w-7 items-center justify-center rounded text-xs font-semibold hover:ring-2 hover:ring-slate-400 ${k?.[2] ?? 'text-slate-300'} ${pending ? 'ring-2 ring-inset ring-amber-400' : ''} ${cell.manual ? 'border border-dashed border-slate-500' : ''}`}
                           >
                             {k?.[0] ?? ''}
                           </button>
@@ -218,6 +229,7 @@ export default function MonthlyAttendanceModule() {
           date={open.date}
           cell={open.emp.days[open.date]}
           today={data.today}
+          autoStart={data.autoStart ?? null}
           isHr={isHr}
           canEdit={canEdit}
           onClose={() => setOpen(null)}
@@ -236,11 +248,13 @@ function DayDialog({
   date,
   cell,
   today,
+  autoStart,
   isHr,
   canEdit,
   onClose,
   onChanged,
 }: {
+  autoStart: string | null;
   emp: EmployeeMonth;
   date: string;
   cell: DayCell;
@@ -253,7 +267,9 @@ function DayDialog({
   const a = cell.attendance;
   const c = cell.correction;
   // Jenis koreksi mengikuti absen yang ada; absen lengkap atau yang sudah dikoreksi tidak bisa diubah di sini
-  const type: 'CLOCK_OUT' | 'BOTH' | null = c || date > today ? null : !a?.clockInTime ? 'BOTH' : !a.clockOutTime ? 'CLOCK_OUT' : null;
+  // Sebelum hitung otomatis tidak dikoreksi di sini: diisi lewat tab Isian Manual
+  const beforeAuto = !!autoStart && date < autoStart;
+  const type: 'CLOCK_OUT' | 'BOTH' | null = c || date > today || beforeAuto ? null : !a?.clockInTime ? 'BOTH' : !a.clockOutTime ? 'CLOCK_OUT' : null;
   const [form, setForm] = useState({ clockIn: '', clockOut: '', witness: '', reason: '' });
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -287,8 +303,13 @@ function DayDialog({
       <div className="space-y-4 text-sm">
         <p>
           <span className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${cell.kind ? KIND[cell.kind][2] : 'bg-slate-50 text-slate-500'}`}>
-            {cell.kind ? KIND[cell.kind][1] : 'Jadwal belum disusun'}
+            {cell.kind ? KIND[cell.kind][1] : beforeAuto ? 'Belum diisi' : 'Jadwal belum disusun'}
           </span>
+          {beforeAuto && (
+            <span className="ml-2 text-xs text-slate-500">
+              {cell.manual ? `isian manual${cell.manual.kind === 'TELAT' ? `, telat ${cell.manual.lateMinutes} mnt` : ''}` : ''} · ubah di tab Isian Manual
+            </span>
+          )}
         </p>
 
         {a && (

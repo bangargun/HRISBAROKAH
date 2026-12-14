@@ -232,6 +232,48 @@ export type DayKind = 'HADIR' | 'TELAT' | 'MANGKIR' | 'OFF' | 'BELUM' | 'CUTI_TA
  * Status tiap tanggal untuk rekap Kehadiran, dengan aturan yang sama seperti calculatePayroll
  * (hadir, pengajuan, off, mangkir hanya untuk hari yang sudah lewat). null = jadwal belum disusun.
  */
+export type ManualKind = 'HADIR' | 'TELAT' | 'ALPA' | 'OFF';
+export interface ManualDay {
+  date: string;
+  kind: ManualKind;
+  lateMinutes: number;
+}
+
+/**
+ * Sebelum `autoStart` hanya isian manual HR yang berlaku: absen, jadwal dan istirahat otomatis di
+ * tanggal itu dibuang, lalu isian manual dijadikan bahan hitung (HADIR/TELAT = absen + dijadwalkan,
+ * ALPA = dijadwalkan tanpa absen, OFF = hari jadwal tanpa masuk). Sel kosong tidak masuk roster,
+ * sehingga tidak dihitung alpa maupun off. autoStart null = semua otomatis (isian manual diabaikan).
+ */
+export function withManualDays<
+  T extends {
+    attendance: { date: string; lateMinutes: number; late?: boolean }[];
+    scheduledDates: string[];
+    rosterDates: string[];
+    breakLate?: { date: string }[];
+    breakDays?: { date: string }[];
+  },
+>(input: T, autoStart: string | null, manual: ManualDay[]): T {
+  if (!autoStart) return input;
+  const auto = (d: string) => d >= autoStart;
+  const mine = manual.filter((m) => !auto(m.date));
+  const worked = mine.filter((m) => m.kind === 'HADIR' || m.kind === 'TELAT');
+  return {
+    ...input,
+    attendance: [
+      ...input.attendance.filter((a) => auto(a.date)),
+      ...worked.map((m) => {
+        const lateMinutes = m.kind === 'TELAT' ? Math.max(1, m.lateMinutes) : 0;
+        return { date: m.date, lateMinutes, late: lateMinutes > 0 };
+      }),
+    ],
+    scheduledDates: [...input.scheduledDates.filter(auto), ...mine.filter((m) => m.kind !== 'OFF').map((m) => m.date)],
+    rosterDates: [...input.rosterDates.filter(auto), ...mine.map((m) => m.date)],
+    ...(input.breakLate && { breakLate: input.breakLate.filter((b) => auto(b.date)) }),
+    ...(input.breakDays && { breakDays: input.breakDays.filter((b) => auto(b.date)) }),
+  };
+}
+
 export function classifyDays(
   dates: string[],
   input: Pick<PayrollInput, 'today' | 'attendance' | 'scheduledDates' | 'rosterDates' | 'approvedLeaves'>,

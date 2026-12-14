@@ -57,3 +57,22 @@ test('gaji bersih tidak pernah minus', () => {
   assert.equal(r.absentDays, 26);
   assert.equal(r.netSalary, 0);
 });
+
+test('kantor sebelum tanggal mulai: hanya isian manual (HADIR hadir, ALPA alpa, kosong tidak dipotong)', () => {
+  const r = calculateOfficePayroll({
+    period,
+    joinDate: '2020-01-01',
+    endDate: null,
+    religiousHolidays: [],
+    presentDates: ['2026-11-26', '2026-12-01'],
+    excusedDates: [],
+    manual,
+    absentFine: 50_000,
+    today: '2026-12-01',
+    autoStart: '2026-11-30',
+    manualDays: [{ date: '2026-11-27', kind: 'HADIR' }, { date: '2026-11-28', kind: 'ALPA' }],
+  });
+  // 26 Nov: absen otomatis sebelum mulai diabaikan, tanpa isian -> tidak dihitung; 27 hadir; 28 alpa; 30 Nov alpa otomatis; 1 Des hadir
+  assert.equal(r.daysPresent, 2);
+  assert.equal(r.absentDays, 2);
+});
