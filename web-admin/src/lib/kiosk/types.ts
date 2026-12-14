@@ -69,7 +69,7 @@ export interface BootstrapPayload {
   serverTime: string;
   matchThreshold: number;
   // severeLateAfter: batas telat berat HH:mm (paket lama tanpa field ini = aturan tidak berlaku di tablet)
-  outlet: { id: string; name: string; hours: OutletHours; breakLimitMins: number; severeLateAfter?: string };
+  outlet: { id: string; name: string; hours: OutletHours; breakLimitMins: number; breakAutoStartMins?: number; severeLateAfter?: string };
   holidays: string[];
   // Pengumuman HR di teks berjalan (bootstrap lama tanpa field ini dianggap kosong)
   ticker?: string[];

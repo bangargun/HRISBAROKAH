@@ -334,15 +334,15 @@ export class EventsService {
         });
     let openBreak = row?.breaks[0] ?? null;
     const noBreak = !!row?.clockInTime && isSevereLate(row.clockInTime, row.lateMinutes, ymd(row.date), row.outlet.severeLateAfter);
-    // Istirahat otomatis (lewat 10 menit dari mulai sesi) yang belum dibuat timer server: buat dulu,
+    // Istirahat otomatis (lewat toleransi cabang dari mulai sesi) yang belum dibuat timer server: buat dulu,
     // supaya "Selesai istirahat" / "Pulang" berikutnya menutupnya dan "Istirahat" tidak membuat dua
     if (!isClockIn && row?.clockInTime && !row.clockOutTime && !openBreak && !noBreak) {
       const slot = await tx.breakRoster.findUnique({
         where: { employeeId_date: { employeeId: e.employeeId, date: row.date } },
-        select: { startAt: true },
+        select: { startAt: true, outlet: { select: { breakAutoStartMins: true } } },
       });
       const hadBreak = slot ? (await tx.attendanceBreak.count({ where: { attendanceId: row.id } })) > 0 : true;
-      const autoAt = slot ? BreakRosterService.autoStartAt(slot.startAt, row.clockInTime, hadBreak, effective) : null;
+      const autoAt = slot ? BreakRosterService.autoStartAt(slot.startAt, row.clockInTime, hadBreak, effective, slot.outlet.breakAutoStartMins) : null;
       if (autoAt) {
         openBreak = await tx.attendanceBreak.create({ data: { attendanceId: row.id, startBreak: autoAt, autoStarted: true } });
       }

@@ -85,6 +85,12 @@ class OutletFieldsDto {
   @IsOptional()
   breakLimitMins?: number;
 
+  @IsInt()
+  @Min(1, { message: 'Toleransi mulai istirahat minimal 1 menit' })
+  @Max(120, { message: 'Toleransi mulai istirahat maksimal 120 menit' })
+  @IsOptional()
+  breakAutoStartMins?: number;
+
   @Transform(emptyToNull) @ValidateIf((_, v) => v !== null && v !== undefined) @Matches(HH_MM, { message: HH_MM_MESSAGE }) @IsOptional() breakWindowStart?: string | null;
   @Matches(HH_MM, { message: HH_MM_MESSAGE }) @IsOptional() severeLateAfter?: string;
   @Transform(emptyToNull) @ValidateIf((_, v) => v !== null && v !== undefined) @Matches(HH_MM, { message: HH_MM_MESSAGE }) @IsOptional() breakWindowEnd?: string | null;

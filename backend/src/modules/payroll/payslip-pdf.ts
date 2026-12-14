@@ -282,7 +282,7 @@ export function deductionGuideItems(rules: PayrollRules): [string, string][] {
     ['Terlambat masuk', `${rp(rules.latePenaltyPerMinute)} per hari terlambat dari jam mulai shift, berapa pun menitnya. Telat lewat batas jam cabang (awal 12:00) juga tidak dapat istirahat dan diberi teguran. Supervisor dan Asisten Supervisor tidak dipotong.`],
     [
       'Terlambat kembali dari istirahat',
-      `Toleransi ${rules.breakLateDailyTolerance} menit per hari dan ${rules.breakLateMonthlyTolerance} menit per periode; kelebihannya ${rp(rules.breakLatePenaltyPerMinute)} per menit. Istirahat paling lambat dimulai 10 menit setelah sesi (lewat itu dimulai otomatis); belum menekan selesai = dianggap masih istirahat.`,
+      `Toleransi ${rules.breakLateDailyTolerance} menit per hari dan ${rules.breakLateMonthlyTolerance} menit per periode; kelebihannya ${rp(rules.breakLatePenaltyPerMinute)} per menit. Istirahat paling lambat dimulai sesuai toleransi cabang (bawaan 15 menit) setelah sesi; lewat itu dimulai otomatis; belum menekan selesai = dianggap masih istirahat.`,
     ],
     ['Off di akhir pekan (SOP-HR-003)', `${rp(rules.weekendOffFine)} per hari Sabtu/Minggu yang diambil off; jatah off ikut berkurang.`],
     ['Off di libur nasional (SOP-HR-003)', `${rp(rules.holidayOffFine)} per hari libur nasional yang diambil off; jatah off ikut berkurang.`],

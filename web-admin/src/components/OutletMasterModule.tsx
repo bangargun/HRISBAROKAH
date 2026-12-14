@@ -38,6 +38,7 @@ interface Outlet {
   holidayOpen: string | null;
   holidayClose: string | null;
   breakLimitMins: number;
+  breakAutoStartMins: number;
   breakWindowStart: string | null;
   breakWindowEnd: string | null;
   breakRosterEnabled: boolean;
@@ -55,7 +56,7 @@ type OutletForm = { id?: string } & Record<
   | 'code' | 'name' | 'kind' | 'brand' | 'city' | 'address' | 'managerId'
   | 'weekdayWorkStart' | 'weekdayWorkEnd' | 'weekendWorkStart' | 'weekendWorkEnd' | 'holidayWorkStart' | 'holidayWorkEnd'
   | 'weekdayOpen' | 'weekdayClose' | 'weekendOpen' | 'weekendClose' | 'holidayOpen' | 'holidayClose'
-  | 'breakLimitMins' | 'breakWindowStart' | 'breakWindowEnd' | 'breakRosterEnabled' | 'severeLateAfter' | 'phoneAttendance' | 'latitude' | 'longitude' | 'geofenceRadius' | 'wifiBssid' | 'payrollCutoffDay' | 'paydayDay',
+  | 'breakLimitMins' | 'breakAutoStartMins' | 'breakWindowStart' | 'breakWindowEnd' | 'breakRosterEnabled' | 'severeLateAfter' | 'phoneAttendance' | 'latitude' | 'longitude' | 'geofenceRadius' | 'wifiBssid' | 'payrollCutoffDay' | 'paydayDay',
   string
 >;
 
@@ -90,7 +91,7 @@ const EMPTY_FORM: OutletForm = {
   weekdayOpen: '10:00', weekdayClose: '22:00',
   weekendOpen: '10:00', weekendClose: '23:00',
   holidayOpen: '10:00', holidayClose: '23:00',
-  breakLimitMins: '60', breakWindowStart: '', breakWindowEnd: '', breakRosterEnabled: 'false', severeLateAfter: '12:00', phoneAttendance: 'false', latitude: '', longitude: '', geofenceRadius: '50', wifiBssid: '',
+  breakLimitMins: '60', breakAutoStartMins: '15', breakWindowStart: '', breakWindowEnd: '', breakRosterEnabled: 'false', severeLateAfter: '12:00', phoneAttendance: 'false', latitude: '', longitude: '', geofenceRadius: '50', wifiBssid: '',
   payrollCutoffDay: '31', paydayDay: '1',
 };
 
@@ -104,7 +105,7 @@ function toForm(o: Outlet): OutletForm {
     weekdayOpen: s(o.weekdayOpen), weekdayClose: s(o.weekdayClose),
     weekendOpen: s(o.weekendOpen), weekendClose: s(o.weekendClose),
     holidayOpen: s(o.holidayOpen), holidayClose: s(o.holidayClose),
-    breakLimitMins: s(o.breakLimitMins), breakWindowStart: s(o.breakWindowStart), breakWindowEnd: s(o.breakWindowEnd),
+    breakLimitMins: s(o.breakLimitMins), breakAutoStartMins: s(o.breakAutoStartMins), breakWindowStart: s(o.breakWindowStart), breakWindowEnd: s(o.breakWindowEnd),
     breakRosterEnabled: String(o.breakRosterEnabled), severeLateAfter: o.severeLateAfter ?? '12:00', phoneAttendance: String(o.phoneAttendance), latitude: s(o.latitude), longitude: s(o.longitude),
     geofenceRadius: s(o.geofenceRadius), wifiBssid: s(o.wifiBssid),
     payrollCutoffDay: s(o.payrollCutoffDay), paydayDay: s(o.paydayDay),
@@ -401,6 +402,7 @@ export default function OutletMasterModule() {
       longitude: Number(f.longitude),
       geofenceRadius: Number(f.geofenceRadius),
       breakLimitMins: Number(f.breakLimitMins),
+      breakAutoStartMins: Number(f.breakAutoStartMins),
       breakWindowStart: f.breakWindowStart || null,
       breakWindowEnd: f.breakWindowEnd || null,
       breakRosterEnabled: f.breakRosterEnabled === 'true',
@@ -641,6 +643,7 @@ export default function OutletMasterModule() {
                 {selected.kind !== 'KANTOR' && (
                   <RuleCard title="Istirahat" onEdit={canEdit ? () => editOps(selected, ['istirahat']) : undefined}>
                     <Row label="Durasi">{selected.breakLimitMins} menit</Row>
+                    <Row label="Toleransi mulai istirahat">{selected.breakAutoStartMins} menit, lewat itu dimulai otomatis</Row>
                     {selected.breakWindowStart && selected.breakWindowEnd ? (
                       <Row label="Giliran">
                         {slotsIn(selected.breakWindowStart, selected.breakWindowEnd, String(selected.breakLimitMins))} giliran, {selected.breakWindowStart}–{selected.breakWindowEnd}
@@ -986,6 +989,22 @@ function OutletFormDialog({
                 />
               </label>
             </div>
+            <label className="block space-y-1 sm:w-1/3">
+              <span className="font-medium text-slate-700">Toleransi mulai istirahat (menit)</span>
+              <input
+                required
+                type="number"
+                min={1}
+                max={120}
+                value={data.breakAutoStartMins}
+                onChange={(e) => setData({ ...data, breakAutoStartMins: e.target.value })}
+                className={field}
+              />
+            </label>
+            <p className="text-xs text-slate-500">
+              Kru yang belum menekan Istirahat sampai {data.breakAutoStartMins || '–'} menit setelah gilirannya dimulai, istirahatnya dimulai otomatis.
+              Batas kembali = jam mulai istirahat + durasi; menekan &quot;Kembali dari istirahat&quot; tetap wajib.
+            </p>
             <p className="text-xs text-slate-500">
               {data.breakWindowStart && data.breakWindowEnd
                 ? `${slotCount} giliran × ${data.breakLimitMins} menit: istirahat ${data.breakWindowStart}–${data.breakWindowEnd}. Kru yang masuk dibagi rata ke setiap giliran.`

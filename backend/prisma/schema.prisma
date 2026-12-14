@@ -120,6 +120,8 @@ model Outlet {
   holidayOpen        String?
   holidayClose       String?
   breakLimitMins     Int            @default(60)
+  // Paling lambat mulai istirahat sekian menit setelah giliran dimulai; lewat itu dimulai otomatis
+  breakAutoStartMins Int            @default(15)
   // Jendela istirahat (HH:mm) dan pembagian giliran otomatis; kosong = kru bebas istirahat
   breakWindowStart   String?
   breakWindowEnd     String?

@@ -36,7 +36,7 @@ export interface BootstrapTodayRow {
 export interface BootstrapPayload {
   serverTime: string;
   matchThreshold: number;
-  outlet: { id: string; name: string; hours: OutletHours; breakLimitMins: number; severeLateAfter: string };
+  outlet: { id: string; name: string; hours: OutletHours; breakLimitMins: number; breakAutoStartMins: number; severeLateAfter: string };
   holidays: string[];
   // Judul pengumuman yang berjalan di papan tablet
   ticker: string[];
@@ -163,6 +163,7 @@ export class BootstrapService {
         id: outlet.id,
         name: outlet.name,
         breakLimitMins: outlet.breakLimitMins,
+        breakAutoStartMins: outlet.breakAutoStartMins,
         severeLateAfter: outlet.severeLateAfter,
         hours: {
           weekdayWorkStart: outlet.weekdayWorkStart,

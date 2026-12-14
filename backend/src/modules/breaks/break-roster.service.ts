@@ -17,8 +17,6 @@ const SEND_FROM_HOUR = 7;
 const SEND_UNTIL_HOUR = 12;
 // Mulai istirahat sedikit lebih awal dari giliran masih dianggap sesuai giliran
 const EARLY_TOLERANCE_MS = 10 * 60_000;
-// Paling lambat mulai istirahat 10 menit setelah sesi dimulai; lewat itu dimulai otomatis
-export const AUTO_START_AFTER_MS = 10 * 60_000;
 // Supervisor tidak mendapat giliran istirahat
 const NO_ROSTER_ROLES: UserRole[] = [UserRole.AREA_MANAGER];
 // Pengajuan yang membuat kru tidak masuk pada tanggal itu
@@ -98,20 +96,20 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Saat mulai istirahat otomatis: kru sudah masuk sebelum sesinya dimulai, belum istirahat hari itu,
-   * dan sudah lewat 10 menit dari mulai sesi. Null bila belum / tidak berlaku.
+   * dan sudah lewat toleransi cabang (Outlet.breakAutoStartMins) dari mulai sesi. Null bila belum / tidak berlaku.
    */
-  static autoStartAt(slotStart: Date, clockIn: Date | null, hadBreak: boolean, at: Date): Date | null {
+  static autoStartAt(slotStart: Date, clockIn: Date | null, hadBreak: boolean, at: Date, afterMins: number): Date | null {
     if (!clockIn || hadBreak || clockIn.getTime() > slotStart.getTime()) return null;
-    const due = new Date(slotStart.getTime() + AUTO_START_AFTER_MS);
+    const due = new Date(slotStart.getTime() + afterMins * 60_000);
     return at.getTime() >= due.getTime() ? due : null;
   }
 
-  /** Mulai istirahat otomatis untuk kru yang lewat 10 menit dari sesinya tanpa menekan Istirahat. */
+  /** Mulai istirahat otomatis untuk kru yang lewat toleransi cabang dari sesinya tanpa menekan Istirahat. */
   async autoStartDue(now: Date) {
     const ymd = businessDateString(now);
     const rows = await this.prisma.breakRoster.findMany({
-      where: { date: toDateOnly(ymd), startAt: { lte: new Date(now.getTime() - AUTO_START_AFTER_MS) } },
-      select: { employeeId: true, startAt: true },
+      where: { date: toDateOnly(ymd), startAt: { lte: now } },
+      select: { employeeId: true, startAt: true, outlet: { select: { breakAutoStartMins: true } } },
     });
     let started = 0;
     for (const r of rows) {
@@ -121,7 +119,7 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
       });
       if (!att) continue;
       if (isSevereLate(att.clockInTime!, att.lateMinutes, ymd, att.outlet.severeLateAfter)) continue;
-      const at = BreakRosterService.autoStartAt(r.startAt, att.clockInTime, att._count.breaks > 0, now);
+      const at = BreakRosterService.autoStartAt(r.startAt, att.clockInTime, att._count.breaks > 0, now, r.outlet.breakAutoStartMins);
       if (!at) continue;
       // Dua proses serentak: hanya satu yang membuat (cek ulang di dalam transaksi berkunci)
       await this.prisma.$transaction(async (tx) => {

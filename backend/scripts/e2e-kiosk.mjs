@@ -532,8 +532,11 @@ checks.push(['daftar wajah di tablet: PIN sendiri, hanya kru cabang ini yang bel
   sql(`delete from "FaceEnrollment" where "employeeId" in ('${crew.id}','${owner.id}')`);
 }]);
 
-checks.push(['istirahat otomatis: lewat 10 menit dari sesi tanpa menekan Istirahat; masuk setelah sesi mulai tidak otomatis', async (ctx) => {
+checks.push(['istirahat otomatis: lewat toleransi cabang (diatur 18 menit) dari sesi tanpa menekan Istirahat; masuk setelah sesi mulai tidak otomatis', async (ctx) => {
   const { out, dev } = await tabletOutlet(ctx, 'AU');
+  assert.equal((await http('PUT', `/outlets/${out.id}`, { token: ctx.admin, body: { breakAutoStartMins: 0 } })).status, 400, 'toleransi minimal 1 menit');
+  const setTol = await http('PUT', `/outlets/${out.id}`, { token: ctx.admin, body: { breakAutoStartMins: 18 } });
+  assert.equal(setTol.status, 200, JSON.stringify(setTol.body));
   const early = await enrolledCrew(ctx.admin, out.id, 'Masuk Awal');
   const late = await enrolledCrew(ctx.admin, out.id, 'Masuk Telat');
   const day = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
@@ -548,7 +551,7 @@ checks.push(['istirahat otomatis: lewat 10 menit dari sesi tanpa menekan Istirah
   const b = sql(`select b."autoStarted"||'|'||extract(epoch from b."startBreak")::bigint||'|'||(b."endBreak" is not null) from "AttendanceBreak" b join "Attendance" a on a.id=b."attendanceId" where a."employeeId"='${early.id}'`);
   const [auto, startSec, closed] = b.split('|');
   assert.deepEqual([auto, closed], ['true', 'true']);
-  assert.ok(Math.abs(Number(startSec) * 1000 - (slotStart.getTime() + 10 * MIN)) < 2000, 'mulai = sesi + 10 menit');
+  assert.ok(Math.abs(Number(startSec) * 1000 - (slotStart.getTime() + 18 * MIN)) < 2000, 'mulai = sesi + toleransi cabang 18 menit');
   const r2 = await postEvents(dev.token, [ev(late.id, 'BREAK_END')]);
   assert.equal(r2.body.results[0].status, 'NEEDS_REVIEW', 'masuk setelah sesi mulai: tidak dimulai otomatis');
   // Wajah uji dipakai check lain (identify mencari di semua kru): lepaskan agar tidak tertukar

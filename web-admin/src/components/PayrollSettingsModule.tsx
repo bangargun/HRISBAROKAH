@@ -134,7 +134,7 @@ function DeductionGuide({ v }: { v: Record<Key, string> }) {
     ['Terlambat masuk', `${rp(v.latePenaltyPerMinute)} per hari terlambat dari jam mulai shift, berapa pun menitnya. Telat lewat batas jam cabang: tidak dapat istirahat dan diberi teguran. Supervisor dan Asisten Supervisor tidak dipotong.`],
     [
       'Terlambat kembali dari istirahat',
-      `Toleransi ${v.breakLateDailyTolerance} menit per hari dan ${v.breakLateMonthlyTolerance} menit per periode; kelebihannya ${rp(v.breakLatePenaltyPerMinute)} per menit. Istirahat paling lambat dimulai 10 menit setelah sesi (lewat itu dimulai otomatis); belum menekan selesai = dianggap masih istirahat.`,
+      `Toleransi ${v.breakLateDailyTolerance} menit per hari dan ${v.breakLateMonthlyTolerance} menit per periode; kelebihannya ${rp(v.breakLatePenaltyPerMinute)} per menit. Istirahat paling lambat dimulai sesuai toleransi cabang (bawaan 15 menit) setelah sesi; lewat itu dimulai otomatis; belum menekan selesai = dianggap masih istirahat.`,
     ],
     ['Off di akhir pekan (SOP-HR-003)', `${rp(v.weekendOffFine)} per hari Sabtu/Minggu yang diambil off; jatah off ikut berkurang.`],
     ['Off di libur nasional (SOP-HR-003)', `${rp(v.holidayOffFine)} per hari libur nasional yang diambil off; jatah off ikut berkurang.`],
