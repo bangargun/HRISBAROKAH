@@ -41,13 +41,15 @@ interface ScheduleRow {
 interface OutletOption {
   id: string;
   name: string;
+  kind?: string;
 }
 
 // AWAY = kru cabang ini yang hari itu dijadwalkan bertugas di cabang lain
 type Status = 'LATE' | 'ABSENT' | 'NOT_YET' | 'PRESENT' | 'LEAVE' | 'AWAY' | 'OFF';
 
 /** Kru di tabel: dari daftar karyawan cabang (punya akun) atau kru tamu dari baris absen (tanpa akun). */
-type RowEmployee = Pick<EmployeeRecord, 'id' | 'nik' | 'fullName' | 'position' | 'outlet'> & { user?: EmployeeRecord['user'] };
+type RowEmployee = Pick<EmployeeRecord, 'id' | 'nik' | 'fullName' | 'position' | 'outlet'> &
+  Partial<Pick<EmployeeRecord, 'officeWorkStart' | 'officeWorkEnd'>> & { user?: EmployeeRecord['user'] };
 
 interface Row {
   employee: RowEmployee;
@@ -76,6 +78,9 @@ function localYmd(d = new Date()) {
 }
 const timeFmt = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit' });
 const hhmm = (iso: string | null) => (iso ? timeFmt.format(new Date(iso)) : '');
+
+/** Jadwal tampilan: staf kantor tanpa jam pribadi tetap terjadwal pada hari kerja. */
+const scheduleText = (s: ScheduleRow) => (s.startTime ? `${s.startTime}–${s.endTime}` : 'Hari kerja');
 
 const sourceLabel = (a: AttendanceRow) => (a.source === 'TABLET' ? 'Tablet' : 'HP');
 
@@ -116,7 +121,12 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
     sessionStorage.removeItem('hris.dailyOutlet');
   }, []);
   const [outlets, setOutlets] = useState<OutletOption[]>([]);
-  const [data, setData] = useState<{ employees: EmployeeRecord[]; attendance: AttendanceRow[]; schedules: ScheduleRow[] } | null>(null);
+  const [data, setData] = useState<{
+    employees: EmployeeRecord[];
+    attendance: AttendanceRow[];
+    schedules: ScheduleRow[];
+    holidays: { date: string; religious: boolean }[];
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -128,12 +138,13 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
     setLoading(true);
     try {
       const outletQ = outletId ? `&outletId=${outletId}` : '';
-      const [employees, attendance, schedules] = await Promise.all([
+      const [employees, attendance, schedules, holidays] = await Promise.all([
         apiFetch<EmployeeRecord[]>(`/employees${outletId ? `?outletId=${outletId}` : ''}`),
         apiFetch<AttendanceRow[]>(`/attendance/admin/daily-report?date=${date}${outletQ}`),
         apiFetch<ScheduleRow[]>(`/schedules?from=${date}&to=${date}${outletQ}`),
+        apiFetch<{ date: string; religious: boolean }[]>(`/holidays?year=${date.slice(0, 4)}`).catch(() => []),
       ]);
-      setData({ employees, attendance, schedules });
+      setData({ employees, attendance, schedules, holidays });
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -151,6 +162,10 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
     const attendanceOf = new Map(data.attendance.map((a) => [a.employeeId, a]));
     const scheduleOf = new Map(data.schedules.map((s) => [s.employeeId, s]));
     const outletNameOf = new Map(outlets.map((o) => [o.id, o.name]));
+    const officeIds = new Set(outlets.filter((o) => o.kind === 'KANTOR').map((o) => o.id));
+    // Staf kantor tidak memakai Jadwal Kerja: masuk Senin-Sabtu kecuali tanggal merah keagamaan (sama dengan server)
+    const officeWorkday =
+      new Date(`${date}T00:00:00Z`).getUTCDay() !== 0 && !data.holidays.some((h) => h.religious && h.date.slice(0, 10) === date);
     const leaveOf = new Map(
       requests
         .filter(
@@ -173,7 +188,11 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
       .filter((e) => attendanceOf.has(e.id) || e.user?.isActive)
       .map((employee) => {
         const attendance = attendanceOf.get(employee.id);
-        const schedule = scheduleOf.get(employee.id);
+        const schedule =
+          scheduleOf.get(employee.id) ??
+          (officeIds.has(employee.outlet.id) && officeWorkday
+            ? { employeeId: employee.id, outletId: null, startTime: employee.officeWorkStart ?? '', endTime: employee.officeWorkEnd ?? '' }
+            : undefined);
         const leave = leaveOf.get(employee.id);
         const clockedIn = !!attendance?.clockInTime;
         // Dilihat per cabang: kru yang hari itu ditugaskan ke cabang lain absen di sana, bukan di sini
@@ -223,7 +242,7 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
       r.employee.fullName,
       r.employee.nik,
       r.employee.outlet.name,
-      r.schedule ? `${r.schedule.startTime}-${r.schedule.endTime}` : 'Libur',
+      r.schedule ? scheduleText(r.schedule) : 'Libur',
       hhmm(r.attendance?.clockInTime ?? null),
       hhmm(r.attendance?.clockOutTime ?? null),
       r.attendance?.lateMinutes ?? '',
@@ -356,7 +375,7 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
                         <p className="text-xs text-slate-500">{r.employee.position.title} · {r.employee.outlet.name}</p>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-700">
-                        {r.schedule ? `${r.schedule.startTime}–${r.schedule.endTime}` : <span className="font-sans text-slate-400">Libur</span>}
+                        {r.schedule ? scheduleText(r.schedule) : <span className="font-sans text-slate-400">Libur</span>}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
                         <p className="font-mono text-slate-800">{hhmm(a?.clockInTime ?? null) || '–'}</p>
