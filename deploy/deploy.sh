@@ -33,10 +33,22 @@ fi
 (cd mobile_user && flutter build web --base-href /kru/ --dart-define=API_URL="https://$DOMAIN/api/v1" -o build/web-prod)
 rsync -az --delete mobile_user/build/web-prod/ "$TARGET:$APP_DIR/kru/"
 
+# Satu perintah per baris: set -e tidak berhenti pada perintah gagal di tengah rantai "a && b",
+# jadi rantai membuat db push yang gagal melewatkan build lalu tetap memuat ulang aplikasi.
+# Bila db push menolak (peringatan data), periksa SQL-nya dengan prisma migrate diff lalu jalankan manual.
 ssh "$TARGET" "set -e
-cd $APP_DIR && git pull --ff-only
-cd backend && npm ci --no-audit --no-fund && npx prisma generate && npx prisma db push --skip-generate && npm run build
-cd ../web-admin && npm ci --no-audit --no-fund && npm run build
-cd .. && pm2 startOrReload deploy/ecosystem.config.cjs --update-env && pm2 save
+cd $APP_DIR
+git pull --ff-only
+cd backend
+npm ci --no-audit --no-fund
+npx prisma generate
+npx prisma db push --skip-generate
+npm run build
+cd ../web-admin
+npm ci --no-audit --no-fund
+npm run build
+cd ..
+pm2 startOrReload deploy/ecosystem.config.cjs --update-env
+pm2 save
 bash deploy/ops/install.sh"
 echo "Selesai: https://$DOMAIN"
