@@ -67,8 +67,21 @@ class _FaceCameraScreenState extends State<FaceCameraScreen> {
       await controller.initialize();
       if (mounted) setState(() {});
     } on CameraException catch (e) {
-      if (mounted) setState(() => _error = 'Kamera tidak bisa dibuka: ${e.description ?? e.code}');
+      // Hampir selalu izin kamera browser ditolak, atau browser bawaan HP yang tidak mendukung kamera
+      if (mounted) {
+        setState(() => _error = 'Kamera tidak bisa dibuka.\n\n'
+            '1. Buka aplikasi ini lewat Google Chrome, bukan browser bawaan HP.\n'
+            '2. Di Chrome, ketuk ikon di kiri alamat (gembok) > Izin > Kamera > Izinkan.\n'
+            '3. Bila masih gagal: Setelan HP > Aplikasi > Chrome > Izin > Kamera > Izinkan.\n'
+            '4. Tutup aplikasi lain yang sedang memakai kamera, lalu ketuk Coba lagi.\n\n'
+            '(${e.code})');
+      }
     }
+  }
+
+  void _retry() {
+    setState(() => _error = null);
+    _start(widget.initialLens);
   }
 
   Future<void> _switchCamera() async {
@@ -117,7 +130,14 @@ class _FaceCameraScreenState extends State<FaceCameraScreen> {
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_error!, style: const TextStyle(color: Colors.white, height: 1.4)),
+                    const SizedBox(height: 20),
+                    FilledButton.icon(onPressed: _retry, icon: const Icon(Icons.refresh_rounded), label: const Text('Coba lagi')),
+                  ],
+                ),
               ),
             )
           : Stack(
