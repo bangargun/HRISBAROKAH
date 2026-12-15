@@ -1,3 +1,4 @@
+import { PrayerScheduleService } from '../religion/prayer-schedule.service';
 import { BadRequestException, Injectable, NotFoundException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { OutletKind, Prisma, UserRole } from '@prisma/client';
 import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
@@ -11,7 +12,16 @@ export class OutletsService {
   constructor(
     private prisma: PrismaService,
     private attendance: AttendanceService,
+    private prayer: PrayerScheduleService,
   ) {}
+
+  /** Nama wilayah sholat diambil dari daftar Kemenag, bukan dari klien. */
+  private async prayerCityRules(prayerCityId: string | null | undefined) {
+    if (prayerCityId === undefined) return {};
+    if (prayerCityId === null) return { prayerCityId: null, prayerCityName: null };
+    const city = await this.prayer.resolveCity(prayerCityId);
+    return { prayerCityId: city.id, prayerCityName: city.name };
+  }
 
   async findAll(actor: AuthUser, onlyActive = true) {
     const ownOutlet = scopedOutletId(actor);
@@ -101,7 +111,7 @@ export class OutletsService {
     }
 
     const { breakSessions: createSessions, ...createFields } = dto;
-    const createData = { ...createFields, ...this.kindRules(dto.kind), ...this.sessionRules(createSessions) };
+    const createData = { ...createFields, ...this.kindRules(dto.kind), ...this.sessionRules(createSessions), ...(await this.prayerCityRules(dto.prayerCityId)) };
     dto = createData as CreateOutletDto;
     this.assertHours(dto);
     assertBreakWindow({ breakLimitMins: 60, ...createData, breakSessions: createSessions });
@@ -117,7 +127,7 @@ export class OutletsService {
   async update(actor: AuthUser, id: string, dto: UpdateOutletDto) {
     const current = await this.getOrThrow(id);
     const { breakSessions, ...fields } = dto;
-    const data = { ...fields, ...this.kindRules(dto.kind ?? current.kind), ...this.sessionRules(breakSessions) };
+    const data = { ...fields, ...this.kindRules(dto.kind ?? current.kind), ...this.sessionRules(breakSessions), ...(await this.prayerCityRules(dto.prayerCityId)) };
     dto = data as UpdateOutletDto;
     this.assertHours({ ...current, ...dto });
     assertBreakWindow({ ...current, ...data, breakSessions: breakSessions === undefined ? current.breakSessions : breakSessions });

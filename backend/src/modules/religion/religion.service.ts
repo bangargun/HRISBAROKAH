@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { addDays, businessDateString } from '../../common/utils/business-date.util';
 import { indonesianZone, kemenagTimes } from './prayer.util';
+import { PrayerScheduleService, cityLabel } from './prayer-schedule.service';
 
 const QURAN_TIMEOUT_MS = 15_000;
 const SURAH_COUNT = 114;
@@ -23,6 +24,7 @@ export class ReligionService {
 
   constructor(
     private prisma: PrismaService,
+    private schedule: PrayerScheduleService,
     config: ConfigService,
   ) {
     this.quranBase = (config.get<string>('QURAN_API_BASE') || 'https://equran.id/api/v2').replace(/\/$/, '');
@@ -30,18 +32,26 @@ export class ReligionService {
 
   // ---------- Jadwal sholat ----------
 
-  /** Hari ini dan besok (untuk hitung mundur setelah Isya) di lokasi cabang kru. */
+  /**
+   * Hari ini dan besok (untuk hitung mundur setelah Isya) di cabang kru: jadwal resmi Kemenag wilayah cabang,
+   * atau dihitung dari titik lokasi bila wilayah belum dipilih.
+   */
   async myPrayerTimes(userId: string) {
     const profile = await this.prisma.employeeProfile.findUnique({
       where: { userId },
-      select: { outlet: { select: { name: true, city: true, latitude: true, longitude: true } } },
+      select: { outlet: { select: { name: true, city: true, latitude: true, longitude: true, prayerCityId: true, prayerCityName: true } } },
     });
     if (!profile) throw new NotFoundException('Profil karyawan tidak ditemukan');
-    const { latitude, longitude, name, city } = profile.outlet;
-    // 0,0 = titik cabang belum diatur: jadwalnya akan jatuh di Teluk Guinea (Subuh 11:30 WIB), jadi jangan ditampilkan
-    if (!latitude && !longitude) throw new NotFoundException('Titik lokasi cabang belum diatur');
-    const zone = indonesianZone(longitude);
+    const { latitude, longitude, name, city, prayerCityId, prayerCityName } = profile.outlet;
     const today = businessDateString();
+    const ymds = [today, addDays(today, 1)];
+    if (prayerCityId) {
+      const { zone, days } = await this.schedule.days(prayerCityId, ymds);
+      return { outlet: name, location: cityLabel(prayerCityName ?? city ?? name), zone, method: 'Jadwal resmi Kemenag RI', days };
+    }
+    // 0,0 = titik cabang belum diatur: jadwalnya akan jatuh di Teluk Guinea (Subuh 11:30 WIB), jadi jangan ditampilkan
+    if (!latitude && !longitude) throw new NotFoundException('Wilayah jadwal sholat cabang belum diatur');
+    const zone = indonesianZone(longitude);
     const hhmm = (d: Date) =>
       new Intl.DateTimeFormat('en-GB', { timeZone: zone.tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
     const day = (ymd: string) => {
@@ -56,8 +66,12 @@ export class ReligionService {
       location: city || name,
       zone: zone.label,
       method: 'Kemenag RI (Subuh 20°, Isya 18°)',
-      days: [day(today), day(addDays(today, 1))],
+      days: ymds.map(day),
     };
+  }
+
+  listPrayerCities() {
+    return this.schedule.listCities();
   }
 
   // ---------- Al-Qur'an ----------

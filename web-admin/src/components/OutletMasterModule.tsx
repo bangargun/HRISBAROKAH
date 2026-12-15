@@ -18,6 +18,8 @@ interface Outlet {
   name: string;
   brand: string | null;
   city: string | null;
+  prayerCityId: string | null;
+  prayerCityName: string | null;
   address: string;
   latitude: number;
   longitude: number;
@@ -62,7 +64,7 @@ type SessionInput = { start: string; end: string; capacity: string };
 
 /** Isian form, urutannya sama dengan kolom di tabel. Sesi istirahat manual: [] = tidak dipakai. */
 type OutletForm = { id?: string; sessions: SessionInput[] } & Record<
-  | 'code' | 'name' | 'kind' | 'brand' | 'city' | 'address' | 'managerId'
+  | 'code' | 'name' | 'kind' | 'brand' | 'city' | 'prayerCityId' | 'address' | 'managerId'
   | 'weekdayWorkStart' | 'weekdayWorkEnd' | 'weekendWorkStart' | 'weekendWorkEnd' | 'holidayWorkStart' | 'holidayWorkEnd'
   | 'weekdayOpen' | 'weekdayClose' | 'weekendOpen' | 'weekendClose' | 'holidayOpen' | 'holidayClose'
   | 'breakLimitMins' | 'breakAutoStartMins' | 'breakWindowStart' | 'breakWindowEnd' | 'breakRosterEnabled' | 'breakManual' | 'severeLateAfter' | 'phoneAttendance' | 'latitude' | 'longitude' | 'geofenceRadius' | 'wifiBssid' | 'payrollCutoffDay' | 'paydayDay',
@@ -93,7 +95,7 @@ const DAYS: { key: DayKey; label: string }[] = [
 const BRANDS = ['Ayam Pecak 2001 Seafood', 'Ayam Bakar Surabaya', 'Pecel Lele Pak Haji'];
 
 const EMPTY_FORM: OutletForm = {
-  code: '', name: '', kind: 'RESTO', brand: '', city: '', address: '', managerId: '',
+  code: '', name: '', kind: 'RESTO', brand: '', city: '', prayerCityId: '', address: '', managerId: '',
   weekdayWorkStart: '09:00', weekdayWorkEnd: '22:00',
   weekendWorkStart: '09:00', weekendWorkEnd: '23:00',
   holidayWorkStart: '09:00', holidayWorkEnd: '23:00',
@@ -108,7 +110,7 @@ const EMPTY_FORM: OutletForm = {
 function toForm(o: Outlet): OutletForm {
   const s = (v: string | number | null) => (v === null ? '' : String(v));
   return {
-    id: o.id, code: o.code, name: o.name, kind: o.kind, brand: s(o.brand), city: s(o.city), address: o.address, managerId: s(o.managerId),
+    id: o.id, code: o.code, name: o.name, kind: o.kind, brand: s(o.brand), city: s(o.city), prayerCityId: s(o.prayerCityId), address: o.address, managerId: s(o.managerId),
     weekdayWorkStart: o.weekdayWorkStart, weekdayWorkEnd: o.weekdayWorkEnd,
     weekendWorkStart: o.weekendWorkStart, weekendWorkEnd: o.weekendWorkEnd,
     holidayWorkStart: o.holidayWorkStart, holidayWorkEnd: o.holidayWorkEnd,
@@ -124,6 +126,52 @@ function toForm(o: Outlet): OutletForm {
 }
 
 /** Sesi manual untuk API (null = kembali ke giliran dari jendela + durasi) beserta jendelanya. */
+/** "KAB. ASAHAN" -> "Kab. Asahan" */
+function cityLabel(name: string) {
+  return name.toLowerCase().replace(/(^|[\s.(-])([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase());
+}
+
+/** Wilayah jadwal sholat: kabupaten/kota dari daftar Kemenag, dicari dengan mengetik. '' = belum dipilih. */
+function PrayerCityField({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const [cities, setCities] = useState<{ id: string; name: string }[] | null>(null);
+  const [error, setError] = useState('');
+  const [text, setText] = useState('');
+  useEffect(() => {
+    apiFetch<{ id: string; name: string }[]>('/prayer-times/cities')
+      .then(setCities)
+      .catch((e: Error) => setError(e.message));
+  }, []);
+  // Tampilkan nama wilayah yang tersimpan setelah daftar termuat
+  useEffect(() => {
+    const hit = value && cities?.find((c) => c.id === value);
+    if (hit) setText(cityLabel(hit.name));
+  }, [cities, value]);
+  const pick = (t: string) => {
+    setText(t);
+    const hit = cities?.find((c) => cityLabel(c.name).toLowerCase() === t.trim().toLowerCase());
+    onChange(hit ? hit.id : '');
+  };
+  return (
+    <label className="block space-y-1">
+      <span className="font-medium text-slate-700">Wilayah jadwal sholat</span>
+      <input
+        list="prayer-cities"
+        value={text}
+        onChange={(e) => pick(e.target.value)}
+        disabled={!cities}
+        placeholder={cities ? 'Ketik nama kabupaten/kota, mis. Asahan' : 'Memuat daftar wilayah…'}
+        className="input"
+      />
+      <datalist id="prayer-cities">
+        {cities?.map((c) => <option key={c.id} value={cityLabel(c.name)} />)}
+      </datalist>
+      <span className={`block text-xs ${error || (text && !value) ? 'text-rose-600' : 'text-slate-500'}`}>
+        {error || (text && !value ? 'Pilih wilayah dari daftar' : 'Jadwal resmi Kemenag. Kota kecamatan ikut kabupatennya, mis. Kisaran = Kab. Asahan.')}
+      </span>
+    </label>
+  );
+}
+
 /** Cara mengatur istirahat cabang, untuk ditampilkan. */
 function breakModeLabel(o: Pick<Outlet, 'breakRosterEnabled' | 'breakManual'>) {
   return !o.breakRosterEnabled ? 'Bebas, kru istirahat kapan saja' : o.breakManual ? 'Manual, jam tiap kru diatur setiap hari' : 'Otomatis, kru dibagi ke giliran';
@@ -628,6 +676,7 @@ export default function OutletMasterModule() {
                       Peta <ExternalLink className="h-3 w-3" aria-hidden />
                     </a>
                   </Row>
+                  <Row label="Jadwal sholat">{selected.prayerCityName ? `${cityLabel(selected.prayerCityName)} (jadwal resmi Kemenag)` : 'Wilayah belum dipilih'}</Row>
                   <Row label="Radius absen">{selected.geofenceRadius} m</Row>
                   {selected.kind === 'KANTOR' ? (
                     <Row label="Cara absen">HP dengan selfie</Row>
@@ -909,6 +958,7 @@ function OutletFormDialog({
                 <span className="font-medium text-slate-700">Kota / wilayah</span>
                 <input maxLength={60} value={data.city} onChange={set('city')} className={field} />
               </label>
+              <PrayerCityField value={data.prayerCityId} onChange={(prayerCityId) => setData({ ...data, prayerCityId })} />
               <label className="block space-y-1 sm:col-span-2">
                 <span className="font-medium text-slate-700">Alamat</span>
                 <textarea required maxLength={300} rows={2} value={data.address} onChange={set('address')} className={field} />

@@ -91,6 +91,9 @@ model Outlet {
   // Merek usaha (mis. Ayam Pecak 2001 Seafood) dan kota/wilayah
   brand            String?
   city             String?
+  // Wilayah jadwal sholat resmi Kemenag (id kabupaten/kota myquran.com), mis. 0201 = KAB. ASAHAN
+  prayerCityId     String?
+  prayerCityName   String?
   address          String
   latitude         Float
   longitude        Float
@@ -1761,4 +1764,18 @@ model EmployeeTransfer {
 
   @@index([status, effectiveDate])
   @@index([employeeId])
+}
+
+// Jadwal sholat resmi Kemenag satu kabupaten/kota untuk satu bulan, disimpan supaya tidak bergantung
+// pada layanan luar setiap kali kru membuka aplikasi
+model PrayerMonth {
+  cityId    String
+  year      Int
+  month     Int
+  region    String
+  // [{ date, imsak, subuh, terbit, dzuhur, ashar, maghrib, isya }]
+  days      Json
+  fetchedAt DateTime @default(now())
+
+  @@id([cityId, year, month])
 }

@@ -62,6 +62,13 @@ class OutletFieldsDto {
   @IsOptional()
   city?: string | null;
 
+  // Id kabupaten/kota jadwal sholat Kemenag (lihat GET /prayer-times/cities); null = hapus
+  @Transform(emptyToNull)
+  @ValidateIf((_, v) => v !== null && v !== undefined)
+  @Matches(/^\d{4}$/, { message: 'Wilayah jadwal sholat tidak valid' })
+  @IsOptional()
+  prayerCityId?: string | null;
+
   @IsInt()
   @Min(10, { message: 'Radius minimal 10 meter' })
   @Max(1000, { message: 'Radius maksimal 1000 meter' })

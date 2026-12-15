@@ -18,6 +18,20 @@ const quran = createServer((req, res) => {
   const send = (data) => res.end(JSON.stringify({ code: 200, message: 'ok', data }));
   const head = (n) => ({ nomor: n, nama: `سورة ${n}`, namaLatin: `Surah ${n}`, jumlahAyat: n === 1 ? 7 : 3, tempatTurun: 'Mekah', arti: `Arti ${n}` });
   if (req.url === '/surat') return send(Array.from({ length: 114 }, (_, i) => head(i + 1)));
+  // api.myquran.com palsu: dua wilayah, jadwal tetap setiap hari
+  const ok = (data) => res.end(JSON.stringify({ status: true, data }));
+  if (req.url === '/sholat/kota/semua') return ok([{ id: '1709', lokasi: 'KOTA DENPASAR' }, { id: '0201', lokasi: 'KAB. ASAHAN' }]);
+  const j = req.url.match(/^\/sholat\/jadwal\/(\d{4})\/(\d{4})\/(\d{2})$/);
+  if (j && ['1709', '0201'].includes(j[1])) {
+    const n = new Date(Date.UTC(Number(j[2]), Number(j[3]), 0)).getUTCDate();
+    const t = { imsak: '04:47', subuh: '04:57', terbit: '06:16', dhuha: '06:45', dzuhur: '12:19', ashar: '15:43', maghrib: '18:18', isya: '19:33' };
+    return ok({
+      id: Number(j[1]),
+      lokasi: j[1] === '1709' ? 'KOTA DENPASAR' : 'KAB. ASAHAN',
+      daerah: j[1] === '1709' ? 'BALI' : 'SUMATERA UTARA',
+      jadwal: Array.from({ length: n }, (_, i) => ({ ...t, date: `${j[2]}-${j[3]}-${String(i + 1).padStart(2, '0')}` })),
+    });
+  }
   const m = req.url.match(/^\/surat\/(\d+)$/);
   if (m) {
     const h = head(Number(m[1]));
@@ -83,7 +97,42 @@ checks.push(['jadwal sholat: cabang tanpa titik lokasi (0,0) tidak menampilkan j
   const crew = await person(admin, o);
   const p = await http('GET', '/prayer-times/my', { token: crew.token });
   assert.equal(p.status, 404, JSON.stringify(p.body));
-  assert.equal(p.body.message, 'Titik lokasi cabang belum diatur');
+  assert.equal(p.body.message, 'Wilayah jadwal sholat cabang belum diatur');
+}]);
+
+checks.push(['jadwal sholat: wilayah cabang dari daftar Kemenag, jadwal resmi disimpan per bulan, zona dari provinsi', async ({ admin }) => {
+  const o = await createOutlet(admin, `PRAY${seq++}`);
+  const cities = await http('GET', '/prayer-times/cities', { token: admin });
+  assert.equal(cities.status, 200, JSON.stringify(cities.body));
+  assert.deepEqual(cities.body.map((c) => c.id), ['0201', '1709'], 'urut nama tanpa KAB./KOTA');
+  const put = (prayerCityId) => http('PUT', `/outlets/${o.id}`, { token: admin, body: { prayerCityId } });
+  assert.equal((await put('9999')).status, 400);
+  const r = await put('0201');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.prayerCityName, 'KAB. ASAHAN');
+  const crew = await person(admin, o);
+  const p = await http('GET', '/prayer-times/my', { token: crew.token });
+  assert.equal(p.status, 200, JSON.stringify(p.body));
+  assert.equal(p.body.zone, 'WIB');
+  assert.equal(p.body.location, 'Kab. Asahan');
+  assert.equal(p.body.days.length, 2);
+  const subuh = p.body.days[0].times.find((t) => t.key === 'subuh');
+  assert.equal(subuh.time, '04:57');
+  assert.equal(subuh.at, new Date(`${p.body.days[0].date}T04:57:00+07:00`).toISOString());
+  assert.deepEqual(p.body.days[0].times.map((t) => t.key), ['imsak', 'subuh', 'terbit', 'dzuhur', 'ashar', 'maghrib', 'isya']);
+  // Bulan yang sama tidak diambil ulang dari sumber
+  const hits = quranHits.filter((u) => u.startsWith('/sholat/jadwal/0201')).length;
+  await http('GET', '/prayer-times/my', { token: crew.token });
+  assert.equal(quranHits.filter((u) => u.startsWith('/sholat/jadwal/0201')).length, hits);
+  // Bali = WITA
+  await put('1709');
+  const bali = await http('GET', '/prayer-times/my', { token: crew.token });
+  assert.equal(bali.body.zone, 'WITA');
+  assert.equal(bali.body.days[0].times[1].at, new Date(`${bali.body.days[0].date}T04:57:00+08:00`).toISOString());
+  // Dihapus: kembali ke titik lokasi cabang
+  const cleared = await put('');
+  assert.equal(cleared.body.prayerCityId, null);
+  assert.equal((await http('GET', '/prayer-times/my', { token: crew.token })).body.method, 'Kemenag RI (Subuh 20°, Isya 18°)');
 }]);
 
 checks.push(['Al-Qur\'an: daftar dan surah diambil sekali dari sumber lalu disimpan', async ({ admin, outlet }) => {

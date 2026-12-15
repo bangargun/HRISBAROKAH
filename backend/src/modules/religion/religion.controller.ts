@@ -14,6 +14,12 @@ export class ReligionController {
     return this.service.myPrayerTimes(userId);
   }
 
+  // Daftar kabupaten/kota untuk pilihan wilayah jadwal sholat di Pengaturan Cabang
+  @Get('prayer-times/cities')
+  prayerCities() {
+    return this.service.listPrayerCities();
+  }
+
   @Get('quran')
   surahs() {
     return this.service.surahs();
