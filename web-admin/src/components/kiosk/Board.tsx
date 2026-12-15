@@ -26,12 +26,14 @@ export interface BoardProps {
   onSwapBreak?: () => void;
   // Menu Rekapan (kehadiran, istirahat, off & cuti cabang); tidak ada di tampilan pantau web
   onOpenRecap?: () => void;
+  // Atur jam istirahat tiap kru hari ini (hanya bila giliran istirahat cabang aktif)
+  onOpenBreakTimes?: () => void;
   /** Tampilan pantauan di web admin: tombol absen mati, tinggi mengikuti bingkai */
   preview?: boolean;
 }
 
 /** Papan hari ini: siapa sudah masuk, istirahat, pulang, belum datang, terlambat; tombol absen. */
-export default function Board({ config, sync, bootstrap, queued, now, onAbsen, onOtherOutlet, onEnrollFace, onSwapBreak, onOpenRecap, preview = false }: BoardProps) {
+export default function Board({ config, sync, bootstrap, queued, now, onAbsen, onOtherOutlet, onEnrollFace, onSwapBreak, onOpenRecap, onOpenBreakTimes, preview = false }: BoardProps) {
   const online = sync?.online ?? false;
   const lastSync = sync?.lastSync ?? config.lastSyncAt ?? null;
   const pending = sync?.pending ?? 0;
@@ -66,6 +68,11 @@ export default function Board({ config, sync, bootstrap, queued, now, onAbsen, o
               <button type="button" onClick={onOpenRecap} className="min-h-12 rounded-md px-4 text-base font-semibold text-slate-300 hover:bg-ink-700">
                 Rekapan
               </button>
+              {onOpenBreakTimes && (
+                <button type="button" onClick={onOpenBreakTimes} className="min-h-12 rounded-md px-4 text-base font-semibold text-slate-300 hover:bg-ink-700">
+                  Atur istirahat
+                </button>
+              )}
             </nav>
           )}
         </div>

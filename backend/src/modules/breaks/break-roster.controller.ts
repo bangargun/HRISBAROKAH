@@ -7,7 +7,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { businessDateString, parseDateParam } from '../../common/utils/business-date.util';
 import { AuthUser } from '../../common/utils/outlet-scope.util';
 import { BreakRosterService } from './break-roster.service';
-import { MoveRosterDto, RosterDateDto, SimulateRosterDto } from './break-roster.dto';
+import { MoveRosterDto, RosterDateDto, SetBreakTimeDto, SimulateRosterDto } from './break-roster.dto';
 
 /** Giliran istirahat cabang: dilihat dan diatur Kepala Cabang (cabangnya), Supervisor, HR, Super Admin. */
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -35,6 +35,12 @@ export class BreakRosterController {
   @Put(':outletId/move')
   move(@CurrentUser() user: AuthUser, @Param('outletId', ParseUUIDPipe) outletId: string, @Body() dto: MoveRosterDto) {
     return this.roster.move(user, outletId, parseDateParam(dto.date), dto.employeeId, dto.start);
+  }
+
+  /** Jam mulai–selesai istirahat satu kru hari itu; peringatan bila panjangnya beda dari durasi cabang. */
+  @Put(':outletId/time')
+  setTime(@CurrentUser() user: AuthUser, @Param('outletId', ParseUUIDPipe) outletId: string, @Body() dto: SetBreakTimeDto) {
+    return this.roster.setTimeByUser(user, outletId, parseDateParam(dto.date), dto.employeeId, dto.start, dto.end);
   }
 
   @Post(':outletId/simulate')

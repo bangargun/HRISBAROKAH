@@ -2,7 +2,8 @@
 
 import { todayYmd } from '@/lib/ymd';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Coffee, Loader2, RefreshCw, Send, Shuffle } from 'lucide-react';
+import { Clock, Coffee, Loader2, RefreshCw, Send, Shuffle } from 'lucide-react';
+import { addMinutes, breakLengthWarning } from '@/lib/kiosk/breaks';
 import { apiFetch } from '@/lib/api';
 import Dialog from '@/components/Dialog';
 
@@ -32,7 +33,55 @@ export interface RosterView {
 /** Tanggal hari ini di zona waktu bisnis (WIB), YYYY-MM-DD. */
 export const todayWib = todayYmd;
 
-function SlotList({ view, onMove, busy }: { view: RosterView; onMove?: (employeeId: string, start: string) => void; busy?: boolean }) {
+/** Atur jam mulai–selesai satu kru; jam selesai mengikuti durasi, peringatan bila panjangnya beda. */
+function CrewTime({ slot, durationMins, name, busy, onSave }: { slot: RosterSlot; durationMins: number; name: string; busy?: boolean; onSave: (start: string, end: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [start, setStart] = useState(slot.start);
+  const [end, setEnd] = useState(slot.end);
+  const warning = breakLengthWarning(start, end, durationMins);
+  if (!open) {
+    return (
+      <button type="button" disabled={busy} onClick={() => setOpen(true)} className="btn btn-sm btn-ghost px-1.5" aria-label={`Atur jam istirahat ${name}`} title="Atur jam">
+        <Clock className="h-3.5 w-3.5" aria-hidden />
+      </button>
+    );
+  }
+  return (
+    <div className="mt-1 w-full space-y-1 rounded-md bg-slate-50 p-2">
+      <div className="flex flex-wrap items-center gap-1">
+        <input type="time" aria-label={`Mulai istirahat ${name}`} value={start} onChange={(e) => { setStart(e.target.value); if (e.target.value) setEnd(addMinutes(e.target.value, durationMins)); }} className="input w-auto px-1.5 py-1 text-xs" />
+        <span className="text-xs text-slate-500">–</span>
+        <input type="time" aria-label={`Selesai istirahat ${name}`} value={end} onChange={(e) => setEnd(e.target.value)} className="input w-auto px-1.5 py-1 text-xs" />
+        <button
+          type="button"
+          disabled={busy || !start || !end}
+          onClick={() => {
+            if (warning && !window.confirm(`Jam istirahat ${name}: ${warning}. HR dan Supervisor akan diberi tahu. Tetap simpan?`)) return;
+            onSave(start, end);
+            setOpen(false);
+          }}
+          className="btn btn-sm btn-primary px-2"
+        >
+          Simpan
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className="btn btn-sm btn-ghost px-2">Batal</button>
+      </div>
+      {warning && <p className="text-xs font-medium text-amber-700">⚠ {warning}</p>}
+    </div>
+  );
+}
+
+function SlotList({
+  view,
+  onMove,
+  onSetTime,
+  busy,
+}: {
+  view: RosterView;
+  onMove?: (employeeId: string, start: string) => void;
+  onSetTime?: (employeeId: string, start: string, end: string) => void;
+  busy?: boolean;
+}) {
   if (view.scheduleMissing) {
     return <p className="alert-warning">Jadwal kru tanggal ini belum dibuat, jadi giliran belum bisa dibagi.</p>;
   }
@@ -44,7 +93,7 @@ function SlotList({ view, onMove, busy }: { view: RosterView; onMove?: (employee
       </p>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {view.slots.map((s) => (
-          <div key={s.start} className="rounded-lg border border-slate-200 p-3">
+          <div key={`${s.start}-${s.end}`} className="rounded-lg border border-slate-200 p-3">
             <p className="flex items-center justify-between font-semibold tabular-nums text-slate-900">
               <span>{s.start}–{s.end}</span>
               <span className={`text-xs ${s.capacity && s.crew.length > s.capacity ? 'font-semibold text-rose-700' : 'font-normal text-slate-500'}`}>
@@ -56,7 +105,7 @@ function SlotList({ view, onMove, busy }: { view: RosterView; onMove?: (employee
             ) : (
               <ul className="mt-1 space-y-1">
                 {s.crew.map((c) => (
-                  <li key={c.employeeId} className="flex items-center justify-between gap-2 text-sm">
+                  <li key={c.employeeId} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                     <span className="min-w-0">
                       <span className="block truncate text-slate-800">{c.fullName}</span>
                       <span className="block text-xs text-slate-500">{c.position}</span>
@@ -69,10 +118,13 @@ function SlotList({ view, onMove, busy }: { view: RosterView; onMove?: (employee
                         onChange={(e) => onMove(c.employeeId, e.target.value)}
                         className="input w-auto px-1.5 py-1 text-xs tabular-nums"
                       >
-                        {view.slots.map((o) => (
-                          <option key={o.start} value={o.start}>{o.start}</option>
+                        {Array.from(new Set(view.slots.map((o) => o.start))).map((start) => (
+                          <option key={start} value={start}>{start}</option>
                         ))}
                       </select>
+                    )}
+                    {onSetTime && (
+                      <CrewTime slot={s} durationMins={view.durationMins} name={c.fullName} busy={busy} onSave={(start, end) => onSetTime(c.employeeId, start, end)} />
                     )}
                   </li>
                 ))}
@@ -196,6 +248,16 @@ export function BreakRosterDialog({ outlet, onClose }: { outlet: { id: string; n
 
   const move = (employeeId: string, start: string) =>
     run(() => apiFetch<RosterView>(`/break-roster/${outlet.id}/move`, { method: 'PUT', body: JSON.stringify({ date, employeeId, start }) }));
+  const [warning, setWarning] = useState<string | null>(null);
+  const setTime = (employeeId: string, start: string, end: string) =>
+    run(async () => {
+      const r = await apiFetch<RosterView & { warning: string | null }>(`/break-roster/${outlet.id}/time`, {
+        method: 'PUT',
+        body: JSON.stringify({ date, employeeId, start, end }),
+      });
+      setWarning(r.warning ? `Tersimpan dengan catatan: ${r.warning}. HR dan Supervisor sudah diberi tahu.` : null);
+      return r;
+    });
   const regenerate = () =>
     run(() => apiFetch<RosterView>(`/break-roster/${outlet.id}/regenerate`, { method: 'POST', body: JSON.stringify({ date }) }));
 
@@ -230,7 +292,8 @@ export function BreakRosterDialog({ outlet, onClose }: { outlet: { id: string; n
                 Jendela istirahat {view.window.start}–{view.window.end}
               </p>
             )}
-            <SlotList view={view} onMove={past ? undefined : move} busy={busy} />
+            {warning && <p role="status" className="alert-warning">{warning}</p>}
+            <SlotList view={view} onMove={past ? undefined : move} onSetTime={past ? undefined : setTime} busy={busy} />
             <p className="text-xs text-slate-500">
               Giliran dikirim setiap pagi pukul 07.00 ke Kepala Cabang dan ke kru (kotak masuk aplikasi kru dan Telegram). Kru yang dipindah atau
               terdampak bagi ulang hari ini langsung diberi tahu. Ketik /istirahat di bot Telegram untuk melihat giliran kapan saja.

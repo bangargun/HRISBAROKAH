@@ -17,6 +17,7 @@ import Capture, { NotRecognized } from './Capture';
 import Greeting, { Recorded } from './Greeting';
 import BreakSwap from './BreakSwap';
 import OutletRecap from './OutletRecap';
+import BreakTimes from './BreakTimes';
 import FaceEnroll from './FaceEnroll';
 import GuestPicker, { type PickerTab } from './GuestPicker';
 import MyRecap from './MyRecap';
@@ -50,7 +51,8 @@ type Step =
   | ({ kind: 'request' } & Greet)
   | { kind: 'enroll' }
   | ({ kind: 'swap' } & Greet)
-  | { kind: 'outlet-recap' };
+  | { kind: 'outlet-recap' }
+  | { kind: 'break-times' };
 
 // Layar kembali ke papan bila tidak disentuh selama ini (privasi: nama dan rekap tidak tertinggal)
 const IDLE_MS: Partial<Record<Step['kind'], number>> = {
@@ -296,6 +298,18 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
     [bootstrap, config.offsetMs, refreshQueue, serverNow],
   );
 
+  if (step.kind === 'break-times') {
+    return (
+      <BreakTimes
+        onDone={(changed) => {
+          // Aturan sesi dan istirahat otomatis di tablet memakai jam baru setelah sinkron
+          if (changed) syncNow();
+          toBoard();
+        }}
+      />
+    );
+  }
+
   if (step.kind === 'outlet-recap') {
     return <OutletRecap outletName={bootstrap?.outlet.name ?? config.outletName} deviceName={config.deviceName} breakRoster={bootstrap?.breakRoster ?? null} onDashboard={toBoard} />;
   }
@@ -312,6 +326,7 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
         onAbsen={() => setStep({ kind: 'picker', tab: 'home' })}
         onOtherOutlet={() => setStep({ kind: 'picker', tab: 'other' })}
         onOpenRecap={() => setStep({ kind: 'outlet-recap' })}
+        onOpenBreakTimes={bootstrap?.breakRoster ? () => setStep({ kind: 'break-times' }) : undefined}
         onSwapBreak={() => {
           swapIntent.current = true;
           setStep({ kind: 'picker', tab: 'home' });

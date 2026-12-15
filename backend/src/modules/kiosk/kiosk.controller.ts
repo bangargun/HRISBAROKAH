@@ -3,7 +3,7 @@ import { OutletRecapService } from './outlet-recap.service';
 import { CurrentDevice, DeviceAuthGuard, DeviceContext } from './device-auth.guard';
 import { DevicesService } from './devices.service';
 import { BootstrapService } from './bootstrap.service';
-import { KioskClientErrorDto, IdentifyDto, KioskEventsDto, KioskBreakSwapDto, KioskFaceEnrollDto, KioskPinCheckDto, KioskRecapDto, KioskRequestDto, PairDeviceDto } from './kiosk.dto';
+import { KioskClientErrorDto, IdentifyDto, KioskEventsDto, KioskBreakSwapDto, KioskBreakTimesDto, KioskFaceEnrollDto, KioskPinCheckDto, KioskRecapDto, KioskRequestDto, PairDeviceDto } from './kiosk.dto';
 import { KioskRequestsService } from './requests.service';
 import { EventsService } from './events.service';
 
@@ -83,6 +83,14 @@ export class KioskController {
   @Post('break-swap')
   breakSwap(@CurrentDevice() device: DeviceContext, @Body() dto: KioskBreakSwapDto) {
     return this.requestsService.breakSwap(device, dto);
+  }
+
+  /** Jam istirahat kru hari ini diatur dari tablet cabang. */
+  @UseGuards(DeviceAuthGuard)
+  @Post('break-times')
+  @HttpCode(200)
+  breakTimes(@CurrentDevice() device: DeviceContext, @Body() dto: KioskBreakTimesDto) {
+    return this.requestsService.breakTimes(device, dto);
   }
 
   /** Rekap pribadi: potongan dan denda kehadiran periode berjalan (wajah / PIN dipastikan ulang). */

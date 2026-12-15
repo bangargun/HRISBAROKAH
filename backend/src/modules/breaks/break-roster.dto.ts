@@ -20,6 +20,12 @@ export class MoveRosterDto extends RosterDateDto {
   start: string;
 }
 
+/** Jam istirahat satu kru untuk satu hari, diatur manual (Kepala Cabang / tablet). */
+export class SetBreakTimeDto extends MoveRosterDto {
+  @Matches(HH_MM, { message: HH_MM_MESSAGE })
+  end: string;
+}
+
 /** Isian istirahat dari form cabang yang belum disimpan. */
 export class SimulateRosterDto extends RosterDateDto {
   @Matches(HH_MM, { message: HH_MM_MESSAGE })

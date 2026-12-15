@@ -2,7 +2,7 @@
 // Jalankan lewat deploy/check.sh (backend dengan Telegram palsu, lihat e2e-notify.mjs).
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { createOutlet, http, sql } from './e2e-kiosk.mjs';
+import { createOutlet, http, pairDevice, sql } from './e2e-kiosk.mjs';
 
 if (!process.env.E2E_TELEGRAM) {
   console.log('Lewati: jalankan lewat deploy/check.sh (butuh backend dengan Telegram palsu)');
@@ -165,6 +165,48 @@ checks.push(['sesi manual: jam + jumlah orang, divalidasi, dibagi tanpa melewati
   assert.equal(off.body.breakSessions, null);
   const re = await http('POST', `/break-roster/${outlet.id}/regenerate`, { token: admin, body: { date: today } });
   assert.deepEqual(re.body.slots.map((s) => s.start), ['13:00', '14:00'], 'kembali ke giliran dari jendela + durasi');
+}]);
+
+checks.push(['jam manual per kru: web dan tablet, durasi dikawal (peringatan bila beda), jam kerja dan istirahat yang sudah mulai ditolak', async ({ admin }) => {
+  const outlet = await createOutlet(admin);
+  const put = await http('PUT', `/outlets/${outlet.id}`, { token: admin, body: { breakWindowStart: '13:00', breakWindowEnd: '16:00', breakLimitMins: 60, breakRosterEnabled: true } });
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  const [a, b] = [await person(admin, outlet), await person(admin, outlet)];
+  [a, b].forEach(schedule);
+  const sm = await person(admin, outlet, { role: 'STORE_MANAGER' });
+  const setTime = (token, employeeId, start, end) => http('PUT', `/break-roster/${outlet.id}/time`, { token, body: { date: today, employeeId, start, end } });
+
+  assert.equal((await setTime(sm.token, a.id, '14:00', '13:30')).status, 400, 'selesai sebelum mulai');
+  assert.equal((await setTime(sm.token, a.id, '16:30', '17:30')).status, 400, 'di luar jam kerja 09:00-17:00');
+  const exact = await setTime(sm.token, a.id, '13:30', '14:30');
+  assert.equal(exact.status, 200, JSON.stringify(exact.body));
+  assert.equal(exact.body.warning, null, 'sesuai durasi: tanpa peringatan');
+  assert.equal(slotOf(exact.body, a.id), '13:30');
+  const longer = await setTime(sm.token, a.id, '13:30', '15:00');
+  assert.match(longer.body.warning, /lebih 30 menit dari durasi istirahat 1 jam/);
+  const g = longer.body.slots.find((s) => s.crew.some((c) => c.employeeId === a.id));
+  assert.equal(`${g.start}-${g.end}`, '13:30-15:00', 'jam selesai manual tersimpan sendiri, tidak tergabung dengan 13:30-14:30');
+
+  // Tablet cabang: tanpa wajah / PIN
+  const dev = await pairDevice(admin, outlet.id);
+  const tab = (body) => http('POST', '/kiosk/break-times', { token: dev.token, body });
+  const list = await tab({});
+  assert.equal(list.status, 200, JSON.stringify(list.body));
+  assert.equal(list.body.slots.reduce((n, s) => n + s.crew.length, 0), 2);
+  const shorter = await tab({ change: { employeeId: b.id, start: '14:15', end: '14:45' } });
+  assert.equal(shorter.status, 200, JSON.stringify(shorter.body));
+  assert.match(shorter.body.warning, /kurang 30 menit/);
+  assert.equal(slotOf(shorter.body, b.id), '14:15');
+  const other = await createOutlet(admin);
+  const stranger = await person(admin, other);
+  assert.equal((await tab({ change: { employeeId: stranger.id, start: '14:00', end: '15:00' } })).status, 404, 'kru cabang lain');
+
+  // Sudah mulai istirahat: tidak bisa diubah
+  const att = sql(`insert into "Attendance"(id,"employeeId","outletId",date,"clockInTime",status) values (gen_random_uuid(),'${b.id}','${outlet.id}','${today}', now(), 'PRESENT') returning id`).split('\n')[0];
+  sql(`insert into "AttendanceBreak"(id,"attendanceId","startBreak") values (gen_random_uuid(),'${att}', now() at time zone 'utc')`);
+  const after = await tab({ change: { employeeId: b.id, start: '15:00', end: '16:00' } });
+  assert.equal(after.status, 400);
+  assert.match(after.body.message, /sudah mulai istirahat/);
 }]);
 
 checks.push(['Telegram: pesan pagi ke Kepala Cabang dan kru, /istirahat, simulasi hanya ke pengirim', async ({ admin, outlet, crew }) => {

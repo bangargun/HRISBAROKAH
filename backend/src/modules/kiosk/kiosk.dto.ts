@@ -254,3 +254,23 @@ export class PhoneAttendanceDto {
   @MaxLength(MAX_KIOSK_PHOTO_BASE64_LENGTH, { message: 'Ukuran foto selfie terlalu besar' })
   photoBase64: string;
 }
+
+/** Jam istirahat kru hari ini diatur dari tablet cabang (tanpa wajah / PIN, keputusan pemilik). */
+export class KioskBreakTimeChangeDto {
+  @IsUUID('4', { message: 'Kru tidak valid' })
+  employeeId: string;
+
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'Format jam harus HH:mm, misalnya 14:00' })
+  start: string;
+
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'Format jam harus HH:mm, misalnya 17:00' })
+  end: string;
+}
+
+export class KioskBreakTimesDto {
+  // Kosong = hanya membuka daftar giliran hari ini
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => KioskBreakTimeChangeDto)
+  change?: KioskBreakTimeChangeDto;
+}

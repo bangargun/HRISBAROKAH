@@ -50,3 +50,21 @@ export function withAutoBreak(
   if (serverHadBreak || localBreak) return day;
   return { ...day, status: 'ON_BREAK', openBreakStart: new Date(start + AUTO_START_AFTER_MS) };
 }
+
+const minOf = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const durationText = (m: number) => [Math.floor(m / 60) && `${Math.floor(m / 60)} jam`, m % 60 && `${m % 60} menit`].filter(Boolean).join(' ') || '0 menit';
+
+/** Peringatan bila jam istirahat yang diatur manual panjangnya beda dari durasi cabang; null bila sesuai. */
+export function breakLengthWarning(start: string, end: string, durationMins: number): string | null {
+  if (!start || !end) return null;
+  const mins = minOf(end) - minOf(start);
+  if (mins <= 0) return 'Jam selesai harus setelah jam mulai';
+  const off = mins - durationMins;
+  return off === 0 ? null : `${durationText(mins)}, ${off > 0 ? 'lebih' : 'kurang'} ${durationText(Math.abs(off))} dari durasi ${durationText(durationMins)}`;
+}
+
+/** Jam mulai + durasi, HH:mm (dipakai mengisi jam selesai saat jam mulai diubah). */
+export function addMinutes(start: string, mins: number): string {
+  const t = (minOf(start) + mins) % (24 * 60);
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+}

@@ -8,8 +8,9 @@ import { FaceEnrollmentService } from '../face/face-enrollment.service';
 import { RequestsService } from '../requests/requests.service';
 import { DeviceContext } from './device-auth.guard';
 import { EventsService } from './events.service';
-import { KioskBreakSwapDto, KioskFaceEnrollDto, KioskPinCheckDto, KioskProofDto, KioskRecapDto, KioskRequestDto } from './kiosk.dto';
+import { KioskBreakSwapDto, KioskBreakTimesDto, KioskFaceEnrollDto, KioskPinCheckDto, KioskProofDto, KioskRecapDto, KioskRequestDto } from './kiosk.dto';
 import { BreakSwapService } from '../breaks/break-swap.service';
+import { BreakRosterService } from '../breaks/break-roster.service';
 import { PayrollService } from '../payroll/payroll.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -27,7 +28,16 @@ export class KioskRequestsService {
     private notifications: NotificationsService,
     private payroll: PayrollService,
     private swaps: BreakSwapService,
+    private roster: BreakRosterService,
   ) {}
+
+  /**
+   * Atur jam istirahat kru hari ini dari tablet cabang. Tanpa wajah / PIN (keputusan pemilik): jam yang
+   * panjangnya beda dari durasi cabang tetap dilaporkan ke HR / Supervisor oleh BreakRosterService.
+   */
+  breakTimes(device: DeviceContext, dto: KioskBreakTimesDto) {
+    return this.roster.atTablet(device.outletId, 'Tablet cabang', dto.change);
+  }
 
   /** Kru aktif dari bukti wajah / PIN di tablet; galat bila tidak cocok. */
   private async proven(device: DeviceContext, proof: KioskProofDto) {

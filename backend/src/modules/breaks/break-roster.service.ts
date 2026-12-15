@@ -3,6 +3,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleDes
 import { Outlet, RequestStatus, RequestType, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, assertOutletAccess } from '../../common/utils/outlet-scope.util';
+import { dayTypeFor, holidaysBetween, workWindow } from '../../common/utils/work-hours.util';
 import {
   BUSINESS_TIMEZONE,
   businessDateString,
@@ -46,6 +47,9 @@ export interface RosterView {
   slots: RosterSlot[];
 }
 
+const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+/** 150 -> "2 jam 30 menit" */
+const durationText = (m: number) => [Math.floor(m / 60) && `${Math.floor(m / 60)} jam`, m % 60 && `${m % 60} menit`].filter(Boolean).join(' ') || '0 menit';
 const hhmm = (d: Date) =>
   new Intl.DateTimeFormat('en-GB', { timeZone: BUSINESS_TIMEZONE, hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
 const dayLabel = (ymd: string) =>
@@ -247,14 +251,16 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
       include: { employee: { select: { fullName: true, position: { select: { title: true } } } } },
       orderBy: { startAt: 'asc' },
     });
-    const groups = new Map<string, RosterSlot>(slots.map((s) => [s.start, { ...s, crew: [] }]));
+    const groups = new Map<string, RosterSlot>(slots.map((s) => [`${s.start}-${s.end}`, { ...s, crew: [] }]));
     for (const r of rows) {
       const start = hhmm(r.startAt);
-      // Giliran yang tidak cocok lagi dengan pengaturan sekarang (mis. dipindah manual) tetap ditampilkan
-      if (!groups.has(start)) groups.set(start, { start, end: hhmm(r.endAt), crew: [] });
-      groups.get(start)!.crew.push({ employeeId: r.employeeId, fullName: r.employee.fullName, position: r.employee.position?.title ?? '-' });
+      const end = hhmm(r.endAt);
+      // Jam yang tidak cocok dengan pengaturan sekarang (diatur manual) tetap ditampilkan sebagai giliran sendiri
+      const key = `${start}-${end}`;
+      if (!groups.has(key)) groups.set(key, { start, end, crew: [] });
+      groups.get(key)!.crew.push({ employeeId: r.employeeId, fullName: r.employee.fullName, position: r.employee.position?.title ?? '-' });
     }
-    const sorted = [...groups.values()].sort((a, b) => a.start.localeCompare(b.start));
+    const sorted = [...groups.values()].sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
     for (const g of sorted) g.crew.sort((a, b) => a.position.localeCompare(b.position, 'id') || a.fullName.localeCompare(b.fullName, 'id'));
     return {
       outletId: outlet.id,
@@ -307,6 +313,65 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
     });
     await this.notifyChanged(outlet, ymd, before);
     return this.view(outlet, ymd, false);
+  }
+
+  async setTimeByUser(actor: AuthUser, outletId: string, ymd: string, employeeId: string, start: string, end: string) {
+    assertOutletAccess(actor, outletId, 'Anda hanya bisa mengatur giliran istirahat cabang Anda sendiri');
+    const me = await this.prisma.user.findUnique({ where: { id: actor.id }, select: { username: true, profile: { select: { fullName: true } } } });
+    return this.setTime(await this.outletOrThrow(outletId), ymd, employeeId, start, end, me?.profile?.fullName ?? me?.username ?? 'Admin');
+  }
+
+  /**
+   * Jam istirahat satu kru hari itu, diatur manual (web atau tablet). Panjang yang beda dari durasi cabang
+   * tetap boleh, tetapi diberi peringatan dan HR / Supervisor cabang diberi tahu. Batas kembali dan denda
+   * tetap jam mulai istirahat + durasi cabang.
+   */
+  async setTime(outlet: Outlet, ymd: string, employeeId: string, start: string, end: string, byName: string) {
+    this.assertNotPast(ymd);
+    if (!this.settingsOf(outlet).active) throw new BadRequestException('Pembagian giliran istirahat belum diaktifkan di cabang ini');
+    const mins = toMin(end) - toMin(start);
+    if (mins <= 0) throw new BadRequestException('Jam selesai istirahat harus setelah jam mulai');
+    const dayType = dayTypeFor(ymd, await holidaysBetween(this.prisma, ymd, ymd));
+    const work = workWindow(outlet, dayType);
+    let a = toMin(start);
+    let b = toMin(end);
+    const from = toMin(work.start);
+    let to = toMin(work.end);
+    if (to <= from) to += 24 * 60; // jam kerja lewat tengah malam
+    if (a < from) {
+      a += 24 * 60;
+      b += 24 * 60;
+    }
+    if (a < from || b > to) throw new BadRequestException(`Jam istirahat ${start}–${end} di luar jam kerja hari itu (${work.start}–${work.end})`);
+
+    const date = toDateOnly(ymd);
+    await this.ensure(outlet, ymd);
+    const row = await this.prisma.breakRoster.findUnique({ where: { employeeId_date: { employeeId, date } }, include: { employee: { select: { fullName: true } } } });
+    if (!row || row.outletId !== outlet.id) throw new NotFoundException('Kru ini tidak dijadwalkan masuk di cabang ini pada tanggal itu');
+    const started = await this.prisma.attendanceBreak.count({ where: { attendance: { employeeId, date } } });
+    if (started) throw new BadRequestException(`${row.employee.fullName} sudah mulai istirahat hari ini, jamnya tidak bisa diubah lagi`);
+
+    const before = await this.slotByEmployee(outlet.id, date);
+    await this.prisma.breakRoster.update({ where: { id: row.id }, data: { startAt: businessDateTime(ymd, start), endAt: businessDateTime(ymd, end) } });
+    await this.notifyChanged(outlet, ymd, before);
+
+    const offBy = mins - outlet.breakLimitMins;
+    const warning = offBy === 0 ? null : `${durationText(mins)}, ${offBy > 0 ? 'lebih' : 'kurang'} ${durationText(Math.abs(offBy))} dari durasi istirahat ${durationText(outlet.breakLimitMins)}`;
+    if (warning) {
+      const to = await this.notifications.admins([UserRole.HR_ADMIN, UserRole.AREA_MANAGER], outlet.id);
+      this.notifications.fire(() =>
+        this.notifications.notify(to, `⚠️ Istirahat tidak sesuai durasi — ${outlet.name}\n${byName} mengatur istirahat ${row.employee.fullName} ${start}–${end} (${warning}).`),
+      );
+    }
+    return { ...(await this.view(outlet, ymd, false)), warning };
+  }
+
+  /** Tablet: giliran hari ini untuk diatur penanggung jawab cabang, dengan perubahan satu kru bila ada. */
+  async atTablet(outletId: string, byName: string, change?: { employeeId: string; start: string; end: string }) {
+    const outlet = await this.outletOrThrow(outletId);
+    const ymd = businessDateString();
+    if (change) return this.setTime(outlet, ymd, change.employeeId, change.start, change.end, byName);
+    return { ...(await this.view(outlet, ymd, true)), warning: null };
   }
 
   /** Pembagian dengan pengaturan dari form (belum disimpan). Tidak menulis apa pun. */
@@ -444,7 +509,7 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
 
   private async slotByEmployee(outletId: string, date: Date) {
     const rows = await this.prisma.breakRoster.findMany({ where: { outletId, date } });
-    return new Map(rows.map((r) => [r.employeeId, hhmm(r.startAt)]));
+    return new Map(rows.map((r) => [r.employeeId, `${hhmm(r.startAt)}-${hhmm(r.endAt)}`]));
   }
 
   private async notifyChanged(outlet: Outlet, ymd: string, before: Map<string, string>) {
@@ -454,7 +519,7 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
     for (const s of v.slots) {
       for (const c of s.crew) {
         const userId = users.get(c.employeeId);
-        if (!userId || before.get(c.employeeId) === s.start) continue;
+        if (!userId || before.get(c.employeeId) === `${s.start}-${s.end}`) continue;
         this.notifications.fire(() =>
           this.notifications.crewMessage(userId, '☕ Giliran istirahat diubah', `Istirahat hari ini: ${this.crewText(s, v.durationMins)}`),
         );
