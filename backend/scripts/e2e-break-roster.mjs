@@ -209,6 +209,37 @@ checks.push(['jam manual per kru: web dan tablet, durasi dikawal (peringatan bil
   assert.match(after.body.message, /sudah mulai istirahat/);
 }]);
 
+checks.push(['mode manual: tanpa jendela, tidak dibagi otomatis, kru belum diatur sampai jamnya diisi', async ({ admin }) => {
+  const outlet = await createOutlet(admin);
+  const put = await http('PUT', `/outlets/${outlet.id}`, { token: admin, body: { breakLimitMins: 180, breakRosterEnabled: true, breakManual: true, breakWindowStart: null, breakWindowEnd: null } });
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  assert.equal(put.body.breakManual, true);
+  const [a, b] = [await person(admin, outlet), await person(admin, outlet)];
+  [a, b].forEach(schedule);
+  const v = await http('GET', `/break-roster/${outlet.id}?date=${today}`, { token: admin });
+  assert.equal(v.status, 200, JSON.stringify(v.body));
+  assert.equal(v.body.enabled, true);
+  assert.equal(v.body.manual, true);
+  assert.equal(v.body.slots.length, 0, 'tidak dibagi otomatis');
+  assert.deepEqual(v.body.unset.map((c) => c.employeeId).sort(), [a.id, b.id].sort());
+  assert.equal((await http('POST', `/break-roster/${outlet.id}/regenerate`, { token: admin, body: { date: today } })).status, 400, 'bagi ulang ditolak');
+
+  const set = await http('PUT', `/break-roster/${outlet.id}/time`, { token: admin, body: { date: today, employeeId: a.id, start: '12:00', end: '15:00' } });
+  assert.equal(set.status, 200, JSON.stringify(set.body));
+  assert.equal(set.body.warning, null, '3 jam = durasi');
+  assert.equal(slotOf(set.body, a.id), '12:00');
+  assert.deepEqual(set.body.unset.map((c) => c.employeeId), [b.id]);
+
+  const dev = await pairDevice(admin, outlet.id);
+  const tab = await http('POST', '/kiosk/break-times', { token: dev.token, body: { change: { employeeId: b.id, start: '13:00', end: '15:30' } } });
+  assert.equal(tab.status, 200, JSON.stringify(tab.body));
+  assert.match(tab.body.warning, /kurang 30 menit dari durasi istirahat 3 jam/);
+  assert.equal(tab.body.unset.length, 0);
+  const boot = await http('GET', '/kiosk/bootstrap', { token: dev.token });
+  assert.equal(boot.status, 200);
+  assert.ok(boot.body.breakRoster, 'tablet tahu cabang memakai giliran');
+}]);
+
 checks.push(['Telegram: pesan pagi ke Kepala Cabang dan kru, /istirahat, simulasi hanya ke pengirim', async ({ admin, outlet, crew }) => {
   const sm = await person(admin, outlet, { role: 'STORE_MANAGER' });
   const smChat = `br-sm-${Date.now()}`;

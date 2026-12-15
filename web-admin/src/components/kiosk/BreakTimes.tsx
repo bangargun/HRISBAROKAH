@@ -16,6 +16,8 @@ interface View {
   durationMins: number;
   scheduleMissing: boolean;
   slots: Slot[];
+  // Kru masuk yang jamnya belum diatur (mode manual)
+  unset: Slot['crew'];
   warning: string | null;
 }
 
@@ -40,7 +42,7 @@ function Row({ name, position, slot, durationMins, busy, onSave }: { name: strin
     <li className="flex flex-wrap items-center gap-3 px-4 py-3">
       <div className="min-w-[10rem] flex-1">
         <p className="text-lg font-semibold text-white">{name}</p>
-        <p className="text-sm text-slate-400">{position}</p>
+        <p className="text-sm text-slate-400">{position}{!slot.start && <span className="ml-2 font-semibold text-amber-300">Belum diatur</span>}</p>
       </div>
       <input type="time" aria-label={`Mulai istirahat ${name}`} value={start} onChange={(e) => { setStart(e.target.value); if (e.target.value) setEnd(addMinutes(e.target.value, durationMins)); }} className={field} />
       <span className="text-slate-400">–</span>
@@ -89,7 +91,12 @@ export default function BreakTimes({ onDone }: { onDone: (changed: boolean) => v
     }
   }
 
-  const rows = view ? view.slots.flatMap((s) => s.crew.map((c) => ({ ...c, slot: s }))).sort((a, b) => a.fullName.localeCompare(b.fullName, 'id')) : [];
+  const none: Slot = { start: '', end: '', crew: [] };
+  const rows = view
+    ? [...view.slots.flatMap((s) => s.crew.map((c) => ({ ...c, slot: s }))), ...(view.unset ?? []).map((c) => ({ ...c, slot: none }))].sort((a, b) =>
+        a.fullName.localeCompare(b.fullName, 'id'),
+      )
+    : [];
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-ink text-slate-100">

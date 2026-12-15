@@ -27,7 +27,11 @@ export interface RosterView {
   durationMins: number;
   window: { start: string; end: string } | null;
   scheduleMissing: boolean;
+  /** Jam istirahat tiap kru diatur manual (tidak dibagi otomatis) */
+  manual?: boolean;
   slots: RosterSlot[];
+  /** Kru masuk yang jam istirahatnya belum diatur (mode manual) */
+  unset?: RosterSlot['crew'];
 }
 
 /** Tanggal hari ini di zona waktu bisnis (WIB), YYYY-MM-DD. */
@@ -85,12 +89,32 @@ function SlotList({
   if (view.scheduleMissing) {
     return <p className="alert-warning">Jadwal kru tanggal ini belum dibuat, jadi giliran belum bisa dibagi.</p>;
   }
-  const total = view.slots.reduce((n, s) => n + s.crew.length, 0);
+  const unset = view.unset ?? [];
+  const total = view.slots.reduce((n, s) => n + s.crew.length, 0) + unset.length;
   return (
     <div className="space-y-2">
       <p className="text-xs text-slate-500">
-        {total} kru dijadwalkan · {view.slots.length} giliran · {view.durationMins} menit per kru
+        {total} kru dijadwalkan · {view.manual ? `${unset.length} belum diatur` : `${view.slots.length} giliran`} · {view.durationMins} menit per kru
       </p>
+      {unset.length > 0 && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+          <p className="font-semibold text-amber-900">Belum diatur</p>
+          <p className="text-xs text-amber-800">Boleh istirahat kapan saja sampai jamnya diatur.</p>
+          <ul className="mt-1 space-y-1">
+            {unset.map((c) => (
+              <li key={c.employeeId} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="min-w-0">
+                  <span className="block truncate text-slate-800">{c.fullName}</span>
+                  <span className="block text-xs text-slate-500">{c.position}</span>
+                </span>
+                {onSetTime && (
+                  <CrewTime slot={{ start: '', end: '', crew: [] }} durationMins={view.durationMins} name={c.fullName} busy={busy} onSave={(start, end) => onSetTime(c.employeeId, start, end)} />
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {view.slots.map((s) => (
           <div key={`${s.start}-${s.end}`} className="rounded-lg border border-slate-200 p-3">
@@ -272,7 +296,7 @@ export function BreakRosterDialog({ outlet, onClose }: { outlet: { id: string; n
           <button type="button" onClick={load} disabled={busy} className="btn btn-sm btn-ghost">
             <RefreshCw className="h-3.5 w-3.5" aria-hidden /> Muat ulang
           </button>
-          {view?.enabled && !past && !view.scheduleMissing && (
+          {view?.enabled && !view.manual && !past && !view.scheduleMissing && (
             <button type="button" onClick={regenerate} disabled={busy} className="btn btn-sm btn-secondary">
               {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Shuffle className="h-3.5 w-3.5" aria-hidden />} Bagi ulang
             </button>
@@ -286,14 +310,14 @@ export function BreakRosterDialog({ outlet, onClose }: { outlet: { id: string; n
         )}
         {view && (view.enabled || view.slots.length > 0) && (
           <>
-            {view.window && (
+            {view.window && !view.manual && (
               <p className="flex items-center gap-1.5 text-sm text-slate-700">
                 <Coffee className="h-4 w-4 text-slate-500" aria-hidden />
                 Jendela istirahat {view.window.start}–{view.window.end}
               </p>
             )}
             {warning && <p role="status" className="alert-warning">{warning}</p>}
-            <SlotList view={view} onMove={past ? undefined : move} onSetTime={past ? undefined : setTime} busy={busy} />
+            <SlotList view={view} onMove={past || view.manual ? undefined : move} onSetTime={past ? undefined : setTime} busy={busy} />
             <p className="text-xs text-slate-500">
               Giliran dikirim setiap pagi pukul 07.00 ke Kepala Cabang dan ke kru (kotak masuk aplikasi kru dan Telegram). Kru yang dipindah atau
               terdampak bagi ulang hari ini langsung diberi tahu. Ketik /istirahat di bot Telegram untuk melihat giliran kapan saja.

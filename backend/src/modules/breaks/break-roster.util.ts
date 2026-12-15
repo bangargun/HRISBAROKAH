@@ -6,6 +6,8 @@ export interface BreakSettings {
   breakWindowStart?: string | null;
   breakWindowEnd?: string | null;
   breakRosterEnabled?: boolean;
+  // Mode manual: tanpa jendela / giliran, jam tiap kru diatur setiap hari
+  breakManual?: boolean;
   // Sesi diisi manual [{ start, end, capacity }]; kosong = giliran dari jendela + durasi
   breakSessions?: unknown;
   weekdayWorkStart?: string;
@@ -57,6 +59,8 @@ export function slotsFor(windowStart: string, windowEnd: string, durationMins: n
  * tengah malam), minimal satu durasi, dan berada di dalam jam kerja setiap jenis hari.
  */
 export function assertBreakWindow(o: BreakSettings) {
+  // Mode manual tidak memakai jendela / sesi; jam tiap kru dicek saat diatur
+  if (o.breakRosterEnabled && o.breakManual) return;
   const start = o.breakWindowStart ?? null;
   const end = o.breakWindowEnd ?? null;
   if (!!start !== !!end) throw new BadRequestException('Isi jam mulai dan jam selesai istirahat keduanya, atau kosongkan keduanya');

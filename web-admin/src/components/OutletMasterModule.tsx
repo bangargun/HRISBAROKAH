@@ -42,6 +42,7 @@ interface Outlet {
   breakWindowStart: string | null;
   breakWindowEnd: string | null;
   breakRosterEnabled: boolean;
+  breakManual: boolean;
   breakSessions?: BreakSession[] | null;
   severeLateAfter: string;
   phoneAttendance: boolean;
@@ -64,7 +65,7 @@ type OutletForm = { id?: string; sessions: SessionInput[] } & Record<
   | 'code' | 'name' | 'kind' | 'brand' | 'city' | 'address' | 'managerId'
   | 'weekdayWorkStart' | 'weekdayWorkEnd' | 'weekendWorkStart' | 'weekendWorkEnd' | 'holidayWorkStart' | 'holidayWorkEnd'
   | 'weekdayOpen' | 'weekdayClose' | 'weekendOpen' | 'weekendClose' | 'holidayOpen' | 'holidayClose'
-  | 'breakLimitMins' | 'breakAutoStartMins' | 'breakWindowStart' | 'breakWindowEnd' | 'breakRosterEnabled' | 'severeLateAfter' | 'phoneAttendance' | 'latitude' | 'longitude' | 'geofenceRadius' | 'wifiBssid' | 'payrollCutoffDay' | 'paydayDay',
+  | 'breakLimitMins' | 'breakAutoStartMins' | 'breakWindowStart' | 'breakWindowEnd' | 'breakRosterEnabled' | 'breakManual' | 'severeLateAfter' | 'phoneAttendance' | 'latitude' | 'longitude' | 'geofenceRadius' | 'wifiBssid' | 'payrollCutoffDay' | 'paydayDay',
   string
 >;
 
@@ -99,7 +100,7 @@ const EMPTY_FORM: OutletForm = {
   weekdayOpen: '10:00', weekdayClose: '22:00',
   weekendOpen: '10:00', weekendClose: '23:00',
   holidayOpen: '10:00', holidayClose: '23:00',
-  breakLimitMins: '60', breakAutoStartMins: '15', breakWindowStart: '', breakWindowEnd: '', breakRosterEnabled: 'false', severeLateAfter: '12:00', phoneAttendance: 'false', latitude: '', longitude: '', geofenceRadius: '50', wifiBssid: '',
+  breakLimitMins: '60', breakAutoStartMins: '15', breakWindowStart: '', breakWindowEnd: '', breakRosterEnabled: 'false', breakManual: 'false', severeLateAfter: '12:00', phoneAttendance: 'false', latitude: '', longitude: '', geofenceRadius: '50', wifiBssid: '',
   payrollCutoffDay: '31', paydayDay: '1',
   sessions: [],
 };
@@ -115,7 +116,7 @@ function toForm(o: Outlet): OutletForm {
     weekendOpen: s(o.weekendOpen), weekendClose: s(o.weekendClose),
     holidayOpen: s(o.holidayOpen), holidayClose: s(o.holidayClose),
     breakLimitMins: s(o.breakLimitMins), breakAutoStartMins: s(o.breakAutoStartMins), breakWindowStart: s(o.breakWindowStart), breakWindowEnd: s(o.breakWindowEnd),
-    breakRosterEnabled: String(o.breakRosterEnabled), severeLateAfter: o.severeLateAfter ?? '12:00', phoneAttendance: String(o.phoneAttendance), latitude: s(o.latitude), longitude: s(o.longitude),
+    breakRosterEnabled: String(o.breakRosterEnabled), breakManual: String(o.breakManual), severeLateAfter: o.severeLateAfter ?? '12:00', phoneAttendance: String(o.phoneAttendance), latitude: s(o.latitude), longitude: s(o.longitude),
     geofenceRadius: s(o.geofenceRadius), wifiBssid: s(o.wifiBssid),
     payrollCutoffDay: s(o.payrollCutoffDay), paydayDay: s(o.paydayDay),
     sessions: (o.breakSessions ?? []).map((x) => ({ start: x.start, end: x.end, capacity: String(x.capacity) })),
@@ -123,6 +124,11 @@ function toForm(o: Outlet): OutletForm {
 }
 
 /** Sesi manual untuk API (null = kembali ke giliran dari jendela + durasi) beserta jendelanya. */
+/** Cara mengatur istirahat cabang, untuk ditampilkan. */
+function breakModeLabel(o: Pick<Outlet, 'breakRosterEnabled' | 'breakManual'>) {
+  return !o.breakRosterEnabled ? 'Bebas, kru istirahat kapan saja' : o.breakManual ? 'Manual, jam tiap kru diatur setiap hari' : 'Otomatis, kru dibagi ke giliran';
+}
+
 export function sessionsBody(sessions: SessionInput[]) {
   if (!sessions.length) return { breakSessions: null };
   return {
@@ -426,6 +432,7 @@ export default function OutletMasterModule() {
       breakWindowStart: f.breakWindowStart || null,
       breakWindowEnd: f.breakWindowEnd || null,
       breakRosterEnabled: f.breakRosterEnabled === 'true',
+      breakManual: f.breakManual === 'true',
       ...sessionsBody(sessions),
       ...(f.severeLateAfter && { severeLateAfter: f.severeLateAfter }),
       phoneAttendance: f.phoneAttendance === 'true',
@@ -665,8 +672,9 @@ export default function OutletMasterModule() {
                   <RuleCard title="Istirahat" onEdit={canEdit ? () => editOps(selected, ['istirahat']) : undefined}>
                     <Row label="Durasi">{selected.breakLimitMins} menit</Row>
                     <Row label="Toleransi mulai istirahat">{selected.breakAutoStartMins} menit, lewat itu dimulai otomatis</Row>
-                    {selected.breakSessions?.length ? (
-                      <Row label="Sesi manual">
+                    <Row label="Cara mengatur">{breakModeLabel(selected)}</Row>
+                    {selected.breakRosterEnabled && selected.breakManual ? null : selected.breakSessions?.length ? (
+                      <Row label="Sesi sendiri">
                         {selected.breakSessions.map((x, i) => (
                           <span key={i} className="block tabular-nums">Sesi {i + 1}: {x.start}–{x.end} · {x.capacity} orang</span>
                         ))}
@@ -678,11 +686,8 @@ export default function OutletMasterModule() {
                     ) : (
                       <Row label="Giliran">Bebas, tanpa jam istirahat</Row>
                     )}
-                    <Row label="Bagi giliran otomatis">
-                      {selected.breakRosterEnabled ? <span className="badge badge-success">Aktif</span> : 'Mati'}
-                    </Row>
                     <Row label="Tidak dapat istirahat bila masuk telat lewat">{selected.severeLateAfter}</Row>
-                    {!selected.breakSessions?.length && selected.breakWindowStart && selected.breakWindowEnd && (
+                    {!selected.breakManual && !selected.breakSessions?.length && selected.breakWindowStart && selected.breakWindowEnd && (
                       <div className="flex flex-wrap gap-2 pt-1">
                         {slotTimes(selected.breakWindowStart, selected.breakWindowEnd, selected.breakLimitMins).map((t) => (
                           <span key={t} className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs tabular-nums text-slate-700">{t}</span>
@@ -789,7 +794,9 @@ function OutletFormDialog({
   const show = (sec: OpsSection) => !only || only.includes(sec);
   const isOffice = data.kind === 'KANTOR';
   const slotCount = slotsIn(data.breakWindowStart, data.breakWindowEnd, data.breakLimitMins);
-  const manual = data.sessions.length > 0;
+  const ownSessions = data.sessions.length > 0;
+  const mode = data.breakRosterEnabled !== 'true' ? 'free' : data.breakManual === 'true' ? 'manual' : 'auto';
+  const setMode = (m: typeof mode) => setData({ ...data, breakRosterEnabled: String(m !== 'free'), breakManual: String(m === 'manual') });
   const setSession = (i: number, patch: Partial<SessionInput>) =>
     setData({ ...data, sessions: data.sessions.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   // Sesi baru menyambung dari sesi terakhir sepanjang durasi istirahat
@@ -1006,6 +1013,22 @@ function OutletFormDialog({
           {show('istirahat') && (
           <div className={only ? 'space-y-3' : section}>
             <p className={heading}>Istirahat</p>
+            <fieldset className="space-y-2">
+              <legend className="font-medium text-slate-700">Cara mengatur istirahat</legend>
+              {([
+                ['free', 'Bebas', 'Tanpa giliran, kru istirahat kapan saja.'],
+                ['auto', 'Otomatis', 'Sistem membagi kru yang masuk ke giliran setiap hari.'],
+                ['manual', 'Manual', 'Kepala Cabang (web) atau tablet cabang mengatur jam mulai–selesai tiap kru setiap hari. Sistem mengawal durasinya: bila beda, muncul peringatan dan HR / Supervisor diberi tahu.'],
+              ] as const).map(([value, label, hint]) => (
+                <label key={value} className="flex items-start gap-2">
+                  <input type="radio" name="breakMode" checked={mode === value} onChange={() => setMode(value)} className="mt-1" />
+                  <span>
+                    <span className="font-medium text-slate-700">{label}</span>
+                    <span className="block text-xs text-slate-500">{hint}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="block space-y-1">
                 <span className="font-medium text-slate-700">Durasi istirahat (menit)</span>
@@ -1019,7 +1042,7 @@ function OutletFormDialog({
                   className={field}
                 />
               </label>
-              {!manual && (<>
+              {mode === 'auto' && !ownSessions && (<>
               <label className="block space-y-1">
                 <span className="font-medium text-slate-700">Istirahat boleh mulai</span>
                 <input
@@ -1041,7 +1064,7 @@ function OutletFormDialog({
                 />
               </label>
               </>)}
-              {manual && (
+              {mode === 'auto' && ownSessions && (
                 <label className="block space-y-1">
                   <span className="font-medium text-slate-700">Jumlah sesi</span>
                   <input
@@ -1055,14 +1078,15 @@ function OutletFormDialog({
                 </label>
               )}
             </div>
+            {mode === 'auto' && (<>
             <label className="flex items-start gap-2">
-              <input type="checkbox" checked={manual} onChange={(e) => toggleManual(e.target.checked)} className="mt-1" />
+              <input type="checkbox" checked={ownSessions} onChange={(e) => toggleManual(e.target.checked)} className="mt-1" />
               <span>
-                <span className="font-medium text-slate-700">Isi sesi istirahat manual</span>
+                <span className="font-medium text-slate-700">Atur sesi sendiri (jam dan jumlah orang)</span>
                 <span className="block text-xs text-slate-500">Tentukan sendiri jam mulai–selesai dan jumlah orang di setiap sesi.</span>
               </span>
             </label>
-            {manual && (
+            {ownSessions && (
               <div className="overflow-x-auto rounded-md border border-slate-200">
                 <table className="w-full text-left">
                   <thead className="table-head">
@@ -1105,6 +1129,7 @@ function OutletFormDialog({
                 </p>
               </div>
             )}
+            </>)}
             <label className="block space-y-1 sm:w-1/3">
               <span className="font-medium text-slate-700">Toleransi mulai istirahat (menit)</span>
               <input
@@ -1121,26 +1146,11 @@ function OutletFormDialog({
               Kru yang belum menekan Istirahat sampai {data.breakAutoStartMins || '–'} menit setelah gilirannya dimulai, istirahatnya dimulai otomatis.
               Batas kembali = jam mulai istirahat + durasi; menekan &quot;Kembali dari istirahat&quot; tetap wajib.
             </p>
-            {!manual && <p className="text-xs text-slate-500">
+            {mode === 'auto' && !ownSessions && <p className="text-xs text-slate-500">
               {data.breakWindowStart && data.breakWindowEnd
                 ? `${slotCount} giliran × ${data.breakLimitMins} menit: istirahat ${data.breakWindowStart}–${data.breakWindowEnd}. Kru yang masuk dibagi rata ke setiap giliran.`
                 : 'Kosongkan jam mulai atau jumlah giliran bila kru bebas istirahat kapan saja.'}
             </p>}
-            <label className="flex items-start gap-2">
-              <input
-                type="checkbox"
-                checked={data.breakRosterEnabled === 'true'}
-                onChange={(e) => setData({ ...data, breakRosterEnabled: String(e.target.checked) })}
-                className="mt-1"
-              />
-              <span>
-                <span className="font-medium text-slate-700">Bagi giliran istirahat otomatis</span>
-                <span className="block text-xs text-slate-500">
-                  Kru yang dijadwalkan masuk dibagi rata ke giliran sepanjang durasi di dalam jendela istirahat, jabatan yang sama disebar, dan
-                  urutannya bergeser setiap hari. Bila mati, kru bebas istirahat kapan saja seperti sekarang.
-                </span>
-              </span>
-            </label>
             <label className="block max-w-xs">
               <span className="font-medium text-slate-700">Batas telat berat</span>
               <input
@@ -1154,7 +1164,7 @@ function OutletFormDialog({
                 Kru yang telat dan baru masuk pada/lewat jam ini tidak dapat istirahat, kena denda telat, dan masuk daftar Perlu teguran.
               </span>
             </label>
-            {isEdit && initial.id ? (
+            {mode !== 'auto' ? null : isEdit && initial.id ? (
               <BreakSimulation outletId={initial.id} settings={{ ...data, ...sessionsBody(data.sessions) }} />
             ) : (
               <p className="text-xs text-slate-500">Simulasi giliran tersedia setelah cabang disimpan dan jadwal kru dibuat.</p>

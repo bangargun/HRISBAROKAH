@@ -44,7 +44,11 @@ export interface RosterView {
   window: { start: string; end: string } | null;
   /** Cabang belum menyusun jadwal kru untuk tanggal ini sama sekali */
   scheduleMissing: boolean;
+  /** Jam istirahat tiap kru diatur manual, tidak dibagi otomatis */
+  manual: boolean;
   slots: RosterSlot[];
+  /** Kru masuk yang jam istirahatnya belum diatur */
+  unset: RosterSlot['crew'];
 }
 
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
@@ -194,16 +198,18 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
   private settingsOf(o: Outlet | BreakSettings) {
     const s = o as BreakSettings;
     // Cabang Kantor tidak punya istirahat
-    const active = !!(s.breakRosterEnabled && s.breakWindowStart && s.breakWindowEnd) && (o as Outlet).kind !== 'KANTOR';
-    const slots = active ? slotsOf(s) : [];
-    return { active: active && slots.length > 0, slots };
+    if ((o as Outlet).kind === 'KANTOR' || !s.breakRosterEnabled) return { active: false, manual: false, slots: [] };
+    // Manual: tidak ada giliran bawaan, jam tiap kru diatur lewat setTime
+    if (s.breakManual) return { active: true, manual: true, slots: [] };
+    const slots = s.breakWindowStart && s.breakWindowEnd ? slotsOf(s) : [];
+    return { active: slots.length > 0, manual: false, slots };
   }
 
   /** Buat giliran bila belum ada, atau selaraskan dengan jadwal terbaru. */
   private async ensure(outlet: Outlet, ymd: string) {
-    const { active, slots } = this.settingsOf(outlet);
+    const { active, manual, slots } = this.settingsOf(outlet);
     const { crew, hasSchedules } = await this.scheduledCrew(outlet.id, ymd);
-    if (!active) return { active, slots, hasSchedules };
+    if (!active) return { active, manual, slots, hasSchedules, crew };
     const date = toDateOnly(ymd);
     const existing = await this.prisma.breakRoster.findMany({ where: { outletId: outlet.id, date } });
     const wanted = new Set(crew.map((c) => c.employeeId));
@@ -213,7 +219,7 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
     const kept = existing.filter((r) => wanted.has(r.employeeId));
     const have = new Set(kept.map((r) => r.employeeId));
     const missing = crew.filter((c) => !have.has(c.employeeId));
-    if (missing.length) {
+    if (missing.length && !manual) {
       let placed: Array<{ member: CrewMember; slot: number }>;
       if (kept.length === 0) {
         placed = assignWithCapacity(missing, slots, ymd);
@@ -239,13 +245,13 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
         skipDuplicates: true,
       });
     }
-    return { active, slots, hasSchedules };
+    return { active, manual, slots, hasSchedules, crew };
   }
 
   private async view(outlet: Outlet, ymd: string, sync: boolean): Promise<RosterView> {
-    const { active, slots, hasSchedules } = sync
+    const { active, manual, slots, hasSchedules, crew } = sync
       ? await this.ensure(outlet, ymd)
-      : { ...this.settingsOf(outlet), hasSchedules: (await this.scheduledCrew(outlet.id, ymd)).hasSchedules };
+      : { ...this.settingsOf(outlet), ...(await this.scheduledCrew(outlet.id, ymd)) };
     const rows = await this.prisma.breakRoster.findMany({
       where: { outletId: outlet.id, date: toDateOnly(ymd) },
       include: { employee: { select: { fullName: true, position: { select: { title: true } } } } },
@@ -262,15 +268,20 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
     }
     const sorted = [...groups.values()].sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
     for (const g of sorted) g.crew.sort((a, b) => a.position.localeCompare(b.position, 'id') || a.fullName.localeCompare(b.fullName, 'id'));
+    // Kru yang masuk hari itu tetapi jam istirahatnya belum diatur (mode manual); boleh istirahat kapan saja
+    const placed = new Set(rows.map((r) => r.employeeId));
+    const unset = active ? crew.filter((c) => !placed.has(c.employeeId)).map(({ employeeId, fullName, position }) => ({ employeeId, fullName, position })) : [];
     return {
       outletId: outlet.id,
       outletName: outlet.name,
       date: ymd,
       enabled: active,
+      manual,
       durationMins: outlet.breakLimitMins,
       window: outlet.breakWindowStart && outlet.breakWindowEnd ? { start: outlet.breakWindowStart, end: outlet.breakWindowEnd } : null,
       scheduleMissing: !hasSchedules,
       slots: sorted,
+      unset,
     };
   }
 
@@ -288,7 +299,9 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
     assertOutletAccess(actor, outletId, 'Anda hanya bisa mengatur giliran istirahat cabang Anda sendiri');
     this.assertNotPast(ymd);
     const outlet = await this.outletOrThrow(outletId);
-    if (!this.settingsOf(outlet).active) throw new BadRequestException('Pembagian giliran istirahat belum diaktifkan di cabang ini');
+    const mode = this.settingsOf(outlet);
+    if (!mode.active) throw new BadRequestException('Pembagian giliran istirahat belum diaktifkan di cabang ini');
+    if (mode.manual) throw new BadRequestException('Cabang ini memakai istirahat manual: atur jam tiap kru, tidak dibagi otomatis');
     const date = toDateOnly(ymd);
     const before = await this.slotByEmployee(outletId, date);
     await this.prisma.breakRoster.deleteMany({ where: { outletId, date } });
@@ -346,7 +359,17 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
 
     const date = toDateOnly(ymd);
     await this.ensure(outlet, ymd);
-    const row = await this.prisma.breakRoster.findUnique({ where: { employeeId_date: { employeeId, date } }, include: { employee: { select: { fullName: true } } } });
+    let row = await this.prisma.breakRoster.findUnique({ where: { employeeId_date: { employeeId, date } }, include: { employee: { select: { fullName: true } } } });
+    if (!row) {
+      // Mode manual: kru yang masuk belum punya baris sampai jamnya diatur pertama kali
+      const { crew } = await this.scheduledCrew(outlet.id, ymd);
+      if (crew.some((c) => c.employeeId === employeeId)) {
+        row = await this.prisma.breakRoster.create({
+          data: { outletId: outlet.id, date, employeeId, startAt: businessDateTime(ymd, start), endAt: businessDateTime(ymd, end) },
+          include: { employee: { select: { fullName: true } } },
+        });
+      }
+    }
     if (!row || row.outletId !== outlet.id) throw new NotFoundException('Kru ini tidak dijadwalkan masuk di cabang ini pada tanggal itu');
     const started = await this.prisma.attendanceBreak.count({ where: { attendance: { employeeId, date } } });
     if (started) throw new BadRequestException(`${row.employee.fullName} sudah mulai istirahat hari ini, jamnya tidak bisa diubah lagi`);
@@ -378,7 +401,8 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
   async simulate(actor: AuthUser, outletId: string, ymd: string, overrides: Partial<BreakSettings>) {
     assertOutletAccess(actor, outletId, 'Anda hanya bisa melihat giliran istirahat cabang Anda sendiri');
     const outlet = await this.outletOrThrow(outletId);
-    const settings = { ...outlet, ...overrides, breakRosterEnabled: true };
+    // Simulasi hanya untuk pembagian otomatis
+    const settings = { ...outlet, ...overrides, breakRosterEnabled: true, breakManual: false };
     assertBreakWindow(settings);
     const slots = slotsOf(settings);
     const { crew, hasSchedules } = await this.scheduledCrew(outletId, ymd);
@@ -394,7 +418,9 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
       durationMins: settings.breakLimitMins,
       window: { start: settings.breakWindowStart!, end: settings.breakWindowEnd! },
       scheduleMissing: !hasSchedules,
+      manual: false,
       slots: groups,
+      unset: [],
     };
     return result;
   }
@@ -468,6 +494,7 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
     const head = `☕ Giliran istirahat · ${v.outletName} · ${dayLabel(v.date)}`;
     if (v.scheduleMissing) return `${head}\nJadwal kru tanggal ini belum dibuat, jadi giliran belum bisa dibagi.`;
     const lines = v.slots.map((s) => `${s.start}–${s.end}  ${s.crew.length ? s.crew.map((c) => `${c.fullName} (${c.position})`).join(', ') : '-'}`);
+    if (v.unset.length) lines.push(`Belum diatur  ${v.unset.map((c) => `${c.fullName} (${c.position})`).join(', ')}`);
     return `${head}\n${lines.join('\n')}`;
   }
 

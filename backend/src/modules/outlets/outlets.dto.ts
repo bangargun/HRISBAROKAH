@@ -123,6 +123,11 @@ class OutletFieldsDto {
   @IsOptional()
   breakRosterEnabled?: boolean;
 
+  // Dengan breakRosterEnabled: true = jam istirahat tiap kru diatur manual, false = dibagi otomatis
+  @IsBoolean()
+  @IsOptional()
+  breakManual?: boolean;
+
   // Kru resto boleh absen juga lewat HP
   @IsBoolean()
   @IsOptional()

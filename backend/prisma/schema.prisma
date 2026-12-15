@@ -128,6 +128,8 @@ model Outlet {
   breakWindowStart   String?
   breakWindowEnd     String?
   breakRosterEnabled Boolean        @default(false)
+  // Istirahat manual: tidak dibagi otomatis, jam tiap kru diatur Kepala Cabang / tablet setiap hari
+  breakManual        Boolean        @default(false)
   // Telat masuk lewat jam ini (HH:mm): tidak dapat istirahat dan masuk daftar Perlu teguran
   severeLateAfter    String         @default("12:00")
   // Cara absen kru di cabang ini: HP masing-masing atau tablet bersama
