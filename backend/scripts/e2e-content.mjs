@@ -77,6 +77,15 @@ checks.push(['jadwal sholat: lima waktu berurutan di zona cabang, hari ini dan b
   assert.equal(p.body.days[1].date > p.body.days[0].date, true);
 }]);
 
+checks.push(['jadwal sholat: cabang tanpa titik lokasi (0,0) tidak menampilkan jadwal yang salah', async ({ admin }) => {
+  const o = await createOutlet(admin, `NOLOC${seq++}`);
+  sql(`update "Outlet" set latitude=0, longitude=0 where id='${o.id}'`);
+  const crew = await person(admin, o);
+  const p = await http('GET', '/prayer-times/my', { token: crew.token });
+  assert.equal(p.status, 404, JSON.stringify(p.body));
+  assert.equal(p.body.message, 'Titik lokasi cabang belum diatur');
+}]);
+
 checks.push(['Al-Qur\'an: daftar dan surah diambil sekali dari sumber lalu disimpan', async ({ admin, outlet }) => {
   const crew = await person(admin, outlet);
   const list = await http('GET', '/quran', { token: crew.token });

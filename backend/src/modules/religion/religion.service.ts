@@ -38,6 +38,8 @@ export class ReligionService {
     });
     if (!profile) throw new NotFoundException('Profil karyawan tidak ditemukan');
     const { latitude, longitude, name, city } = profile.outlet;
+    // 0,0 = titik cabang belum diatur: jadwalnya akan jatuh di Teluk Guinea (Subuh 11:30 WIB), jadi jangan ditampilkan
+    if (!latitude && !longitude) throw new NotFoundException('Titik lokasi cabang belum diatur');
     const zone = indonesianZone(longitude);
     const today = businessDateString();
     const hhmm = (d: Date) =>

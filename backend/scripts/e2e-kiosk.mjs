@@ -831,6 +831,27 @@ checks.push(['HP: semua rute absen HP ditutup (410), status hari ini tetap bisa 
   assert.equal(today.body.attendanceMode, undefined);
   assert.ok(today.body.workingOutletName);
 }]);
+checks.push(['HP: lewat tengah malam, absen kemarin yang belum pulang tetap tampil (aturan 16 jam)', async (ctx) => {
+  const crew = await createCrew(ctx.admin, ctx.outlet.id);
+  const token = await login(crew.username, crew.password);
+  // Tanggal kemarin di zona bisnis
+  const yesterday = sql(`select to_char((now() at time zone 'Asia/Jakarta')::date - 1, 'YYYY-MM-DD')`);
+  const open = (hoursAgo) =>
+    sql(`insert into "Attendance" (id,"employeeId","outletId",date,"clockInTime") values (gen_random_uuid(),'${crew.id}','${ctx.outlet.id}','${yesterday}',(now() at time zone 'UTC') - interval '${hoursAgo} hours') returning id`).split('\n')[0];
+  const id = open(3);
+  let t = await http('GET', '/attendance/today', { token });
+  assert.equal(t.status, 200, JSON.stringify(t.body));
+  assert.equal(t.body.attendance?.id, id);
+  assert.equal(t.body.date.slice(0, 10), yesterday);
+  // Lewat 16 jam: tidak lagi dianggap terbuka
+  sql(`update "Attendance" set "clockInTime" = (now() at time zone 'UTC') - interval '17 hours' where id='${id}'`);
+  t = await http('GET', '/attendance/today', { token });
+  assert.equal(t.body.attendance, null);
+  // Sudah pulang: hari ini kosong
+  sql(`update "Attendance" set "clockInTime" = (now() at time zone 'UTC') - interval '3 hours', "clockOutTime" = now() at time zone 'UTC' where id='${id}'`);
+  t = await http('GET', '/attendance/today', { token });
+  assert.equal(t.body.attendance, null);
+}]);
 // ---------- tinjauan absen meragukan ----------
 async function smOf(ctx, outletId) {
   const sm = await createCrew(ctx.admin, outletId, 'STORE_MANAGER', 'SM Tinjau');

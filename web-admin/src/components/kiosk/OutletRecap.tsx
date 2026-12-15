@@ -80,7 +80,7 @@ interface Recap {
   breaks: { today: BreakRow[]; period: BreakSummary[]; rules: { dailyTolerance: number; monthlyTolerance: number } };
   leave: {
     offQuota: number;
-    crew: { employeeId: string; fullName: string; offTaken: number; leaveBalance: number; hasRoster: boolean }[];
+    crew: { employeeId: string; fullName: string; offTaken: number; hasRoster: boolean }[];
     upcoming: { fullName: string; kind: AwayKind | null; status: string; startDate: string; endDate: string; totalDays: number | null }[];
   };
 }
@@ -462,7 +462,7 @@ function Leave({ leave }: { leave: Recap['leave'] }) {
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <section className={`${panel} p-4`}>
-        <h2 className="text-base font-semibold text-white">Jatah off periode ini & sisa cuti</h2>
+        <h2 className="text-base font-semibold text-white">Jatah off periode ini</h2>
         <ul className="mt-3 space-y-2">
           {leave.crew.map((c) => (
             <li key={c.employeeId} className="flex items-center justify-between gap-3 rounded-md bg-ink-900/60 px-3 py-2">
@@ -471,7 +471,6 @@ function Leave({ leave }: { leave: Recap['leave'] }) {
                 <span className={c.offTaken > leave.offQuota ? 'font-semibold text-rose-300' : 'text-slate-300'}>
                   {c.hasRoster ? `Off ${c.offTaken}/${leave.offQuota}` : 'Jadwal belum dibuat'}
                 </span>
-                <span className="text-brand-200">Cuti {c.leaveBalance} hari</span>
               </span>
             </li>
           ))}

@@ -473,8 +473,7 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Giliran sendiri hari ini untuk aplikasi kru (null bila cabang tidak membagi giliran). */
-  async mySlot(employeeId: string, outletId: string) {
-    const ymd = businessDateString();
+  async mySlot(employeeId: string, outletId: string, ymd = businessDateString()) {
     const outlet = await this.prisma.outlet.findUnique({ where: { id: outletId } });
     if (!outlet || !this.settingsOf(outlet).active) return null;
     await this.ensure(outlet, ymd);

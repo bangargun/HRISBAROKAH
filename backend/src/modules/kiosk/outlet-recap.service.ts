@@ -54,7 +54,7 @@ export class OutletRecapService {
 
     const crew = await this.prisma.employeeProfile.findMany({
       where: { outletId, user: { isActive: true, role: { notIn: ADMIN_ROLES } } },
-      select: { id: true, fullName: true, leaveBalance: true, position: { select: { title: true } } },
+      select: { id: true, fullName: true, position: { select: { title: true } } },
       orderBy: { fullName: 'asc' },
     });
     const ids = crew.map((c) => c.id);
@@ -189,7 +189,7 @@ export class OutletRecapService {
       },
       leave: {
         offQuota: rules.offQuota,
-        crew: crew.map((c) => ({ employeeId: c.id, fullName: c.fullName, offTaken: offBy.get(c.id) ?? 0, leaveBalance: c.leaveBalance, hasRoster: hasRoster.has(c.id) })),
+        crew: crew.map((c) => ({ employeeId: c.id, fullName: c.fullName, offTaken: offBy.get(c.id) ?? 0, hasRoster: hasRoster.has(c.id) })),
         upcoming,
       },
     };
