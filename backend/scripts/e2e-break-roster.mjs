@@ -240,6 +240,37 @@ checks.push(['mode manual: tanpa jendela, tidak dibagi otomatis, kru belum diatu
   assert.ok(boot.body.breakRoster, 'tablet tahu cabang memakai giliran');
 }]);
 
+checks.push(['mode pengawas tablet: lihat, rekapan, atur istirahat; absen ditolak; hanya pengawas dan cabang izinnya', async ({ admin }) => {
+  const outlet = await createOutlet(admin);
+  const put = await http('PUT', `/outlets/${outlet.id}`, { token: admin, body: { breakLimitMins: 60, breakRosterEnabled: true, breakManual: true } });
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  const crew = await person(admin, outlet);
+  schedule(crew);
+  const as = (token, outletId = outlet.id) => ({ token, headers: { 'X-Kiosk-Outlet': outletId } });
+
+  const boot = await http('GET', '/kiosk/bootstrap', as(admin));
+  assert.equal(boot.status, 200, JSON.stringify(boot.body));
+  assert.equal(boot.body.outlet.id, outlet.id);
+  assert.equal((await http('GET', '/kiosk/outlet-recap', as(admin))).status, 200);
+  const set = await http('POST', '/kiosk/break-times', { ...as(admin), body: { change: { employeeId: crew.id, start: '13:00', end: '14:00' } } });
+  assert.equal(set.status, 200, JSON.stringify(set.body));
+  assert.equal(slotOf(set.body, crew.id), '13:00');
+
+  const ev = await http('POST', '/kiosk/events', { ...as(admin), body: { events: [] } });
+  assert.equal(ev.status, 403, 'absen dari mode pengawas ditolak');
+  assert.match(ev.body.message, /Mode pengawas/);
+  assert.equal((await http('POST', '/kiosk/identify', { ...as(admin), body: {} })).status, 403);
+
+  const sm = await person(admin, outlet, { role: 'STORE_MANAGER' });
+  assert.equal((await http('GET', '/kiosk/bootstrap', as(sm.token))).status, 403, 'Kepala Cabang bukan pengawas');
+  const spv = await person(admin, outlet, { role: 'AREA_MANAGER' });
+  const other = await createOutlet(admin);
+  sql(`update "User" set "outletScope"=ARRAY['${other.id}'] where id='${spv.userId}'`);
+  assert.equal((await http('GET', '/kiosk/bootstrap', as(spv.token))).status, 403, 'di luar cabang izinnya');
+  assert.equal((await http('GET', '/kiosk/bootstrap', as(spv.token, other.id))).status, 200, 'cabang izinnya');
+  assert.equal((await http('GET', '/kiosk/bootstrap', as('bukan-token'))).status, 401);
+}]);
+
 checks.push(['Telegram: pesan pagi ke Kepala Cabang dan kru, /istirahat, simulasi hanya ke pengirim', async ({ admin, outlet, crew }) => {
   const sm = await person(admin, outlet, { role: 'STORE_MANAGER' });
   const smChat = `br-sm-${Date.now()}`;

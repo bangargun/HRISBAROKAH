@@ -4,12 +4,17 @@ import React, { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import Kiosk from '@/components/kiosk/Kiosk';
 import PairScreen from '@/components/kiosk/PairScreen';
-import { getBootstrap, getConfig } from '@/lib/kiosk/db';
+import SupervisorLogin, { type SupervisorSession } from '@/components/kiosk/SupervisorLogin';
+import { getBootstrap, getConfig, wipeAll } from '@/lib/kiosk/db';
 import { checkForUpdate, listenForShellUpdate, registerServiceWorker, reportLoadedAssets, useKioskScreen } from '@/lib/kiosk/device';
 import { startSync, type SyncState } from '@/lib/kiosk/sync';
 import type { BootstrapPayload, DeviceConfig } from '@/lib/kiosk/types';
 
-type View = { kind: 'loading' } | { kind: 'unpaired' } | { kind: 'paired'; config: DeviceConfig } | { kind: 'storage-error' };
+type View =
+  | { kind: 'loading' }
+  | { kind: 'unpaired' }
+  | { kind: 'supervisor'; resume: SupervisorSession | null }
+  | { kind: 'paired'; config: DeviceConfig } | { kind: 'storage-error' };
 
 /** Halaman tablet absen cabang: tanpa sesi admin, bekerja offline setelah dipasangkan. */
 export default function AbsenPage() {
@@ -31,7 +36,8 @@ export default function AbsenPage() {
       .catch(() => setView({ kind: 'storage-error' }));
   }, []);
 
-  const pairedDeviceId = view.kind === 'paired' ? view.config.deviceId : null;
+  // Mode pengawas tidak punya id perangkat: kunci sinkron memakai cabang pilihannya
+  const pairedDeviceId = view.kind === 'paired' ? view.config.deviceId || `supervisor:${view.config.supervisor?.outletId}` : null;
   useEffect(() => {
     if (!pairedDeviceId) return;
     let lastSeen: string | null | undefined;
@@ -70,7 +76,19 @@ export default function AbsenPage() {
     );
   }
   if (view.kind === 'unpaired') {
-    return <PairScreen onPaired={(config) => setView({ kind: 'paired', config })} />;
+    return <PairScreen onPaired={(config) => setView({ kind: 'paired', config })} onSupervisor={() => setView({ kind: 'supervisor', resume: null })} />;
   }
-  return <Kiosk config={view.config} sync={sync} bootstrap={bootstrap} />;
+  if (view.kind === 'supervisor') {
+    return <SupervisorLogin resume={view.resume} onReady={(config) => setView({ kind: 'paired', config })} onCancel={() => setView({ kind: 'unpaired' })} />;
+  }
+  const { config } = view;
+  const switchOutlet = config.supervisor
+    ? async () => {
+        await wipeAll();
+        setBootstrap(null);
+        setSync(null);
+        setView({ kind: 'supervisor', resume: { token: config.token, name: config.supervisor!.name } });
+      }
+    : undefined;
+  return <Kiosk config={config} sync={sync} bootstrap={bootstrap} onSwitchOutlet={switchOutlet} />;
 }

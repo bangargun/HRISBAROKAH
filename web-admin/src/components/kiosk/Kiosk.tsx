@@ -105,10 +105,12 @@ export interface KioskProps {
   config: DeviceConfig;
   sync: SyncState | null;
   bootstrap: BootstrapPayload | null;
+  // Mode pengawas: kembali ke pilih cabang
+  onSwitchOutlet?: () => void;
 }
 
 /** Alur absen tablet (spec §4): papan, wajah, sapaan + aksi, tercatat, rekap; jalur nama + PIN. */
-export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
+export default function Kiosk({ config, sync, bootstrap, onSwitchOutlet }: KioskProps) {
   const now = useServerClock(config.offsetMs);
   const [step, setStep] = useState<Step>({ kind: 'board' });
   const [queued, setQueued] = useState<QueuedSummary[]>([]);
@@ -327,6 +329,7 @@ export default function Kiosk({ config, sync, bootstrap }: KioskProps) {
         onOtherOutlet={() => setStep({ kind: 'picker', tab: 'other' })}
         onOpenRecap={() => setStep({ kind: 'outlet-recap' })}
         onOpenBreakTimes={bootstrap?.breakRoster ? () => setStep({ kind: 'break-times' }) : undefined}
+        onSwitchOutlet={onSwitchOutlet}
         onSwapBreak={() => {
           swapIntent.current = true;
           setStep({ kind: 'picker', tab: 'home' });

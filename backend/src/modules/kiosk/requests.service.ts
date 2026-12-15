@@ -36,7 +36,7 @@ export class KioskRequestsService {
    * panjangnya beda dari durasi cabang tetap dilaporkan ke HR / Supervisor oleh BreakRosterService.
    */
   breakTimes(device: DeviceContext, dto: KioskBreakTimesDto) {
-    return this.roster.atTablet(device.outletId, 'Tablet cabang', dto.change);
+    return this.roster.atTablet(device.outletId, device.supervisor ? `${device.supervisor.fullName} (mode pengawas)` : 'Tablet cabang', dto.change);
   }
 
   /** Kru aktif dari bukti wajah / PIN di tablet; galat bila tidak cocok. */

@@ -132,6 +132,8 @@ export interface DeviceConfig {
   outletName: string;
   offsetMs: number; // jam server - jam tablet, dari bootstrap terakhir
   lastSyncAt?: string | null; // ISO jam tablet saat bootstrap terakhir berhasil
+  // Mode pengawas: token = login web akun pengawas, cabang dipilih sendiri; absen kru tidak bisa
+  supervisor?: { name: string; outletId: string };
 }
 
 export interface RecapRequest {

@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Ip, Logger, Post, Query, UseGuards } from '@nestjs/common';
 import { OutletRecapService } from './outlet-recap.service';
-import { CurrentDevice, DeviceAuthGuard, DeviceContext } from './device-auth.guard';
+import { CurrentDevice, DeviceAuthGuard, DeviceContext, SupervisorAllowed } from './device-auth.guard';
 import { DevicesService } from './devices.service';
 import { BootstrapService } from './bootstrap.service';
 import { KioskClientErrorDto, IdentifyDto, KioskEventsDto, KioskBreakSwapDto, KioskBreakTimesDto, KioskFaceEnrollDto, KioskPinCheckDto, KioskRecapDto, KioskRequestDto, PairDeviceDto } from './kiosk.dto';
@@ -29,9 +29,10 @@ export class KioskController {
    * perangkat agar admin tahu apa yang hilang bila tablet dicabut. Nilai tidak sah diabaikan.
    */
   @UseGuards(DeviceAuthGuard)
+  @SupervisorAllowed()
   @Get('bootstrap')
   async bootstrap(@CurrentDevice() device: DeviceContext, @Query('pending') pending?: string) {
-    if (pending !== undefined && /^\d{1,6}$/.test(pending)) {
+    if (!device.supervisor && pending !== undefined && /^\d{1,6}$/.test(pending)) {
       await this.devices.reportPending(device.deviceId, Number(pending));
     }
     return this.bootstrapService.build(device.outletId);
@@ -40,6 +41,7 @@ export class KioskController {
   /** Jam server, ringan: tablet mengukur selisih jamnya tepat sebelum mengirim batch event. */
   /** Halaman tablet crash: catat pesannya agar penyebabnya bisa dilacak dari log server. */
   @UseGuards(DeviceAuthGuard)
+  @SupervisorAllowed()
   @Post('client-error')
   @HttpCode(204)
   clientError(@CurrentDevice() device: DeviceContext, @Body() dto: KioskClientErrorDto) {
@@ -49,6 +51,7 @@ export class KioskController {
   }
 
   @UseGuards(DeviceAuthGuard)
+  @SupervisorAllowed()
   @Get('time')
   time() {
     return { serverTime: new Date().toISOString() };
@@ -73,6 +76,7 @@ export class KioskController {
 
   /** Rekapan cabang di tablet: kehadiran, istirahat, off & cuti (tanpa angka gaji). */
   @UseGuards(DeviceAuthGuard)
+  @SupervisorAllowed()
   @Get('outlet-recap')
   outletRecap(@CurrentDevice() device: DeviceContext) {
     return this.outletRecaps.forOutlet(device.outletId);
@@ -87,6 +91,7 @@ export class KioskController {
 
   /** Jam istirahat kru hari ini diatur dari tablet cabang. */
   @UseGuards(DeviceAuthGuard)
+  @SupervisorAllowed()
   @Post('break-times')
   @HttpCode(200)
   breakTimes(@CurrentDevice() device: DeviceContext, @Body() dto: KioskBreakTimesDto) {

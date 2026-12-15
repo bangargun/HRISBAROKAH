@@ -11,7 +11,7 @@ const CODE_LENGTH = 8;
 const normalize = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LENGTH);
 
 /** Layar pertama tablet: tukar kode pasangan dari web admin dengan token perangkat. */
-export default function PairScreen({ onPaired }: { onPaired: (c: DeviceConfig) => void }) {
+export default function PairScreen({ onPaired, onSupervisor }: { onPaired: (c: DeviceConfig) => void; onSupervisor: () => void }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -87,6 +87,9 @@ export default function PairScreen({ onPaired }: { onPaired: (c: DeviceConfig) =
             {busy ? 'Memasangkan…' : 'Pasangkan'}
           </button>
         </form>
+        <button type="button" onClick={onSupervisor} className="btn btn-ghost mt-4 w-full text-slate-300">
+          Masuk sebagai pengawas (Super Admin, HR, Supervisor)
+        </button>
       </div>
     </main>
   );

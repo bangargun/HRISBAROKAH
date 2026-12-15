@@ -28,12 +28,14 @@ export interface BoardProps {
   onOpenRecap?: () => void;
   // Atur jam istirahat tiap kru hari ini (hanya bila giliran istirahat cabang aktif)
   onOpenBreakTimes?: () => void;
+  // Mode pengawas: kembali ke pilih cabang
+  onSwitchOutlet?: () => void;
   /** Tampilan pantauan di web admin: tombol absen mati, tinggi mengikuti bingkai */
   preview?: boolean;
 }
 
 /** Papan hari ini: siapa sudah masuk, istirahat, pulang, belum datang, terlambat; tombol absen. */
-export default function Board({ config, sync, bootstrap, queued, now, onAbsen, onOtherOutlet, onEnrollFace, onSwapBreak, onOpenRecap, onOpenBreakTimes, preview = false }: BoardProps) {
+export default function Board({ config, sync, bootstrap, queued, now, onAbsen, onOtherOutlet, onEnrollFace, onSwapBreak, onOpenRecap, onOpenBreakTimes, onSwitchOutlet, preview = false }: BoardProps) {
   const online = sync?.online ?? false;
   const lastSync = sync?.lastSync ?? config.lastSyncAt ?? null;
   const pending = sync?.pending ?? 0;
@@ -48,8 +50,20 @@ export default function Board({ config, sync, bootstrap, queued, now, onAbsen, o
     [bootstrap, queued, now, offsetMs], // `now` memicu hitung ulang tiap detak jam
   );
 
+  // Pratinjau web dan mode pengawas: tombol absen mati (server juga menolak)
+  const noAbsen = preview || !!config.supervisor;
   return (
     <div className={`flex flex-col ${preview ? 'min-h-full' : 'min-h-screen'}`}>
+      {config.supervisor && (
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-amber-500 px-4 py-2 text-ink sm:px-6">
+          <p className="text-base font-semibold">Mode pengawas · {config.supervisor.name} · absen kru hanya di tablet cabang</p>
+          {onSwitchOutlet && (
+            <button type="button" onClick={onSwitchOutlet} className="min-h-11 rounded-md bg-ink px-4 text-base font-semibold text-white">
+              Ganti cabang
+            </button>
+          )}
+        </div>
+      )}
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-700 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-4">
           <img src="/logo-barokah.jpg" alt="Barokah Group" width={100} height={40} className="h-10 w-auto rounded" />
@@ -101,22 +115,22 @@ export default function Board({ config, sync, bootstrap, queued, now, onAbsen, o
           <p className="mt-2 text-base text-slate-300 sm:text-lg">{dateFmt.format(now)}</p>
           {bootstrap ? (
             <div className="mt-8 flex w-full max-w-md flex-col gap-3">
-              <button type="button" onClick={onAbsen} disabled={preview} className={`${btnPrimary} min-h-20 text-2xl sm:min-h-20`}>
+              <button type="button" onClick={onAbsen} disabled={noAbsen} className={`${btnPrimary} min-h-20 text-2xl sm:min-h-20`}>
                 <ScanFace className="h-7 w-7" aria-hidden />
                 Tekan untuk absen
               </button>
-              <button type="button" onClick={onOtherOutlet} disabled={preview} className={btnSecondary}>
+              <button type="button" onClick={onOtherOutlet} disabled={noAbsen} className={btnSecondary}>
                 <Users className="h-5 w-5" aria-hidden />
                 Saya dari cabang lain
               </button>
               {bootstrap.breakRoster && bootstrap.breakRoster.sessions.length > 1 && (
-                <button type="button" onClick={onSwapBreak} disabled={preview || !onSwapBreak} className={`${btnSecondary} border-brand-400/70 text-brand-100`}>
+                <button type="button" onClick={onSwapBreak} disabled={noAbsen || !onSwapBreak} className={`${btnSecondary} border-brand-400/70 text-brand-100`}>
                   <ArrowLeftRight className="h-5 w-5" aria-hidden />
                   Tukar giliran istirahat
                 </button>
               )}
               {onEnrollFace && (
-                <button type="button" onClick={onEnrollFace} disabled={preview} className={btnSecondary}>
+                <button type="button" onClick={onEnrollFace} disabled={noAbsen} className={btnSecondary}>
                   <UserPlus className="h-5 w-5" aria-hidden />
                   Daftar wajah
                 </button>

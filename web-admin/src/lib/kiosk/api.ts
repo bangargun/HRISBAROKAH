@@ -52,6 +52,7 @@ export async function kioskFetch(path: string, init: RequestInit = {}): Promise<
   if (!config) throw new DeviceRevokedError();
   const headers = new Headers(init.headers);
   headers.set('Authorization', `Bearer ${config.token}`);
+  if (config.supervisor) headers.set('X-Kiosk-Outlet', config.supervisor.outletId);
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   let res: Response;
   try {
