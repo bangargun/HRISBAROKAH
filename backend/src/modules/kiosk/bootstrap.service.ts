@@ -47,6 +47,8 @@ export interface BootstrapPayload {
     durationMins: number;
     sessions: { start: string; end: string; startAt: string; endAt: string; crew: { employeeId: string; fullName: string; autoStartMins: number }[] }[];
   } | null;
+  // Kru yang diperintah tidak istirahat hari ini (lembur tunai): tombol Istirahat disembunyikan
+  noBreak?: string[];
   roster: {
     employeeId: string;
     fullName: string;
@@ -199,6 +201,9 @@ export class BootstrapService {
         })
       ).map((t) => t.title),
       breakRoster: await this.breakRoster.forTablet(outletId),
+      noBreak: (
+        await this.prisma.breakSkipOrder.findMany({ where: { outletId, date: toDateOnly(businessDateString()) }, select: { employeeId: true } })
+      ).map((o) => o.employeeId),
       directory: directoryRows.map((r) => ({ employeeId: r.id, fullName: r.fullName, homeOutletName: r.outlet.name })),
       today: todayRows,
       recap: recapRows,

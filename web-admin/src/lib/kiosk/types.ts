@@ -76,6 +76,8 @@ export interface BootstrapPayload {
   ticker?: string[];
   // Jadwal istirahat hari ini; null / tidak ada (bootstrap lama) = kru bebas istirahat
   breakRoster?: { date: string; durationMins: number; sessions: BreakSession[] } | null;
+  // Kru yang diperintah tidak istirahat hari ini (lembur tunai)
+  noBreak?: string[];
   roster: BootstrapRosterEntry[];
   directory: { employeeId: string; fullName: string; homeOutletName: string }[];
   today: BootstrapTodayRow[];

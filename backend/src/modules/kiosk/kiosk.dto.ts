@@ -9,6 +9,9 @@ import {
   IsIn,
   IsISO8601,
   IsInt,
+  Max,
+  Min,
+  ValidateIf,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -265,6 +268,29 @@ export class KioskBreakTimeChangeDto {
 
   @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'Format jam harus HH:mm, misalnya 17:00' })
   end: string;
+}
+
+/** Lembur tanpa istirahat di tablet. Tanpa action = hanya membuka daftar hari ini. */
+export class KioskSkipBreakDto {
+  @IsOptional()
+  @IsIn(['order', 'cancel', 'pay'], { message: 'Aksi tidak dikenal' })
+  action?: 'order' | 'cancel' | 'pay';
+
+  @ValidateIf((o) => !!o.action)
+  @IsUUID('4', { message: 'Kru tidak valid' })
+  employeeId?: string;
+
+  @ValidateIf((o) => o.action === 'order')
+  @IsInt({ message: 'Jam lembur harus bilangan bulat' })
+  @Min(1, { message: 'Jam lembur minimal 1' })
+  @Max(12, { message: 'Jam lembur paling banyak 12' })
+  hours?: number;
+
+  // Yang memerintah (Kepala Cabang / Supervisor) atau kasir yang membayar; tidak perlu di mode pengawas
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => KioskProofDto)
+  by?: KioskProofDto;
 }
 
 export class KioskBreakTimesDto {

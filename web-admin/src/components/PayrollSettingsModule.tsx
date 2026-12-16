@@ -36,6 +36,7 @@ export interface Settings {
   officeAbsentFine: number;
   overtimePerDay: number;
   overtimeMaxPerPeriod: number;
+  skipBreakPerHour: number;
   updatedAt: string;
 }
 
@@ -80,6 +81,7 @@ export const PAY_SECTIONS: { id: string; title: string; fields: { key: Key; labe
       { key: 'mealAllowancePerDay', label: 'Uang makan per hari masuk tepat waktu', unit: 'rp', hint: 'Hari telat tidak dapat uang makan (Supervisor dan Asisten Supervisor tetap dapat)' },
       { key: 'overtimePerDay', label: 'Lembur per hari masuk', unit: 'rp', hint: 'Isi 0 untuk cabang tanpa lembur (mis. Ayam Bakar Surabaya)' },
       { key: 'overtimeMaxPerPeriod', label: 'Batas lembur per periode', unit: 'rp' },
+      { key: 'skipBreakPerHour', label: 'Lembur tanpa istirahat per jam', unit: 'rp', hint: 'Dibayar tunai oleh kasir, tidak masuk gaji; isi 0 bila tidak berlaku' },
       { key: 'familyAllowance', label: 'Tunjangan keluarga per bulan', unit: 'rp', hint: 'Untuk status Menikah, mulai gajian kedua; isi 0 untuk menonaktifkan' },
       { key: 'kpiIncentiveGradeA', label: 'Tunjangan prestasi: KPI nilai A (skor ≥ 90)', unit: 'rp', hint: 'Masuk gaji otomatis bila KPI lengkap; isi 0 untuk menonaktifkan' },
     ],

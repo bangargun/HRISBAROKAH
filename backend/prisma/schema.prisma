@@ -164,6 +164,7 @@ model Outlet {
   registrations        EmployeeRegistration[]
   payrollSetting       OutletPayrollSetting?
   breakRosters         BreakRoster[]
+  breakSkips           BreakSkipOrder[]
   positionTargets      OutletPositionTarget[]
   transfersOut         EmployeeTransfer[]        @relation("TransferFrom")
   transfersIn          EmployeeTransfer[]        @relation("TransferTo")
@@ -349,6 +350,7 @@ model EmployeeProfile {
   bankChanges        BankAccountChange[]
   registrations      EmployeeRegistration[]
   breakRosters       BreakRoster[]
+  breakSkips         BreakSkipOrder[]
   transfers          EmployeeTransfer[]
 }
 
@@ -460,6 +462,26 @@ model BreakSwapRequest {
 
   @@index([targetId, status])
   @@index([requesterId, date])
+}
+
+// Perintah tidak mengambil istirahat hari itu: lembur per jam dibayar tunai oleh kasir, di luar gaji.
+// Dibatalkan (dihapus) bila belum dibayar dan kru tetap mulai istirahat.
+model BreakSkipOrder {
+  id            String          @id @default(uuid())
+  outletId      String
+  outlet        Outlet          @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  date          DateTime        @db.Date
+  employeeId    String
+  employee      EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  hours         Int
+  amount        Decimal         @db.Decimal(12, 2)
+  orderedByName String
+  paidAt        DateTime?
+  paidByName    String?
+  createdAt     DateTime        @default(now())
+
+  @@unique([employeeId, date])
+  @@index([outletId, date])
 }
 
 // Giliran istirahat kru per hari: dibagi otomatis dari jadwal, bisa dipindah Kepala Cabang/HR
@@ -733,6 +755,8 @@ model PayrollSetting {
   // Lembur otomatis per hari masuk, dibatasi per periode (0 = tanpa lembur)
   overtimePerDay            Decimal   @default(7000) @db.Decimal(12, 2)
   overtimeMaxPerPeriod      Decimal   @default(200000) @db.Decimal(12, 2)
+  // Lembur tanpa istirahat per jam, dibayar tunai kasir (di luar gaji); 0 = tidak berlaku
+  skipBreakPerHour          Decimal   @default(5000) @db.Decimal(12, 2)
   // Absensi dihitung otomatis sejak tanggal ini; sebelumnya diisi manual (ManualAttendanceDay). Kosong = semua otomatis
   attendanceAutoStart       DateTime? @db.Date
   updatedAt                 DateTime  @updatedAt
@@ -779,6 +803,8 @@ model OutletPayrollSetting {
   officeAbsentFine          Decimal  @default(50000) @db.Decimal(12, 2)
   overtimePerDay            Decimal  @default(7000) @db.Decimal(12, 2)
   overtimeMaxPerPeriod      Decimal  @default(200000) @db.Decimal(12, 2)
+  // Lembur tanpa istirahat per jam, dibayar tunai kasir (di luar gaji); 0 = tidak berlaku
+  skipBreakPerHour          Decimal  @default(5000) @db.Decimal(12, 2)
   updatedAt                 DateTime @updatedAt
   updatedById               String?
 }
@@ -1724,18 +1750,20 @@ enum ManualDayKind {
 
 /// Absensi yang diisi HR untuk tanggal sebelum PayrollSetting.attendanceAutoStart (sebelum aplikasi dipakai)
 model ManualAttendanceDay {
-  id          String          @id @default(uuid())
-  employeeId  String
-  employee    EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  date        DateTime        @db.Date
-  kind        ManualDayKind
-  lateMinutes Int             @default(0)
+  id             String          @id @default(uuid())
+  employeeId     String
+  employee       EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date           DateTime        @db.Date
+  kind           ManualDayKind
+  lateMinutes    Int             @default(0)
   // Jam istirahat isian manual (HH:mm, jam lokal cabang); hanya untuk HADIR/TELAT
-  breakStart  String?
-  breakEnd    String?
-  enteredById String
-  enteredBy   User            @relation(fields: [enteredById], references: [id])
-  updatedAt   DateTime        @updatedAt
+  breakStart     String?
+  breakEnd       String?
+  // Diperintah tidak istirahat (jam lembur tunai); hanya HADIR/TELAT tanpa jam istirahat
+  skipBreakHours Int?
+  enteredById    String
+  enteredBy      User            @relation(fields: [enteredById], references: [id])
+  updatedAt      DateTime        @updatedAt
 
   @@unique([employeeId, date])
   @@index([date])

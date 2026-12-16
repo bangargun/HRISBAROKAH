@@ -1,18 +1,20 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarClock, Coffee, Loader2, Save } from 'lucide-react';
+import { Banknote, CalendarClock, Coffee, Loader2, Save } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 
 type ManualKind = 'HADIR' | 'TELAT' | 'ALPA' | 'OFF';
-type Brush = ManualKind | 'BREAK' | 'CLEAR';
+type Brush = ManualKind | 'BREAK' | 'SKIP' | 'CLEAR';
 
 interface Cell {
   kind: ManualKind;
   lateMinutes: number;
   breakStart?: string | null;
   breakEnd?: string | null;
+  // Diperintah tidak istirahat: jam lembur tunai
+  skipBreakHours?: number | null;
 }
 interface Entry extends Cell {
   employeeId: string;
@@ -38,7 +40,7 @@ const KIND: Record<ManualKind, [string, string, string]> = {
   ALPA: ['A', 'Alpa', 'bg-rose-100 text-rose-900'],
   OFF: ['O', 'Off', 'bg-slate-200 text-slate-700'],
 };
-const BRUSHES: Brush[] = ['HADIR', 'TELAT', 'ALPA', 'OFF', 'BREAK', 'CLEAR'];
+const BRUSHES: Brush[] = ['HADIR', 'TELAT', 'ALPA', 'OFF', 'BREAK', 'SKIP', 'CLEAR'];
 const worked = (v: Cell | null | undefined) => v?.kind === 'HADIR' || v?.kind === 'TELAT';
 
 const key = (employeeId: string, date: string) => `${employeeId}|${date}`;
@@ -66,6 +68,7 @@ export default function ManualAttendanceModule() {
   const [lateMinutes, setLateMinutes] = useState(15);
   const [breakStart, setBreakStart] = useState('14:00');
   const [breakEnd, setBreakEnd] = useState('15:00');
+  const [skipHours, setSkipHours] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -120,7 +123,12 @@ export default function ManualAttendanceModule() {
         const cur = next.has(k) ? next.get(k) : saved.get(k) ?? null;
         if (brush === 'BREAK') {
           // Jam istirahat hanya untuk hari Hadir/Telat; kedua jam kosong = hapus jam istirahat
-          if (cur && worked(cur)) next.set(k, { ...cur, breakStart: breakStart || null, breakEnd: breakEnd || null });
+          if (cur && worked(cur)) next.set(k, { ...cur, breakStart: breakStart || null, breakEnd: breakEnd || null, skipBreakHours: breakStart ? null : cur.skipBreakHours });
+          continue;
+        }
+        if (brush === 'SKIP') {
+          // Tanpa istirahat: jam istirahat dihapus; 0 jam = hapus tanda tanpa istirahat
+          if (cur && worked(cur)) next.set(k, { ...cur, breakStart: skipHours ? null : cur.breakStart, breakEnd: skipHours ? null : cur.breakEnd, skipBreakHours: skipHours || null });
           continue;
         }
         if (brush === 'CLEAR') {
@@ -133,6 +141,7 @@ export default function ManualAttendanceModule() {
           lateMinutes: brush === 'TELAT' ? lateMinutes : 0,
           breakStart: keepBreak ? cur?.breakStart ?? null : null,
           breakEnd: keepBreak ? cur?.breakEnd ?? null : null,
+          skipBreakHours: keepBreak ? cur?.skipBreakHours ?? null : null,
         });
       }
       return next;
@@ -155,6 +164,7 @@ export default function ManualAttendanceModule() {
               ...(v.kind === 'TELAT' ? { lateMinutes: v.lateMinutes } : {}),
               breakStart: v.breakStart || null,
               breakEnd: v.breakEnd || null,
+              skipBreakHours: v.skipBreakHours || null,
             }
           : { employeeId, date, kind: null };
       });
@@ -245,6 +255,11 @@ export default function ManualAttendanceModule() {
             >
               {b === 'CLEAR' ? (
                 <span>Kosongkan</span>
+              ) : b === 'SKIP' ? (
+                <>
+                  <Banknote className="h-4 w-4 text-violet-700" aria-hidden />
+                  Tanpa istirahat
+                </>
               ) : b === 'BREAK' ? (
                 <>
                   <Coffee className="h-4 w-4 text-sky-700" aria-hidden />
@@ -280,8 +295,23 @@ export default function ManualAttendanceModule() {
               <input id="break-end" type="time" value={breakEnd} onChange={(e) => setBreakEnd(e.target.value)} className="input w-28 py-1.5" />
             </span>
           )}
+          {brush === 'SKIP' && (
+            <label className="flex items-center gap-1.5">
+              <input
+                type="number"
+                min={0}
+                max={12}
+                value={skipHours}
+                onChange={(e) => setSkipHours(Math.max(0, Math.min(12, Math.round(Number(e.target.value) || 0))))}
+                className="input w-20 py-1.5"
+              />
+              jam lembur
+            </label>
+          )}
           <span className="text-xs text-slate-500">
-            {brush === 'BREAK'
+            {brush === 'SKIP'
+              ? 'Klik sel H/T: kru diperintah tidak istirahat, lembur per jam dibayar tunai kasir (tidak masuk gaji). Isi 0 jam lalu klik sel untuk menghapus.'
+              : brush === 'BREAK'
               ? 'Klik sel H/T untuk memberi jam istirahat. Kosongkan kedua jam lalu klik sel untuk menghapusnya.'
               : 'Klik sel, tanggal (satu kolom) atau nama (satu baris).'}
           </span>
@@ -356,7 +386,8 @@ export default function ManualAttendanceModule() {
                         const can = editable(emp, d);
                         const why = d < emp.joinDate ? 'belum bergabung' : emp.lockedDates.includes(d) ? 'gaji sudah final' : null;
                         const brk = v?.breakStart && v?.breakEnd ? `Istirahat ${v.breakStart}–${v.breakEnd}` : null;
-                        const info = [v?.kind === 'TELAT' ? `Telat ${v.lateMinutes} menit` : null, brk].filter(Boolean).join(', ');
+                        const skip = v?.skipBreakHours ? `Tanpa istirahat ${v.skipBreakHours} jam` : null;
+                        const info = [v?.kind === 'TELAT' ? `Telat ${v.lateMinutes} menit` : null, brk, skip].filter(Boolean).join(', ');
                         return (
                           <td key={d} className="p-0.5">
                             <button
@@ -371,6 +402,7 @@ export default function ManualAttendanceModule() {
                             >
                               {why ? '–' : k?.[0] ?? ''}
                               {!why && brk && <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-sky-600" aria-hidden />}
+                              {!why && skip && <span className="absolute bottom-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-violet-600" aria-hidden />}
                             </button>
                           </td>
                         );

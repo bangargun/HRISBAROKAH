@@ -30,6 +30,13 @@ export class ManualDayEntryDto {
   @IsOptional()
   @Matches(HHMM, { message: 'Jam selesai istirahat harus HH:mm' })
   breakEnd?: string | null;
+
+  /** Diperintah tidak istirahat: jam lembur tunai (di luar gaji); kosong/null = tidak ada */
+  @IsOptional()
+  @IsInt()
+  @Min(1, { message: 'Jam lembur minimal 1' })
+  @Max(12, { message: 'Jam lembur paling banyak 12' })
+  skipBreakHours?: number | null;
 }
 
 export class SaveManualDaysDto {

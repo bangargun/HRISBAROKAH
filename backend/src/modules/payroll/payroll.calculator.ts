@@ -45,6 +45,8 @@ export interface PayrollRules {
   /** Lembur per hari masuk dan batasnya per periode (0 = cabang tanpa lembur) */
   overtimePerDay: number;
   overtimeMaxPerPeriod: number;
+  /** Lembur tanpa istirahat per jam, dibayar tunai kasir; tidak dipakai hitung gaji */
+  skipBreakPerHour?: number;
 }
 
 /**

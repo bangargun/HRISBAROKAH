@@ -70,6 +70,21 @@ pengajuan. Bila karyawan tidak punya jadwal sama sekali di periode itu, semua at
 Bonus bulanan dan bonus harian (total periode) diisi HR di tombol **Ubah**. Tidak ikut gaji bersih yang
 ditransfer; slip menampilkan A. gaji ditransfer, B. di luar gaji, dan total A + B.
 
+### Lembur tanpa istirahat (tunai, di luar gaji)
+
+Keputusan pemilik 16 Desember 2026. Pada hari ramai, Kepala Cabang atau Supervisor bisa memerintahkan kru
+yang sudah absen masuk untuk tidak mengambil istirahat, lewat menu **Lembur tunai** di tablet (pilih nama + PIN;
+di mode pengawas tanpa PIN). Lembur = jam × tarif per jam di Aturan Gaji (bawaan Rp 5.000; 0 = tidak berlaku),
+jam bawaan = jatah istirahat cabang dibulatkan ke atas.
+- Kru itu dikeluarkan dari giliran istirahat hari itu: tidak ada sesi, tidak ada istirahat otomatis, tombol
+  Istirahat di tablet disembunyikan. Bila kru tetap mulai istirahat, perintah yang belum dibayar batal.
+- Kasir menandai **Sudah dibayar** di tablet dengan PIN-nya; namanya dan jamnya dicatat. Yang sudah dibayar
+  tidak bisa diubah atau dibatalkan.
+- **Tidak masuk gaji** maupun slip. Rekapnya ada di Presensi & Shift → Rekap Istirahat (status bayar per kru)
+  dan di Slip Gaji aplikasi kru.
+- Tanggal sebelum absensi otomatis diisi di **Isian Manual** dengan kuas "Tanpa istirahat" (jam lembur); hari itu
+  tidak boleh punya jam istirahat. Nominalnya memakai tarif cabang saat ini.
+
 ### Potongan
 
 1. **Hari tanpa gaji** = gaji pokok ÷ 30 × (hari izin + sakit tidak dibayar + hari mangkir + off melebihi jatah).

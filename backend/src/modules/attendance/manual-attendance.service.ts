@@ -42,7 +42,7 @@ export class ManualAttendanceService {
     const entries = days.length
       ? await this.prisma.manualAttendanceDay.findMany({
           where: { employeeId: { in: ids }, date: { gte: toDateOnly(days[0]), lte: toDateOnly(days[days.length - 1]) } },
-          select: { employeeId: true, date: true, kind: true, lateMinutes: true, breakStart: true, breakEnd: true },
+          select: { employeeId: true, date: true, kind: true, lateMinutes: true, breakStart: true, breakEnd: true, skipBreakHours: true },
         })
       : [];
     const locked = await this.lockedDates(ids, days);
@@ -50,7 +50,7 @@ export class ManualAttendanceService {
       autoStart,
       days,
       employees: employees.map((e) => ({ id: e.id, fullName: e.fullName, joinDate: ymd(e.joinDate), position: e.position?.title ?? null, lockedDates: locked.get(e.id) ?? [] })),
-      entries: entries.map((x) => ({ employeeId: x.employeeId, date: ymd(x.date), kind: x.kind, lateMinutes: x.lateMinutes, breakStart: x.breakStart, breakEnd: x.breakEnd })),
+      entries: entries.map((x) => ({ employeeId: x.employeeId, date: ymd(x.date), kind: x.kind, lateMinutes: x.lateMinutes, breakStart: x.breakStart, breakEnd: x.breakEnd, skipBreakHours: x.skipBreakHours })),
     };
   }
 
@@ -84,6 +84,9 @@ export class ManualAttendanceService {
       if (e.breakStart && e.breakStart === e.breakEnd) throw new BadRequestException('Jam mulai dan selesai istirahat tidak boleh sama');
       if (e.breakStart && e.kind !== ManualDayKind.HADIR && e.kind !== ManualDayKind.TELAT)
         throw new BadRequestException('Jam istirahat hanya untuk hari Hadir atau Telat');
+      if (e.skipBreakHours && e.kind !== ManualDayKind.HADIR && e.kind !== ManualDayKind.TELAT)
+        throw new BadRequestException('Lembur tanpa istirahat hanya untuk hari Hadir atau Telat');
+      if (e.skipBreakHours && e.breakStart) throw new BadRequestException('Hari tanpa istirahat tidak boleh punya jam istirahat');
     }
     await this.prisma.$transaction(
       dto.entries.map((e) => {
@@ -94,6 +97,7 @@ export class ManualAttendanceService {
           lateMinutes: e.kind === ManualDayKind.TELAT ? e.lateMinutes! : 0,
           breakStart: e.breakStart || null,
           breakEnd: e.breakEnd || null,
+          skipBreakHours: e.skipBreakHours || null,
           enteredById: actor.id,
         };
         return this.prisma.manualAttendanceDay.upsert({ where, create: { employeeId: e.employeeId, date: toDateOnly(e.date), ...data }, update: data });

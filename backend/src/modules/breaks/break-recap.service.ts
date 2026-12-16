@@ -6,6 +6,8 @@ import { holidaysBetween } from '../../common/utils/work-hours.util';
 import { breakLateCharges, payrollPeriod } from '../payroll/payroll.calculator';
 import { PayrollService } from '../payroll/payroll.service';
 import { breakLateMinutes, effectiveBreakEnd } from './break-late.util';
+import { attendanceAutoStart, manualBreakMinutes } from '../../common/utils/manual-attendance.util';
+import { BreakSkipService } from './break-skip.service';
 
 const hhmm = (d: Date) =>
   new Intl.DateTimeFormat('en-GB', { timeZone: BUSINESS_TIMEZONE, hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
@@ -35,6 +37,7 @@ export class BreakRecapService {
   constructor(
     private prisma: PrismaService,
     private payroll: PayrollService,
+    private skips: BreakSkipService,
   ) {}
 
   async recap(actor: AuthUser, outletId: string, year: number, month: number) {
@@ -67,13 +70,33 @@ export class BreakRecapService {
     );
     const now = new Date();
 
-    const rows = attendances.flatMap((a) =>
+    const rows: Array<{
+      breakId: string | null;
+      attendanceId: string | null;
+      manual: boolean;
+      employeeId: string;
+      fullName: string;
+      position: string;
+      date: string;
+      session: string | null;
+      start: string;
+      end: string | null;
+      countedUntil: string | null;
+      minutes: number;
+      lateMinutes: number;
+      autoStarted: boolean;
+      outsideRoster: boolean;
+      edited: { at: Date; by: string | null; note: string | null } | null;
+      tolerated: number;
+      charged: number;
+    }> = attendances.flatMap((a) =>
       a.breaks.map((b) => {
         const date = ymd(a.date);
         const end = effectiveBreakEnd(b, a.clockOutTime, date, outlet, holidays, now);
         return {
           breakId: b.id,
           attendanceId: a.id,
+          manual: false,
           employeeId: a.employeeId,
           fullName: a.employee.fullName,
           position: a.employee.position?.title ?? '-',
@@ -93,6 +116,43 @@ export class BreakRecapService {
         };
       }),
     );
+
+    // Jam istirahat dari Isian Manual (tanggal sebelum absensi otomatis), sama dengan yang dihitung gaji
+    const autoStart = await attendanceAutoStart(this.prisma);
+    if (autoStart && period.start < autoStart) {
+      const manual = await this.prisma.manualAttendanceDay.findMany({
+        where: {
+          employee: { outletId },
+          date: { gte: toDateOnly(period.start), lte: toDateOnly(period.end), lt: toDateOnly(autoStart) },
+          breakStart: { not: null },
+          breakEnd: { not: null },
+        },
+        include: { employee: { select: { fullName: true, position: { select: { title: true } } } } },
+      });
+      for (const m of manual) {
+        const minutes = manualBreakMinutes(m.breakStart!, m.breakEnd!);
+        rows.push({
+          breakId: null,
+          attendanceId: null,
+          manual: true,
+          employeeId: m.employeeId,
+          fullName: m.employee.fullName,
+          position: m.employee.position?.title ?? '-',
+          date: ymd(m.date),
+          session: null,
+          start: m.breakStart!,
+          end: m.breakEnd!,
+          countedUntil: null,
+          minutes,
+          lateMinutes: Math.max(0, minutes - outlet.breakLimitMins),
+          autoStarted: false,
+          outsideRoster: false,
+          edited: null,
+          tolerated: 0,
+          charged: 0,
+        });
+      }
+    }
 
     // Toleransi per kru: per hari lalu per periode (sama dengan hitung gaji)
     const byEmployee = new Map<string, typeof rows>();
@@ -139,6 +199,8 @@ export class BreakRecapService {
       },
       rows,
       summary,
+      // Lembur tanpa istirahat (tunai kasir, di luar gaji)
+      skips: await this.skips.between({ outletId }, period.start, period.end),
     };
   }
 

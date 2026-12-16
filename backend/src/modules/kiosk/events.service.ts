@@ -418,6 +418,8 @@ export class EventsService {
         const outsideRoster = BreakRosterService.outside(slot, effective);
         if (outsideRoster) flags.add(FLAG_OUTSIDE_BREAK_ROSTER);
         await tx.attendanceBreak.create({ data: { attendanceId, startBreak: effective, outsideRoster } });
+        // Tetap istirahat padahal diperintah tidak istirahat: lembur tunai yang belum dibayar batal
+        await tx.breakSkipOrder.deleteMany({ where: { employeeId: e.employeeId, date: toDateOnly(dateYmd), paidAt: null } });
       }
       if (e.type === KioskEventType.BREAK_END || closeBreakAt) {
         await this.closeBreak(tx, openBreak!, effective, open.outlet.breakLimitMins);

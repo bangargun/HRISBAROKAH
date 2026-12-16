@@ -1,3 +1,4 @@
+import { skipBreaksBetween } from '../breaks/break-skip.util';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, timingSafeEqual } from 'crypto';
@@ -521,6 +522,8 @@ export class PayrollService {
       joinDate: ymd(profile.joinDate),
       kpi: mine ? { ...mine.kpi, incentive: mine.kpiIncentive } : null,
       ranking,
+      // Lembur tanpa istirahat: dibayar tunai kasir, tidak masuk gaji
+      skipBreaks: await skipBreaksBetween(this.prisma, (id) => this.rulesFor(id).then((r) => r.skipBreakPerHour ?? 0), { employeeId: profile.id }, period.start, period.end),
     };
   }
 
@@ -1021,6 +1024,7 @@ export class PayrollService {
       officeAbsentFine: Number(row.officeAbsentFine),
       overtimePerDay: Number(row.overtimePerDay),
       overtimeMaxPerPeriod: Number(row.overtimeMaxPerPeriod),
+      skipBreakPerHour: Number(row.skipBreakPerHour),
       updatedAt: row.updatedAt,
     };
   }

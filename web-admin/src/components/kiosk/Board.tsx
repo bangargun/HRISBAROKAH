@@ -28,6 +28,8 @@ export interface BoardProps {
   onOpenRecap?: () => void;
   // Atur jam istirahat tiap kru hari ini (hanya bila giliran istirahat cabang aktif)
   onOpenBreakTimes?: () => void;
+  // Lembur tanpa istirahat: perintah dan bayar tunai kasir
+  onOpenSkipBreak?: () => void;
   // Mode pengawas: kembali ke pilih cabang
   onSwitchOutlet?: () => void;
   /** Tampilan pantauan di web admin: tombol absen mati, tinggi mengikuti bingkai */
@@ -35,7 +37,7 @@ export interface BoardProps {
 }
 
 /** Papan hari ini: siapa sudah masuk, istirahat, pulang, belum datang, terlambat; tombol absen. */
-export default function Board({ config, sync, bootstrap, queued, now, onAbsen, onOtherOutlet, onEnrollFace, onSwapBreak, onOpenRecap, onOpenBreakTimes, onSwitchOutlet, preview = false }: BoardProps) {
+export default function Board({ config, sync, bootstrap, queued, now, onAbsen, onOtherOutlet, onEnrollFace, onSwapBreak, onOpenRecap, onOpenBreakTimes, onOpenSkipBreak, onSwitchOutlet, preview = false }: BoardProps) {
   const online = sync?.online ?? false;
   const lastSync = sync?.lastSync ?? config.lastSyncAt ?? null;
   const pending = sync?.pending ?? 0;
@@ -85,6 +87,11 @@ export default function Board({ config, sync, bootstrap, queued, now, onAbsen, o
               {onOpenBreakTimes && (
                 <button type="button" onClick={onOpenBreakTimes} className="min-h-12 rounded-md px-4 text-base font-semibold text-slate-300 hover:bg-ink-700">
                   Atur istirahat
+                </button>
+              )}
+              {onOpenSkipBreak && (
+                <button type="button" onClick={onOpenSkipBreak} className="min-h-12 rounded-md px-4 text-base font-semibold text-slate-300 hover:bg-ink-700">
+                  Lembur tunai
                 </button>
               )}
             </nav>

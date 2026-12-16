@@ -18,6 +18,7 @@ import Greeting, { Recorded } from './Greeting';
 import BreakSwap from './BreakSwap';
 import OutletRecap from './OutletRecap';
 import BreakTimes from './BreakTimes';
+import SkipBreak from './SkipBreak';
 import FaceEnroll from './FaceEnroll';
 import GuestPicker, { type PickerTab } from './GuestPicker';
 import MyRecap from './MyRecap';
@@ -52,7 +53,8 @@ type Step =
   | { kind: 'enroll' }
   | ({ kind: 'swap' } & Greet)
   | { kind: 'outlet-recap' }
-  | { kind: 'break-times' };
+  | { kind: 'break-times' }
+  | { kind: 'skip-break' };
 
 // Layar kembali ke papan bila tidak disentuh selama ini (privasi: nama dan rekap tidak tertinggal)
 const IDLE_MS: Partial<Record<Step['kind'], number>> = {
@@ -312,6 +314,20 @@ export default function Kiosk({ config, sync, bootstrap, onSwitchOutlet }: Kiosk
     );
   }
 
+  if (step.kind === 'skip-break' && bootstrap) {
+    return (
+      <SkipBreak
+        bootstrap={bootstrap}
+        supervisor={!!config.supervisor}
+        onDone={(changed) => {
+          // Giliran istirahat dan tombol Istirahat kru ikut berubah setelah sinkron
+          if (changed) syncNow();
+          toBoard();
+        }}
+      />
+    );
+  }
+
   if (step.kind === 'outlet-recap') {
     return <OutletRecap outletName={bootstrap?.outlet.name ?? config.outletName} deviceName={config.deviceName} breakRoster={bootstrap?.breakRoster ?? null} onDashboard={toBoard} />;
   }
@@ -329,6 +345,7 @@ export default function Kiosk({ config, sync, bootstrap, onSwitchOutlet }: Kiosk
         onOtherOutlet={() => setStep({ kind: 'picker', tab: 'other' })}
         onOpenRecap={() => setStep({ kind: 'outlet-recap' })}
         onOpenBreakTimes={bootstrap?.breakRoster ? () => setStep({ kind: 'break-times' }) : undefined}
+        onOpenSkipBreak={bootstrap ? () => setStep({ kind: 'skip-break' }) : undefined}
         onSwitchOutlet={onSwitchOutlet}
         onSwapBreak={() => {
           swapIntent.current = true;
@@ -422,7 +439,9 @@ export default function Kiosk({ config, sync, bootstrap, onSwitchOutlet }: Kiosk
         <Greeting
           person={step.person}
           day={step.day}
-          actions={allowedActions(step.day.status).filter((a) => a !== 'BREAK_START' || !noBreakAfter(bootstrap, step.person.employeeId, step.day.clockIn))}
+          actions={allowedActions(step.day.status).filter(
+            (a) => a !== 'BREAK_START' || (!noBreakAfter(bootstrap, step.person.employeeId, step.day.clockIn) && !bootstrap.noBreak?.includes(step.person.employeeId)),
+          )}
           noBreakAfter={noBreakAfter(bootstrap, step.person.employeeId, step.day.clockIn)}
           busy={busy}
           error={step.error}

@@ -52,6 +52,7 @@ export class UpdatePayrollSettingsDto {
   @IsNumber() @Min(0, money) @IsOptional() officeAbsentFine?: number;
   @IsNumber() @Min(0, money) @IsOptional() overtimePerDay?: number;
   @IsNumber() @Min(0, money) @IsOptional() overtimeMaxPerPeriod?: number;
+  @IsNumber() @Min(0, money) @IsOptional() skipBreakPerHour?: number;
 }
 
 export class PayrollYearMonthDto {

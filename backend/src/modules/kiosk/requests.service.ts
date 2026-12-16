@@ -2,15 +2,17 @@ import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Inj
 import { KioskMethod, UserRole } from '@prisma/client';
 
 const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN];
+const SKIP_BREAK_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER];
 import { PrismaService } from '../../prisma/prisma.service';
 import { decodePhoto } from '../../common/utils/attendance-photo.util';
 import { FaceEnrollmentService } from '../face/face-enrollment.service';
 import { RequestsService } from '../requests/requests.service';
 import { DeviceContext } from './device-auth.guard';
 import { EventsService } from './events.service';
-import { KioskBreakSwapDto, KioskBreakTimesDto, KioskFaceEnrollDto, KioskPinCheckDto, KioskProofDto, KioskRecapDto, KioskRequestDto } from './kiosk.dto';
+import { KioskBreakSwapDto, KioskBreakTimesDto, KioskSkipBreakDto, KioskFaceEnrollDto, KioskPinCheckDto, KioskProofDto, KioskRecapDto, KioskRequestDto } from './kiosk.dto';
 import { BreakSwapService } from '../breaks/break-swap.service';
 import { BreakRosterService } from '../breaks/break-roster.service';
+import { BreakSkipService } from '../breaks/break-skip.service';
 import { PayrollService } from '../payroll/payroll.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -29,6 +31,7 @@ export class KioskRequestsService {
     private payroll: PayrollService,
     private swaps: BreakSwapService,
     private roster: BreakRosterService,
+    private skips: BreakSkipService,
   ) {}
 
   /**
@@ -37,6 +40,29 @@ export class KioskRequestsService {
    */
   breakTimes(device: DeviceContext, dto: KioskBreakTimesDto) {
     return this.roster.atTablet(device.outletId, device.supervisor ? `${device.supervisor.fullName} (mode pengawas)` : 'Tablet cabang', dto.change);
+  }
+
+  /**
+   * Lembur tanpa istirahat: perintah hanya Kepala Cabang / Supervisor / HR (PIN atau mode pengawas),
+   * tanda sudah dibayar oleh kasir (PIN kru mana pun yang aktif, namanya dicatat).
+   */
+  async skipBreak(device: DeviceContext, dto: KioskSkipBreakDto) {
+    if (!dto.action) return this.skips.today(device.outletId);
+    let byName: string;
+    if (device.supervisor) {
+      byName = `${device.supervisor.fullName} (mode pengawas)`;
+    } else {
+      if (!dto.by) throw new BadRequestException('Pilih nama Anda dan masukkan PIN');
+      const who = await this.proven(device, dto.by);
+      if (dto.action !== 'pay') {
+        const user = await this.prisma.user.findUnique({ where: { id: who.userId }, select: { role: true } });
+        if (!user || !SKIP_BREAK_ROLES.includes(user.role)) throw new ForbiddenException('Perintah tanpa istirahat hanya oleh Kepala Cabang atau Supervisor');
+      }
+      byName = who.fullName;
+    }
+    if (dto.action === 'order') return this.skips.order(device.outletId, dto.employeeId!, dto.hours!, byName);
+    if (dto.action === 'cancel') return this.skips.cancel(device.outletId, dto.employeeId!);
+    return this.skips.pay(device.outletId, dto.employeeId!, byName);
   }
 
   /** Kru aktif dari bukti wajah / PIN di tablet; galat bila tidak cocok. */

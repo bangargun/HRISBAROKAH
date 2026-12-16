@@ -49,6 +49,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
                   'periodEnd': c['period']['end'],
                   'asOf': c['asOf'],
                   'joinDate': c['joinDate'],
+                  'skipBreaks': c['skipBreaks'],
                 };
         });
       }
@@ -162,6 +163,7 @@ class _PayslipDetail extends StatelessWidget {
     final late = (b['late'] as List?) ?? const [];
     final breakLate = ((b['breakLate'] as List?) ?? const []).where((x) => (x['minutes'] ?? 0) > 0).toList();
     final kasbons = (slip['kasbonAllocations'] as List?) ?? const [];
+    final skips = (slip['skipBreaks'] as List?) ?? const [];
     final daysPresent = (slip['daysPresent'] ?? 0) as int;
     final mealDays = b['mealDays'] as int?;
     final noMeal = mealDays != null && mealDays < daysPresent;
@@ -314,6 +316,19 @@ class _PayslipDetail extends StatelessWidget {
                     line('B. Di luar gaji: bonus bulanan', n(slip['monthlyBonus'])),
                     line('B. Di luar gaji: bonus harian', n(slip['dailyBonus'])),
                     line('Total pendapatan (A + B)', n(slip['netSalary']) + n(slip['monthlyBonus']) + n(slip['dailyBonus']), bold: true),
+                  ],
+                  if (skips.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    const Text('Lembur tanpa istirahat (tunai dari kasir, tidak masuk gaji)', style: TextStyle(fontWeight: FontWeight.bold)),
+                    for (final s in skips)
+                      small(
+                        date(s['date']),
+                        [
+                          '${s['hours']} jam',
+                          rp(n(s['amount'])),
+                          if (s['manual'] != true) s['paidAt'] != null ? 'sudah dibayar' : 'belum dibayar',
+                        ].join(' · '),
+                      ),
                   ],
                   if ((slip['adjustmentNote'] ?? '').toString().isNotEmpty)
                     Padding(

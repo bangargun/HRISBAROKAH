@@ -50,7 +50,7 @@ interface PeriodRow {
   noNotice: number;
 }
 interface BreakRow {
-  breakId: string;
+  breakId: string | null;
   employeeId: string;
   fullName: string;
   session: string | null;
@@ -411,7 +411,7 @@ function BreaksToday({ rows, limit }: { rows: BreakRow[]; limit: number }) {
           <Section key={s} title={s === 'Tanpa sesi' ? s : `Sesi ${s}`} count={list.length} tone="text-brand-200">
             {list.map((r) => (
               <Line
-                key={r.breakId}
+                key={r.breakId ?? `m-${r.employeeId}-${r.start}`}
                 name={r.fullName}
                 sub={`${r.start} – ${r.end ?? `belum kembali (dihitung s.d. ${r.countedUntil})`} · ${r.minutes} mnt dari ${limit}${r.autoStarted ? ' · mulai otomatis' : ''}`}
                 right={r.lateMinutes ? `telat ${r.lateMinutes} mnt${r.charged ? `, ${r.charged} dipotong` : ''}` : 'tepat'}

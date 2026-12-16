@@ -13,8 +13,10 @@ interface OutletOption {
 }
 
 interface RecapRow {
-  breakId: string;
-  attendanceId: string;
+  // null = dari Isian Manual (diubah di tab Isian Manual)
+  breakId: string | null;
+  attendanceId: string | null;
+  manual?: boolean;
   employeeId: string;
   fullName: string;
   position: string;
@@ -48,6 +50,18 @@ interface RecapSummary {
   toleranceLeft: number;
 }
 
+interface SkipRow {
+  employeeId: string;
+  fullName: string;
+  date: string;
+  hours: number;
+  amount: number;
+  orderedByName: string | null;
+  paidAt: string | null;
+  paidByName: string | null;
+  manual: boolean;
+}
+
 // Di bawah ini ketepatan ditandai merah
 const ON_TIME_TARGET = 80;
 const pctOf = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 100);
@@ -58,6 +72,7 @@ interface Recap {
   rules: { dailyTolerance: number; monthlyTolerance: number; penaltyPerMinute: number };
   rows: RecapRow[];
   summary: RecapSummary[];
+  skips?: SkipRow[];
 }
 
 // Sama dengan @Roles BreakRecapController: yang boleh mengubah
@@ -266,7 +281,7 @@ export default function BreakRecapModule() {
               </thead>
               <tbody className="divide-y divide-slate-100 tabular-nums">
                 {rows.map((r) => (
-                  <tr key={r.breakId} className="align-top">
+                  <tr key={r.breakId ?? `m-${r.employeeId}-${r.date}`} className="align-top">
                     <td className="px-4 py-3 text-slate-800">{fmtDay(r.date)}</td>
                     <td className="px-3 py-3">
                       <p className="font-medium text-slate-900">{r.fullName}</p>
@@ -287,7 +302,7 @@ export default function BreakRecapModule() {
                       {r.charged ? `${r.charged} mnt` : r.tolerated ? 'ditoleransi' : '-'}
                     </td>
                     <td className="px-3 py-3 text-xs text-slate-600">
-                      {[r.autoStarted && 'mulai otomatis', r.outsideRoster && 'di luar giliran'].filter(Boolean).join(' · ')}
+                      {[r.manual && 'isian manual', r.autoStarted && 'mulai otomatis', r.outsideRoster && 'di luar giliran'].filter(Boolean).join(' · ')}
                       {r.edited && (
                         <p className="text-slate-500">
                           diubah {r.edited.by ?? ''}: {r.edited.note}
@@ -296,9 +311,9 @@ export default function BreakRecapModule() {
                     </td>
                     {canEdit && (
                       <td className="px-3 py-3 text-right">
-                        <button type="button" onClick={() => setEditing(r)} className="btn btn-ghost h-8 w-8 p-0" aria-label={`Ubah istirahat ${r.fullName} ${fmtDay(r.date)}`} title="Ubah">
+                        {r.breakId && <button type="button" onClick={() => setEditing(r)} className="btn btn-ghost h-8 w-8 p-0" aria-label={`Ubah istirahat ${r.fullName} ${fmtDay(r.date)}`} title="Ubah">
                           <Pencil className="h-4 w-4" aria-hidden />
-                        </button>
+                        </button>}
                       </td>
                     )}
                   </tr>
@@ -308,6 +323,50 @@ export default function BreakRecapModule() {
           </div>
         )}
       </div>
+      {data && (data.skips?.length ?? 0) > 0 && (
+        <section aria-labelledby="skip-recap" className="card overflow-hidden p-0">
+          <div className="border-b border-slate-200 px-4 py-3">
+            <h2 id="skip-recap" className="font-semibold text-slate-900">Lembur tanpa istirahat</h2>
+            <p className="text-xs text-slate-500">
+              Dibayar tunai oleh kasir, tidak masuk gaji. Total {rupiah.format(data.skips!.reduce((n, s) => n + s.amount, 0))}, belum dibayar{' '}
+              {rupiah.format(data.skips!.filter((s) => !s.paidAt && !s.manual).reduce((n, s) => n + s.amount, 0))}.
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] border-collapse text-left">
+              <thead>
+                <tr className="table-head">
+                  <th scope="col" className="px-4 py-3">Tanggal</th>
+                  <th scope="col" className="px-3 py-3">Kru</th>
+                  <th scope="col" className="px-3 py-3 text-right">Jam</th>
+                  <th scope="col" className="px-3 py-3 text-right">Nominal</th>
+                  <th scope="col" className="px-3 py-3">Diperintah</th>
+                  <th scope="col" className="px-3 py-3">Dibayar kasir</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 tabular-nums">
+                {data.skips!.map((s) => (
+                  <tr key={`${s.employeeId}-${s.date}`}>
+                    <td className="px-4 py-3 text-slate-800">{fmtDay(s.date)}</td>
+                    <td className="px-3 py-3 font-medium text-slate-900">{s.fullName}</td>
+                    <td className="px-3 py-3 text-right text-slate-700">{s.hours} jam</td>
+                    <td className="px-3 py-3 text-right text-slate-800">{rupiah.format(s.amount)}</td>
+                    <td className="px-3 py-3 text-slate-700">{s.manual ? 'Isian manual' : s.orderedByName}</td>
+                    <td className={`px-3 py-3 ${s.paidAt || s.manual ? 'text-slate-700' : 'font-medium text-amber-700'}`}>
+                      {s.manual
+                        ? '-'
+                        : s.paidAt
+                          ? `${new Date(s.paidAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${s.paidByName}`
+                          : 'Belum dibayar'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       <p className="text-xs text-slate-500">
         Terlambat = lama istirahat dikurangi durasi istirahat cabang. Istirahat yang belum ditekan selesai dihitung sampai kru pulang (atau jam tutup cabang).
         Perubahan masuk ke gaji saat draf gaji dihitung ulang.

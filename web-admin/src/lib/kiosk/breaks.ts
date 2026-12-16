@@ -37,7 +37,7 @@ export function withAutoBreak(
   day: CurrentDay,
   now: Date,
 ): CurrentDay {
-  if (day.status !== 'IN' || !day.clockIn || noBreakAfter(bootstrap, employeeId, day.clockIn)) return day;
+  if (day.status !== 'IN' || !day.clockIn || noBreakAfter(bootstrap, employeeId, day.clockIn) || bootstrap.noBreak?.includes(employeeId)) return day;
   const s = sessionOf(bootstrap, employeeId, now);
   if (!s) return day;
   const start = Date.parse(s.startAt);

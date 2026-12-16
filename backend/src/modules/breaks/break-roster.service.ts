@@ -184,12 +184,14 @@ export class BreakRosterService implements OnModuleInit, OnModuleDestroy {
               select: { id: true },
               take: 1,
             },
+            // Diperintah tidak istirahat hari itu (lembur tunai): tidak dapat giliran
+            breakSkips: { where: { date }, select: { id: true }, take: 1 },
           },
         },
       },
     });
     const crew: CrewMember[] = rows
-      .filter((r) => r.employee.user.isActive && !NO_ROSTER_ROLES.includes(r.employee.user.role) && r.employee.requests.length === 0)
+      .filter((r) => r.employee.user.isActive && !NO_ROSTER_ROLES.includes(r.employee.user.role) && r.employee.requests.length === 0 && r.employee.breakSkips.length === 0)
       .map((r) => ({ employeeId: r.employee.id, userId: r.employee.userId, fullName: r.employee.fullName, position: r.employee.position?.title ?? '-' }))
       .sort(byPositionThenName);
     return { crew, hasSchedules: rows.length > 0 };

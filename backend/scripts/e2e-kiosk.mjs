@@ -1310,6 +1310,76 @@ checks.push(['events: istirahat di luar giliran istirahat ditandai, di dalam gil
   assert.ok(eventRow(b.id).startsWith('APPLIED'), 'hanya informasi, tidak perlu ditinjau');
 }]);
 
+checks.push(['tablet: lembur tanpa istirahat diperintah Kepala Cabang (PIN), dibayar kasir, batal bila tetap istirahat; rekap & isian manual', async (ctx) => {
+  const { out, dev } = await tabletOutlet(ctx, 'SB');
+  const a = await enrolledCrew(ctx.admin, out.id, 'Lembur');
+  const b = await enrolledCrew(ctx.admin, out.id, 'Batal');
+  const kasir = await createCrew(ctx.admin, out.id, 'EMPLOYEE', 'Kasir');
+  const sm = await createCrew(ctx.admin, out.id, 'STORE_MANAGER', 'Kacab');
+  setPin(kasir.id, '135791');
+  setPin(sm.id, '246813');
+  const r0 = await postEvents(dev.token, [ev(a.id, 'CLOCK_IN', { agoMin: 30 }), ev(b.id, 'CLOCK_IN', { agoMin: 30 })]);
+  assert.equal(r0.status, 201, JSON.stringify(r0.body));
+  const skip = (body) => http('POST', '/kiosk/skip-break', { token: dev.token, headers: freshIp(), body });
+  const view = await skip({});
+  assert.equal(view.status, 200, JSON.stringify(view.body));
+  assert.equal(view.body.ratePerHour, 5000);
+  assert.deepEqual(view.body.crew.map((c) => c.employeeId).sort(), [a.id, b.id].sort());
+
+  const order = (employeeId, by) => skip({ action: 'order', employeeId, hours: 2, ...(by && { by }) });
+  assert.equal((await order(a.id)).status, 400, 'tanpa PIN');
+  assert.equal((await order(a.id, { employeeId: kasir.id, method: 'PIN', pin: '135791' })).status, 403, 'kru biasa tidak boleh memerintah');
+  assert.equal((await order(a.id, { employeeId: sm.id, method: 'PIN', pin: '000000' })).status, 403, 'PIN salah');
+  const ok = await order(a.id, { employeeId: sm.id, method: 'PIN', pin: '246813' });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  const mine = ok.body.orders.find((o) => o.employeeId === a.id);
+  assert.deepEqual([mine.hours, mine.amount, mine.orderedByName, mine.paidAt], [2, 10000, sm.fullName, null]);
+  const boot = await http('GET', '/kiosk/bootstrap', { token: dev.token });
+  assert.ok(boot.body.noBreak.includes(a.id), 'tombol istirahat disembunyikan');
+
+  // Dibayar kasir: tercatat, lalu tidak bisa dibatalkan
+  const paid = await skip({ action: 'pay', employeeId: a.id, by: { employeeId: kasir.id, method: 'PIN', pin: '135791' } });
+  assert.equal(paid.status, 200, JSON.stringify(paid.body));
+  assert.equal(paid.body.orders.find((o) => o.employeeId === a.id).paidByName, kasir.fullName);
+  assert.equal((await skip({ action: 'cancel', employeeId: a.id, by: { employeeId: sm.id, method: 'PIN', pin: '246813' } })).status, 409);
+
+  // Tetap istirahat: perintah yang belum dibayar batal
+  assert.equal((await order(b.id, { employeeId: sm.id, method: 'PIN', pin: '246813' })).status, 200);
+  const r1 = await postEvents(dev.token, [ev(b.id, 'BREAK_START')]);
+  assert.equal(r1.body.results[0].status, 'APPLIED', JSON.stringify(r1.body));
+  assert.equal(sql(`select count(*) from "BreakSkipOrder" where "employeeId"='${b.id}'`), '0');
+  assert.equal((await order(b.id, { employeeId: sm.id, method: 'PIN', pin: '246813' })).status, 400, 'sudah istirahat');
+
+  // Rekap istirahat HR memuat lembur tunai
+  const today = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+  const [y, m] = today.split('-').map(Number);
+  const recap = await http('GET', `/break-recap?outletId=${out.id}&year=${y}&month=${m}`, { token: ctx.admin });
+  assert.equal(recap.status, 200, JSON.stringify(recap.body));
+  assert.deepEqual(recap.body.skips.map((s) => [s.employeeId, s.amount, !!s.paidAt]), [[a.id, 10000, true]]);
+
+  // Isian manual: jam istirahat dan tanpa istirahat tampil di rekap; keduanya di satu hari ditolak
+  const prevStart = sql(`select coalesce("attendanceAutoStart"::text,'') from "PayrollSetting" where id='default'`);
+  sql(`update "PayrollSetting" set "attendanceAutoStart"='${today}' where id='default'`);
+  try {
+    const ymd = (d) => new Date(Date.now() + 7 * 3_600_000 - d * 86_400_000).toISOString().slice(0, 10);
+    const put = (entries) => http('PUT', '/attendance-manual', { token: ctx.admin, body: { outletId: out.id, entries } });
+    assert.equal((await put([{ employeeId: a.id, date: ymd(1), kind: 'HADIR', breakStart: '14:00', breakEnd: '15:00', skipBreakHours: 1 }])).status, 400);
+    const saved = await put([
+      { employeeId: a.id, date: ymd(1), kind: 'HADIR', breakStart: '14:00', breakEnd: '15:20' },
+      { employeeId: b.id, date: ymd(1), kind: 'HADIR', skipBreakHours: 1 },
+    ]);
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const [py, pm] = ymd(1).split('-').map(Number);
+    const r = (await http('GET', `/break-recap?outletId=${out.id}&year=${py}&month=${pm}`, { token: ctx.admin })).body;
+    const manualRow = r.rows.find((x) => x.manual && x.employeeId === a.id);
+    assert.deepEqual([manualRow.start, manualRow.end, manualRow.minutes, manualRow.breakId], ['14:00', '15:20', 80, null]);
+    assert.ok(r.skips.some((s) => s.employeeId === b.id && s.manual && s.amount === 5000), 'tanpa istirahat dari isian manual');
+  } finally {
+    sql(`update "PayrollSetting" set "attendanceAutoStart"=${prevStart ? `'${prevStart}'` : 'null'} where id='default'`);
+    sql(`delete from "ManualAttendanceDay" where "employeeId" in ('${a.id}','${b.id}')`);
+  }
+}]);
+
 // ---------- runner ----------
 const isMain = import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
