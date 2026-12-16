@@ -48,6 +48,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
                   'periodStart': c['period']['start'],
                   'periodEnd': c['period']['end'],
                   'asOf': c['asOf'],
+                  'joinDate': c['joinDate'],
                 };
         });
       }
@@ -156,41 +157,92 @@ class _PayslipDetail extends StatelessWidget {
   Widget build(BuildContext context) {
     final n = _PayslipScreenState._num;
     final rp = _PayslipScreenState._rupiah.format;
-    // Hanya baris yang berisi agar slip ringkas
-    final earnings = <(String, double)>[
-      ('Gaji pokok', n(slip['basicSalary'])),
-      ('Tunjangan masa kerja', n(slip['tenureAllowance'])),
-      ('Tunjangan transportasi', n(slip['transportAllowance'])),
-      ('Tunjangan keluarga', n(slip['familyAllowance'])),
-      ('Tunjangan kehadiran (off tidak diambil)', n(slip['attendanceAllowance'])),
-      ('Uang makan', n(slip['mealAllowance'])),
-      ('Lembur', n(slip['overtimePay'])),
-      ('Service charge', n(slip['serviceCharge'])),
-      ('Bonus / insentif', n(slip['bonusIncentive'])),
-      ('Pendapatan lain', n(slip['otherEarning'])),
+    final date = _PayslipScreenState._date;
+    final b = (slip['breakdown'] as Map?) ?? const {};
+    final late = (b['late'] as List?) ?? const [];
+    final breakLate = ((b['breakLate'] as List?) ?? const []).where((x) => (x['minutes'] ?? 0) > 0).toList();
+    final kasbons = (slip['kasbonAllocations'] as List?) ?? const [];
+    final daysPresent = (slip['daysPresent'] ?? 0) as int;
+    final mealDays = b['mealDays'] as int?;
+    final noMeal = mealDays != null && mealDays < daysPresent;
+    final latePerDay = late.isEmpty ? 0.0 : n(slip['latePenalty']) / late.length;
+    final breakCharged = (slip['breakLateCharged'] ?? 0) as int;
+    final breakRate = breakCharged == 0 ? 0.0 : n(slip['breakLatePenalty']) / breakCharged;
+    final tenureMonths = (slip['tenureMonths'] ?? 0) as int;
+    final tenureText = [if (tenureMonths ~/ 12 > 0) '${tenureMonths ~/ 12} tahun', '${tenureMonths % 12} bulan'].join(' ');
+    final dailyRate = b['dailyRate'];
+    // Hanya baris yang berisi agar slip ringkas: (label, nilai, keterangan)
+    final earnings = <(String, double, String?)>[
+      (
+        'Gaji pokok',
+        n(slip['basicSalary']),
+        dailyRate == null
+            ? null
+            : b['basicDays'] != null
+                ? 'Gaji harian ${rp(n(dailyRate))} × ${b['basicDays']} hari berjalan; digenapkan di akhir periode'
+                : 'Gaji harian ${rp(n(dailyRate))}; periode penuh, digenapkan',
+      ),
+      ('Uang makan', n(slip['mealAllowance']), mealDays == null ? null : '$mealDays hari masuk tepat waktu${noMeal ? '; hari telat tidak dapat uang makan' : ''}'),
+      ('Tunjangan full hadir', n(slip['attendanceAllowance']), b['unusedOff'] == null ? null : '${b['unusedOff']} jatah off tidak diambil'),
+      ('Lembur', n(slip['overtimePay']), '$daysPresent hari masuk'),
+      (
+        'Tunjangan masa kerja',
+        n(slip['tenureAllowance']),
+        slip['joinDate'] != null ? 'Masuk ${date(slip['joinDate'])}; $tenureText s.d. tutup buku ${date(slip['periodEnd'])}' : null,
+      ),
+      ('Tunjangan transportasi', n(slip['transportAllowance']), null),
+      ('Tunjangan keluarga', n(slip['familyAllowance']), 'Status menikah'),
+      ('Tunjangan prestasi (KPI)', n(slip['bonusIncentive']), slip['kpiScore'] != null ? 'KPI ${slip['kpiScore']}${slip['kpiGrade'] != null ? ', nilai ${slip['kpiGrade']}' : ''}' : null),
+      ('Service charge', n(slip['serviceCharge']), null),
+      ('Pendapatan lain', n(slip['otherEarning']), null),
     ].where((e) => e.$1 == 'Gaji pokok' || e.$2 != 0).toList();
-    final deductions = <(String, double)>[
-      ('Potongan tidak masuk (${slip['unpaidLeaveDays']} hari)', n(slip['unpaidDeduction'])),
-      ('Potongan terlambat (${(slip['breakdown']?['late'] as List?)?.length ?? 0} hari)', n(slip['latePenalty'])),
-      ('Denda off (akhir pekan, libur nasional, melebihi jatah)', n(slip['offFine'])),
-      ('Denda SOP', n(slip['sopFineDeduction'])),
-      ('Tidak masuk tanpa keterangan (${slip['absentDays']} hari)', n(slip['officeAbsentDeduction'])),
-      ('Cicilan kasbon', n(slip['kasbonDeduction'])),
-      ('Denda / sanksi', n(slip['sanctionDeduction'])),
-      ('BPJS Kesehatan', n(slip['bpjsKesehatan'])),
-      ('BPJS Ketenagakerjaan', n(slip['bpjsKetenagakerjaan'])),
-      ('Potongan lain', n(slip['otherDeduction'])),
+    final deductions = <(String, double, String?)>[
+      ('Potongan tidak masuk (${slip['unpaidLeaveDays']} hari)', n(slip['unpaidDeduction']), null),
+      ('Denda terlambat masuk (${late.length} hari)', n(slip['latePenalty']), null),
+      ('Denda terlambat istirahat', n(slip['breakLatePenalty']), '${slip['breakLateCharged']} dari ${slip['breakLateMinutes']} menit dipotong'),
+      ('Denda off (akhir pekan, libur nasional, melebihi jatah)', n(slip['offFine']), null),
+      ('Denda SOP', n(slip['sopFineDeduction']), null),
+      ('Denda stok', n(slip['stockFineDeduction']), null),
+      ('Tidak masuk tanpa keterangan (${slip['absentDays']} hari)', n(slip['officeAbsentDeduction']), null),
+      (
+        'Cicilan kasbon',
+        n(slip['kasbonDeduction']),
+        kasbons.isEmpty
+            ? null
+            : kasbons
+                .map((k) => 'Kasbon${k['disbursedAt'] != null ? ' ${date(k['disbursedAt'])}' : ''}${k['loanAmount'] != null ? ' sebesar ${rp(n(k['loanAmount']))}' : ''}: cicilan ${rp(n(k['amount']))}')
+                .join('\n'),
+      ),
+      ('Denda / sanksi', n(slip['sanctionDeduction']), null),
+      ('BPJS Kesehatan', n(slip['bpjsKesehatan']), null),
+      ('BPJS Ketenagakerjaan', n(slip['bpjsKetenagakerjaan']), null),
+      ('Potongan lain', n(slip['otherDeduction']), null),
     ].where((e) => e.$2 != 0).toList();
 
-    Widget line(String label, double value, {bool minus = false, bool bold = false}) => Padding(
+    Widget line(String label, double value, {bool minus = false, bool bold = false, String? note}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text(label, style: TextStyle(fontWeight: bold ? FontWeight.bold : null))),
+                  Text(
+                    '${minus ? '- ' : ''}${rp(value)}',
+                    style: TextStyle(fontWeight: bold ? FontWeight.bold : null, color: minus ? Colors.red.shade700 : null),
+                  ),
+                ],
+              ),
+              if (note != null) Text(note, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+            ],
+          ),
+        );
+    Widget small(String left, String right, {bool red = false}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
           child: Row(
             children: [
-              Expanded(child: Text(label, style: TextStyle(fontWeight: bold ? FontWeight.bold : null))),
-              Text(
-                '${minus ? '- ' : ''}${rp(value)}',
-                style: TextStyle(fontWeight: bold ? FontWeight.bold : null, color: minus ? Colors.red.shade700 : null),
-              ),
+              Expanded(child: Text(left, style: const TextStyle(fontSize: 13))),
+              Text(right, style: TextStyle(fontSize: 13, color: red ? Colors.red.shade700 : null)),
             ],
           ),
         );
@@ -224,11 +276,37 @@ class _PayslipDetail extends StatelessWidget {
                   ),
                   const Divider(height: 24),
                   const Text('Pendapatan', style: TextStyle(fontWeight: FontWeight.bold)),
-                  for (final e in earnings) line(e.$1, e.$2),
+                  for (final e in earnings) line(e.$1, e.$2, note: e.$3),
                   if (deductions.isNotEmpty) ...[
                     const SizedBox(height: 12),
                     const Text('Potongan', style: TextStyle(fontWeight: FontWeight.bold)),
-                    for (final d in deductions) line(d.$1, d.$2, minus: true),
+                    for (final d in deductions) line(d.$1, d.$2, minus: true, note: d.$3),
+                  ],
+                  if (late.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    const Text('Terlambat masuk', style: TextStyle(fontWeight: FontWeight.bold)),
+                    for (final l in late)
+                      small(
+                        '${date(l['date'])}${l['clockIn'] != null ? ' · masuk ${l['clockIn']}' : ''}',
+                        [
+                          '${l['minutes']} menit',
+                          if (noMeal) 'tanpa uang makan',
+                          if (latePerDay > 0) 'denda ${rp(latePerDay)}',
+                        ].join(' · '),
+                        red: true,
+                      ),
+                  ],
+                  if (breakLate.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    const Text('Terlambat istirahat', style: TextStyle(fontWeight: FontWeight.bold)),
+                    for (final l in breakLate)
+                      small(
+                        date(l['date']),
+                        (l['charged'] ?? 0) > 0
+                            ? '${l['minutes']} menit · ${l['charged']} dipotong${breakRate > 0 ? ' = ${rp(l['charged'] * breakRate)}' : ''}'
+                            : '${l['minutes']} menit · ditoleransi',
+                        red: (l['charged'] ?? 0) > 0,
+                      ),
                   ],
                   const Divider(height: 24),
                   line('A. Gaji ditransfer (gaji bersih)', n(slip['netSalary']), bold: true),

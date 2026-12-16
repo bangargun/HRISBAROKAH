@@ -23,6 +23,9 @@ const rules = {
   holidayOffFine: 0,
   excessOffFineStaff: 0,
   excessOffFineLeader: 0,
+  // Lembur otomatis dimatikan di uji lama; diuji tersendiri
+  overtimePerDay: 0,
+  overtimeMaxPerPeriod: 0,
   fineShortNotice: 50_000,
   fineSickNoLetter: 50_000,
   fineHalfDay: 100_000,
@@ -78,11 +81,14 @@ test('karyawan baru di tengah periode mendapat gaji pokok prorata', () => {
   assert.equal(r.basicSalary, 500_000); // 1.000.000 / 30 x 15
 });
 
-test('uang makan per hari hadir dan potongan terlambat tetap per hari', () => {
+test('uang makan hanya hari tepat waktu dan potongan terlambat tetap per hari', () => {
   const attendance = days(2, 20).map((d, i) => ({ date: d, lateMinutes: i < 3 ? 10 : 0 }));
   const r = calculatePayroll(rules, { ...base, attendance });
   assert.equal(r.daysPresent, 20);
-  assert.equal(r.mealAllowance, 400_000);
+  assert.equal(r.mealAllowance, 340_000); // 20 hadir, 3 telat: 17 × 20.000
+  assert.equal(r.breakdown.mealDays, 17);
+  // Supervisor/Asisten tetap dapat uang makan walau telat
+  assert.equal(calculatePayroll(rules, { ...base, attendance, exemptLatePenalty: true }).mealAllowance, 400_000);
   assert.equal(r.lateMinutes, 30);
   assert.equal(r.latePenalty, 3_000); // 3 hari x 1.000, bukan per menit
 });
@@ -166,11 +172,11 @@ test('contoh lengkap sesuai dokumen', () => {
     kasbons: [{ id: 'k', monthlyDeduction: 250_000, remainingAmount: 750_000 }],
   });
   assert.equal(r.basicSalary, 1_200_000);
-  assert.equal(r.mealAllowance, 440_000);
+  assert.equal(r.mealAllowance, 420_000); // hari telat tanpa uang makan
   assert.equal(r.tenureAllowance, 250_000);
   assert.equal(r.latePenalty, 1_000);
   assert.equal(r.kasbonDeduction, 250_000);
-  assert.equal(r.netSalary, 1_200_000 + 440_000 + 250_000 - 1_000 - 250_000);
+  assert.equal(r.netSalary, 1_200_000 + 420_000 + 250_000 - 1_000 - 250_000);
 });
 
 test('karyawan keluar di tengah periode: gaji pokok dan tunjangan prorata sampai hari terakhir', () => {
@@ -448,4 +454,36 @@ test('isian manual: jam istirahat ikut dihitung telat istirahat', () => {
   const out = withManualDays(input, '2026-12-05', manual);
   assert.deepEqual(out.breakLate, [{ date: '2026-12-06', minutes: 4 }, { date: '2026-12-01', minutes: 10 }, { date: '2026-12-02', minutes: 0 }]);
   assert.deepEqual(out.breakDays, [{ date: '2026-12-01', overLimit: true }, { date: '2026-12-02', overLimit: false }]);
+});
+
+test('periode berjalan: gaji harian × hari berjalan; selesai digenapkan', () => {
+  const run = calculatePayroll(rules, { ...base, today: '2026-11-10' });
+  assert.equal(run.breakdown.basicDays, 10);
+  assert.equal(run.basicSalary, 400_000); // 1.200.000 ÷ 30 × 10
+  assert.equal(run.breakdown.dailyRate, 40_000);
+  const done = calculatePayroll(rules, { ...base, today: '2026-12-05' });
+  assert.equal(done.breakdown.basicDays, null);
+  assert.equal(done.basicSalary, 1_200_000);
+  // Februari 28 hari tetap gaji pokok penuh
+  const feb = calculatePayroll(rules, { ...base, period: { start: '2026-02-01', end: '2026-02-28' }, today: '2026-03-01' });
+  assert.equal(feb.basicSalary, 1_200_000);
+  // Mangkir di tengah periode berjalan tetap dipotong
+  const absent = calculatePayroll(rules, { ...base, today: '2026-11-10', scheduledDates: ['2026-11-03'] });
+  assert.equal(absent.unpaidDeduction, 40_000);
+});
+
+test('lembur otomatis per hari masuk dengan batas per periode; 0 = tanpa lembur', () => {
+  const ot = { ...rules, overtimePerDay: 7_000, overtimeMaxPerPeriod: 200_000 };
+  const attendance = (n) => days(1, n).map((d) => ({ date: d, lateMinutes: 0 }));
+  assert.equal(calculatePayroll(ot, { ...base, attendance: attendance(10) }).overtimePay, 70_000);
+  assert.equal(calculatePayroll(ot, { ...base, attendance: attendance(29) }).overtimePay, 200_000);
+  const none = calculatePayroll({ ...ot, overtimePerDay: 0 }, { ...base, attendance: attendance(10) });
+  assert.equal(none.overtimePay, 0);
+  const r = calculatePayroll(ot, { ...base, attendance: attendance(10) });
+  assert.equal(r.netSalary, calculatePayroll(rules, { ...base, attendance: attendance(10) }).netSalary + 70_000);
+});
+
+test('rincian kasbon menyimpan tanggal dan jumlah pinjaman', () => {
+  const r = calculatePayroll(rules, { ...base, kasbons: [{ id: 'k', monthlyDeduction: 100_000, remainingAmount: 300_000, amount: 300_000, disbursedAt: '2026-10-20' }] });
+  assert.deepEqual(r.kasbonAllocations, [{ kasbonId: 'k', amount: 100_000, loanAmount: 300_000, disbursedAt: '2026-10-20' }]);
 });

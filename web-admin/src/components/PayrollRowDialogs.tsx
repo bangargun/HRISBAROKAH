@@ -20,6 +20,10 @@ export interface PayrollBreakdown {
   days: { date: string; kind: MissedKind; dayType: 'WEEKDAY' | 'WEEKEND' | 'HOLIDAY'; unpaid: boolean }[];
   late: { date: string; clockIn: string | null; minutes: number }[];
   breakLate?: { date: string; minutes: number; tolerated: number; charged: number }[];
+  /** Gaji harian dan hari berjalan (null = periode selesai, gaji pokok digenapkan); hari dapat uang makan */
+  dailyRate?: number;
+  basicDays?: number | null;
+  mealDays?: number;
 }
 
 /** Satu baris gaji karyawan seperti dikirim GET /payroll. */
@@ -66,6 +70,8 @@ export interface PayrollRow {
   bpjsKesehatan: string;
   bpjsKetenagakerjaan: string;
   otherDeduction: string;
+  stockFineDeduction: string;
+  kasbonAllocations: { kasbonId: string; amount: number; loanAmount?: number; disbursedAt?: string | null }[] | null;
   monthlyBonus: string;
   dailyBonus: string;
   adjustmentNote: string | null;
@@ -75,7 +81,7 @@ export interface PayrollRow {
   isOffice: boolean;
   transportAllowance: string;
   officeAbsentDeduction: string;
-  employee: { id: string; userId?: string; nik: string; fullName: string; position: { title: string } };
+  employee: { id: string; userId?: string; nik: string; fullName: string; joinDate?: string; position: { title: string } };
 }
 
 const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
@@ -108,8 +114,8 @@ const EARNINGS: [keyof PayrollRow, string][] = [
   ['tenureAllowance', 'Tunjangan masa kerja'],
   ['transportAllowance', 'Tunjangan transportasi'],
   ['familyAllowance', 'Tunjangan keluarga'],
-  ['attendanceAllowance', 'Tunjangan kehadiran'],
-  ['bonusIncentive', 'Insentif KPI'],
+  ['attendanceAllowance', 'Tunjangan full hadir'],
+  ['bonusIncentive', 'Tunjangan prestasi (KPI)'],
   ['overtimePay', 'Lembur'],
   ['serviceCharge', 'Service charge'],
   ['otherEarning', 'Bonus lain'],
@@ -120,6 +126,7 @@ const DEDUCTIONS: [keyof PayrollRow, string][] = [
   ['breakLatePenalty', 'Terlambat istirahat'],
   ['offFine', 'Denda off'],
   ['sopFineDeduction', 'Denda SOP'],
+  ['stockFineDeduction', 'Denda stok'],
   ['sanctionDeduction', 'Denda / sanksi lain'],
   ['officeAbsentDeduction', 'Tidak masuk tanpa keterangan'],
   ['kasbonDeduction', 'Cicilan kasbon'],
@@ -137,9 +144,9 @@ export function rowTotals(r: PayrollRow) {
 }
 
 const ADJUSTABLE: { key: keyof PayrollRow; label: string; minus?: boolean }[] = [
-  { key: 'overtimePay', label: 'Lembur' },
   { key: 'serviceCharge', label: 'Service charge' },
   { key: 'otherEarning', label: 'Bonus lain (ditransfer)' },
+  { key: 'stockFineDeduction', label: 'Denda stok', minus: true },
   { key: 'sanctionDeduction', label: 'Denda / sanksi lain', minus: true },
   { key: 'bpjsKesehatan', label: 'BPJS Kesehatan', minus: true },
   { key: 'bpjsKetenagakerjaan', label: 'BPJS Ketenagakerjaan', minus: true },
@@ -153,6 +160,50 @@ const OUTSIDE: { key: 'monthlyBonus' | 'dailyBonus'; label: string }[] = [
 /** Baris yang punya penyesuaian manual HR. */
 export function hasAdjustment(r: PayrollRow) {
   return Boolean(r.adjustmentNote) || [...ADJUSTABLE.map((a) => a.key), 'sopFineDeduction', 'monthlyBonus', 'dailyBonus'].some((k) => Number(r[k as keyof PayrollRow]));
+}
+
+/** Lama kerja dari bulan penuh: "1 tahun 4 bulan". */
+function tenureText(months: number) {
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  return [y && `${y} tahun`, `${m} bulan`].filter(Boolean).join(' ');
+}
+
+/** Keterangan cara hitung tiap komponen untuk rincian. */
+function componentNote(row: PayrollRow, key: keyof PayrollRow): string | null {
+  const b = row.breakdown;
+  switch (key) {
+    case 'basicSalary':
+      if (row.isOffice || !b?.dailyRate) return null;
+      return b.basicDays != null
+        ? `Gaji harian ${rp(b.dailyRate)} × ${b.basicDays} hari berjalan (digenapkan penuh di akhir periode)`
+        : `Gaji harian ${rp(b.dailyRate)}; periode penuh, digenapkan`;
+    case 'mealAllowance':
+      if (b?.mealDays == null) return null;
+      return `${b.mealDays} hari masuk tepat waktu${b.late.length ? `; ${b.late.length} hari telat tanpa uang makan` : ''}`;
+    case 'attendanceAllowance':
+      return b ? `${b.unusedOff} jatah off tidak diambil` : null;
+    case 'overtimePay':
+      return `${row.daysPresent} hari masuk`;
+    case 'tenureAllowance':
+      return row.employee.joinDate
+        ? `Masuk ${fmtDate(row.employee.joinDate)}; ${tenureText(row.tenureMonths)} s.d. tutup buku ${fmtDate(row.periodEnd)}`
+        : `Bulan kerja ke-${row.tenureMonths + 1}`;
+    case 'familyAllowance':
+      return 'Status menikah';
+    case 'bonusIncentive':
+      return row.kpiScore !== null ? `KPI ${row.kpiScore}${row.kpiGrade ? `, nilai ${row.kpiGrade}` : ''}` : null;
+    case 'latePenalty':
+      return b ? `${b.late.length} hari telat` : null;
+    case 'breakLatePenalty':
+      return `${row.breakLateCharged} dari ${row.breakLateMinutes} menit dipotong`;
+    case 'unpaidDeduction':
+      return [row.unpaidLeaveDays && `${row.unpaidLeaveDays} izin/sakit tidak dibayar`, row.absentDays && `${row.absentDays} mangkir`, row.offExcessDays && `${row.offExcessDays} off lewat jatah`]
+        .filter(Boolean)
+        .join(', ') || null;
+    default:
+      return null;
+  }
 }
 
 /** Simpan Blob sebagai berkas unduhan. */
@@ -173,12 +224,19 @@ export function PayslipDialog({ row, outletName, onClose }: { row: PayrollRow; o
   const b = row.breakdown;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const line = (label: string, value: string | number, minus = false) => (
-    <div key={label} className="flex justify-between gap-4 py-0.5">
-      <span className="text-slate-700">{label}</span>
-      <span className={`tabular-nums ${minus ? 'text-rose-700' : 'text-slate-900'}`}>{minus ? `−${rp(value)}` : rp(value)}</span>
+  const line = (label: string, value: string | number, minus = false, note?: string | null) => (
+    <div key={label} className="py-0.5">
+      <div className="flex justify-between gap-4">
+        <span className="text-slate-700">{label}</span>
+        <span className={`tabular-nums ${minus ? 'text-rose-700' : 'text-slate-900'}`}>{minus ? `−${rp(value)}` : rp(value)}</span>
+      </div>
+      {note && <p className="text-xs text-slate-500">{note}</p>}
     </div>
   );
+  const kasbons = row.kasbonAllocations ?? [];
+  // Supervisor/Asisten Supervisor tetap dapat uang makan walau telat
+  const noMeal = b?.mealDays != null && b.mealDays < row.daysPresent;
+  const breakRate = row.breakLateCharged ? Number(row.breakLatePenalty) / row.breakLateCharged : 0;
 
   async function download() {
     setBusy(true);
@@ -211,7 +269,7 @@ export function PayslipDialog({ row, outletName, onClose }: { row: PayrollRow; o
         <div className="grid gap-4 md:grid-cols-2">
           <div>
             <p className="font-semibold text-slate-900">Pendapatan (ditransfer)</p>
-            {EARNINGS.filter(([k]) => k === 'basicSalary' || Number(row[k])).map(([k, label]) => line(label, String(row[k])))}
+            {EARNINGS.filter(([k]) => k === 'basicSalary' || Number(row[k])).map(([k, label]) => line(label, String(row[k]), false, componentNote(row, k)))}
             <div className="flex justify-between border-t border-slate-100 pt-1 font-medium">
               <span>Total pendapatan</span>
               <span className="tabular-nums">{rp(t.gross)}</span>
@@ -219,7 +277,16 @@ export function PayslipDialog({ row, outletName, onClose }: { row: PayrollRow; o
           </div>
           <div>
             <p className="font-semibold text-slate-900">Potongan</p>
-            {DEDUCTIONS.filter(([k]) => Number(row[k])).map(([k, label]) => line(label, String(row[k]), true))}
+            {DEDUCTIONS.filter(([k]) => Number(row[k])).map(([k, label]) => line(label, String(row[k]), true, componentNote(row, k)))}
+            {kasbons.length > 0 && (
+              <ul className="text-xs text-slate-500">
+                {kasbons.map((k) => (
+                  <li key={k.kasbonId}>
+                    Kasbon{k.disbursedAt ? ` ${fmtDate(k.disbursedAt)}` : ''}{k.loanAmount ? ` sebesar ${rp(k.loanAmount)}` : ''}: cicilan {rp(k.amount)}
+                  </li>
+                ))}
+              </ul>
+            )}
             {(row.sopFines ?? []).map((f) => (
               <p key={f.code} className="text-xs text-slate-500">
                 {SOP_FINES.find((x) => x.code === f.code)?.label ?? f.code} × {f.qty}: {rp(f.amount)}
@@ -280,7 +347,15 @@ export function PayslipDialog({ row, outletName, onClose }: { row: PayrollRow; o
                     {fmtDay(l.date)}
                     {l.clockIn && <span className="text-slate-500"> · masuk {l.clockIn}</span>}
                   </span>
-                  <span className="tabular-nums text-slate-900">{l.minutes} menit</span>
+                  <span className="tabular-nums text-slate-900">
+                    {l.minutes} menit
+                    {(noMeal || Number(row.latePenalty) > 0) && (
+                      <span className="text-xs text-rose-700">
+                        {' · '}
+                        {[noMeal && 'tanpa uang makan', Number(row.latePenalty) > 0 && `denda ${rp(Number(row.latePenalty) / (b?.late.length || 1))}`].filter(Boolean).join(', ')}
+                      </span>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -296,7 +371,7 @@ export function PayslipDialog({ row, outletName, onClose }: { row: PayrollRow; o
                 <li key={l.date} className="flex justify-between gap-3 py-0.5">
                   <span className="text-slate-700">{fmtDay(l.date)}</span>
                   <span className={`tabular-nums ${l.charged ? 'text-rose-700' : 'text-slate-900'}`}>
-                    {l.minutes} menit · {l.charged ? `${l.charged} dipotong` : 'ditoleransi'}
+                    {l.minutes} menit · {l.charged ? `${l.charged} dipotong${breakRate ? ` = ${rp(l.charged * breakRate)}` : ''}` : 'ditoleransi'}
                   </span>
                 </li>
               ))}

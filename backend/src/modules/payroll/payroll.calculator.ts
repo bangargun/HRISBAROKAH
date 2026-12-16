@@ -42,6 +42,9 @@ export interface PayrollRules {
   breakLateMonthlyTolerance: number;
   /** Potongan per hari alpa staf Kantor */
   officeAbsentFine: number;
+  /** Lembur per hari masuk dan batasnya per periode (0 = cabang tanpa lembur) */
+  overtimePerDay: number;
+  overtimeMaxPerPeriod: number;
 }
 
 /**
@@ -87,6 +90,11 @@ export interface PayrollBreakdown {
   late: { date: string; clockIn: string | null; minutes: number }[];
   /** Terlambat kembali dari istirahat per hari */
   breakLate: { date: string; minutes: number; tolerated: number; charged: number }[];
+  /** Gaji harian (gaji pokok ÷ 30) dan hari yang dibayar sejauh ini; basicDays null = periode selesai (gaji pokok digenapkan) */
+  dailyRate: number;
+  basicDays: number | null;
+  /** Hari masuk tepat waktu (dapat uang makan) */
+  mealDays: number;
 }
 
 export interface PayrollPeriod {
@@ -127,7 +135,7 @@ export interface PayrollInput {
   /** Pengajuan yang sudah disetujui HR dan bersinggungan dengan periode. */
   approvedLeaves: { type: string; start: string; end: string; sickType?: string | null }[];
   /** Kasbon yang sudah dicairkan dan belum lunas, urut dari yang terlama. */
-  kasbons: { id: string; monthlyDeduction: number; remainingAmount: number }[];
+  kasbons: { id: string; monthlyDeduction: number; remainingAmount: number; amount?: number; disbursedAt?: string | null }[];
 }
 
 export interface PayrollResult {
@@ -142,6 +150,7 @@ export interface PayrollResult {
   tenureAllowance: number;
   familyAllowance: number;
   attendanceAllowance: number;
+  overtimePay: number;
   unpaidDeduction: number;
   offFine: number;
   offExcessDays: number;
@@ -151,11 +160,19 @@ export interface PayrollResult {
   breakdown: PayrollBreakdown;
   latePenalty: number;
   kasbonDeduction: number;
-  kasbonAllocations: { kasbonId: string; amount: number }[];
+  kasbonAllocations: KasbonAllocation[];
   kpi: KpiResult;
   kpiIncentive: number;
   netSalary: number;
 }
+
+/** Cicilan kasbon di gaji ini; loanAmount dan disbursedAt untuk rincian (data lama tanpa keduanya). */
+export type KasbonAllocation = {
+  kasbonId: string;
+  amount: number;
+  loanAmount?: number;
+  disbursedAt?: string | null;
+};
 
 export type KpiGrade = 'A' | 'B' | 'C' | 'D';
 
@@ -380,7 +397,10 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
   const daysEmployed = employedFrom > employedTo ? 0 : daysInclusive(employedFrom, employedTo);
   const partial = employedFrom !== period.start || employedTo !== period.end;
   const prorate = (monthly: number) => (partial ? Math.min(monthly, Math.round((monthly / 30) * daysEmployed)) : monthly);
-  const basicSalary = prorate(fullBasic);
+  // Periode berjalan: gaji harian × hari yang sudah lewat (termasuk hari ini); selesai = digenapkan penuh.
+  // Hari tanpa gaji (mangkir, izin, off lewat jatah) tetap dipotong lewat unpaidDeduction.
+  const basicDays = input.today < employedTo ? (input.today < employedFrom ? 0 : daysInclusive(employedFrom, input.today)) : null;
+  const basicSalary = basicDays === null ? prorate(fullBasic) : Math.min(prorate(fullBasic), Math.round(dailyRate * basicDays));
 
   const inEmployment = (d: string) => d >= employedFrom && d <= employedTo;
   const present = new Map(input.attendance.filter((a) => inEmployment(a.date)).map((a) => [a.date, a.lateMinutes]));
@@ -448,7 +468,10 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
     .map((a) => ({ date: a.date, clockIn: a.clockIn ?? null, minutes: a.lateMinutes }))
     .sort((a, b) => a.date.localeCompare(b.date));
 
-  const mealAllowance = Math.round(rules.mealAllowancePerDay * daysPresent);
+  // Uang makan hanya untuk hari masuk tepat waktu (telat 1 menit = tidak dapat); Supervisor/Asisten tetap dapat
+  const mealDays = input.exemptLatePenalty ? daysPresent : Math.max(0, daysPresent - new Set(lateList.map((l) => l.date)).size);
+  const mealAllowance = Math.round(rules.mealAllowancePerDay * mealDays);
+  const overtimePay = Math.min(Math.round(rules.overtimeMaxPerPeriod), Math.round(rules.overtimePerDay * daysPresent));
   // Tunjangan masa kerja ikut prorata hanya untuk yang keluar di tengah periode (karyawan baru belum mendapatkannya)
   const fullTenure = Math.round(tenureAllowance(rules, tenureMonths));
   const tenure = employedTo !== period.end ? prorate(fullTenure) : daysEmployed > 0 ? fullTenure : 0;
@@ -477,17 +500,17 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
   const kpi: KpiResult = { ...kpiParts, score, grade: complete ? kpiGrade(score) : null, complete };
   const kpiIncentive = kpi.grade === 'A' ? Math.round(rules.kpiIncentiveGradeA) : 0;
 
-  const gross = basicSalary + mealAllowance + tenure + family + attendanceAllowance + kpiIncentive;
+  const gross = basicSalary + mealAllowance + tenure + family + attendanceAllowance + overtimePay + kpiIncentive;
   const beforeKasbon = Math.max(0, gross - unpaidDeduction - latePenalty - offFine - breakLatePenalty);
 
   // Cicilan kasbon: maks persentase gaji pokok dan tidak membuat gaji minus
   let kasbonBudget = Math.min(Math.round((fullBasic * rules.kasbonMaxPercent) / 100), beforeKasbon);
-  const kasbonAllocations: { kasbonId: string; amount: number }[] = [];
+  const kasbonAllocations: KasbonAllocation[] = [];
   for (const k of input.kasbons) {
     if (kasbonBudget <= 0) break;
     const amount = Math.min(Math.round(k.monthlyDeduction), Math.round(k.remainingAmount), kasbonBudget);
     if (amount > 0) {
-      kasbonAllocations.push({ kasbonId: k.id, amount });
+      kasbonAllocations.push({ kasbonId: k.id, amount, ...(k.amount != null && { loanAmount: Math.round(k.amount) }), ...(k.disbursedAt && { disbursedAt: k.disbursedAt }) });
       kasbonBudget -= amount;
     }
   }
@@ -505,6 +528,7 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
     tenureAllowance: tenure,
     familyAllowance: family,
     attendanceAllowance,
+    overtimePay,
     unpaidDeduction,
     offFine,
     offExcessDays,
@@ -523,6 +547,9 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
       days: missed,
       late: lateList,
       breakLate,
+      dailyRate: Math.round(dailyRate),
+      basicDays,
+      mealDays,
     },
     latePenalty,
     kasbonDeduction,

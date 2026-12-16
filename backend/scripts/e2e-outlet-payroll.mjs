@@ -39,8 +39,9 @@ checks.push(['gaji per cabang: cabang khusus memakai angkanya sendiri, cabang la
   assert.equal((await http('GET', '/requests/kasbon/limit', { token: crewB.token })).body.basicSalary, standard.basicSalaryRegular);
   const curA = (await http('GET', '/payroll/my/current', { token: crewA.token })).body;
   const curB = (await http('GET', '/payroll/my/current', { token: crewB.token })).body;
-  assert.equal(curA.payslip.basicSalary, 2_000_000);
-  assert.equal(curB.payslip.basicSalary, standard.basicSalaryRegular);
+  // Periode berjalan: gaji pokok = gaji harian × hari berjalan; gaji harian dari angka cabangnya
+  assert.equal(curA.payslip.breakdown.dailyRate, Math.round(2_000_000 / 30));
+  assert.equal(curB.payslip.breakdown.dailyRate, Math.round(standard.basicSalaryRegular / 30));
 
   // Standar berubah: cabang khusus tidak ikut, cabang standar ikut
   await http('PUT', '/payroll/settings', { token: admin, body: { mealAllowancePerDay: standard.mealAllowancePerDay + 5000 } });
@@ -102,8 +103,8 @@ checks.push(['tunjangan keluarga: Menikah mulai gajian kedua, masuk draf gaji da
   const by = Object.fromEntries(g.body.rows.map((r) => [r.employeeId, r]));
   assert.deepEqual([married, single, newcomer].map((p) => Number(by[p.id].familyAllowance)), [200_000, 0, 0]);
   const m = by[married.id];
-  const parts = ['basicSalary', 'mealAllowance', 'tenureAllowance', 'familyAllowance', 'bonusIncentive'].reduce((n, k) => n + Number(m[k]), 0)
-    - ['unpaidDeduction', 'latePenalty', 'kasbonDeduction'].reduce((n, k) => n + Number(m[k]), 0);
+  const parts = ['basicSalary', 'mealAllowance', 'tenureAllowance', 'familyAllowance', 'attendanceAllowance', 'overtimePay', 'bonusIncentive'].reduce((n, k) => n + Number(m[k]), 0)
+    - ['unpaidDeduction', 'latePenalty', 'breakLatePenalty', 'offFine', 'kasbonDeduction'].reduce((n, k) => n + Number(m[k]), 0);
   assert.equal(Number(m.netSalary), Math.max(0, parts));
 
   // Nominal khusus cabang
@@ -123,7 +124,7 @@ checks.push(['penggajian: rekap semua cabang, ubah penyesuaian, hapus dan kembal
   const base = Number(rowOf(list, a).netSalary);
 
   // Penyesuaian: catatan wajib, gaji bersih berubah, potongan berlebih ditolak
-  const adj = { overtimePay: 150000, serviceCharge: 50000, otherEarning: 0, sanctionDeduction: 25000, bpjsKesehatan: 0, bpjsKetenagakerjaan: 0, otherDeduction: 0 };
+  const adj = { serviceCharge: 50000, otherEarning: 150000, sanctionDeduction: 25000, bpjsKesehatan: 0, bpjsKetenagakerjaan: 0, otherDeduction: 0 };
   const id = rowOf(list, a).id;
   assert.equal((await http('PUT', `/payroll/${id}/adjustments`, { token: admin, body: adj })).status, 400, 'tanpa catatan');
   let r = await http('PUT', `/payroll/${id}/adjustments`, { token: admin, body: { ...adj, adjustmentNote: 'lembur 6 jam' } });
@@ -134,7 +135,7 @@ checks.push(['penggajian: rekap semua cabang, ubah penyesuaian, hapus dan kembal
 
   // Hitung ulang: penyesuaian bertahan
   list = (await http('POST', '/payroll/generate', { token: admin, body: period })).body;
-  assert.deepEqual([Number(rowOf(list, a).overtimePay), rowOf(list, a).adjustmentNote, Number(rowOf(list, a).netSalary)], [150000, 'lembur 6 jam', base + 175000]);
+  assert.deepEqual([Number(rowOf(list, a).otherEarning), rowOf(list, a).adjustmentNote, Number(rowOf(list, a).netSalary)], [150000, 'lembur 6 jam', base + 175000]);
 
   // Rekap semua cabang
   const ov = (await http('GET', `/payroll/overview?year=${period.year}&month=${period.month}`, { token: admin })).body;
@@ -196,7 +197,7 @@ checks.push(['slip PDF, denda SOP, bonus di luar gaji, denda off weekend dan tun
 
   // Denda SOP + bonus di luar gaji: gaji bersih hanya berkurang denda, bonus tidak ikut transfer
   const base = Number(rowOf(a).netSalary);
-  const adj = { overtimePay: 0, serviceCharge: 0, otherEarning: 0, sanctionDeduction: 0, bpjsKesehatan: 0, bpjsKetenagakerjaan: 0, otherDeduction: 0 };
+  const adj = { serviceCharge: 0, otherEarning: 0, sanctionDeduction: 0, bpjsKesehatan: 0, bpjsKetenagakerjaan: 0, otherDeduction: 0 };
   let r = await http('PUT', `/payroll/${rowOf(a).id}/adjustments`, {
     token: admin,
     body: { ...adj, sopFines: [{ code: 'SHORT_NOTICE', qty: 1 }], monthlyBonus: 300000, dailyBonus: 150000, adjustmentNote: 'off mendadak 1x; bonus' },

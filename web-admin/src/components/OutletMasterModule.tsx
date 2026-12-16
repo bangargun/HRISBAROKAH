@@ -919,7 +919,7 @@ function OutletFormDialog({
                 {isOffice && (
                   <span className="block text-xs text-slate-500">
                     Staf kantor absen lewat HP dengan selfie, tanpa cek lokasi. Libur setiap Minggu dan tanggal merah keagamaan;
-                    tidak ada denda telat, istirahat, atau tunjangan kehadiran. Jam masuk/pulang diatur di data masing-masing karyawan.
+                    tidak ada denda telat, istirahat, atau tunjangan full hadir. Jam masuk/pulang diatur di data masing-masing karyawan.
                   </span>
                 )}
               </label>

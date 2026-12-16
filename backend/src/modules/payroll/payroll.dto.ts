@@ -50,6 +50,8 @@ export class UpdatePayrollSettingsDto {
   @IsInt() @Min(0) @Max(120) @IsOptional() breakLateDailyTolerance?: number;
   @IsInt() @Min(0) @Max(600) @IsOptional() breakLateMonthlyTolerance?: number;
   @IsNumber() @Min(0, money) @IsOptional() officeAbsentFine?: number;
+  @IsNumber() @Min(0, money) @IsOptional() overtimePerDay?: number;
+  @IsNumber() @Min(0, money) @IsOptional() overtimeMaxPerPeriod?: number;
 }
 
 export class PayrollYearMonthDto {
@@ -59,13 +61,13 @@ export class PayrollYearMonthDto {
 
 /** Penyesuaian manual satu baris draf gaji. */
 export class PayrollAdjustmentDto {
-  @IsNumber() @Min(0, money) overtimePay: number;
   @IsNumber() @Min(0, money) serviceCharge: number;
   @IsNumber() @Min(0, money) otherEarning: number;
   @IsNumber() @Min(0, money) sanctionDeduction: number;
   @IsNumber() @Min(0, money) bpjsKesehatan: number;
   @IsNumber() @Min(0, money) bpjsKetenagakerjaan: number;
   @IsNumber() @Min(0, money) otherDeduction: number;
+  @IsOptional() @IsNumber() @Min(0, money) stockFineDeduction?: number;
   @IsOptional() @IsNumber() @Min(0, money) monthlyBonus?: number;
   @IsOptional() @IsNumber() @Min(0, money) dailyBonus?: number;
   @IsOptional() @IsArray() @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => SopFineDto) sopFines?: SopFineDto[];

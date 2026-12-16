@@ -36,7 +36,11 @@ Semua nominal dibulatkan ke rupiah terdekat.
 1. **Gaji pokok**: Rp 1.000.000 bila masa kerja di akhir periode kurang dari 3 bulan penuh, Rp 1.200.000 bila 3 bulan atau lebih.
    - Bila karyawan mulai bekerja setelah awal periode, gaji pokok = gaji pokok ÷ 30 × jumlah hari sejak tanggal masuk sampai akhir periode (maksimal gaji pokok penuh).
    - Karyawan yang di-PHK sebelum akhir periode: gaji pokok **dan tunjangan masa kerja** = nominal ÷ 30 × jumlah hari kerja sampai hari terakhir kerja (maksimal nominal penuh). Hari setelah hari terakhir kerja tidak dihitung hadir, izin, maupun mangkir. Masa kerja dihitung sampai hari terakhir kerja.
-2. **Uang makan**: Rp 20.000 × jumlah hari karyawan absen masuk di periode itu.
+   - **Periode berjalan** (keputusan pemilik 16 Desember 2026): gaji pokok = gaji harian (gaji pokok ÷ 30) × hari yang
+     sudah lewat (termasuk hari ini). Hari masuk, jatah off dan cuti yang dibayar ikut dihitung; hari tanpa gaji tetap
+     dipotong di bawah. Setelah periode selesai gaji pokok digenapkan penuh (juga di bulan 28/31 hari).
+2. **Uang makan**: Rp 20.000 × hari masuk **tepat waktu**. Hari telat (1 menit pun) tidak dapat uang makan; rinciannya
+   menampilkan tanggal dan lama telat. Supervisor dan Asisten Supervisor tetap dapat uang makan.
 3. **Tunjangan masa kerja** (berdasarkan bulan kerja ke-n di akhir periode):
 
    | Bulan kerja | Tunjangan |
@@ -51,9 +55,12 @@ Semua nominal dibulatkan ke rupiah terdekat.
    jatuh, termasuk masuk tepat di awal periode) belum dapat. Tidak dipotong karena tidak hadir; prorata
    hanya bila karyawan keluar di tengah periode. Memakai status perkawinan saat draf gaji dihitung.
 
-5. **Tunjangan kehadiran** (SOP Juknis Libur): Rp 75.000 × jatah off reguler (2 hari per periode) yang
+5. **Tunjangan full hadir** (SOP Juknis Libur): Rp 75.000 × jatah off reguler (2 hari per periode) yang
    tidak diambil. Semua hari tidak masuk (off, sakit, izin, cuti, mangkir) memakai jatah. Hanya untuk
    karyawan yang bekerja satu periode penuh dan punya jadwal kerja di periode itu. Masuk gaji yang ditransfer.
+
+6. **Lembur**: Rp 7.000 × hari masuk, paling banyak Rp 200.000 per periode. Diatur per cabang (Aturan Gaji); cabang
+   tanpa lembur (Ayam Bakar Surabaya) diisi 0. Dihitung otomatis, bukan isian HR.
 
 **Off** = hari dalam periode yang tidak dijadwalkan masuk (Presensi & Shift), tanpa absen masuk dan tanpa
 pengajuan. Bila karyawan tidak punya jadwal sama sekali di periode itu, semua aturan off dilewati.
@@ -98,24 +105,24 @@ ditransfer; slip menampilkan A. gaji ditransfer, B. di luar gaji, dan total A + 
 
 ### Gaji bersih
 
-Gaji bersih = (gaji pokok + uang makan + tunjangan masa kerja + tunjangan keluarga + tunjangan kehadiran + insentif KPI) − (hari tanpa gaji + terlambat + denda off) − cicilan kasbon, minimal Rp 0.
+Gaji bersih = (gaji pokok + uang makan + tunjangan masa kerja + tunjangan keluarga + tunjangan full hadir + lembur + tunjangan prestasi KPI) − (hari tanpa gaji + terlambat + denda off) − cicilan kasbon, minimal Rp 0.
 
-Penyesuaian manual HR di draf (tombol **Ubah**): lembur, service charge dan bonus lain ditambahkan;
-denda/sanksi, BPJS Kesehatan, BPJS Ketenagakerjaan dan potongan lain dikurangkan, dengan catatan wajib.
+Penyesuaian manual HR di draf (tombol **Ubah**): service charge dan bonus lain ditambahkan;
+denda stok, denda/sanksi, BPJS Kesehatan, BPJS Ketenagakerjaan dan potongan lain dikurangkan, dengan catatan wajib.
 Gaji bersih tidak boleh minus. Penyesuaian bertahan saat hitung ulang. Karyawan yang **dihapus** dari
 draf tidak ikut dihitung ulang sampai dikembalikan.
 
 ## Alur kerja
 
-1. **Hitung**: HR/Finance memilih cabang dan bulan, lalu sistem membuat draf gaji untuk semua karyawan aktif cabang itu. Draf boleh dihitung ulang kapan saja, misalnya setelah memperbaiki absen atau jadwal.
+1. **Rekap berjalan**: begitu periode dimulai, draf gaji semua karyawan aktif cabang dihitung ulang otomatis setiap kali dibuka (paling sering sekali per menit), di web maupun di Slip Gaji aplikasi kru. Isian manual HR tetap tersimpan. Tombol "Hitung ulang sekarang" memaksa hitung saat itu juga.
 2. **Finalkan**: draf dikunci. Saat itu juga cicilan kasbon dicatat dan sisa kasbon berkurang. Gaji yang sudah final tidak bisa dihitung ulang.
 3. **Tandai dibayar**: Finance menandai gaji periode itu sudah ditransfer.
 
-Yang bisa melihat dan menjalankan penggajian: Super Admin, Admin HR dan Admin Keuangan. Kepala Cabang dan Supervisor tidak.
+Yang bisa menjalankan penggajian: Super Admin, Admin HR dan Admin Keuangan. Supervisor hanya melihat semua kru di cabang yang dipegangnya. Kru melihat gajinya sendiri di aplikasi HP. Kepala Cabang tidak melihat gaji.
 
 ## Belum termasuk
 
-- Lembur, service charge dan BPJS dihitung otomatis; saat ini diisi HR lewat tombol Ubah. PPh 21 belum.
+- Service charge dan BPJS dihitung otomatis; saat ini diisi HR lewat tombol Ubah. PPh 21 belum.
 - Pengajuan off lewat aplikasi (untuk denda off mendadak otomatis); saat ini dipilih HR.
 - Ketentuan resign di tengah periode. Aturan "gaji berjalan hangus" di SOP lama sengaja **tidak** diotomatiskan karena berpotensi bertentangan dengan aturan pengupahan; mohon dikonfirmasi ke HR atau konsultan ketenagakerjaan.
 - Tunjangan masa kerja saat ini dibayar penuh walau karyawan tidak hadir sama sekali di periode itu, karena SOP tidak mengaitkannya dengan kehadiran. Mohon dikonfirmasi apakah ini memang dikehendaki.

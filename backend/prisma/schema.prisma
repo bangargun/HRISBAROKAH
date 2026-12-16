@@ -659,6 +659,8 @@ model Payroll {
   // Denda SOP pilihan HR: [{ code, qty, amount }] dan totalnya
   sopFines              Json    @default("[]")
   sopFineDeduction      Decimal @default(0) @db.Decimal(12, 2)
+  // Denda stok (isi manual HR)
+  stockFineDeduction    Decimal @default(0) @db.Decimal(12, 2)
   // Pendapatan di luar gaji (tidak ditransfer bersama gaji)
   monthlyBonus          Decimal @default(0) @db.Decimal(12, 2)
   dailyBonus            Decimal @default(0) @db.Decimal(12, 2)
@@ -728,6 +730,9 @@ model PayrollSetting {
   breakLateMonthlyTolerance Int       @default(15)
   // Potongan per hari alpa staf Kantor
   officeAbsentFine          Decimal   @default(50000) @db.Decimal(12, 2)
+  // Lembur otomatis per hari masuk, dibatasi per periode (0 = tanpa lembur)
+  overtimePerDay            Decimal   @default(7000) @db.Decimal(12, 2)
+  overtimeMaxPerPeriod      Decimal   @default(200000) @db.Decimal(12, 2)
   // Absensi dihitung otomatis sejak tanggal ini; sebelumnya diisi manual (ManualAttendanceDay). Kosong = semua otomatis
   attendanceAutoStart       DateTime? @db.Date
   updatedAt                 DateTime  @updatedAt
@@ -772,6 +777,8 @@ model OutletPayrollSetting {
   breakLateMonthlyTolerance Int      @default(15)
   // Potongan per hari alpa staf Kantor
   officeAbsentFine          Decimal  @default(50000) @db.Decimal(12, 2)
+  overtimePerDay            Decimal  @default(7000) @db.Decimal(12, 2)
+  overtimeMaxPerPeriod      Decimal  @default(200000) @db.Decimal(12, 2)
   updatedAt                 DateTime @updatedAt
   updatedById               String?
 }

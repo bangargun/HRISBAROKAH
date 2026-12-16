@@ -80,14 +80,29 @@ checks.push(['isian manual: hanya sebelum tanggal mulai, dihitung di Kehadiran d
     const e1 = g2.body.entries.find((x) => x.employeeId === a.id && x.date === d1);
     assert.deepEqual([e1.breakStart, e1.breakEnd], ['23:30', '00:45']);
 
-    // Perkiraan gaji berjalan: hanya HR/Keuangan/Super Admin, tidak menyimpan draf
+    // Rekap gaji berjalan: draf dibuat otomatis saat dibuka; Supervisor hanya melihat; denda stok bertahan
     const [y, m] = wib().split('-').map(Number);
-    assert.equal((await http('GET', `/payroll/estimate?outletId=${outlet.id}&year=${y}&month=${m}`, { token: sm.token })).status, 403);
-    const est = await http('GET', `/payroll/estimate?outletId=${outlet.id}&year=${y}&month=${m}`, { token: admin });
-    assert.equal(est.status, 200, JSON.stringify(est.body));
-    assert.equal(est.body.office, false);
-    assert.ok(est.body.rows.some((r) => r.employeeId === a.id && r.net >= 0), 'kru cabang ada di perkiraan');
-    assert.equal(Number(sql(`select count(*) from "Payroll" where "outletId"='${outlet.id}'`)), 0, 'perkiraan tidak menyimpan');
+    const q = `outletId=${outlet.id}&year=${y}&month=${m}`;
+    assert.equal((await http('GET', `/payroll?${q}`, { token: sm.token })).status, 403, 'kepala cabang tidak melihat gaji');
+    const list = await http('GET', `/payroll?${q}`, { token: admin });
+    assert.equal(list.status, 200, JSON.stringify(list.body));
+    const mine = list.body.rows.find((r) => r.employee.id === a.id);
+    assert.ok(mine && mine.status === 'DRAFT', 'draf berjalan dibuat otomatis');
+    assert.ok(mine.breakdown && 'mealDays' in mine.breakdown && 'dailyRate' in mine.breakdown, 'rincian gaji harian dan uang makan');
+    const spv = await person(admin, outlet, 'AREA_MANAGER');
+    assert.equal((await http('GET', `/payroll?${q}`, { token: spv.token })).status, 200, 'supervisor melihat');
+    const adjBody = { serviceCharge: 0, otherEarning: 0, sanctionDeduction: 0, bpjsKesehatan: 0, bpjsKetenagakerjaan: 0, otherDeduction: 0, stockFineDeduction: 15000, adjustmentNote: 'stok ayam kurang' };
+    assert.equal((await http('PUT', `/payroll/${mine.id}/adjustments`, { token: spv.token, body: adjBody })).status, 403, 'supervisor tidak mengubah');
+    assert.equal((await http('POST', '/payroll/generate', { token: spv.token, body: { outletId: outlet.id, year: y, month: m } })).status, 403);
+    const adj = await http('PUT', `/payroll/${mine.id}/adjustments`, { token: admin, body: adjBody });
+    assert.equal(adj.status, 200, JSON.stringify(adj.body));
+    const regen = await http('POST', '/payroll/generate', { token: admin, body: { outletId: outlet.id, year: y, month: m } });
+    assert.equal(regen.status, 201, JSON.stringify(regen.body));
+    assert.equal(Number(regen.body.rows.find((r) => r.employee.id === a.id).stockFineDeduction), 15000, 'denda stok bertahan saat dihitung ulang');
+    const mineLogin = await http('GET', '/payroll/my/current', { token: a.token });
+    assert.equal(mineLogin.status, 200, JSON.stringify(mineLogin.body));
+    assert.equal(Number(mineLogin.body.payslip.stockFineDeduction), 15000, 'kru melihat denda stok di gaji berjalan');
+    sql(`delete from "Payroll" where "outletId"='${outlet.id}'`);
 
     // Kosongkan sel
     assert.equal((await put(admin, [{ employeeId: a.id, date: d3, kind: null }])).status, 200);

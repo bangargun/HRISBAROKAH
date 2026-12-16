@@ -60,17 +60,20 @@ export class PayrollController {
   }
 
   /** Semua slip satu cabang dan periode sebagai satu PDF. */
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.AREA_MANAGER)
   @Get('slips.pdf')
-  async slipsPdf(@Query() dto: PayrollPeriodDto, @Res() res: Response) {
-    sendPdf(res, await this.payrollService.slipsPdf(dto));
+  async slipsPdf(@CurrentUser() actor, @Query() dto: PayrollPeriodDto, @Res() res: Response) {
+    sendPdf(res, await this.payrollService.slipsPdf(dto, actor));
   }
 
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.AREA_MANAGER)
   @Get(':id/slip.pdf')
   async slipPdf(@CurrentUser() actor, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
     sendPdf(res, await this.payrollService.slipPdf(actor, id));
   }
 
   /** Rekap semua cabang untuk satu bulan. */
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.AREA_MANAGER)
   @Get('overview')
   async overview(@CurrentUser() actor, @Query() dto: PayrollYearMonthDto) {
     return this.payrollService.overview(actor, dto);
@@ -99,14 +102,11 @@ export class PayrollController {
     return this.payrollService.restore(actor, id);
   }
 
-  @Get('estimate')
-  async estimate(@Query() dto: PayrollPeriodDto) {
-    return this.payrollService.estimate(dto);
-  }
-
+  // Supervisor hanya melihat (cabang yang dipegangnya); mengubah tetap HR/Keuangan/Super Admin
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.AREA_MANAGER)
   @Get()
-  async list(@Query() dto: PayrollPeriodDto) {
-    return this.payrollService.list(dto);
+  async list(@CurrentUser() actor, @Query() dto: PayrollPeriodDto) {
+    return this.payrollService.list(dto, actor);
   }
 
   @Post('generate')

@@ -100,7 +100,7 @@ checks.push(['gaji & KPI berjalan: sama dengan hitung HR, peringkat hanya cabang
   assert.ok(cur.body.period.start <= today && today <= cur.body.period.end, 'periode berjalan berisi hari ini');
   assert.equal(cur.body.asOf, today);
   assert.ok(cur.body.payslip && typeof cur.body.payslip.netSalary === 'number');
-  assert.equal(cur.body.payslip.kasbonAllocations, undefined);
+  assert.ok(Array.isArray(cur.body.payslip.kasbonAllocations), 'rincian kasbon untuk kru sendiri');
 
   const kpi = (await http('GET', `/kpi?outletId=${outlet.id}&year=${cur.body.periodYear}&month=${cur.body.periodMonth}`, { token: admin })).body;
   const hrRow = kpi.rows.find((r) => r.employee.id === a.id);

@@ -168,13 +168,13 @@ function slipPage(doc: Doc, s: SlipData) {
   // Pendapatan
   heading(doc, 'Pendapatan (ditransfer bersama gaji)');
   const earnings: [string, string][] = [
-    ['Gaji pokok', 'basicSalary'],
-    ['Uang makan', 'mealAllowance'],
+    [b?.basicDays != null ? `Gaji pokok (gaji harian ${rp(b.dailyRate)} × ${b.basicDays} hari berjalan)` : 'Gaji pokok', 'basicSalary'],
+    [b?.mealDays != null ? `Uang makan (${b.mealDays} hari masuk tepat waktu)` : 'Uang makan', 'mealAllowance'],
     ['Tunjangan masa kerja', 'tenureAllowance'],
     ['Tunjangan keluarga', 'familyAllowance'],
-    [`Tunjangan kehadiran (${b?.unusedOff ?? 0} jatah off tidak diambil)`, 'attendanceAllowance'],
+    [`Tunjangan full hadir (${b?.unusedOff ?? 0} jatah off tidak diambil)`, 'attendanceAllowance'],
     [`Insentif KPI${r.kpiScore !== null ? ` (KPI ${r.kpiScore}${r.kpiGrade ? `, nilai ${r.kpiGrade}` : ''})` : ''}`, 'bonusIncentive'],
-    ['Lembur', 'overtimePay'],
+    [`Lembur (${r.daysPresent} hari masuk)`, 'overtimePay'],
     ['Service charge', 'serviceCharge'],
     ['Bonus lain', 'otherEarning'],
   ];
@@ -202,6 +202,7 @@ function slipPage(doc: Doc, s: SlipData) {
     ...((Array.isArray(r.sopFines) ? r.sopFines : []) as { code: string; qty: number; amount: number }[]).map(
       (f) => [`${SOP_FINES[f.code as SopFineCode]?.label ?? f.code} × ${f.qty}`, f.amount] as [string, number],
     ),
+    ['Denda stok', n('stockFineDeduction')],
     ['Denda / sanksi lain', n('sanctionDeduction')],
     ['Cicilan kasbon', n('kasbonDeduction')],
     ['BPJS Kesehatan', n('bpjsKesehatan')],

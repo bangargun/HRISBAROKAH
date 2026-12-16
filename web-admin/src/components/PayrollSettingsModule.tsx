@@ -34,6 +34,8 @@ export interface Settings {
   breakLateDailyTolerance: number;
   breakLateMonthlyTolerance: number;
   officeAbsentFine: number;
+  overtimePerDay: number;
+  overtimeMaxPerPeriod: number;
   updatedAt: string;
 }
 
@@ -45,7 +47,7 @@ export const PAY_SECTIONS: { id: string; title: string; fields: { key: Key; labe
     title: 'Libur & off (SOP-HR-001/003/006)',
     fields: [
       { key: 'offQuota', label: 'Jatah off reguler per periode', unit: 'hari', hint: 'Off dihitung dari hari yang tidak dijadwalkan masuk' },
-      { key: 'attendanceAllowancePerDay', label: 'Tunjangan kehadiran per jatah off tidak diambil', unit: 'rp', hint: 'Masuk gaji; hanya karyawan yang bekerja satu periode penuh' },
+      { key: 'attendanceAllowancePerDay', label: 'Tunjangan full hadir per jatah off tidak diambil', unit: 'rp', hint: 'Masuk gaji; hanya karyawan yang bekerja satu periode penuh' },
       { key: 'weekendOffFine', label: 'Denda off di akhir pekan, per hari', unit: 'rp', hint: 'Sabtu dan Minggu' },
       { key: 'holidayOffFine', label: 'Denda off di libur nasional, per hari', unit: 'rp' },
       { key: 'excessOffFineStaff', label: 'Denda off melebihi jatah, staf, per hari', unit: 'rp', hint: 'Ditambah potongan gaji pokok ÷ 30 per hari' },
@@ -75,9 +77,11 @@ export const PAY_SECTIONS: { id: string; title: string; fields: { key: Key; labe
     id: 'tunjangan',
     title: 'Tunjangan',
     fields: [
-      { key: 'mealAllowancePerDay', label: 'Uang makan per hari hadir', unit: 'rp' },
+      { key: 'mealAllowancePerDay', label: 'Uang makan per hari masuk tepat waktu', unit: 'rp', hint: 'Hari telat tidak dapat uang makan (Supervisor dan Asisten Supervisor tetap dapat)' },
+      { key: 'overtimePerDay', label: 'Lembur per hari masuk', unit: 'rp', hint: 'Isi 0 untuk cabang tanpa lembur (mis. Ayam Bakar Surabaya)' },
+      { key: 'overtimeMaxPerPeriod', label: 'Batas lembur per periode', unit: 'rp' },
       { key: 'familyAllowance', label: 'Tunjangan keluarga per bulan', unit: 'rp', hint: 'Untuk status Menikah, mulai gajian kedua; isi 0 untuk menonaktifkan' },
-      { key: 'kpiIncentiveGradeA', label: 'Insentif KPI nilai A (skor ≥ 90)', unit: 'rp', hint: 'Masuk gaji otomatis bila KPI lengkap; isi 0 untuk menonaktifkan' },
+      { key: 'kpiIncentiveGradeA', label: 'Tunjangan prestasi: KPI nilai A (skor ≥ 90)', unit: 'rp', hint: 'Masuk gaji otomatis bila KPI lengkap; isi 0 untuk menonaktifkan' },
     ],
   },
   {

@@ -234,8 +234,8 @@ function FinesPanel({ data, error }: { data: Fines | null; error: string | null 
         <p className="mt-2 text-sm text-slate-300">
           Off {b.offTaken} dari jatah {b.offQuota}.{' '}
           {Number(f.attendanceAllowance)
-            ? `Tunjangan kehadiran sementara ${rp(f.attendanceAllowance)} (${b.unusedOff} jatah off belum diambil).`
-            : `Tunjangan kehadiran ${rp(data.rules.attendanceAllowancePerDay)} per jatah off yang tidak diambil.`}
+            ? `Tunjangan full hadir sementara ${rp(f.attendanceAllowance)} (${b.unusedOff} jatah off belum diambil).`
+            : `Tunjangan full hadir ${rp(data.rules.attendanceAllowancePerDay)} per jatah off yang tidak diambil.`}
         </p>
       )}
     </section>
