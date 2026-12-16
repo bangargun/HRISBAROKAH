@@ -21,6 +21,27 @@ interface PayrollList {
   skipped?: string[];
 }
 
+interface Estimate {
+  office: boolean;
+  asOf: string;
+  period: { start: string; end: string };
+  rows: {
+    employeeId: string;
+    fullName: string;
+    position: string | null;
+    daysPresent: number;
+    lateDays: number;
+    absentDays: number;
+    offTaken: number | null;
+    offQuota: number | null;
+    fines: number;
+    gross: number;
+    deductions: number;
+    kasbon: number;
+    net: number;
+  }[];
+}
+
 // Sama dengan @Roles di backend payroll.controller.ts
 const MARK_PAID_ROLES = ['SUPER_ADMIN', 'FINANCE_ADMIN'];
 const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -69,6 +90,7 @@ export default function PayrollModule() {
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [confirm, setConfirm] = useState<'finalize' | 'paid' | null>(null);
   const [overview, setOverview] = useState<Overview | null>(null);
+  const [estimate, setEstimate] = useState<Estimate | null>(null);
   const [viewing, setViewing] = useState<PayrollRow | null>(null);
   const [editing, setEditing] = useState<PayrollRow | null>(null);
   const [removing, setRemoving] = useState<PayrollRow | null>(null);
@@ -97,7 +119,10 @@ export default function PayrollModule() {
         setOverview(await apiFetch<Overview>(`/payroll/overview?year=${year}&month=${month}`));
       } else {
         setOverview(null);
-        setData(await apiFetch<PayrollList>(`/payroll?${query}`));
+        const list = await apiFetch<PayrollList>(`/payroll?${query}`);
+        setData(list);
+        // Belum ada draf: tampilkan perkiraan berjalan (tidak disimpan)
+        setEstimate(list.rows.length ? null : await apiFetch<Estimate>(`/payroll/estimate?${query}`));
       }
     } catch (e) {
       setNotice({ kind: 'error', text: (e as Error).message });
@@ -334,6 +359,8 @@ export default function PayrollModule() {
           </div>
         ) : outlets.length === 0 ? (
           <p className="p-10 text-center text-slate-600">Belum ada cabang aktif.</p>
+        ) : rows.length === 0 && estimate && estimate.rows.length > 0 ? (
+          <EstimateTable estimate={estimate} />
         ) : rows.length === 0 ? (
           <div className="p-10 text-center text-slate-600">
             <p className="font-medium text-slate-800">Gaji periode ini belum dihitung.</p>
@@ -627,6 +654,68 @@ export default function PayrollModule() {
 }
 
 /** Rekap gaji semua cabang untuk bulan terpilih. */
+function EstimateTable({ estimate }: { estimate: Estimate }) {
+  const sum = (k: 'gross' | 'deductions' | 'kasbon' | 'net') => estimate.rows.reduce((n, r) => n + r[k], 0);
+  return (
+    <div>
+      <div className="border-b border-slate-200 bg-amber-50 px-4 py-3 text-amber-900">
+        <p className="font-medium">Perkiraan berjalan per {fmtDate(estimate.asOf)}, belum disimpan</p>
+        <p className="text-sm">
+          Dihitung dari absen, jadwal, pengajuan dan kasbon sampai hari ini; berubah setiap hari. Penyesuaian manual (lembur, BPJS, dll.) belum
+          termasuk. Tekan &quot;Hitung draf&quot; untuk membuat draf gaji.
+        </p>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-left">
+          <thead>
+            <tr className="table-head">
+              <th scope="col" className="px-4 py-3">Karyawan</th>
+              <th scope="col" className="px-3 py-3 text-right">Hadir</th>
+              <th scope="col" className="px-3 py-3 text-right">Telat</th>
+              <th scope="col" className="px-3 py-3 text-right">Mangkir</th>
+              <th scope="col" className="px-3 py-3 text-right">Off</th>
+              <th scope="col" className="px-3 py-3 text-right">Pendapatan</th>
+              <th scope="col" className="px-3 py-3 text-right">Potongan</th>
+              <th scope="col" className="px-3 py-3 text-right">Kasbon</th>
+              <th scope="col" className="px-4 py-3 text-right">Perkiraan bersih</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 tabular-nums">
+            {estimate.rows.map((r) => (
+              <tr key={r.employeeId}>
+                <td className="px-4 py-3">
+                  <p className="font-medium text-slate-900">{r.fullName}</p>
+                  {r.position && <p className="text-xs text-slate-500">{r.position}</p>}
+                </td>
+                <td className="px-3 py-3 text-right text-slate-700">{r.daysPresent}</td>
+                <td className="px-3 py-3 text-right text-slate-700">{r.lateDays}</td>
+                <td className={`px-3 py-3 text-right ${r.absentDays ? 'text-rose-700' : 'text-slate-700'}`}>{r.absentDays}</td>
+                <td className="px-3 py-3 text-right text-slate-700">{r.offQuota === null ? '-' : `${r.offTaken}/${r.offQuota}`}</td>
+                <td className="px-3 py-3 text-right text-slate-800">{rp(r.gross)}</td>
+                <td className="px-3 py-3 text-right text-slate-800">
+                  {rp(r.deductions)}
+                  {r.fines > 0 && <p className="text-xs text-slate-500">denda {rp(r.fines)}</p>}
+                </td>
+                <td className="px-3 py-3 text-right text-slate-800">{r.kasbon ? rp(r.kasbon) : '-'}</td>
+                <td className="px-4 py-3 text-right font-semibold text-slate-900">{rp(r.net)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="border-t border-slate-200 bg-slate-50 font-medium tabular-nums">
+              <th scope="row" colSpan={5} className="px-4 py-3 text-left">Total {estimate.rows.length} karyawan</th>
+              <td className="px-3 py-3 text-right">{rp(sum('gross'))}</td>
+              <td className="px-3 py-3 text-right">{rp(sum('deductions'))}</td>
+              <td className="px-3 py-3 text-right">{rp(sum('kasbon'))}</td>
+              <td className="px-4 py-3 text-right font-semibold">{rp(sum('net'))}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function AllOutlets({ overview, loading, onOpen }: { overview: Overview | null; loading: boolean; onOpen: (id: string) => void }) {
   if (!overview) {
     return (

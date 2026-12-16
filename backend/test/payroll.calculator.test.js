@@ -436,3 +436,16 @@ test('sebelum tanggal mulai: hanya isian manual; sel kosong tidak dihitung alpa 
   // Tanggal mulai kosong: isian manual diabaikan
   assert.equal(withManualDays(input, null, manual), input);
 });
+
+test('isian manual: jam istirahat ikut dihitung telat istirahat', () => {
+  const input = { attendance: [], scheduledDates: [], rosterDates: [], breakLate: [{ date: '2026-12-06', minutes: 4 }], breakDays: [] };
+  const manual = [
+    { date: '2026-12-01', kind: 'HADIR', lateMinutes: 0, breakLateMinutes: 10 },
+    { date: '2026-12-02', kind: 'TELAT', lateMinutes: 5, breakLateMinutes: 0 },
+    { date: '2026-12-03', kind: 'HADIR', lateMinutes: 0, breakLateMinutes: null }, // tanpa jam istirahat
+    { date: '2026-12-04', kind: 'OFF', lateMinutes: 0, breakLateMinutes: 30 }, // bukan hari kerja: diabaikan
+  ];
+  const out = withManualDays(input, '2026-12-05', manual);
+  assert.deepEqual(out.breakLate, [{ date: '2026-12-06', minutes: 4 }, { date: '2026-12-01', minutes: 10 }, { date: '2026-12-02', minutes: 0 }]);
+  assert.deepEqual(out.breakDays, [{ date: '2026-12-01', overLimit: true }, { date: '2026-12-02', overLimit: false }]);
+});

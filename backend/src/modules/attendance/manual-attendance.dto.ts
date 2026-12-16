@@ -2,6 +2,8 @@ import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsDateString, IsEnum, IsInt, IsOptional, IsUUID, Matches, Max, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { ManualDayKind } from '@prisma/client';
 
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 export class ManualDayEntryDto {
   @IsUUID('4', { message: 'Karyawan tidak valid' })
   employeeId: string;
@@ -19,6 +21,15 @@ export class ManualDayEntryDto {
   @Min(1, { message: 'Menit telat minimal 1' })
   @Max(1440)
   lateMinutes?: number;
+
+  /** Jam istirahat HH:mm; kosong/null = tanpa jam istirahat. Harus diisi berpasangan. */
+  @IsOptional()
+  @Matches(HHMM, { message: 'Jam mulai istirahat harus HH:mm' })
+  breakStart?: string | null;
+
+  @IsOptional()
+  @Matches(HHMM, { message: 'Jam selesai istirahat harus HH:mm' })
+  breakEnd?: string | null;
 }
 
 export class SaveManualDaysDto {

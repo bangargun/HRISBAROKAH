@@ -850,6 +850,36 @@ export class PayrollService {
     return { ...(await this.list(dto)), skipped: employees.filter((e) => finalizedElsewhere.has(e.id)).map((e) => e.fullName) };
   }
 
+  /**
+   * Perkiraan gaji berjalan satu cabang dari data per hari ini (rumus sama dengan "Hitung draf"),
+   * tanpa menyimpan apa pun. Penyesuaian manual HR belum termasuk.
+   */
+  async estimate(dto: PayrollPeriodDto) {
+    const outlet = await this.outletOrThrow(dto.outletId);
+    const asOf = businessDateString();
+    if (outlet.kind === OutletKind.KANTOR) {
+      return { office: true, asOf, period: payrollPeriod(dto.year, dto.month, outlet.payrollCutoffDay), rows: [] };
+    }
+    const { period, results } = await this.computePeriod(outlet, dto.year, dto.month);
+    if (period.start > asOf) return { office: false, asOf, period, rows: [] };
+    const rows = results.map(({ employee: e, result: r }) => {
+      const t = payrollTotals({ ...r, bonusIncentive: r.kpiIncentive });
+      return {
+        employeeId: e.id,
+        fullName: e.fullName,
+        position: e.position?.title ?? null,
+        daysPresent: r.daysPresent,
+        lateDays: r.breakdown.late.length,
+        absentDays: r.absentDays,
+        offTaken: r.breakdown.hasRoster ? r.breakdown.offTaken : null,
+        offQuota: r.breakdown.hasRoster ? r.breakdown.offQuota : null,
+        fines: num(r.latePenalty) + num(r.breakLatePenalty) + num(r.offFine),
+        ...t,
+      };
+    });
+    return { office: false, asOf, period, rows };
+  }
+
   /** KPI karyawan cabang untuk satu periode, dihitung dari data terkini (sama dengan rumus gaji). */
   async kpi(dto: PayrollPeriodDto) {
     const outlet = await this.outletOrThrow(dto.outletId);

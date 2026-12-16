@@ -99,6 +99,11 @@ export class PayrollController {
     return this.payrollService.restore(actor, id);
   }
 
+  @Get('estimate')
+  async estimate(@Query() dto: PayrollPeriodDto) {
+    return this.payrollService.estimate(dto);
+  }
+
   @Get()
   async list(@Query() dto: PayrollPeriodDto) {
     return this.payrollService.list(dto);

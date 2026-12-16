@@ -1723,6 +1723,9 @@ model ManualAttendanceDay {
   date        DateTime        @db.Date
   kind        ManualDayKind
   lateMinutes Int             @default(0)
+  // Jam istirahat isian manual (HH:mm, jam lokal cabang); hanya untuk HADIR/TELAT
+  breakStart  String?
+  breakEnd    String?
   enteredById String
   enteredBy   User            @relation(fields: [enteredById], references: [id])
   updatedAt   DateTime        @updatedAt

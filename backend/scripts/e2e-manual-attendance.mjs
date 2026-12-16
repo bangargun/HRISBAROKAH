@@ -69,6 +69,26 @@ checks.push(['isian manual: hanya sebelum tanggal mulai, dihitung di Kehadiran d
     const day = (d) => dash.body.daily.find((x) => x.date === d);
     assert.deepEqual([day(d1).present, day(d2).late, day(d3).absent, day(d4).present + day(d4).late + day(d4).absent], [1, 1, 1, 0]);
 
+    // Jam istirahat: berpasangan, hanya Hadir/Telat; tersimpan dan ikut di grid
+    assert.equal((await put(admin, [{ employeeId: a.id, date: d1, kind: 'HADIR', breakStart: '14:00' }])).status, 400, 'jam selesai kosong');
+    assert.equal((await put(admin, [{ employeeId: a.id, date: d1, kind: 'HADIR', breakStart: '14:00', breakEnd: '14:00' }])).status, 400, 'jam sama');
+    assert.equal((await put(admin, [{ employeeId: a.id, date: d3, kind: 'ALPA', breakStart: '14:00', breakEnd: '15:00' }])).status, 400, 'alpa tanpa istirahat');
+    assert.equal((await put(admin, [{ employeeId: a.id, date: d1, kind: 'HADIR', breakStart: '25:00', breakEnd: '15:00' }])).status, 400, 'jam tidak valid');
+    const withBreak = await put(admin, [{ employeeId: a.id, date: d1, kind: 'HADIR', breakStart: '23:30', breakEnd: '00:45' }]);
+    assert.equal(withBreak.status, 200, JSON.stringify(withBreak.body));
+    const g2 = await http('GET', `/attendance-manual?outletId=${outlet.id}&month=${d1.slice(0, 7)}`, { token: admin });
+    const e1 = g2.body.entries.find((x) => x.employeeId === a.id && x.date === d1);
+    assert.deepEqual([e1.breakStart, e1.breakEnd], ['23:30', '00:45']);
+
+    // Perkiraan gaji berjalan: hanya HR/Keuangan/Super Admin, tidak menyimpan draf
+    const [y, m] = wib().split('-').map(Number);
+    assert.equal((await http('GET', `/payroll/estimate?outletId=${outlet.id}&year=${y}&month=${m}`, { token: sm.token })).status, 403);
+    const est = await http('GET', `/payroll/estimate?outletId=${outlet.id}&year=${y}&month=${m}`, { token: admin });
+    assert.equal(est.status, 200, JSON.stringify(est.body));
+    assert.equal(est.body.office, false);
+    assert.ok(est.body.rows.some((r) => r.employeeId === a.id && r.net >= 0), 'kru cabang ada di perkiraan');
+    assert.equal(Number(sql(`select count(*) from "Payroll" where "outletId"='${outlet.id}'`)), 0, 'perkiraan tidak menyimpan');
+
     // Kosongkan sel
     assert.equal((await put(admin, [{ employeeId: a.id, date: d3, kind: null }])).status, 200);
     assert.equal(await kindOf(d3), null);

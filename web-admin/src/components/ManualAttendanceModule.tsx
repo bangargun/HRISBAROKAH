@@ -1,18 +1,22 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarClock, Loader2, Save } from 'lucide-react';
+import { CalendarClock, Coffee, Loader2, Save } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 
 type ManualKind = 'HADIR' | 'TELAT' | 'ALPA' | 'OFF';
-type Brush = ManualKind | 'CLEAR';
+type Brush = ManualKind | 'BREAK' | 'CLEAR';
 
-interface Entry {
-  employeeId: string;
-  date: string;
+interface Cell {
   kind: ManualKind;
   lateMinutes: number;
+  breakStart?: string | null;
+  breakEnd?: string | null;
+}
+interface Entry extends Cell {
+  employeeId: string;
+  date: string;
 }
 interface GridEmployee {
   id: string;
@@ -34,7 +38,8 @@ const KIND: Record<ManualKind, [string, string, string]> = {
   ALPA: ['A', 'Alpa', 'bg-rose-100 text-rose-900'],
   OFF: ['O', 'Off', 'bg-slate-200 text-slate-700'],
 };
-const BRUSHES: Brush[] = ['HADIR', 'TELAT', 'ALPA', 'OFF', 'CLEAR'];
+const BRUSHES: Brush[] = ['HADIR', 'TELAT', 'ALPA', 'OFF', 'BREAK', 'CLEAR'];
+const worked = (v: Cell | null | undefined) => v?.kind === 'HADIR' || v?.kind === 'TELAT';
 
 const key = (employeeId: string, date: string) => `${employeeId}|${date}`;
 const longDate = (ymd: string) =>
@@ -56,9 +61,11 @@ export default function ManualAttendanceModule() {
   const [month, setMonth] = useState(localMonth());
   const [grid, setGrid] = useState<Grid | null>(null);
   // Perubahan yang belum disimpan: null = kosongkan sel
-  const [changes, setChanges] = useState<Map<string, { kind: ManualKind; lateMinutes: number } | null>>(new Map());
+  const [changes, setChanges] = useState<Map<string, Cell | null>>(new Map());
   const [brush, setBrush] = useState<Brush>('HADIR');
   const [lateMinutes, setLateMinutes] = useState(15);
+  const [breakStart, setBreakStart] = useState('14:00');
+  const [breakEnd, setBreakEnd] = useState('15:00');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -100,11 +107,33 @@ export default function ManualAttendanceModule() {
   const paint = (cells: [GridEmployee, string][]) => {
     if (!canEdit) return;
     setNotice(null);
+    if (brush === 'BREAK' && (!breakStart !== !breakEnd || (breakStart && breakStart === breakEnd))) {
+      setError('Isi jam mulai dan selesai istirahat yang berbeda, atau kosongkan keduanya untuk menghapus.');
+      return;
+    }
+    setError(null);
     setChanges((prev) => {
       const next = new Map(prev);
       for (const [emp, date] of cells) {
         if (!editable(emp, date)) continue;
-        next.set(key(emp.id, date), brush === 'CLEAR' ? null : { kind: brush, lateMinutes: brush === 'TELAT' ? lateMinutes : 0 });
+        const k = key(emp.id, date);
+        const cur = next.has(k) ? next.get(k) : saved.get(k) ?? null;
+        if (brush === 'BREAK') {
+          // Jam istirahat hanya untuk hari Hadir/Telat; kedua jam kosong = hapus jam istirahat
+          if (cur && worked(cur)) next.set(k, { ...cur, breakStart: breakStart || null, breakEnd: breakEnd || null });
+          continue;
+        }
+        if (brush === 'CLEAR') {
+          next.set(k, null);
+          continue;
+        }
+        const keepBreak = worked({ kind: brush, lateMinutes: 0 }) && worked(cur);
+        next.set(k, {
+          kind: brush,
+          lateMinutes: brush === 'TELAT' ? lateMinutes : 0,
+          breakStart: keepBreak ? cur?.breakStart ?? null : null,
+          breakEnd: keepBreak ? cur?.breakEnd ?? null : null,
+        });
       }
       return next;
     });
@@ -112,12 +141,22 @@ export default function ManualAttendanceModule() {
 
   async function save() {
     if (!changes.size) return;
+
     setSaving(true);
     setError(null);
     try {
       const entries = Array.from(changes, ([k, v]) => {
         const [employeeId, date] = k.split('|');
-        return v ? { employeeId, date, kind: v.kind, ...(v.kind === 'TELAT' ? { lateMinutes: v.lateMinutes } : {}) } : { employeeId, date, kind: null };
+        return v
+          ? {
+              employeeId,
+              date,
+              kind: v.kind,
+              ...(v.kind === 'TELAT' ? { lateMinutes: v.lateMinutes } : {}),
+              breakStart: v.breakStart || null,
+              breakEnd: v.breakEnd || null,
+            }
+          : { employeeId, date, kind: null };
       });
       await apiFetch('/attendance-manual', { method: 'PUT', body: JSON.stringify({ outletId, entries }) });
       setNotice(`${entries.length} isian tersimpan.`);
@@ -206,6 +245,11 @@ export default function ManualAttendanceModule() {
             >
               {b === 'CLEAR' ? (
                 <span>Kosongkan</span>
+              ) : b === 'BREAK' ? (
+                <>
+                  <Coffee className="h-4 w-4 text-sky-700" aria-hidden />
+                  Istirahat
+                </>
               ) : (
                 <>
                   <span className={`inline-flex h-5 w-5 items-center justify-center rounded text-xs font-semibold ${KIND[b][2]}`}>{KIND[b][0]}</span>
@@ -227,7 +271,20 @@ export default function ManualAttendanceModule() {
               menit
             </label>
           )}
-          <span className="text-xs text-slate-500">Klik sel, tanggal (satu kolom) atau nama (satu baris).</span>
+          {brush === 'BREAK' && (
+            <span className="flex items-center gap-1.5">
+              <label className="sr-only" htmlFor="break-start">Mulai istirahat</label>
+              <input id="break-start" type="time" value={breakStart} onChange={(e) => setBreakStart(e.target.value)} className="input w-28 py-1.5" />
+              <span aria-hidden>–</span>
+              <label className="sr-only" htmlFor="break-end">Selesai istirahat</label>
+              <input id="break-end" type="time" value={breakEnd} onChange={(e) => setBreakEnd(e.target.value)} className="input w-28 py-1.5" />
+            </span>
+          )}
+          <span className="text-xs text-slate-500">
+            {brush === 'BREAK'
+              ? 'Klik sel H/T untuk memberi jam istirahat. Kosongkan kedua jam lalu klik sel untuk menghapusnya.'
+              : 'Klik sel, tanggal (satu kolom) atau nama (satu baris).'}
+          </span>
           <button type="button" onClick={save} disabled={!changes.size || saving} className="btn btn-primary ml-auto">
             {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Save className="h-4 w-4" aria-hidden />}
             Simpan{changes.size ? ` (${changes.size})` : ''}
@@ -298,19 +355,22 @@ export default function ManualAttendanceModule() {
                         const pending = changes.has(key(emp.id, d));
                         const can = editable(emp, d);
                         const why = d < emp.joinDate ? 'belum bergabung' : emp.lockedDates.includes(d) ? 'gaji sudah final' : null;
+                        const brk = v?.breakStart && v?.breakEnd ? `Istirahat ${v.breakStart}–${v.breakEnd}` : null;
+                        const info = [v?.kind === 'TELAT' ? `Telat ${v.lateMinutes} menit` : null, brk].filter(Boolean).join(', ');
                         return (
                           <td key={d} className="p-0.5">
                             <button
                               type="button"
                               disabled={!can}
                               onClick={() => paint([[emp, d]])}
-                              title={why ?? (v?.kind === 'TELAT' ? `Telat ${v.lateMinutes} menit` : undefined)}
-                              aria-label={`${emp.fullName}, ${longDate(d)}: ${k ? k[1] : 'kosong'}${v?.kind === 'TELAT' ? ` ${v.lateMinutes} menit` : ''}${why ? `, ${why}` : ''}`}
-                              className={`flex h-7 w-7 items-center justify-center rounded text-xs font-semibold ${
+                              title={why ?? (info || undefined)}
+                              aria-label={`${emp.fullName}, ${longDate(d)}: ${k ? k[1] : 'kosong'}${info ? `, ${info}` : ''}${why ? `, ${why}` : ''}`}
+                              className={`relative flex h-7 w-7 items-center justify-center rounded text-xs font-semibold ${
                                 why ? 'bg-slate-50 text-slate-300' : k ? k[2] : 'border border-dashed border-slate-200 text-slate-300'
                               } ${pending ? 'ring-2 ring-inset ring-brand-500' : ''} ${can ? 'hover:ring-2 hover:ring-slate-400' : ''}`}
                             >
                               {why ? '–' : k?.[0] ?? ''}
+                              {!why && brk && <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-sky-600" aria-hidden />}
                             </button>
                           </td>
                         );
@@ -328,7 +388,7 @@ export default function ManualAttendanceModule() {
       </div>
       {grid && autoStart && grid.days.length > 0 && (
         <p className="text-xs text-slate-500">
-          Sel kosong tidak dihitung (bukan alpa, bukan off). Telat memakai potongan telat per hari seperti biasa; alpa memotong gaji harian; off masuk jatah off.
+          Sel kosong tidak dihitung (bukan alpa, bukan off). Telat memakai potongan telat per hari seperti biasa; alpa memotong gaji harian; off masuk jatah off. Titik biru = ada jam istirahat; lama istirahat yang melewati batas cabang dihitung telat istirahat.
         </p>
       )}
     </div>

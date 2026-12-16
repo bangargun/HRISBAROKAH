@@ -237,6 +237,8 @@ export interface ManualDay {
   date: string;
   kind: ManualKind;
   lateMinutes: number;
+  /** Menit lewat batas istirahat cabang; null = jam istirahat tidak diisi */
+  breakLateMinutes?: number | null;
 }
 
 /**
@@ -250,14 +252,15 @@ export function withManualDays<
     attendance: { date: string; lateMinutes: number; late?: boolean }[];
     scheduledDates: string[];
     rosterDates: string[];
-    breakLate?: { date: string }[];
-    breakDays?: { date: string }[];
+    breakLate?: { date: string; minutes: number }[];
+    breakDays?: { date: string; overLimit: boolean }[];
   },
 >(input: T, autoStart: string | null, manual: ManualDay[]): T {
   if (!autoStart) return input;
   const auto = (d: string) => d >= autoStart;
   const mine = manual.filter((m) => !auto(m.date));
   const worked = mine.filter((m) => m.kind === 'HADIR' || m.kind === 'TELAT');
+  const withBreak = worked.filter((m) => m.breakLateMinutes != null);
   return {
     ...input,
     attendance: [
@@ -269,8 +272,12 @@ export function withManualDays<
     ],
     scheduledDates: [...input.scheduledDates.filter(auto), ...mine.filter((m) => m.kind !== 'OFF').map((m) => m.date)],
     rosterDates: [...input.rosterDates.filter(auto), ...mine.map((m) => m.date)],
-    ...(input.breakLate && { breakLate: input.breakLate.filter((b) => auto(b.date)) }),
-    ...(input.breakDays && { breakDays: input.breakDays.filter((b) => auto(b.date)) }),
+    ...(input.breakLate && {
+      breakLate: [...input.breakLate.filter((b) => auto(b.date)), ...withBreak.map((m) => ({ date: m.date, minutes: m.breakLateMinutes! }))],
+    }),
+    ...(input.breakDays && {
+      breakDays: [...input.breakDays.filter((b) => auto(b.date)), ...withBreak.map((m) => ({ date: m.date, overLimit: m.breakLateMinutes! > 0 }))],
+    }),
   };
 }
 

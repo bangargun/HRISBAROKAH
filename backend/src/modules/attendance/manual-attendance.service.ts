@@ -42,7 +42,7 @@ export class ManualAttendanceService {
     const entries = days.length
       ? await this.prisma.manualAttendanceDay.findMany({
           where: { employeeId: { in: ids }, date: { gte: toDateOnly(days[0]), lte: toDateOnly(days[days.length - 1]) } },
-          select: { employeeId: true, date: true, kind: true, lateMinutes: true },
+          select: { employeeId: true, date: true, kind: true, lateMinutes: true, breakStart: true, breakEnd: true },
         })
       : [];
     const locked = await this.lockedDates(ids, days);
@@ -50,7 +50,7 @@ export class ManualAttendanceService {
       autoStart,
       days,
       employees: employees.map((e) => ({ id: e.id, fullName: e.fullName, joinDate: ymd(e.joinDate), position: e.position?.title ?? null, lockedDates: locked.get(e.id) ?? [] })),
-      entries: entries.map((x) => ({ employeeId: x.employeeId, date: ymd(x.date), kind: x.kind, lateMinutes: x.lateMinutes })),
+      entries: entries.map((x) => ({ employeeId: x.employeeId, date: ymd(x.date), kind: x.kind, lateMinutes: x.lateMinutes, breakStart: x.breakStart, breakEnd: x.breakEnd })),
     };
   }
 
@@ -80,12 +80,22 @@ export class ManualAttendanceService {
       if (e.date < joinOf.get(e.employeeId)!) throw new BadRequestException(`Tanggal ${e.date} sebelum karyawan bergabung`);
       if (locked.get(e.employeeId)?.includes(e.date)) throw new BadRequestException(`Gaji periode tanggal ${e.date} sudah final; isian tidak bisa diubah`);
       if (e.kind === ManualDayKind.TELAT && !e.lateMinutes) throw new BadRequestException('Isi menit telat');
+      if (!e.breakStart !== !e.breakEnd) throw new BadRequestException('Isi jam mulai dan selesai istirahat');
+      if (e.breakStart && e.breakStart === e.breakEnd) throw new BadRequestException('Jam mulai dan selesai istirahat tidak boleh sama');
+      if (e.breakStart && e.kind !== ManualDayKind.HADIR && e.kind !== ManualDayKind.TELAT)
+        throw new BadRequestException('Jam istirahat hanya untuk hari Hadir atau Telat');
     }
     await this.prisma.$transaction(
       dto.entries.map((e) => {
         const where = { employeeId_date: { employeeId: e.employeeId, date: toDateOnly(e.date) } };
         if (!e.kind) return this.prisma.manualAttendanceDay.deleteMany({ where: { employeeId: e.employeeId, date: toDateOnly(e.date) } });
-        const data = { kind: e.kind, lateMinutes: e.kind === ManualDayKind.TELAT ? e.lateMinutes! : 0, enteredById: actor.id };
+        const data = {
+          kind: e.kind,
+          lateMinutes: e.kind === ManualDayKind.TELAT ? e.lateMinutes! : 0,
+          breakStart: e.breakStart || null,
+          breakEnd: e.breakEnd || null,
+          enteredById: actor.id,
+        };
         return this.prisma.manualAttendanceDay.upsert({ where, create: { employeeId: e.employeeId, date: toDateOnly(e.date), ...data }, update: data });
       }),
     );
