@@ -81,7 +81,7 @@ test('karyawan baru di tengah periode mendapat gaji pokok prorata', () => {
   assert.equal(r.basicSalary, 500_000); // 1.000.000 / 30 x 15
 });
 
-test('uang makan hanya hari tepat waktu dan potongan terlambat tetap per hari', () => {
+test('telat masuk: tidak dapat uang makan hari itu, tanpa denda tambahan', () => {
   const attendance = days(2, 20).map((d, i) => ({ date: d, lateMinutes: i < 3 ? 10 : 0 }));
   const r = calculatePayroll(rules, { ...base, attendance });
   assert.equal(r.daysPresent, 20);
@@ -90,7 +90,7 @@ test('uang makan hanya hari tepat waktu dan potongan terlambat tetap per hari', 
   // Supervisor/Asisten tetap dapat uang makan walau telat
   assert.equal(calculatePayroll(rules, { ...base, attendance, exemptLatePenalty: true }).mealAllowance, 400_000);
   assert.equal(r.lateMinutes, 30);
-  assert.equal(r.latePenalty, 3_000); // 3 hari x 1.000, bukan per menit
+  assert.equal(r.latePenalty, 0); // tidak dua kali: uang makan sudah hilang
 });
 
 test('izin dan mangkir memotong gaji; cuti dan sakit tidak', () => {
@@ -174,9 +174,9 @@ test('contoh lengkap sesuai dokumen', () => {
   assert.equal(r.basicSalary, 1_200_000);
   assert.equal(r.mealAllowance, 420_000); // hari telat tanpa uang makan
   assert.equal(r.tenureAllowance, 250_000);
-  assert.equal(r.latePenalty, 1_000);
+  assert.equal(r.latePenalty, 0);
   assert.equal(r.kasbonDeduction, 250_000);
-  assert.equal(r.netSalary, 1_200_000 + 420_000 + 250_000 - 1_000 - 250_000);
+  assert.equal(r.netSalary, 1_200_000 + 420_000 + 250_000 - 250_000);
 });
 
 test('karyawan keluar di tengah periode: gaji pokok dan tunjangan prorata sampai hari terakhir', () => {
@@ -357,11 +357,12 @@ test('terlambat istirahat: lebih 5 menit/hari dipotong, toleransi dijumlah sampa
   assert.equal(calculatePayroll(rules, base).netSalary - r.netSalary, 5_000);
 });
 
-test('Supervisor / Asisten Supervisor tidak kena potongan terlambat masuk', () => {
-  const input = { ...base, attendance: [{ date: '2026-11-03', lateMinutes: 30 }] };
-  assert.equal(calculatePayroll(rules, input).latePenalty, 1_000);
+test('Supervisor / Asisten Supervisor telat tetap dapat uang makan, menit tetap dicatat', () => {
+  const input = { ...base, attendance: [{ date: '2026-11-03', lateMinutes: 30 }, { date: '2026-11-04', lateMinutes: 0 }] };
+  const crew = calculatePayroll(rules, input);
   const spv = calculatePayroll(rules, { ...input, exemptLatePenalty: true });
-  assert.deepEqual([spv.latePenalty, spv.lateMinutes], [0, 30]);
+  assert.deepEqual([crew.latePenalty, crew.mealAllowance], [0, 20_000]);
+  assert.deepEqual([spv.latePenalty, spv.lateMinutes, spv.mealAllowance], [0, 30, 40_000]);
 });
 
 test('off yang disetujui: hari off, bukan mangkir, walau masih dijadwalkan', () => {

@@ -194,7 +194,7 @@ function FinesPanel({ data, error }: { data: Fines | null; error: string | null 
   if (!f) return <p className={`${panel} p-4 text-base text-slate-300`}>Belum ada perhitungan untuk periode ini.</p>;
   const b = f.breakdown;
   const items: [string, string, number][] = [
-    [`Terlambat masuk`, `${b?.late?.length ?? 0} hari (${f.lateMinutes} menit), ${rp(data.rules.latePenaltyPerMinute)} per hari telat`, Number(f.latePenalty)],
+    [`Terlambat masuk`, `${b?.late?.length ?? 0} hari (${f.lateMinutes} menit), tidak dapat uang makan hari itu`, Number(f.latePenalty)],
     [
       `Terlambat kembali istirahat`,
       `${f.breakLateMinutes} menit, ${f.breakLateCharged} dipotong (toleransi ${data.rules.breakLateDailyTolerance} mnt/hari, ${data.rules.breakLateMonthlyTolerance} mnt/periode)`,

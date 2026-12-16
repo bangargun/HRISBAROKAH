@@ -280,7 +280,7 @@ function slipPage(doc: Doc, s: SlipData) {
 export function deductionGuideItems(rules: PayrollRules): [string, string][] {
   return [
     ['Hari tanpa gaji (SOP-HR-006)', 'Gaji pokok ÷ 30 per hari untuk izin, mangkir, sakit rawat jalan, sakit rawat inap hari ke-4 dst, dan off melebihi jatah.'],
-    ['Terlambat masuk', `${rp(rules.latePenaltyPerMinute)} per hari terlambat dari jam mulai shift, berapa pun menitnya. Telat lewat batas jam cabang (awal 12:00) juga tidak dapat istirahat dan diberi teguran. Supervisor dan Asisten Supervisor tidak dipotong.`],
+    ['Terlambat masuk', 'Tidak dapat uang makan hari itu, tanpa denda lain; telat 1 menit sudah kena. Telat lewat batas jam cabang (awal 12:00) juga tidak dapat istirahat dan diberi teguran. Supervisor dan Asisten Supervisor tetap dapat uang makan.'],
     [
       'Terlambat kembali dari istirahat',
       `Toleransi ${rules.breakLateDailyTolerance} menit per hari dan ${rules.breakLateMonthlyTolerance} menit per periode; kelebihannya ${rp(rules.breakLatePenaltyPerMinute)} per menit. Istirahat paling lambat dimulai sesuai toleransi cabang (bawaan 15 menit) setelah sesi; lewat itu dimulai otomatis; belum menekan selesai = dianggap masih istirahat.`,

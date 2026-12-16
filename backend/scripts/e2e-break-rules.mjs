@@ -128,7 +128,9 @@ checks.push(['rekap istirahat: terlambat, toleransi, HR mengubah; potongan masuk
   assert.deepEqual(dayOf(daily.find((r) => r.employeeId === a.id).breakDay), expectDay);
   const hist = (await http('GET', `/attendance/history?year=${day.slice(0, 4)}&month=${Number(day.slice(5, 7))}`, { token: a.token })).body;
   assert.deepEqual(dayOf(hist.find((r) => r.date.slice(0, 10) === day).breakDay), expectDay);
-  assert.deepEqual([Number(rowOf(a).latePenalty), Number(rowOf(spv).latePenalty), rowOf(spv).lateMinutes], [20000, 0, 20], 'Asisten SPV bebas potongan terlambat masuk');
+  // Telat masuk tanpa denda (cukup tanpa uang makan); Asisten SPV tetap dapat uang makan
+  assert.deepEqual([Number(rowOf(a).latePenalty), Number(rowOf(spv).latePenalty), rowOf(spv).lateMinutes], [0, 0, 20], 'telat masuk tanpa denda');
+  assert.deepEqual([rowOf(a).breakdown.mealDays, rowOf(spv).breakdown.mealDays], [rowOf(a).daysPresent - 1, rowOf(spv).daysPresent], 'hari telat tanpa uang makan, Asisten SPV tetap');
 
   // HR mengubah: kembali 09:03 (telat 3, ditoleransi) -> gaji mengikuti setelah hitung ulang
   const sm = await person(admin, outlet, 'STORE_MANAGER');

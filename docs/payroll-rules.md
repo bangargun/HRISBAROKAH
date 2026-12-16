@@ -95,7 +95,7 @@ jam bawaan = jatah istirahat cabang dibulatkan ke atas.
    - *Off melebihi jatah*: setiap hari off di atas jatah ikut dipotong gaji pokok ÷ 30.
    - Cuti tahunan, cuti khusus dan sakit rawat inap 3 hari pertama **tidak** memotong gaji.
    - Potongan ini tidak melebihi gaji pokok yang diterima.
-2. **Potongan terlambat masuk** = potongan tetap × jumlah hari terlambat di periode itu, berapa pun menitnya (telat 1 menit sudah kena). Supervisor dan Asisten Supervisor tidak dipotong (menitnya tetap dicatat). Telat lewat batas jam cabang (awal 12:00, diatur di kartu Istirahat) tetap satu kali potongan, tetapi kru tidak dapat istirahat hari itu dan masuk daftar **Perlu teguran** di menu Kedisiplinan & SP.
+2. **Terlambat masuk**: tidak ada denda (keputusan pemilik 16 Desember 2026). Hari telat cukup tidak dapat uang makan (lihat Uang makan), agar tidak dipotong dua kali; telat 1 menit sudah kena. Supervisor dan Asisten Supervisor tetap dapat uang makan (menitnya tetap dicatat). Telat lewat batas jam cabang (awal 12:00, diatur di kartu Istirahat) membuat kru tidak dapat istirahat hari itu dan masuk daftar **Perlu teguran** di menu Kedisiplinan & SP.
    **Terlambat kembali dari istirahat**: menit terlambat per hari = lama istirahat − durasi istirahat cabang. Menit di atas
    5 per hari dipotong; menit yang ditoleransi (maks. 5/hari) dijumlah dan setelah 15 menit per periode sisanya ikut
    dipotong; Rp 1.000 per menit. Istirahat paling lambat dimulai sesuai toleransi cabang (bawaan 15 menit) setelah sesinya (lewat itu dimulai otomatis);
@@ -120,7 +120,7 @@ jam bawaan = jatah istirahat cabang dibulatkan ke atas.
 
 ### Gaji bersih
 
-Gaji bersih = (gaji pokok + uang makan + tunjangan masa kerja + tunjangan keluarga + tunjangan full hadir + lembur + tunjangan prestasi KPI) − (hari tanpa gaji + terlambat + denda off) − cicilan kasbon, minimal Rp 0.
+Gaji bersih = (gaji pokok + uang makan + tunjangan masa kerja + tunjangan keluarga + tunjangan full hadir + lembur + tunjangan prestasi KPI) − (hari tanpa gaji + telat istirahat + denda off + denda stok + potongan lain) − cicilan kasbon, minimal Rp 0.
 
 Penyesuaian manual HR di draf (tombol **Ubah**): service charge dan bonus lain ditambahkan;
 denda stok, denda/sanksi, BPJS Kesehatan, BPJS Ketenagakerjaan dan potongan lain dikurangkan, dengan catatan wajib.

@@ -278,13 +278,13 @@ const PAY_CARDS: { title: string; sections: string[]; office: boolean; both?: bo
   },
   {
     title: 'Terlambat masuk kerja',
-    sections: ['telatMasuk'],
+    sections: ['tunjangan'],
     office: false,
     rows: [
-      ['Denda per hari telat', (v) => (Number(v.latePenaltyPerMinute) > 0 ? rp(v.latePenaltyPerMinute) : 'Hanya dicatat')],
+      ['Akibat telat', (v) => `Tidak dapat uang makan (${rp(v.mealAllowancePerDay)}), tanpa denda lain`],
       ['Kena sejak', () => 'Menit pertama lewat jam mulai shift'],
       ['Telat lewat batas jam', () => 'Tanpa istirahat + teguran'],
-      ['Tidak dipotong', () => 'Supervisor & Asisten SPV'],
+      ['Tetap dapat uang makan', () => 'Supervisor & Asisten SPV'],
     ],
   },
   {
