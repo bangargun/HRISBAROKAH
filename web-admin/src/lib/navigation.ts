@@ -109,7 +109,7 @@ export const MENU_MODULES: Record<string, string[]> = {
   sanctions: ['sanctions'],
   sops: ['sop'],
   payroll: ['payroll'],
-  performance: ['kpi', 'inspections', 'survey360'],
+  performance: ['kpi', 'kpi-scorecards', 'inspections', 'survey360'],
   development: ['training'],
   coaching: ['coaching'],
   'kru-portal': ['announcements', 'knowledge'],

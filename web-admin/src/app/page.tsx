@@ -24,6 +24,9 @@ import CrewAppPreview from '@/components/CrewAppPreview';
 import AnnouncementsModule from '@/components/AnnouncementsModule';
 import KnowledgeModule from '@/components/KnowledgeModule';
 import KpiModule from '@/components/KpiModule';
+import KpiSummary from '@/components/kpi/KpiSummary';
+import KpiSheetPanel from '@/components/kpi/KpiSheetPanel';
+import KpiIndicators from '@/components/kpi/KpiIndicators';
 import InspectionsModule from '@/components/InspectionsModule';
 import Survey360Module from '@/components/Survey360Module';
 import SanctionsModule from '@/components/SanctionsModule';
@@ -1101,10 +1104,15 @@ export default function AdminDashboard() {
     performance: {
       title: 'Penilaian Kinerja',
       icon: TrendingUp,
+      // Kepala Cabang hanya melihat scorecard cabangnya sendiri, tanpa ringkasan grup
       subTabs: [
+        { id: 'kpi-summary', label: 'Ringkasan KPI' },
+        { id: 'kpi-outlet', label: 'Scorecard Outlet' },
+        { id: 'kpi-org', label: 'Perusahaan & Departemen' },
         { id: 'kpi-matrix', label: 'KPI Kru' },
+        { id: 'kpi-indicators', label: 'Indikator & Bobot' },
         { id: 'spv-inspections', label: 'Sidak SPV' },
-      ],
+      ].filter((t) => getSessionUser()?.role !== 'STORE_MANAGER' || !['kpi-summary', 'kpi-org', 'kpi-indicators'].includes(t.id)),
     },
     development: {
       title: 'Pelatihan',
@@ -1553,6 +1561,14 @@ export default function AdminDashboard() {
             <div className="space-y-6">
               {activeSubTab === 'spv-inspections' ? (
                 <InspectionsModule showToast={showToast} />
+              ) : activeSubTab === 'kpi-summary' ? (
+                <KpiSummary onCoaching={() => handleMenuChange('coaching')} />
+              ) : activeSubTab === 'kpi-outlet' ? (
+                <KpiSheetPanel key="outlet" mode="outlet" showToast={showToast} />
+              ) : activeSubTab === 'kpi-org' ? (
+                <KpiSheetPanel key="org" mode="org" showToast={showToast} />
+              ) : activeSubTab === 'kpi-indicators' ? (
+                <KpiIndicators canEdit={['SUPER_ADMIN', 'HR_ADMIN'].includes(sessionRole ?? '')} showToast={showToast} />
               ) : (
                 <KpiModule />
               )}

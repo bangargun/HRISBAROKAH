@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Draf tampilan KPI 2027</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = { theme: { extend: { colors: {
+  ink: { DEFAULT: '#15181e', 900: '#15181e', 800: '#1d222b', 700: '#2b313c', 600: '#3a414e' },
+  brand: { 50: '#faf6ec', 100: '#f3e8cc', 200: '#e8d29e', 300: '#dcb96b', 400: '#cfa04a', 500: '#a8781f', 600: '#8a6220', 700: '#7a5418' },
+  canvas: '#f4f6f8' }, fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui'] } } } };
+</script>
+<style>body{font-family:Inter,ui-sans-serif,system-ui;-webkit-font-smoothing:antialiased}</style>
+</head>
+<body class="bg-canvas text-slate-800">
+<!-- Draf tampilan (contoh angka, bukan data asli). Layar dipilih lewat #hash: ringkasan, outlet, perusahaan, bobot, dasbor -->
+<div id="app"></div>
+<script>
+const screen = (location.hash || '#ringkasan').slice(1);
+const OUTLETS = [
+  ['Ayam Pecak 2001 Seafood Tebing Tinggi', 86.4, 'B'], ['Ayam Bakar Surabaya Medan', 91.2, 'A'], ['Cabang 3', 78.5, 'C'],
+  ['Cabang 4', 88.9, 'B'], ['Cabang 5', 93.0, 'A'], ['Cabang 6', 66.2, 'D'],
+];
+const grade = (g) => ({ A: 'bg-emerald-50 text-emerald-800 border-emerald-200', B: 'bg-sky-50 text-sky-800 border-sky-200',
+  C: 'bg-amber-50 text-amber-800 border-amber-200', D: 'bg-rose-50 text-rose-800 border-rose-200' })[g];
+const badge = (g) => `<span class="inline-flex min-w-7 justify-center rounded border px-1.5 text-xs font-semibold leading-5 ${grade(g)}">${g}</span>`;
+const val = (v) => `<span class="${v >= 90 ? 'text-slate-900' : v >= 70 ? 'text-amber-700' : 'text-rose-700'} font-semibold tabular-nums">${v.toFixed(1).replace(".", ",")}</span>`;
+const src = (s) => s === 'auto' ? '<span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">Otomatis HRIS</span>'
+  : s === 'mris' ? '<span class="rounded bg-violet-50 px-1.5 py-0.5 text-[11px] font-medium text-violet-700">Manual · nanti dari MRIS</span>'
+  : '<span class="rounded bg-brand-50 px-1.5 py-0.5 text-[11px] font-medium text-brand-700">Manual</span>';
+
+const NAV = [['Utama', [['Dasbor', 'dasbor'], ['Persetujuan']]], ['Karyawan', [['Data Karyawan'], ['Cabang'], ['Surat & Kontrak']]],
+  ['Operasional', [['Presensi & Shift'], ['Kedisiplinan & SP'], ['SOP'], ['Penggajian']]],
+  ['Pengembangan', [['Penilaian Kinerja', 'kpi'], ['Pelatihan'], ['Jenjang Karier'], ['Pendampingan']]],
+  ['Pengaturan', [['Aplikasi Kru'], ['Master Data'], ['Hak Akses']]]];
+const active = screen === 'dasbor' ? 'dasbor' : 'kpi';
+
+function shell(title, tabs, activeTab, body, actions = '') {
+  return `<div class="flex min-h-screen">
+  <aside class="flex w-60 shrink-0 flex-col bg-ink text-slate-300">
+    <div class="flex h-14 items-center gap-2.5 border-b border-white/10 px-4">
+      <img src="../../../web-admin/public/logo-barokah.jpg" class="h-8 rounded" alt=""><span class="border-l border-white/15 pl-2.5 text-xs font-medium">HRIS</span></div>
+    <nav class="flex-1 space-y-5 px-3 py-4">${NAV.map(([g, items]) => `<div><p class="mb-1 px-3 text-xs font-medium text-slate-400">${g}</p>
+      ${items.map(([l, id]) => `<div class="rounded-md px-3 py-2 text-sm ${id === active ? 'bg-brand-400 font-semibold text-ink' : ''}">${l}</div>`).join('')}</div>`).join('')}</nav>
+    <div class="flex items-center gap-3 border-t border-white/10 px-4 py-3"><div class="flex h-8 w-8 items-center justify-center rounded-full bg-ink-700 text-xs font-semibold text-white">BA</div>
+      <div><p class="text-sm font-medium text-white">Bang Argun</p><p class="text-xs text-slate-400">Owner · Akun saya</p></div></div>
+  </aside>
+  <main class="flex min-w-0 flex-1 flex-col">
+    <header class="flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-6"><h1 class="flex-1 text-base font-semibold text-slate-900">${title}</h1>${actions}</header>
+    ${tabs ? `<div class="flex gap-6 border-b border-slate-200 bg-white px-6">${tabs.map((t) => `<div class="border-b-2 py-3 text-sm ${t === activeTab ? 'border-brand-500 font-semibold text-slate-900' : 'border-transparent text-slate-500'}">${t}${t === 'Indikator & Bobot' || t === 'Ringkasan KPI' || t === 'Scorecard Outlet' || t === 'Perusahaan & Departemen' ? ' <span class="ml-1 rounded bg-brand-100 px-1 text-[10px] font-semibold text-brand-700">BARU</span>' : ''}</div>`).join('')}</div>` : ''}
+    <div class="flex-1 p-6">${body}</div>
+  </main></div>`;
+}
+const TABS = ['Ringkasan KPI', 'Scorecard Outlet', 'Perusahaan & Departemen', 'KPI Kru', 'Indikator & Bobot', 'Sidak SPV'];
+const filters = (extra = '') => `<div class="mb-4 flex flex-wrap items-center gap-2">
+  <div class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">Bulan: <b>Januari 2027</b></div>${extra}
+  <span class="ml-auto text-xs text-slate-500">Skala 0–100 · A ≥90 · B ≥80 · C ≥70 · D di bawahnya</span></div>`;
+const card = (inner, cls = '') => `<section class="rounded-lg border border-slate-200 bg-white ${cls}">${inner}</section>`;
+const btn = (t, primary) => `<span class="rounded-md ${primary ? 'bg-brand-400 font-semibold text-ink' : 'border border-slate-300 bg-white text-slate-700'} px-3 py-2 text-sm">${t}</span>`;
+
+const views = {
+  ringkasan() {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const trend = [82.1, 84.6, 86.0, null, null, null, null, null, null, null, null, null];
+    const depts = [['HR', 88.5, 'B'], ['Finance', 92.4, 'A'], ['Operasional', 81.0, 'B'], ['Purchasing', 74.3, 'C'], ['Marketing', null, null]];
+    const red = [['Cabang 6', 'Selisih stok tak terjelaskan', 'Rp 1.240.000', 'target Rp 0', 41], ['Cabang 3', 'Food cost', '38,2%', 'target 33%', 86],
+      ['Purchasing', 'Supplier fulfillment', '81%', 'target 95%', 85], ['Cabang 6', 'Kepatuhan SOP', '84%', 'target 95%', 88]];
+    return shell('Penilaian Kinerja', TABS, 'Ringkasan KPI', filters() + `
+    <div class="grid grid-cols-4 gap-4">
+      ${card(`<div class="p-4"><p class="text-xs font-medium text-slate-500">KPI Perusahaan</p><p class="mt-1 flex items-baseline gap-2 text-3xl font-semibold tabular-nums text-slate-900">86,0 ${badge('B')}</p><p class="mt-1 text-xs text-emerald-700">▲ 1,4 dari Desember</p></div>`)}
+      ${card(`<div class="p-4"><p class="text-xs font-medium text-slate-500">Rata-rata Kepala Outlet</p><p class="mt-1 flex items-baseline gap-2 text-3xl font-semibold tabular-nums text-slate-900">84,0 ${badge('B')}</p><p class="mt-1 text-xs text-slate-500">2 A · 2 B · 1 C · 1 D</p></div>`)}
+      ${card(`<div class="p-4"><p class="text-xs font-medium text-slate-500">Scorecard sudah final</p><p class="mt-1 text-3xl font-semibold tabular-nums text-slate-900">9 <span class="text-base font-normal text-slate-500">/ 12</span></p><p class="mt-1 text-xs text-amber-700">3 menunggu validasi HR</p></div>`)}
+      ${card(`<div class="p-4"><p class="text-xs font-medium text-slate-500">Isian manual belum lengkap</p><p class="mt-1 text-3xl font-semibold tabular-nums text-rose-700">7</p><p class="mt-1 text-xs text-slate-500">indikator, tenggat 5 Februari</p></div>`)}
+    </div>
+    <div class="mt-4 grid grid-cols-3 gap-4">
+      ${card(`<div class="border-b border-slate-200 px-4 py-3 text-sm font-semibold text-slate-900">Nilai KPI perusahaan per bulan</div>
+        <div class="flex h-48 items-end gap-3 px-4 pb-3 pt-4">${months.map((m, i) => `<div class="flex flex-1 flex-col items-center gap-1">
+          ${trend[i] ? `<span class="text-[11px] tabular-nums text-slate-600">${trend[i].toString().replace('.', ',')}</span><div class="w-full rounded-t bg-brand-400" style="height:${(trend[i] - 60) * 3.6}px"></div>` : '<div class="h-1 w-full rounded bg-slate-100"></div>'}
+          <span class="text-[11px] text-slate-500">${m}</span></div>`).join('')}</div>
+        <p class="border-t border-slate-100 px-4 py-2 text-[11px] text-slate-500">Contoh angka. Bulan tanpa isian tampil kosong.</p>`, 'col-span-2')}
+      ${card(`<div class="border-b border-slate-200 px-4 py-3 text-sm font-semibold text-slate-900">Departemen</div>
+        <table class="w-full text-sm">${depts.map(([n, v, g]) => `<tr class="border-b border-slate-100 last:border-0"><td class="px-4 py-2.5">${n}</td>
+        <td class="px-4 py-2.5 text-right">${v ? val(v) : '<span class="text-xs text-slate-400">belum diisi</span>'}</td><td class="w-12 pr-4 text-right">${g ? badge(g) : ''}</td></tr>`).join('')}</table>`)}
+    </div>
+    <div class="mt-4 grid grid-cols-2 gap-4">
+      ${card(`<div class="border-b border-slate-200 px-4 py-3 text-sm font-semibold text-slate-900">Peringkat Kepala Outlet</div>
+        <table class="w-full text-sm"><tr class="text-left text-xs text-slate-500"><th class="px-4 py-2 font-medium">Cabang</th><th class="px-4 py-2 text-right font-medium">Nilai</th><th></th><th class="px-4 py-2 font-medium">Status</th></tr>
+        ${[...OUTLETS].sort((a, b) => b[1] - a[1]).map(([n, v, g], i) => `<tr class="border-t border-slate-100"><td class="px-4 py-2.5"><span class="mr-2 text-xs text-slate-400">${i + 1}</span>${n}</td><td class="px-4 py-2.5 text-right">${val(v)}</td><td class="w-10">${badge(g)}</td>
+        <td class="px-4 py-2.5 text-xs ${i % 3 === 2 ? 'text-amber-700' : 'text-emerald-700'}">${i % 3 === 2 ? 'Menunggu HR' : 'Final'}</td></tr>`).join('')}</table>`)}
+      ${card(`<div class="border-b border-slate-200 px-4 py-3 text-sm font-semibold text-slate-900">Indikator paling merah bulan ini</div>
+        <ul>${red.map(([w, k, a, t, v]) => `<li class="flex items-center gap-3 border-b border-slate-100 px-4 py-3 last:border-0"><div class="min-w-0 flex-1"><p class="text-sm font-medium text-slate-900">${k}</p>
+        <p class="text-xs text-slate-500">${w} · capaian ${a}, ${t}</p></div>${val(v)}<span class="rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-700">Buat coaching</span></li>`).join('')}</ul>`)}
+    </div>`);
+  },
+
+  outlet() {
+    const rows = [
+      ['Keuangan', 'Pencapaian omzet', 'Omzet aktual ÷ target', 'Rp', '↑', 15, 'Rp 250.000.000', 'Rp 232.500.000', 93.0, 'mris'],
+      ['Keuangan', 'Net profit outlet', 'Laba outlet ÷ omzet', '%', '↑', 10, '18%', '16,4%', 91.1, 'mris'],
+      ['Keuangan', 'Food cost', 'Biaya bahan ÷ omzet', '%', '↓', 10, '33%', '35,1%', 94.0, 'mris'],
+      ['Keuangan', 'Labor cost', 'Biaya tenaga kerja ÷ omzet', '%', '↓', 5, '15%', '14,2%', 100, 'auto'],
+      ['Operasional', 'Kepatuhan SOP', 'Skor sidak SOP', '%', '↑', 10, '95%', '88%', 92.6, 'auto'],
+      ['Operasional', 'Akurasi stok', 'Item sesuai ÷ item diperiksa', '%', '↑', 5, '98%', '91%', 92.9, 'mris'],
+      ['Operasional', 'Pengendalian waste', 'Bahan terbuang ÷ bahan dipakai', '%', '↓', 5, '3%', '', null, 'mris'],
+      ['Operasional', 'Kebersihan outlet', 'Skor sidak kebersihan', '%', '↑', 5, '95%', '90%', 94.7, 'auto'],
+      ['SDM', 'Disiplin karyawan', 'Hadir tepat waktu ÷ jadwal', '%', '↑', 5, '98%', '93,5%', 95.4, 'auto'],
+      ['SDM', 'Produktivitas tim', 'Omzet ÷ jam kerja', 'Rp/jam', '↑', 5, 'Rp 180.000', 'Rp 151.000', 83.9, 'mris'],
+      ['SDM', 'Pengembangan karyawan', 'Pelatihan selesai ÷ wajib', '%', '↑', 5, '95%', '100%', 100, 'auto'],
+      ['Pelanggan', 'Kepuasan pelanggan', 'Skor survei pelanggan', '%', '↑', 5, '90%', '86%', 95.6, 'manual'],
+      ['Pelanggan', 'Penyelesaian keluhan', 'Selesai sesuai SLA ÷ total', '%', '↑', 5, '95%', '', null, 'manual'],
+      ['Governance', 'Ketepatan laporan', 'Laporan harian tepat waktu', '%', '↑', 5, '100%', '96,8%', 96.8, 'auto'],
+    ];
+    const inp = (v, empty) => `<span class="block rounded border ${empty ? 'border-rose-300 bg-rose-50 text-rose-500' : 'border-slate-300 bg-white'} px-2 py-1 text-right tabular-nums">${v || 'isi'}</span>`;
+    return shell('Penilaian Kinerja', TABS, 'Scorecard Outlet',
+      filters(`<div class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">Cabang: <b>Ayam Pecak 2001 Seafood Tebing Tinggi</b></div>`) + `
+    <div class="mb-4 flex items-center gap-4 rounded-lg border border-slate-200 bg-white p-4">
+      <div><p class="text-xs text-slate-500">Kepala Outlet</p><p class="font-semibold text-slate-900">Supervisor cabang (nama dari Data Karyawan)</p></div>
+      <div class="ml-6"><p class="text-xs text-slate-500">Nilai sementara</p><p class="flex items-baseline gap-2 text-2xl font-semibold tabular-nums text-slate-900">86,4 ${badge('B')}</p></div>
+      <ol class="ml-auto flex items-center gap-2 text-xs">
+        <li class="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">1 Diisi PIC ✓</li><li class="text-slate-300">→</li>
+        <li class="rounded-full bg-brand-100 px-2.5 py-1 font-semibold text-brand-700">2 Dikunci atasan</li><li class="text-slate-300">→</li>
+        <li class="rounded-full bg-slate-100 px-2.5 py-1 text-slate-500">3 Validasi HR</li><li class="text-slate-300">→</li>
+        <li class="rounded-full bg-slate-100 px-2.5 py-1 text-slate-500">4 Final</li></ol>
+    </div>
+    ${card(`<table class="w-full text-sm"><thead><tr class="border-b border-slate-200 text-left text-xs text-slate-500">
+      <th class="px-3 py-2 font-medium">Area</th><th class="px-3 py-2 font-medium">Indikator</th><th class="px-3 py-2 font-medium">Sumber</th><th class="px-3 py-2 text-center font-medium">Arah</th>
+      <th class="px-3 py-2 text-right font-medium">Bobot</th><th class="w-36 px-3 py-2 text-right font-medium">Target</th><th class="w-36 px-3 py-2 text-right font-medium">Capaian</th>
+      <th class="px-3 py-2 text-right font-medium">Nilai</th><th class="px-3 py-2 text-right font-medium">Tertimbang</th></tr></thead><tbody>
+      ${rows.map(([a, k, d, u, dir, w, t, c, v, s]) => `<tr class="border-b border-slate-100"><td class="px-3 py-2 text-xs text-slate-500">${a}</td>
+      <td class="px-3 py-2"><p class="font-medium text-slate-900">${k}</p><p class="text-[11px] text-slate-500">${d}</p></td><td class="px-3 py-2">${src(s)}</td>
+      <td class="px-3 py-2 text-center text-xs text-slate-600" title="${dir === '↑' ? 'makin tinggi makin baik' : 'makin rendah makin baik'}">${dir}</td>
+      <td class="px-3 py-2 text-right tabular-nums">${w}%</td><td class="px-3 py-2">${s === 'auto' ? `<span class="block text-right tabular-nums">${t}</span>` : inp(t)}</td>
+      <td class="px-3 py-2">${s === 'auto' ? `<span class="block text-right tabular-nums">${c}</span>` : inp(c, !c)}</td>
+      <td class="px-3 py-2 text-right">${v === null ? '<span class="text-xs text-rose-600">belum diisi</span>' : val(v)}</td>
+      <td class="px-3 py-2 text-right tabular-nums text-slate-600">${v === null ? '–' : (v * w / 100).toFixed(2).replace('.', ',')}</td></tr>`).join('')}
+      </tbody><tfoot><tr class="bg-slate-50"><td colspan="4" class="px-3 py-2.5 text-xs text-slate-500">Indikator belum diisi tidak dihitung; bobotnya dibagi ulang sampai lengkap. Nilai per indikator maksimal 100.</td>
+      <td class="px-3 py-2.5 text-right font-semibold tabular-nums">100%</td><td colspan="3"></td><td class="px-3 py-2.5 text-right text-base font-semibold tabular-nums text-slate-900">86,4</td></tr></tfoot></table>`)}
+    <div class="mt-4 flex justify-end gap-2">${btn('Simpan isian')}${btn('Kunci sebagai atasan', true)}</div>`,
+      btn('Unduh Excel'));
+  },
+
+  perusahaan() {
+    const rows = [['C01', 'Keuangan', 'Pertumbuhan omzet', 'Owner/Finance', '↑', 15, '16%', '12,4%', 77.5, 'manual'],
+      ['C02', 'Keuangan', 'Net profit margin', 'Finance', '↑', 15, '15%', '15,8%', 100, 'mris'],
+      ['C03', 'Keuangan', 'Labor cost ratio', 'Finance/HR', '↓', 5, '15%', '14,6%', 100, 'auto'],
+      ['C04', 'Pertumbuhan', 'Jumlah outlet', 'Owner/Operations', '↑', 10, '7', '6', 85.7, 'auto'],
+      ['C05', 'Operasional', 'Kepatuhan SOP', 'Operations', '↑', 10, '95%', '90,2%', 94.9, 'auto'],
+      ['C06', 'Operasional', 'Selisih stok tak terjelaskan', 'Purchasing', '↓', 10, 'Rp 0', 'Rp 1.950.000', 60.0, 'mris'],
+      ['C07', 'Operasional', 'Selisih kas tak terjelaskan', 'Finance', '↓', 5, 'Rp 0', 'Rp 0', 100, 'mris'],
+      ['C08', 'SDM', 'Penurunan turnover', 'HR', '↓', 10, '4,0%', '4,6%', 87.0, 'auto'],
+      ['C09', 'SDM', 'Pelaksanaan review KPI', 'HR', '↑', 5, '100%', '75%', 75.0, 'auto'],
+      ['C10', 'Pelanggan', 'Kepuasan pelanggan', 'Operations', '↑', 5, '90%', '88%', 97.8, 'manual'],
+      ['C11', 'Organisasi', 'Kemandirian outlet', 'Owner/HR', '↑', 5, '6', '5', 83.3, 'manual'],
+      ['C12', 'Tata kelola', 'Ketepatan laporan', 'Finance', '↑', 5, '100%', '96,8%', 96.8, 'auto']];
+    return shell('Penilaian Kinerja', TABS, 'Perusahaan & Departemen', filters(`<div class="flex rounded-md border border-slate-300 bg-white p-0.5 text-sm">
+      ${['Perusahaan', 'HR', 'Finance', 'Operasional', 'Purchasing', 'Marketing'].map((x, i) => `<span class="rounded px-3 py-1.5 ${i === 0 ? 'bg-ink text-white' : 'text-slate-600'}">${x}</span>`).join('')}</div>`) +
+      card(`<table class="w-full text-sm"><thead><tr class="border-b border-slate-200 text-left text-xs text-slate-500"><th class="px-3 py-2 font-medium">Kode</th><th class="px-3 py-2 font-medium">Perspektif</th>
+      <th class="px-3 py-2 font-medium">Indikator</th><th class="px-3 py-2 font-medium">PIC</th><th class="px-3 py-2 font-medium">Sumber</th><th class="px-3 py-2 text-center font-medium">Arah</th><th class="px-3 py-2 text-right font-medium">Bobot</th>
+      <th class="px-3 py-2 text-right font-medium">Target</th><th class="px-3 py-2 text-right font-medium">Capaian</th><th class="px-3 py-2 text-right font-medium">Nilai</th></tr></thead><tbody>
+      ${rows.map(([c, p, k, pic, dir, w, t, a, v, s]) => `<tr class="border-b border-slate-100"><td class="px-3 py-2 text-xs text-slate-500">${c}</td><td class="px-3 py-2 text-xs text-slate-600">${p}</td>
+      <td class="px-3 py-2 font-medium text-slate-900">${k}</td><td class="px-3 py-2 text-xs text-slate-600">${pic}</td><td class="px-3 py-2">${src(s)}</td><td class="px-3 py-2 text-center text-xs">${dir}</td>
+      <td class="px-3 py-2 text-right tabular-nums">${w}%</td><td class="px-3 py-2 text-right tabular-nums">${t}</td><td class="px-3 py-2 text-right tabular-nums">${a}</td><td class="px-3 py-2 text-right">${val(v)}</td></tr>`).join('')}
+      </tbody><tfoot><tr class="bg-slate-50"><td colspan="6" class="px-3 py-2.5 text-xs text-slate-500">Selisih stok: target Rp 0, toleransi Rp 2.500.000 (di atas toleransi = nilai 0). Batas materialitas diatur di Indikator &amp; Bobot.</td>
+      <td class="px-3 py-2.5 text-right font-semibold">100%</td><td colspan="2"></td><td class="px-3 py-2.5 text-right text-base font-semibold text-slate-900">86,0 ${badge('B')}</td></tr></tfoot></table>`), btn('Unduh Excel'));
+  },
+
+  bobot() {
+    const rows = [['Pencapaian omzet', 'Keuangan', 15, '↑', 'Manual · nanti dari MRIS'], ['Net profit outlet', 'Keuangan', 10, '↑', 'Manual · nanti dari MRIS'],
+      ['Food cost', 'Keuangan', 10, '↓', 'Manual · nanti dari MRIS'], ['Labor cost', 'Keuangan', 5, '↓', 'Otomatis: penggajian'],
+      ['Kepatuhan SOP', 'Operasional', 10, '↑', 'Otomatis: sidak SPV'], ['Akurasi stok', 'Operasional', 5, '↑', 'Manual · nanti dari MRIS'],
+      ['Pengendalian waste', 'Operasional', 5, '↓', 'Manual · nanti dari MRIS'], ['Kebersihan outlet', 'Operasional', 5, '↑', 'Otomatis: sidak SPV'],
+      ['Disiplin karyawan', 'SDM', 5, '↑', 'Otomatis: presensi'], ['Produktivitas tim', 'SDM', 5, '↑', 'Manual · nanti dari MRIS'],
+      ['Pengembangan karyawan', 'SDM', 5, '↑', 'Otomatis: pelatihan'], ['Kepuasan pelanggan', 'Pelanggan', 5, '↑', 'Manual'],
+      ['Penyelesaian keluhan', 'Pelanggan', 5, '↑', 'Manual'], ['Ketepatan laporan', 'Governance', 5, '↑', 'Otomatis: laporan harian']];
+    const lists = [['Perusahaan', 100], ['HR', 100], ['Finance', 100], ['Operasional', 100], ['Purchasing', 100], ['Marketing', 100], ['Kepala Outlet', 100], ['Kru – Kasir', 100], ['Kru – Cook', 95], ['Kru – Waiter', 100]];
+    return shell('Penilaian Kinerja', TABS, 'Indikator & Bobot', `<div class="grid grid-cols-[220px_1fr] gap-4">
+      ${card(`<p class="border-b border-slate-200 px-4 py-3 text-xs font-medium text-slate-500">Scorecard</p>${lists.map(([n, t]) => `<div class="flex items-center justify-between px-4 py-2.5 text-sm ${n === 'Kepala Outlet' ? 'bg-brand-50 font-semibold text-slate-900' : 'text-slate-700'}">
+        ${n}<span class="text-xs tabular-nums ${t === 100 ? 'text-slate-400' : 'font-semibold text-rose-600'}">${t}%</span></div>`).join('')}`, 'self-start')}
+      <div>${card(`<div class="flex items-center gap-3 border-b border-slate-200 px-4 py-3"><p class="text-sm font-semibold text-slate-900">Kepala Outlet · berlaku mulai Januari 2027</p>
+        <div class="ml-auto flex items-center gap-2 text-xs"><span class="text-slate-500">Total bobot</span><div class="h-2 w-40 rounded-full bg-slate-100"><div class="h-2 w-full rounded-full bg-emerald-500"></div></div><b class="tabular-nums text-emerald-700">100%</b></div></div>
+        <table class="w-full text-sm"><thead><tr class="border-b border-slate-200 text-left text-xs text-slate-500"><th class="w-8"></th><th class="px-3 py-2 font-medium">Indikator</th><th class="px-3 py-2 font-medium">Area</th>
+        <th class="px-3 py-2 font-medium">Arah</th><th class="px-3 py-2 font-medium">Sumber data</th><th class="w-28 px-3 py-2 text-right font-medium">Bobot</th><th></th></tr></thead><tbody>
+        ${rows.map(([k, a, w, d, s]) => `<tr class="border-b border-slate-100"><td class="pl-3 text-slate-300">⋮⋮</td><td class="px-3 py-2 font-medium text-slate-900">${k}</td><td class="px-3 py-2 text-xs text-slate-600">${a}</td>
+        <td class="px-3 py-2 text-xs">${d === '↑' ? 'Makin tinggi makin baik' : 'Makin rendah makin baik'}</td><td class="px-3 py-2 text-xs text-slate-600">${s}</td>
+        <td class="px-3 py-2"><span class="ml-auto block w-20 rounded border border-slate-300 px-2 py-1 text-right tabular-nums">${w} %</span></td><td class="pr-3 text-xs text-slate-500">Ubah</td></tr>`).join('')}</tbody></table>
+        <div class="flex items-center gap-2 border-t border-slate-200 px-4 py-3">${btn('+ Tambah indikator')}<span class="ml-auto text-xs text-slate-500">Perubahan bobot berlaku untuk bulan yang belum final; bulan yang sudah final tidak berubah.</span>${btn('Simpan bobot', true)}</div>`)}
+      <div class="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">Contoh peringatan: <b>Kru – Cook</b> total bobotnya 95%. Simpan ditolak sampai tepat 100%.</div></div></div>`);
+  },
+
+  dasbor() {
+    return shell('Dasbor', null, null, `<div class="mb-4 grid grid-cols-4 gap-4">
+      ${['Karyawan aktif|148', 'Hadir hari ini|121', 'Menunggu persetujuan|6', 'Kontrak habis 30 hari|3'].map((x) => { const [l, v] = x.split('|');
+        return card(`<div class="p-4"><p class="text-xs font-medium text-slate-500">${l}</p><p class="mt-1 text-2xl font-semibold tabular-nums text-slate-900">${v}</p></div>`); }).join('')}</div>
+    <p class="mb-4 text-xs text-slate-500">Bagian atas dasbor tetap seperti sekarang. Yang baru adalah kartu KPI di bawah ini.</p>
+    <div class="grid grid-cols-3 gap-4">
+      ${card(`<div class="flex items-center border-b border-slate-200 px-4 py-3"><p class="text-sm font-semibold text-slate-900">KPI Januari 2027</p><span class="ml-2 rounded bg-brand-100 px-1 text-[10px] font-semibold text-brand-700">BARU</span><span class="ml-auto text-xs text-brand-700">Buka Penilaian Kinerja →</span></div>
+        <div class="grid grid-cols-3 divide-x divide-slate-100"><div class="p-4"><p class="text-xs text-slate-500">Perusahaan</p><p class="mt-1 flex items-baseline gap-2 text-2xl font-semibold tabular-nums">86,0 ${badge('B')}</p></div>
+        <div class="p-4"><p class="text-xs text-slate-500">Kepala Outlet terbaik</p><p class="mt-1 text-sm font-semibold">Cabang 5</p><p class="text-xs text-slate-500">93,0 · A</p></div>
+        <div class="p-4"><p class="text-xs text-slate-500">Perlu perhatian</p><p class="mt-1 text-sm font-semibold text-rose-700">Cabang 6</p><p class="text-xs text-slate-500">66,2 · D · selisih stok</p></div></div>
+        <div class="border-t border-slate-100 px-4 py-3"><div class="flex h-24 items-end gap-2">${OUTLETS.map(([n, v, g]) => `<div class="flex flex-1 flex-col items-center gap-1"><span class="text-[11px] tabular-nums text-slate-600">${v.toString().replace('.', ',')}</span>
+        <div class="w-full rounded-t ${g === 'D' ? 'bg-rose-400' : g === 'C' ? 'bg-amber-400' : 'bg-brand-400'}" style="height:${(v - 50) * 1.4}px"></div><span class="w-full truncate text-center text-[10px] text-slate-500">${n.split(' ').slice(0, 2).join(' ')}</span></div>`).join('')}</div></div>`, 'col-span-2')}
+      ${card(`<div class="border-b border-slate-200 px-4 py-3 text-sm font-semibold text-slate-900">Tugas KPI saya</div><ul class="text-sm">
+        <li class="border-b border-slate-100 px-4 py-3"><p class="font-medium text-slate-900">Validasi 3 scorecard outlet</p><p class="text-xs text-slate-500">Sudah dikunci atasan, menunggu HR</p></li>
+        <li class="border-b border-slate-100 px-4 py-3"><p class="font-medium text-slate-900">7 isian manual belum lengkap</p><p class="text-xs text-rose-600">Tenggat 5 Februari</p></li>
+        <li class="px-4 py-3"><p class="font-medium text-slate-900">2 nilai D tanpa coaching</p><p class="text-xs text-slate-500">Cabang 6, Purchasing</p></li></ul>`)}
+    </div>`);
+  },
+};
+document.getElementById('app').innerHTML = (views[screen] || views.ringkasan)();
+</script>
+</body>
+</html>

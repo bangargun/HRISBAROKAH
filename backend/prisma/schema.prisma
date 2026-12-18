@@ -1817,3 +1817,75 @@ model PrayerMonth {
 
   @@id([cityId, year, month])
 }
+
+// =====================================================
+// KPI 2027: scorecard Perusahaan, Departemen, Kepala Outlet (skala 0-100, bobot diatur di aplikasi)
+// =====================================================
+
+// Satu indikator dalam satu scorecard (CORPORATE, HR, FINANCE, OPERATIONS, PURCHASING, MARKETING, OUTLET_HEAD)
+model KpiIndicator {
+  id            String   @id @default(uuid())
+  scorecard     String
+  code          String?
+  area          String
+  name          String
+  definition    String   @default("")
+  pic           String   @default("")
+  // RP, PERCENT, NUMBER
+  unit          String   @default("PERCENT")
+  // HIGHER = makin tinggi makin baik, LOWER = makin rendah makin baik
+  direction     String   @default("HIGHER")
+  weight        Float
+  // MANUAL, MRIS (manual sampai tersambung ke MRIS), AUTO (dihitung dari data HRIS, lihat autoKey)
+  source        String   @default("MANUAL")
+  autoKey       String?
+  defaultTarget Decimal? @db.Decimal(16, 2)
+  // Untuk target 0 (selisih stok/kas): capaian >= toleransi bernilai 0
+  tolerance     Decimal? @db.Decimal(16, 2)
+  sortOrder     Int      @default(0)
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  entries KpiEntry[]
+
+  @@index([scorecard, active])
+}
+
+// Target & capaian satu indikator untuk satu cakupan (scopeId = id cabang, atau kode scorecard) per bulan
+model KpiEntry {
+  id            String       @id @default(uuid())
+  indicatorId   String
+  indicator     KpiIndicator @relation(fields: [indicatorId], references: [id], onDelete: Cascade)
+  scopeId       String
+  year          Int
+  month         Int
+  target        Decimal?     @db.Decimal(16, 2)
+  actual        Decimal?     @db.Decimal(16, 2)
+  updatedByName String
+  updatedAt     DateTime     @updatedAt
+
+  @@unique([indicatorId, scopeId, year, month])
+  @@index([scopeId, year, month])
+}
+
+// Status penilaian satu scorecard per bulan: DRAFT -> LOCKED (atasan) -> FINAL (validasi HR, nilai dibekukan)
+model KpiSheet {
+  id              String    @id @default(uuid())
+  scorecard       String
+  scopeId         String
+  year            Int
+  month           Int
+  status          String    @default("DRAFT")
+  lockedByName    String?
+  lockedAt        DateTime?
+  validatedByName String?
+  validatedAt     DateTime?
+  score           Float?
+  grade           String?
+  snapshot        Json?
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([scorecard, scopeId, year, month])
+  @@index([year, month])
+}

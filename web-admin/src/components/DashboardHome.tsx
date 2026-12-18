@@ -11,6 +11,7 @@ import TrendChart from './dashboard/TrendChart';
 import StaffingPanel from './dashboard/StaffingPanel';
 import OutletTable, { Sort } from './dashboard/OutletTable';
 import { BreaksPanel, KpiPanel, TrainingPanel } from './dashboard/BottomPanels';
+import KpiScorecardCard from './dashboard/KpiScorecardCard';
 
 // Sama dengan @Roles di dashboard.controller.ts
 const DASHBOARD_VIEWERS = ['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'];
@@ -270,6 +271,8 @@ export default function DashboardHome({ requests, onOpen }: Props) {
         </section>
 
         <AwaitingPanel requests={requests} awaitingMe={awaitingMe} onOpen={onOpen} />
+
+        <KpiScorecardCard role={role} onOpen={onOpen} />
 
         {from && to && !error && (
           !data ? (

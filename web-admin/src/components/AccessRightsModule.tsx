@@ -48,6 +48,7 @@ const MODULE_LABEL: Record<string, string> = {
   inspections: 'Sidak SPV',
   kiosk: 'Tablet absen',
   kpi: 'KPI kru',
+  'kpi-scorecards': 'KPI 2027 (scorecard)',
   'legal-docs': 'Surat & kontrak',
   me: 'PIN absen (akun sendiri)',
   outlets: 'Cabang',
