@@ -27,6 +27,7 @@ import {
   Edit2,
   Download,
 } from 'lucide-react';
+import ModulePage from '@/components/ModulePage';
 
 export interface GeneratedSopDocument {
   id: string;
@@ -580,7 +581,6 @@ DISETUJUI OLEH:
   const handleSaveToMaster = () => {
     if (!generatedDoc) return;
     onSaveSop(generatedDoc);
-    showToast(`"${generatedDoc.title}" disimpan ke Pustaka SOP.`);
   };
 
   const stationOptions: Record<string, string[]> = {
@@ -611,17 +611,12 @@ DISETUJUI OLEH:
   };
 
   return (
-    <div className="space-y-6">
-      <section className="card p-4" aria-labelledby="sop-template-heading">
-        <h2 id="sop-template-heading" className="text-base font-semibold text-slate-900">
-          Template SOP
-        </h2>
-        <p className="mt-1 max-w-2xl text-sm text-slate-600">
-          Susun draf SOP dari template baku: pilih divisi, station dan tingkat risiko, lalu periksa pasal, toleransi KPI dan
-          sanksi sebelum menyimpannya ke Pustaka SOP. Berlaku untuk {employeesCount} karyawan aktif.
-        </p>
-      </section>
-
+    <ModulePage
+      title="Template SOP"
+      subtitle="Susun draf SOP dari template baku, lalu periksa pasal, KPI, dan sanksinya sebelum dicetak ke PDF dan diunggah"
+      total={['Berlaku untuk', `${employeesCount} orang`]}
+    >
+    <div className="space-y-6 px-4 py-6 sm:px-8">
       {/* Preset Quick Chips */}
       <section className="card space-y-2.5 p-4" aria-labelledby="sop-preset-heading">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -814,7 +809,7 @@ DISETUJUI OLEH:
                   </button>
                   <button type="button" onClick={handleSaveToMaster} className="btn btn-sm btn-primary">
                     <CheckCircle2 className="h-4 w-4" aria-hidden />
-                    Simpan ke Pustaka SOP
+                    Buka naskah final
                   </button>
                 </div>
               </div>
@@ -1035,54 +1030,7 @@ RUJUKAN HUKUM: ${generatedDoc.legalReferences.join('; ')}`}
         </div>
       </div>
     </div>
-  );
-}
-
-interface AiSopModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onSaveSop: (sop: GeneratedSopDocument) => void;
-  showToast: (msg: string) => void;
-  employeesCount: number;
-}
-
-export function AiSopModal({ isOpen, onClose, onSaveSop, showToast, employeesCount }: AiSopModalProps) {
-  if (!isOpen) return null;
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-3 sm:p-5">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Buat SOP dari template"
-        className="max-h-[94vh] w-full max-w-6xl space-y-5 overflow-y-auto rounded-lg bg-canvas p-4 shadow-xl sm:p-6"
-      >
-        <div className="flex items-center justify-between border-b border-slate-200 pb-4">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">Buat SOP dari template</h2>
-            <p className="text-sm text-slate-600">Draf SOP untuk Barokah Resto Grup, disimpan ke Pustaka SOP setelah diperiksa.</p>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup"
-            className="flex h-11 w-11 items-center justify-center rounded-md text-slate-500 hover:bg-slate-200 hover:text-slate-900 sm:h-9 sm:w-9"
-          >
-            <X className="h-5 w-5" aria-hidden />
-          </button>
-        </div>
-
-        <AiSopStudio
-          onSaveSop={(sop) => {
-            onSaveSop(sop);
-            onClose();
-          }}
-          showToast={showToast}
-          employeesCount={employeesCount}
-        />
-      </div>
-    </div>
+    </ModulePage>
   );
 }
 

@@ -230,7 +230,7 @@ const SECTION_TITLE: Record<OpsSection, string> = {
 };
 
 /** Kartu angka gaji cabang; `sections` = bagian PAY_SECTIONS yang dibuka tombol Ubah. */
-const PAY_CARDS: { title: string; sections: string[]; office: boolean; both?: boolean; rows: [string, (v: Settings) => React.ReactNode][] }[] = [
+export const PAY_CARDS: { title: string; sections: string[]; office: boolean; both?: boolean; rows: [string, (v: Settings) => React.ReactNode][] }[] = [
   {
     title: 'Libur & off',
     sections: ['off'],
@@ -312,7 +312,7 @@ const PAY_CARDS: { title: string; sections: string[]; office: boolean; both?: bo
   { title: 'Potongan staf kantor', sections: ['kantor'], office: true, rows: [['Tidak masuk tanpa keterangan', (v) => `${rp(v.officeAbsentFine)}/hari`]] },
 ];
 
-function RuleCard({ title, onEdit, children }: { title: string; onEdit?: () => void; children: React.ReactNode }) {
+export function RuleCard({ title, onEdit, children }: { title: string; onEdit?: () => void; children: React.ReactNode }) {
   return (
     <section>
       <div className="flex min-h-11 items-end justify-between gap-2 border-b-2 border-ink pb-1 sm:min-h-9">
@@ -448,7 +448,7 @@ function PositionTargetsCard({ outletId, outletName, canEdit }: { outletId: stri
   );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+export function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-2.5">
       <span className="text-slate-600">{label}</span>

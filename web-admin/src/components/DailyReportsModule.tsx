@@ -5,6 +5,7 @@ import { Camera, Check, Loader2, RefreshCw } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { BACKEND_API, getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
+import ModulePage from '@/components/ModulePage';
 
 interface ChecklistItem {
   key: string;
@@ -87,7 +88,6 @@ export default function DailyReportsModule() {
     try {
       const r = await apiFetch<DayReport>(`/daily-reports?date=${date}`);
       setReport(r);
-      setOutletId((cur) => (r.outlets.some((o) => o.outlet.id === cur) ? cur : r.outlets[0]?.outlet.id ?? ''));
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -100,84 +100,104 @@ export default function DailyReportsModule() {
     load();
   }, [load]);
 
-  const current = report?.outlets.find((o) => o.outlet.id === outletId);
+  // Kepala Cabang hanya punya satu cabang, jadi langsung halaman cabangnya
+  const outlets = report?.outlets ?? [];
+  const current = outlets.length === 1 ? outlets[0] : outlets.find((o) => o.outlet.id === outletId);
   const photoOf = new Map((current?.photos ?? []).map((p) => [p.itemKey, p]));
   const categories = checklist ? Object.keys(checklist.categories) : [];
+  const total = report?.total ?? 0;
+  const sent = outlets.reduce((n, o) => n + o.photos.length, 0);
+  const dayLabel = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(date));
+  const bar = (done: number) => (
+    <span className="block h-1.5 w-full max-w-[16rem] overflow-hidden rounded-full bg-slate-200" aria-hidden>
+      <span className="block h-1.5 rounded-full bg-emerald-600" style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
+    </span>
+  );
+  const status = (done: number) => (
+    <span className={`whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium ${done === total ? 'bg-emerald-100 text-emerald-900' : 'bg-yellow-300 text-ink'}`}>
+      {done === total ? 'Lengkap' : done === 0 ? 'Belum ada foto' : `Kurang ${total - done} foto`}
+    </span>
+  );
 
   return (
-    <div className="space-y-4 text-sm">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2">
-            <span className="text-slate-600">Tanggal</span>
-            <input
-              type="date"
-              value={date}
-              max={today}
-              onChange={(e) => e.target.value && setDate(e.target.value)}
-              className="input w-auto py-1.5"
-            />
-          </label>
-          <button
-            type="button"
-            onClick={load}
-            disabled={loading}
-            className="btn btn-secondary"
-          >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden /> Muat ulang
-          </button>
-        </div>
-        {!canSubmit && date !== today && <p className="text-xs text-slate-500">Laporan tanggal ini hanya bisa dilihat.</p>}
-      </div>
-
-      {error ? (
-        <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-6 text-center text-rose-800">{error}</p>
-      ) : !report || !checklist ? (
-        <p className="flex items-center justify-center gap-2 p-10 text-slate-500">
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat laporan…
-        </p>
-      ) : report.outlets.length === 0 ? (
-        <p className="rounded-lg border border-slate-200 bg-white p-10 text-center text-slate-600">Belum ada cabang aktif.</p>
-      ) : (
-        <>
-          {/* Ringkasan per cabang; klik untuk melihat detailnya */}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            {report.outlets.map(({ outlet, photos }) => {
-              const done = photos.length;
-              const selected = outlet.id === outletId;
-              return (
-                <button
-                  key={outlet.id}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => setOutletId(outlet.id)}
-                  className={`rounded-lg border bg-white p-3 text-left ${selected ? 'border-slate-900 ring-1 ring-slate-900' : 'border-slate-200 hover:border-slate-300'}`}
-                >
-                  <p className="font-medium text-slate-900">{outlet.name}</p>
-                  <p className={`text-xs ${done === report.total ? 'text-emerald-700' : done === 0 ? 'text-rose-700' : 'text-amber-700'}`}>
-                    {done} dari {report.total} foto
-                  </p>
-                  <div className="mt-2 h-1.5 overflow-hidden rounded bg-slate-100">
-                    <div className="h-full bg-emerald-500" style={{ width: `${(done / report.total) * 100}%` }} />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {current &&
-            categories.map((cat) => {
-              const items = checklist.items.filter((i) => i.category === cat);
-              return (
-                <section key={cat} className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-                  <h3 className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 font-semibold text-slate-900">
-                    {checklist.categories[cat]}
-                  </h3>
-                  <ul className="divide-y divide-slate-100">
-                    {items.map((item) => {
+    <>
+      <ModulePage
+        bar={
+          <>
+            {outlets.length > 1 && (
+              <select aria-label="Outlet" value={current?.outlet.id ?? ''} onChange={(e) => setOutletId(e.target.value)} className="input font-medium sm:w-auto sm:min-w-[20rem]">
+                <option value="">Semua outlet</option>
+                {outlets.map(({ outlet }) => <option key={outlet.id} value={outlet.id}>{outlet.name}</option>)}
+              </select>
+            )}
+            <input aria-label="Tanggal laporan" type="date" value={date} max={today} onChange={(e) => e.target.value && setDate(e.target.value)} className="input w-auto" />
+            <button type="button" onClick={load} disabled={loading} aria-label="Muat ulang" title="Muat ulang" className="btn btn-secondary ml-auto w-11 shrink-0 px-0 sm:w-10">
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
+            </button>
+            {current && outlets.length > 1 && <button type="button" onClick={() => setOutletId('')} className="btn btn-dark shrink-0">Selesai</button>}
+          </>
+        }
+        tint={current ? 'bg-blue-800' : undefined}
+        title={current ? current.outlet.name : 'Laporan harian cabang'}
+        subtitle={dayLabel}
+        total={['Foto masuk', report ? `${current ? current.photos.length : sent} / ${current ? total : total * outlets.length}` : '–']}
+        figures={
+          !report || current
+            ? []
+            : [
+                ['Lengkap', outlets.filter((o) => o.photos.length === total).length],
+                ['Belum lengkap', outlets.filter((o) => o.photos.length > 0 && o.photos.length < total).length],
+                ['Belum ada foto', outlets.filter((o) => o.photos.length === 0).length],
+              ]
+        }
+      >
+        {error ? (
+          <p role="alert" className="alert-error m-4 sm:mx-8">{error}</p>
+        ) : !report || !checklist ? (
+          <p className="flex items-center justify-center gap-2 p-10 text-slate-600">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat laporan…
+          </p>
+        ) : outlets.length === 0 ? (
+          <p className="p-10 text-center text-slate-600">Belum ada cabang aktif.</p>
+        ) : !current ? (
+          <table className="w-full text-left">
+            <thead>
+              <tr className="border-b-2 border-ink text-xs text-slate-700">
+                <th scope="col" className="py-3 pl-4 pr-2 font-medium sm:pl-8">Outlet</th>
+                <th scope="col" className="hidden w-1/3 px-2 py-3 font-medium md:table-cell">Kemajuan</th>
+                <th scope="col" className="px-2 py-3 text-right font-medium">Foto</th>
+                <th scope="col" className="py-3 pl-2 pr-4 text-right font-medium sm:pr-8">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {outlets.map(({ outlet, photos }) => (
+                <tr key={outlet.id} onClick={() => setOutletId(outlet.id)} className="cursor-pointer hover:bg-slate-50">
+                  <td className="py-3 pl-4 pr-2 sm:pl-8">
+                    <button type="button" className="text-left font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900">{outlet.name}</button>
+                  </td>
+                  <td className="hidden px-2 py-3 md:table-cell">{bar(photos.length)}</td>
+                  <td className="whitespace-nowrap px-2 py-3 text-right tabular-nums">{photos.length} / {total}</td>
+                  <td className="py-3 pl-2 pr-4 text-right sm:pr-8">{status(photos.length)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <>
+            {current.photos.length < total && (
+              <p className="bg-yellow-300 px-4 py-3 font-medium text-ink sm:px-8">
+                Kurang {total - current.photos.length} dari {total} foto.{!canSubmit && ' Laporan tanggal ini hanya bisa dilihat.'}
+              </p>
+            )}
+            <div className="grid items-start gap-x-12 gap-y-8 px-4 py-6 sm:px-8 lg:grid-cols-2">
+              {categories.map((cat) => (
+                <section key={cat}>
+                  <h3 className="border-b-2 border-ink pb-2 text-base font-semibold text-slate-900">{checklist.categories[cat]}</h3>
+                  <ul className="divide-y divide-slate-200">
+                    {checklist.items.filter((i) => i.category === cat).map((item) => {
                       const photo = photoOf.get(item.key);
                       return (
-                        <li key={item.key} className="flex items-start gap-3 px-4 py-3">
+                        <li key={item.key} className="flex items-start gap-3 py-3">
                           {photo ? (
                             <button
                               type="button"
@@ -189,30 +209,25 @@ export default function DailyReportsModule() {
                               <img src={`${BACKEND_ORIGIN}${photo.photoUrl}`} alt="" className="h-full w-full object-cover" />
                             </button>
                           ) : (
-                            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md border border-dashed border-slate-300 text-slate-400">
+                            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md border border-dashed border-slate-400 text-slate-500">
                               <Camera className="h-5 w-5" aria-hidden />
                             </div>
                           )}
                           <div className="min-w-0 flex-1">
                             <p className="font-medium text-slate-900">{item.title}</p>
-                            <p className="text-xs text-slate-500">{item.targetTime}</p>
+                            <p className="text-xs text-slate-600">{item.targetTime}</p>
                             {photo ? (
-                              <p className="mt-1 flex items-center gap-1 text-xs text-emerald-700">
-                                <Check className="h-3.5 w-3.5" aria-hidden />
-                                {timeFmt.format(new Date(photo.submittedAt))} oleh{' '}
-                                {photo.submittedBy.profile?.fullName ?? photo.submittedBy.username}
-                                {photo.notes ? ` · ${photo.notes}` : ''}
+                              <p className="mt-1 text-xs text-emerald-800">
+                                <Check className="mr-1 inline h-3.5 w-3.5" aria-hidden />
+                                {timeFmt.format(new Date(photo.submittedAt))} oleh {photo.submittedBy.profile?.fullName ?? photo.submittedBy.username}
+                                {photo.notes ? `. ${photo.notes}` : ''}
                               </p>
                             ) : (
-                              <p className="mt-1 text-xs text-slate-500">Belum ada foto</p>
+                              <p className="mt-1 text-xs text-slate-600">Belum ada foto</p>
                             )}
                           </div>
                           {canSubmit && (
-                            <button
-                              type="button"
-                              onClick={() => setUploading(item)}
-                              className="shrink-0 rounded-md border border-slate-300 px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-50"
-                            >
+                            <button type="button" onClick={() => setUploading(item)} aria-label={`${photo ? 'Ganti foto' : 'Unggah foto'}: ${item.title}`} className="btn btn-sm btn-secondary shrink-0">
                               {photo ? 'Ganti foto' : 'Unggah foto'}
                             </button>
                           )}
@@ -221,10 +236,11 @@ export default function DailyReportsModule() {
                     })}
                   </ul>
                 </section>
-              );
-            })}
-        </>
-      )}
+              ))}
+            </div>
+          </>
+        )}
+      </ModulePage>
 
       {uploading && current && (
         <UploadDialog
@@ -252,7 +268,7 @@ export default function DailyReportsModule() {
           </p>
         </Dialog>
       )}
-    </div>
+    </>
   );
 }
 

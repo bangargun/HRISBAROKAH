@@ -58,6 +58,24 @@ export class LegalDocsService {
   async create(actor: AuthUser, dto: CreateLegalDocDto) {
     const info = TYPE_INFO[dto.docType];
     const isEdaran = info.category === LegalDocCategory.EDARAN;
+    const { employee, data } = await this.validate(dto, isEdaran);
+
+    // Nomor mengikuti bulan dan tahun surat diterbitkan
+    const issued = businessDateString();
+    const year = Number(issued.slice(0, 4));
+    const month = Number(issued.slice(5, 7));
+    // Penghitung baru yang dibuat dua permintaan sekaligus bisa bentrok (P2002): cukup ulangi
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.issue(actor, dto.docType, info, employee, data, year, month);
+      } catch (e) {
+        if (attempt >= 3 || !(e instanceof Prisma.PrismaClientKnownRequestError) || e.code !== 'P2002') throw e;
+      }
+    }
+  }
+
+  /** Aturan isi surat, dipakai saat menerbitkan dan mengubah. */
+  private async validate(dto: CreateLegalDocDto, isEdaran: boolean) {
     const effectiveYmd = parseDateParam(dto.effectiveDate);
     const expiredYmd = dto.expiredDate ? parseDateParam(dto.expiredDate) : undefined;
 
@@ -89,28 +107,57 @@ export class LegalDocsService {
       if (!p) throw new BadRequestException('Jabatan tujuan tidak ditemukan');
     }
 
-    // Nomor mengikuti bulan dan tahun surat diterbitkan
-    const issued = businessDateString();
-    const year = Number(issued.slice(0, 4));
-    const month = Number(issued.slice(5, 7));
-    // Penghitung baru yang dibuat dua permintaan sekaligus bisa bentrok (P2002): cukup ulangi
-    for (let attempt = 1; ; attempt++) {
-      try {
-        return await this.issue(actor, dto, info, employee, isEdaran, effectiveYmd, expiredYmd, year, month);
-      } catch (e) {
-        if (attempt >= 3 || !(e instanceof Prisma.PrismaClientKnownRequestError) || e.code !== 'P2002') throw e;
-      }
-    }
+    const data = {
+      targetPositionId: isEdaran ? null : dto.targetPositionId ?? null,
+      targetOutletId: isEdaran ? null : dto.targetOutletId ?? null,
+      salaryAmount: isEdaran ? null : dto.salaryAmount ?? null,
+      audience: isEdaran ? dto.audience ?? null : null,
+      subject: isEdaran ? dto.subject ?? null : null,
+      title: dto.title,
+      effectiveDate: toDateOnly(effectiveYmd),
+      expiredDate: expiredYmd ? toDateOnly(expiredYmd) : null,
+      signatoryName: dto.signatoryName,
+      signatoryRole: dto.signatoryRole,
+      contentBody: dto.contentBody,
+      considerations: (dto.considerations ?? []).map((c) => c.trim()).filter(Boolean),
+      decisions: (dto.decisions ?? []).map((c) => c.trim()).filter(Boolean),
+    };
+    return { employee, data };
+  }
+
+  /** Ubah surat yang belum diterapkan. Nomor, jenis dan karyawannya tetap. */
+  async update(id: string, dto: CreateLegalDocDto) {
+    const doc = await this.getOrThrow(id);
+    await this.assertNotFromTransfer(id);
+    if (doc.appliedAt) throw new BadRequestException('Surat yang sudah diterapkan ke data karyawan tidak bisa diubah; terbitkan surat baru');
+    if (doc.status !== LegalDocStatus.ISSUED) throw new BadRequestException('Surat yang dibatalkan tidak bisa diubah; terbitkan surat baru');
+    const isEdaran = doc.category === LegalDocCategory.EDARAN;
+    const { data } = await this.validate({ ...dto, docType: doc.docType, employeeId: doc.employeeId ?? undefined }, isEdaran);
+    const { count } = await this.prisma.legalDocument.updateMany({
+      where: { id, status: LegalDocStatus.ISSUED, appliedAt: null },
+      data: { ...data, editedAt: new Date() },
+    });
+    if (count === 0) throw new BadRequestException('Surat sudah dibatalkan atau diterapkan');
+    return this.prisma.legalDocument.findUnique({ where: { id }, include: INCLUDE });
+  }
+
+  /** Hapus permanen. Surat yang sudah diterapkan adalah dasar perubahan data karyawan, jadi tetap disimpan. */
+  async remove(id: string) {
+    const doc = await this.getOrThrow(id);
+    if (doc.appliedAt) throw new BadRequestException('Surat yang sudah diterapkan ke data karyawan tidak bisa dihapus');
+    if (doc.status === LegalDocStatus.ISSUED) await this.assertNotFromTransfer(id);
+    // Nomor urutnya tidak dipakai lagi (penghitung tidak mundur)
+    const { count } = await this.prisma.legalDocument.deleteMany({ where: { id, status: doc.status, appliedAt: null } });
+    if (count === 0) throw new BadRequestException('Surat baru saja berubah; muat ulang lalu coba lagi');
+    return { id };
   }
 
   private issue(
     actor: AuthUser,
-    dto: CreateLegalDocDto,
+    docType: LegalDocType,
     info: { category: LegalDocCategory; code: string },
     employee: Prisma.EmployeeProfileGetPayload<{ include: { outlet: true; position: true; user: true } }> | null,
-    isEdaran: boolean,
-    effectiveYmd: string,
-    expiredYmd: string | undefined,
+    data: Awaited<ReturnType<LegalDocsService['validate']>>['data'],
     year: number,
     month: number,
   ) {
@@ -124,8 +171,9 @@ export class LegalDocsService {
       const docNumber = `${String(counter.last).padStart(3, '0')}/${info.code}/HR-BKN/${ROMAN[month - 1]}/${year}`;
       return tx.legalDocument.create({
         data: {
+          ...data,
           docNumber,
-          docType: dto.docType,
+          docType,
           category: info.category,
           employeeId: employee?.id,
           employeeName: employee?.fullName,
@@ -133,19 +181,6 @@ export class LegalDocsService {
           positionTitle: employee?.position.title,
           outletName: employee?.outlet.name,
           outletId: employee?.outletId,
-          targetPositionId: isEdaran ? undefined : dto.targetPositionId,
-          targetOutletId: isEdaran ? undefined : dto.targetOutletId,
-          salaryAmount: isEdaran ? undefined : dto.salaryAmount,
-          audience: isEdaran ? dto.audience : undefined,
-          subject: isEdaran ? dto.subject : undefined,
-          title: dto.title,
-          effectiveDate: toDateOnly(effectiveYmd),
-          expiredDate: expiredYmd ? toDateOnly(expiredYmd) : undefined,
-          signatoryName: dto.signatoryName,
-          signatoryRole: dto.signatoryRole,
-          contentBody: dto.contentBody,
-          considerations: (dto.considerations ?? []).map((c) => c.trim()).filter(Boolean),
-          decisions: (dto.decisions ?? []).map((c) => c.trim()).filter(Boolean),
           createdById: actor.id,
         },
         include: INCLUDE,

@@ -1123,7 +1123,8 @@ export default function AdminDashboard() {
       subTabs: [
         { id: 'sop-library', label: 'Pustaka SOP' },
         { id: 'ai-sop-generator', label: 'Template SOP' },
-        { id: 'daily-store-reports', label: 'Laporan Harian Cabang' },
+        // Sama dengan @Roles DailyReportsController
+        ...(['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'].includes(getSessionUser()?.role ?? '') ? [{ id: 'daily-store-reports', label: 'Laporan Harian Cabang' }] : []),
         { id: 'clause-library', label: 'Klausul Baku' },
         ...(canSetPayrollRules ? [{ id: 'outlet-standard', label: 'Aturan Standar' }] : []),
       ],
@@ -1226,7 +1227,6 @@ export default function AdminDashboard() {
   // Klausul dari SOP → Klausul Baku yang menunggu dipakai di formulir surat (Cabang → Surat & Kontrak)
   const [draftClause, setDraftClause] = useState<string | null>(null);
   const clearDraftClause = useCallback(() => setDraftClause(null), []);
-  const [isAiSopModalOpen, setIsAiSopModalOpen] = useState<boolean>(false);
 
 
   // =========================================================
@@ -1458,7 +1458,6 @@ export default function AdminDashboard() {
   const sessionRole = getSessionUser()?.role;
   const requestsAwaitingMe = adminRequests.requests.filter((r) => actionFor(r, sessionRole)).length;
 
-  const btnPrimary = 'btn btn-primary';
   const btnSecondary = 'btn btn-secondary';
 
   const moduleActions =
@@ -1469,10 +1468,6 @@ export default function AdminDashboard() {
     ) : activeMenu === 'requests' ? (
       <button type="button" onClick={() => setOpenSopDoc('SOP-HR-001')} className={btnSecondary}>
         <FileText className="h-4 w-4" aria-hidden /> Naskah SK Libur
-      </button>
-    ) : activeMenu === 'sops' && !['clause-library', 'outlet-standard'].includes(activeSubTab) ? (
-      <button type="button" onClick={() => setIsAiSopModalOpen(true)} className={btnPrimary}>
-        <Plus className="h-4 w-4" aria-hidden /> Buat dari Template
       </button>
     ) : null;
 
@@ -1619,8 +1614,6 @@ export default function AdminDashboard() {
                 setActiveMenu('outlets');
                 setActiveSubTab('letters');
               }}
-              aiModalOpen={isAiSopModalOpen}
-              onCloseAiModal={() => setIsAiSopModalOpen(false)}
             />
           )}
 

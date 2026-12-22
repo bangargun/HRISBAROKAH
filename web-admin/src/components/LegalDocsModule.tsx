@@ -2,11 +2,13 @@
 
 import { todayYmd } from '@/lib/ymd';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Ban, Check, Copy, Loader2, Plus, Printer, RefreshCw, Search } from 'lucide-react';
+import { Ban, Check, Copy, Eye, Loader2, Pencil, Plus, Printer, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import { EDARAN_TEMPLATES, LEGAL_CLAUSES } from '@/lib/legalTemplates';
 import Dialog from '@/components/Dialog';
+import ModulePage from '@/components/ModulePage';
+import { PeekCard, usePeek } from '@/components/Peek';
 import type { EmployeeRecord } from '@/components/EmployeeDialog';
 
 type Category = 'SK' | 'PKWT' | 'EDARAN';
@@ -49,6 +51,7 @@ interface LegalDoc {
   status: 'ISSUED' | 'CANCELLED';
   cancelReason: string | null;
   appliedAt: string | null;
+  editedAt: string | null;
   createdAt: string;
 }
 interface OutletOption { id: string; name: string }
@@ -97,6 +100,7 @@ const CATEGORY_TINT: Record<Category, string> = { SK: 'bg-blue-100 text-blue-900
 type Status = 'active' | 'pending' | 'cancelled';
 const statusOf = (d: LegalDoc): Status => (d.status === 'CANCELLED' ? 'cancelled' : APPLY_EFFECT[d.docType] && !d.appliedAt ? 'pending' : 'active');
 const STATUS_LABEL: Record<Status, string> = { active: 'Berlaku', pending: 'Belum diterapkan', cancelled: 'Dibatalkan' };
+const ICON = 'inline-flex h-11 w-11 items-center justify-center rounded-md text-slate-600 hover:bg-slate-200 hover:text-slate-900 sm:h-9 sm:w-9';
 const CELL = 'hidden px-2 py-3 md:table-cell xl:px-3';
 
 /**
@@ -117,6 +121,8 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [creating, setCreating] = useState(!!clause && canManage);
+  const [editing, setEditing] = useState<LegalDoc | null>(null);
+  const [deleting, setDeleting] = useState<LegalDoc | null>(null);
   const [viewing, setViewing] = useState<LegalDoc | null>(null);
   const [applying, setApplying] = useState<LegalDoc | null>(null);
   const [cancelling, setCancelling] = useState<LegalDoc | null>(null);
@@ -153,15 +159,21 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
   const count = (c: Category) => inOutlet.filter((d) => d.category === c).length;
   const pending = inOutlet.filter((d) => statusOf(d) === 'pending').length;
 
-  if (creating) {
+  if (creating || editing) {
     return (
       <IssueForm
+        key={editing?.id ?? 'new'}
+        editing={editing}
         pendingClause={clause}
         onClauseUsed={onClauseUsed}
-        onClose={() => setCreating(false)}
+        onClose={() => {
+          setCreating(false);
+          setEditing(null);
+        }}
         onIssued={(doc) => {
           setCreating(false);
-          setNotice(`Surat ${doc.docNumber} diterbitkan.`);
+          setEditing(null);
+          setNotice(`Surat ${doc.docNumber} ${editing ? 'diubah' : 'diterbitkan'}.`);
           setViewing(doc);
           load();
         }}
@@ -174,7 +186,14 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
     const open = canManage && d.status === 'ISSUED' && !d.appliedAt;
     const early = effective > today;
     return [
-      { label: 'Lihat & cetak', Icon: Printer, act: () => setViewing(d), tone: 'hover:bg-slate-200 hover:text-slate-900' },
+      { label: 'Review & cetak', Icon: Eye, act: () => setViewing(d), tone: 'hover:bg-slate-200 hover:text-slate-900' },
+      canManage && {
+        label: d.appliedAt ? 'Sudah diterapkan, tidak bisa diubah' : d.status === 'CANCELLED' ? 'Sudah dibatalkan, tidak bisa diubah' : 'Edit',
+        Icon: Pencil,
+        act: () => setEditing(d),
+        disabled: !open,
+        tone: 'hover:bg-slate-200 hover:text-slate-900',
+      },
       open && APPLY_EFFECT[d.docType] && {
         label: early ? `Bisa diterapkan mulai ${longDate(effective)}` : 'Terapkan ke data karyawan',
         Icon: Check,
@@ -183,6 +202,13 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
         tone: 'hover:bg-emerald-100 hover:text-emerald-800',
       },
       open && { label: 'Batalkan surat', Icon: Ban, act: () => setCancelling(d), tone: 'hover:bg-rose-100 hover:text-rose-700' },
+      canManage && {
+        label: d.appliedAt ? 'Sudah diterapkan, tidak bisa dihapus' : 'Hapus',
+        Icon: Trash2,
+        act: () => setDeleting(d),
+        disabled: !!d.appliedAt,
+        tone: 'hover:bg-rose-100 hover:text-rose-700',
+      },
     ].flatMap((a) =>
       a
         ? [
@@ -209,7 +235,7 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
     const tint = st === 'pending' ? 'bg-yellow-300 text-ink' : st === 'cancelled' ? 'bg-slate-200 text-slate-800' : 'bg-emerald-100 text-emerald-900';
     return (
       <>
-        <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${tint}`}>{d.appliedAt && st === 'active' ? 'Sudah diterapkan' : STATUS_LABEL[st]}</span>
+        <span className={`whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium ${tint}`}>{d.appliedAt && st === 'active' ? 'Sudah diterapkan' : STATUS_LABEL[st]}</span>
         {d.cancelReason && <span className="mt-1 block max-w-[14rem] text-xs text-slate-600">{d.cancelReason}</span>}
       </>
     );
@@ -332,6 +358,7 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
                       {TYPE_BY[d.docType]?.label ?? d.docType}
                     </button>
                     <span className="mt-0.5 block text-xs tabular-nums text-slate-600">{d.docNumber}</span>
+                    {d.editedAt && <span className="block text-xs text-slate-600">Diubah {longDate(d.editedAt)}</span>}
                     <div className="mt-2 space-y-1.5 md:hidden">
                       <div>{target(d)}</div>
                       <div className="text-slate-700">{period(d)}</div>
@@ -354,6 +381,17 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
       </article>
 
       {viewing && <DocViewer doc={viewing} onClose={() => setViewing(null)} />}
+      {deleting && (
+        <DeleteDialog
+          doc={deleting}
+          onClose={() => setDeleting(null)}
+          onDone={() => {
+            setNotice(`Surat ${deleting.docNumber} dihapus.`);
+            setDeleting(null);
+            load();
+          }}
+        />
+      )}
       {applying && (
         <ApplyDialog
           doc={applying}
@@ -410,6 +448,37 @@ function ApplyDialog({ doc, onClose, onDone }: { doc: LegalDoc; onClose: () => v
   );
 }
 
+function DeleteDialog({ doc, onClose, onDone }: { doc: LegalDoc; onClose: () => void; onDone: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  async function remove() {
+    setSaving(true);
+    setError(null);
+    try {
+      await apiFetch(`/legal-docs/${doc.id}`, { method: 'DELETE' });
+      onDone();
+    } catch (e) {
+      setError((e as Error).message);
+      setSaving(false);
+    }
+  }
+  return (
+    <Dialog title="Hapus surat?" onClose={() => !saving && onClose()}>
+      <p className="text-slate-700">
+        {doc.docNumber}, {doc.employeeName ?? doc.title}. Surat hilang dari arsip dan tidak bisa dikembalikan. Nomornya tidak dipakai lagi.
+        {doc.status === 'ISSUED' && ' Kalau hanya salah isi, pakai Edit atau Batalkan supaya arsipnya tetap ada.'}
+      </p>
+      {error && <p role="alert" className="alert-error">{error}</p>}
+      <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+        <button type="button" disabled={saving} onClick={onClose} className="btn btn-ghost">Kembali</button>
+        <button type="button" disabled={saving} onClick={remove} className="btn btn-danger">
+          {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Hapus permanen
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
 function CancelDialog({ doc, onClose, onDone }: { doc: LegalDoc; onClose: () => void; onDone: () => void }) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -460,11 +529,14 @@ function readSignatory(): { name: string; role: string } {
 }
 
 function IssueForm({
+  editing,
   pendingClause,
   onClauseUsed,
   onClose,
   onIssued,
 }: {
+  /** Surat yang diubah; kosong = surat baru */
+  editing: LegalDoc | null;
   pendingClause: string | null;
   onClauseUsed: () => void;
   onClose: () => void;
@@ -474,6 +546,25 @@ function IssueForm({
   const [outlets, setOutlets] = useState<OutletOption[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [form, setForm] = useState(() => {
+    if (editing) {
+      return {
+        docType: editing.docType,
+        employeeId: editing.employeeId ?? '',
+        targetOutletId: editing.targetOutlet?.id ?? '',
+        targetPositionId: editing.targetPosition?.id ?? '',
+        salaryAmount: editing.salaryAmount ? String(Number(editing.salaryAmount)) : '',
+        audience: editing.audience ?? '',
+        subject: editing.subject ?? '',
+        title: editing.title,
+        effectiveDate: editing.effectiveDate.slice(0, 10),
+        expiredDate: editing.expiredDate?.slice(0, 10) ?? '',
+        signatoryName: editing.signatoryName,
+        signatoryRole: editing.signatoryRole,
+        considerations: editing.considerations.join('\n'),
+        decisions: editing.decisions.join('\n'),
+        contentBody: editing.contentBody,
+      };
+    }
     const sig = readSignatory();
     return {
       docType: 'SK_PROMOSI' as DocType,
@@ -548,7 +639,7 @@ function IssueForm({
               ...(form.expiredDate && { expiredDate: form.expiredDate }),
             }),
       };
-      const doc = await apiFetch<LegalDoc>('/legal-docs', { method: 'POST', body: JSON.stringify(body) });
+      const doc = await apiFetch<LegalDoc>(editing ? `/legal-docs/${editing.id}` : '/legal-docs', { method: editing ? 'PUT' : 'POST', body: JSON.stringify(body) });
       try {
         localStorage.setItem(SIGNATORY_KEY, JSON.stringify({ name: form.signatoryName, role: form.signatoryRole }));
       } catch {
@@ -565,13 +656,17 @@ function IssueForm({
   return (
     <form onSubmit={submit} className="card space-y-4 p-4">
       <div>
-        <h2 className="text-base font-semibold text-slate-900">Buat surat</h2>
-        <p className="text-sm text-slate-600">Nomor surat dibuat otomatis saat diterbitkan. Surat yang sudah terbit tidak bisa diubah; kesalahan diperbaiki dengan membatalkan lalu menerbitkan surat baru.</p>
+        <h2 className="text-base font-semibold text-slate-900">{editing ? `Edit surat ${editing.docNumber}` : 'Buat surat'}</h2>
+        <p className="text-sm text-slate-600">
+          {editing
+            ? 'Nomor, jenis surat, dan karyawannya tetap. Kalau surat sudah dicetak, cetak ulang setelah disimpan.'
+            : 'Nomor surat dibuat otomatis saat diterbitkan. Surat masih bisa diedit selama belum diterapkan ke data karyawan.'}
+        </p>
       </div>
       <div className="grid gap-3 md:grid-cols-2">
         <label className="block space-y-1">
           <span className="field-label">Jenis surat</span>
-          <select value={form.docType} onChange={(e) => changeType(e.target.value as DocType)} className="input">
+          <select disabled={!!editing} value={form.docType} onChange={(e) => changeType(e.target.value as DocType)} className="input">
             {(['SK', 'PKWT', 'EDARAN'] as const).map((c) => (
               <optgroup key={c} label={c === 'SK' ? 'Surat keputusan' : c === 'PKWT' ? 'Kontrak kerja' : 'Surat edaran'}>
                 {TYPES.filter((t) => t.category === c).map((t) => (
@@ -601,8 +696,8 @@ function IssueForm({
           <>
             <label className="block space-y-1 md:col-span-2">
               <span className="field-label">Karyawan</span>
-              <select required value={form.employeeId} onChange={set('employeeId')} className="input">
-                <option value="">Pilih karyawan</option>
+              <select required disabled={!!editing} value={form.employeeId} onChange={set('employeeId')} className="input">
+                <option value="">{editing ? editing.employeeName : 'Pilih karyawan'}</option>
                 {employees.map((e) => (
                   <option key={e.id} value={e.id}>{e.fullName} · {e.position.title} · {e.outlet.name}</option>
                 ))}
@@ -709,7 +804,7 @@ function IssueForm({
       <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
         <button type="button" disabled={saving} onClick={onClose} className="btn btn-ghost">Batal</button>
         <button type="submit" disabled={saving} className="btn btn-primary">
-          {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Terbitkan surat
+          {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} {editing ? 'Simpan perubahan' : 'Terbitkan surat'}
         </button>
       </div>
     </form>
@@ -720,36 +815,98 @@ function IssueForm({
 export function ClauseLibrary({ onUse }: { onUse: (text: string) => void }) {
   const canUse = ['SUPER_ADMIN', 'HR_ADMIN'].includes(getSessionUser()?.role ?? '');
   const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('');
+  const [openId, setOpenId] = useState<string | null>(null);
+  const api = usePeek({ width: 520, min: 320 });
+  const categories = Array.from(new Set(LEGAL_CLAUSES.map((c) => c.category)));
   const q = query.trim().toLowerCase();
-  const clauses = LEGAL_CLAUSES.filter((c) => !q || c.title.toLowerCase().includes(q) || c.category.toLowerCase().includes(q) || c.text.toLowerCase().includes(q));
+  const shown = LEGAL_CLAUSES.filter((c) => (!category || c.category === category) && (!q || `${c.title} ${c.category} ${c.text}`.toLowerCase().includes(q)));
+  const opened = LEGAL_CLAUSES.find((c) => c.id === openId);
+  const peeked = LEGAL_CLAUSES.find((c) => c.id === api.peek?.id);
   return (
-    <div className="space-y-3">
-      <p className="text-sm text-slate-600">Klausul acuan untuk isi surat dan kontrak.{canUse && ' Tombol "Pakai di surat baru" membuka formulir surat dengan klausul itu; sesuaikan sebelum diterbitkan.'}</p>
-      <div className="relative w-full sm:w-80">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
-        <label htmlFor="clause-search" className="sr-only">Cari klausul</label>
-        <input id="clause-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari klausul" className="input pl-9" />
-      </div>
-      <div className="grid gap-3 lg:grid-cols-2">
-        {clauses.map((c) => (
-          <article key={c.id} className="card space-y-2 p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="font-semibold text-slate-900">{c.title}</h3>
-                <p className="text-xs text-slate-500">{c.category}{c.legalReference ? ` · ${c.legalReference}` : ''}</p>
-              </div>
-              {canUse && (
-                <button type="button" onClick={() => onUse(c.text)} className="btn btn-sm btn-secondary shrink-0">
-                  <Copy className="h-4 w-4" aria-hidden /> Pakai di surat baru
-                </button>
-              )}
+    <>
+      <ModulePage
+        onScroll={api.close}
+        bar={
+          <>
+            <select aria-label="Kategori klausul" value={category} onChange={(e) => setCategory(e.target.value)} className="input font-medium sm:w-auto">
+              <option value="">Semua kategori</option>
+              {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <div className="relative min-w-[11rem] flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden />
+              <label htmlFor="clause-search" className="sr-only">Cari klausul</label>
+              <input id="clause-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari judul atau isi klausul" className="input h-full pl-9" />
             </div>
-            <p className="text-sm leading-relaxed text-slate-700">{c.text}</p>
-          </article>
-        ))}
-        {clauses.length === 0 && <p className="empty-state lg:col-span-2">Tidak ada klausul yang cocok.</p>}
-      </div>
-    </div>
+          </>
+        }
+        title="Klausul baku"
+        subtitle="Kalimat acuan untuk isi surat dan kontrak"
+        total={['Klausul', LEGAL_CLAUSES.length]}
+        figures={[['Kategori', categories.length]]}
+      >
+        {shown.length === 0 ? (
+          <p className="p-10 text-center text-slate-600">Tidak ada klausul yang cocok.</p>
+        ) : (
+          <table className="w-full text-left">
+            <thead>
+              <tr className="border-b-2 border-ink text-xs text-slate-700">
+                <th scope="col" className="py-3 pl-4 pr-2 font-medium sm:pl-8">Klausul</th>
+                <th scope="col" className={`${CELL} font-medium`}>Dasar</th>
+                <th scope="col" className="py-3 pl-2 pr-4 text-right font-medium sm:pr-8">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {shown.map((c) => (
+                <tr key={c.id} className="align-top hover:bg-slate-50">
+                  <td className="py-3 pl-4 pr-2 sm:pl-8">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        api.close();
+                        setOpenId(c.id);
+                      }}
+                      onPointerEnter={(e) => api.enter(e, c.id)}
+                      onPointerLeave={api.leave}
+                      className="text-left font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900"
+                    >
+                      {c.title}
+                    </button>
+                    <span className="mt-0.5 block text-xs text-slate-600">{c.category}</span>
+                  </td>
+                  <td className={`${CELL} max-w-[20rem] text-slate-700`}>{c.legalReference ?? '-'}</td>
+                  <td data-actions className="whitespace-nowrap py-1.5 pl-2 pr-2 text-right sm:pr-6">
+                    <button type="button" title="Baca klausul" aria-label={`Baca: ${c.title}`} onClick={() => setOpenId(c.id)} className={ICON}>
+                      <Eye className="h-4 w-4" aria-hidden />
+                    </button>
+                    {canUse && (
+                      <button type="button" title="Pakai di surat baru" aria-label={`Pakai di surat baru: ${c.title}`} onClick={() => onUse(c.text)} className={ICON}>
+                        <Copy className="h-4 w-4" aria-hidden />
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </ModulePage>
+      {peeked && !opened && (
+        <PeekCard api={api}>
+          <p className="p-4 leading-relaxed text-slate-800">{peeked.text}</p>
+        </PeekCard>
+      )}
+      {opened && (
+        <Dialog wide title={opened.title} onClose={() => setOpenId(null)}>
+          <p className="text-xs text-slate-600">{[opened.category, opened.legalReference].filter(Boolean).join(', ')}</p>
+          <p className="leading-relaxed text-slate-800">{opened.text}</p>
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+            <button type="button" onClick={() => setOpenId(null)} className="btn btn-ghost">Tutup</button>
+            {canUse && <button type="button" onClick={() => onUse(opened.text)} className="btn btn-primary">Pakai di surat baru</button>}
+          </div>
+        </Dialog>
+      )}
+    </>
   );
 }
 

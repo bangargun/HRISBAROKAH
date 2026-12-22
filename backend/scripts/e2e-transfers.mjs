@@ -40,6 +40,7 @@ checks.push(['mutasi: terjadwal + SK lalu batal, langsung hari ini memindah caba
   assert.equal(sql(`select "outletId" from "EmployeeProfile" where id='${a.id}'`), from.id);
   assert.equal((await post(admin, { effectiveDate: wib(2) })).status, 409, 'satu mutasi menunggu per karyawan');
   assert.equal((await http('POST', `/legal-docs/${later.body.legalDoc.id}/apply`, { token: admin })).status, 400);
+  assert.equal((await http('DELETE', `/legal-docs/${later.body.legalDoc.id}`, { token: admin })).status, 400, 'SK mutasi yang menunggu tidak bisa dihapus');
   const cancel = await http('POST', `/employee-transfers/${later.body.id}/cancel`, { token: admin });
   assert.equal(cancel.status, 201, JSON.stringify(cancel.body));
   assert.equal(cancel.body.status, 'CANCELLED');

@@ -126,8 +126,8 @@ export const PAY_SECTIONS: { id: string; title: string; fields: { key: Key; labe
 
 const rp = (n: number | string) => rupiah.format(Number(n) || 0);
 
-/** Penjelasan jenis potongan (mengacu SOP), memakai angka di formulir. Sama dengan halaman terakhir slip PDF. */
-function DeductionGuide({ v }: { v: Record<Key, string> }) {
+/** Penjelasan jenis potongan (mengacu SOP), memakai angka Standar. Sama dengan halaman terakhir slip PDF. */
+export function DeductionGuide({ v }: { v: Settings }) {
   const items: [string, string][] = [
     ['Hari tanpa gaji (SOP-HR-006)', 'Gaji pokok ÷ 30 per hari untuk izin, mangkir, sakit rawat jalan, sakit rawat inap hari ke-4 dst, dan off melebihi jatah.'],
     ['Terlambat masuk', 'Tidak dapat uang makan hari itu, tanpa denda lain; telat 1 menit sudah kena. Telat lewat batas jam cabang: tidak dapat istirahat dan diberi teguran. Supervisor dan Asisten Supervisor tetap dapat uang makan.'],
@@ -147,10 +147,10 @@ function DeductionGuide({ v }: { v: Record<Key, string> }) {
     ['Tidak memotong gaji', 'Cuti tahunan, cuti khusus, dan sakit rawat inap 3 hari pertama yang disetujui.'],
   ];
   return (
-    <section className="card max-w-3xl p-4 text-sm" aria-labelledby="deduction-guide">
-      <h3 id="deduction-guide" className="font-semibold text-slate-900">Jenis potongan</h3>
-      <p className="text-slate-600">Mengacu SOP Barokah Grup. Penjelasan yang sama dicetak di halaman terakhir slip gaji PDF.</p>
-      <dl className="mt-3 divide-y divide-slate-100">
+    <section className="px-4 pb-10 sm:px-8" aria-labelledby="deduction-guide">
+      <h2 id="deduction-guide" className="text-xl font-bold tracking-tight text-slate-900">Jenis potongan</h2>
+      <p className="mt-1 text-slate-600">Mengacu SOP Barokah Grup. Penjelasan yang sama dicetak di halaman terakhir slip gaji PDF.</p>
+      <dl className="mt-3 divide-y divide-slate-200 border-t-2 border-ink">
         {items.map(([t, d]) => (
           <div key={t} className="grid gap-1 py-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-4">
             <dt className="font-medium text-slate-800">{t}</dt>
@@ -162,7 +162,7 @@ function DeductionGuide({ v }: { v: Record<Key, string> }) {
   );
 }
 
-const stampFmt = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+export const stampFmt = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 export interface OutletSettings {
   outletId: string;
@@ -174,8 +174,7 @@ export interface OutletSettings {
 const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 
 /**
- * Angka aturan gaji. Tanpa `outletId`: Standar (dipakai cabang yang belum diatur) plus tabel
- * perbandingan cabang. Dengan `outletId`: angka khusus cabang itu, atau Standar bila belum diatur.
+ * Formulir angka aturan gaji. Tanpa `outletId`: Standar (dipakai cabang yang belum diatur). Dengan `outletId`: angka khusus cabang itu, atau Standar bila belum diatur.
  */
 export default function PayrollSettingsModule({
   outletId,
@@ -192,7 +191,6 @@ export default function PayrollSettingsModule({
   const [custom, setCustom] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
-  const [overviewKey, setOverviewKey] = useState(0);
   const url = outletId ? `/payroll/settings/outlets/${outletId}` : '/payroll/settings';
 
   function apply(s: Settings) {
@@ -227,7 +225,6 @@ export default function PayrollSettingsModule({
       const body = Object.fromEntries(keys.map((k) => [k, Number(form[k])]));
       applyResponse(await apiFetch<Settings | OutletSettings>(url, { method: 'PUT', body: JSON.stringify(body) }));
       setNotice({ kind: 'ok', text: 'Aturan gaji disimpan. Berlaku untuk perhitungan berikutnya; gaji yang sudah final tidak berubah.' });
-      setOverviewKey((k) => k + 1);
       onChanged?.();
     } catch (err) {
       setNotice({ kind: 'error', text: (err as Error).message });
@@ -272,8 +269,7 @@ export default function PayrollSettingsModule({
         </p>
       ) : (
         <p className="text-slate-600">
-          <b>Standar</b>: dipakai semua cabang yang belum punya pengaturan gaji sendiri. Angka khusus cabang diatur di menu Cabang:
-          buka outletnya, lalu bagian Aturan gaji. Mengubah angka tidak mengubah gaji yang sudah final; hitung ulang draf yang masih berjalan agar memakai angka baru.
+          Berlaku untuk semua cabang yang belum punya aturan sendiri.
         </p>
       )}
 
@@ -340,25 +336,12 @@ export default function PayrollSettingsModule({
         </div>
       </div>
     </form>
-    {!only && (
-      <div className="mt-4">
-        <DeductionGuide v={form} />
-      </div>
-    )}
-    {!outletId && <OutletComparison key={overviewKey} />}
     </>
   );
 }
 
 /** Tabel angka gaji yang berlaku di tiap cabang aktif. */
-function OutletComparison() {
-  const [data, setData] = useState<{ standard: Settings; outlets: OutletSettings[] } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    apiFetch<{ standard: Settings; outlets: OutletSettings[] }>('/payroll/settings/outlets')
-      .then(setData)
-      .catch((e) => setError((e as Error).message));
-  }, []);
+export function OutletComparison({ data }: { data: { standard: Settings; outlets: OutletSettings[] } }) {
   const cols: { key: Key; label: string; fmt: (n: number) => string }[] = [
     { key: 'basicSalaryProbation', label: 'Pokok percobaan', fmt: (n) => rupiah.format(n) },
     { key: 'basicSalaryRegular', label: 'Pokok tetap', fmt: (n) => rupiah.format(n) },
@@ -369,44 +352,37 @@ function OutletComparison() {
     { key: 'kpiIncentiveGradeA', label: 'Insentif A', fmt: (n) => rupiah.format(n) },
   ];
   return (
-    <section className="mt-6 max-w-5xl space-y-2 text-sm" aria-labelledby="outlet-payroll-compare">
-      <h3 id="outlet-payroll-compare" className="font-semibold text-slate-900">Angka gaji tiap cabang</h3>
-      {error && <p role="alert" className="alert-error">{error}</p>}
-      <div className="card overflow-x-auto">
+    <section className="px-4 pb-10 sm:px-8" aria-labelledby="outlet-payroll-compare">
+      <h2 id="outlet-payroll-compare" className="text-xl font-bold tracking-tight text-slate-900">Angka gaji tiap cabang</h2>
+      <p className="mt-1 text-slate-600">Angka tebal berbeda dari Standar.</p>
+      <div className="mt-3 overflow-x-auto">
         <table className="w-full min-w-[760px] text-left">
-          <thead className="table-head">
-            <tr>
-              <th scope="col" className="px-3 py-2">Cabang</th>
-              {cols.map((c) => <th key={c.key} scope="col" className="px-3 py-2 text-right">{c.label}</th>)}
+          <thead>
+            <tr className="border-b-2 border-ink text-xs text-slate-700">
+              <th scope="col" className="py-3 pr-2 font-medium">Cabang</th>
+              {cols.map((c) => <th key={c.key} scope="col" className="px-2 py-3 text-right font-medium last:pr-0">{c.label}</th>)}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
-            {!data ? (
-              <tr><td colSpan={cols.length + 1} className="px-3 py-4 text-slate-500">Memuat…</td></tr>
-            ) : data.outlets.length === 0 ? (
-              <tr><td colSpan={cols.length + 1} className="empty-state">Belum ada cabang aktif.</td></tr>
-            ) : (
-              data.outlets.map((o) => (
-                <tr key={o.outletId}>
-                  <td className="px-3 py-2">
-                    <div className="font-medium text-slate-900">{o.outletName}</div>
-                    <span className={o.custom ? 'badge badge-info' : 'badge badge-neutral'}>{o.custom ? 'Khusus cabang' : 'Standar'}</span>
+          <tbody className="divide-y divide-slate-200">
+            {data.outlets.map((o) => (
+              <tr key={o.outletId}>
+                <td className="py-2.5 pr-2">
+                  <span className="block font-semibold text-slate-900">{o.outletName}</span>
+                  <span className={`mt-0.5 inline-block rounded px-1.5 py-0.5 text-xs font-medium ${o.custom ? 'bg-orange-100 text-orange-900' : 'bg-slate-200 text-slate-800'}`}>{o.custom ? 'Khusus cabang' : 'Standar'}</span>
+                </td>
+                {cols.map((c) => (
+                  <td
+                    key={c.key}
+                    className={`px-2 py-2.5 text-right tabular-nums last:pr-0 ${o.custom && o.settings[c.key] !== data.standard[c.key] ? 'font-bold text-orange-900' : 'text-slate-700'}`}
+                  >
+                    {c.fmt(o.settings[c.key])}
                   </td>
-                  {cols.map((c) => (
-                    <td
-                      key={c.key}
-                      className={`px-3 py-2 text-right tabular-nums ${o.custom && o.settings[c.key] !== data.standard[c.key] ? 'font-semibold text-sky-800' : 'text-slate-700'}`}
-                    >
-                      {c.fmt(o.settings[c.key])}
-                    </td>
-                  ))}
-                </tr>
-              ))
-            )}
+                ))}
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-slate-500">Angka tebal berbeda dari Standar.</p>
     </section>
   );
 }

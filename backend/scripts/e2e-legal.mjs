@@ -99,6 +99,33 @@ checks.push(['Kepala Cabang: lihat surat cabangnya + edaran, tidak bisa terbit/t
   assert.equal((await http('GET', '/legal-docs', { token: own.token })).status, 403);
 }]);
 
+checks.push(['ubah dan hapus: hanya surat yang belum diterapkan; nomor, jenis dan karyawan tetap', async ({ admin, outlet }) => {
+  const crew = await createPerson(admin, outlet.id, 'EMPLOYEE', 'Kru');
+  const other = await createPerson(admin, outlet.id, 'EMPLOYEE', 'Kru Lain');
+  const sm = await createPerson(admin, outlet.id, 'STORE_MANAGER', 'SM');
+  const put = (id, body, token = admin) => http('PUT', `/legal-docs/${id}`, { token, body: { ...base, ...body } });
+  const del = (id, token = admin) => http('DELETE', `/legal-docs/${id}`, { token });
+  const doc = (await issue(admin, { docType: 'PKWT_KRU', employeeId: crew.profileId, expiredDate: '2027-12-31', salaryAmount: 1000 })).body;
+  assert.equal(doc.editedAt, null);
+  assert.equal((await put(doc.id, { docType: 'PKWT_KRU' })).status, 400, 'aturan isi tetap berlaku');
+  const e = await put(doc.id, { docType: 'SK_PENGANGKATAN', employeeId: other.profileId, title: 'Judul baru', expiredDate: '2028-01-31' });
+  assert.equal(e.status, 200, JSON.stringify(e.body));
+  assert.deepEqual([e.body.title, e.body.docNumber, e.body.docType, e.body.employeeId, e.body.salaryAmount], ['Judul baru', doc.docNumber, 'PKWT_KRU', crew.profileId, null]);
+  assert.ok(e.body.editedAt);
+  assert.equal((await put(doc.id, { docType: 'PKWT_KRU', expiredDate: '2028-01-31' }, sm.token)).status, 403);
+  assert.equal((await del(doc.id, sm.token)).status, 403);
+  assert.equal((await http('POST', `/legal-docs/${doc.id}/apply`, { token: admin })).status, 201);
+  assert.equal((await put(doc.id, { docType: 'PKWT_KRU', expiredDate: '2028-01-31' })).status, 400, 'sudah diterapkan tidak bisa diubah');
+  assert.equal((await del(doc.id)).status, 400, 'sudah diterapkan tidak bisa dihapus');
+  const se = (await issue(admin, { docType: 'SE_CUSTOM', audience: 'Semua', subject: 'Uji' })).body;
+  await http('POST', `/legal-docs/${se.id}/cancel`, { token: admin, body: { reason: 'uji' } });
+  assert.equal((await put(se.id, { docType: 'SE_CUSTOM' })).status, 400, 'surat batal tidak bisa diubah');
+  assert.equal((await del(se.id)).status, 200);
+  assert.equal((await del(se.id)).status, 404);
+  const next = (await issue(admin, { docType: 'SE_CUSTOM', audience: 'Semua', subject: 'Uji' })).body;
+  assert.notEqual(next.docNumber, se.docNumber, 'nomor surat terhapus tidak dipakai lagi');
+}]);
+
 const login = await http('POST', '/auth/login', { body: { username: process.env.E2E_ADMIN_USER, password: process.env.E2E_ADMIN_PASS } });
 assert.equal(login.status, 201);
 const ctx = { admin: login.body.accessToken };
