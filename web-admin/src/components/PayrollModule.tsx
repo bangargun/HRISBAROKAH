@@ -44,7 +44,7 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-/** Satu warna penuh per tahap; kuning terang hanya untuk yang harus dikerjakan. Urutannya menentukan cabang yang dibuka lebih dulu. */
+/** Satu warna penuh per tahap; kuning terang hanya untuk yang harus dikerjakan. Urutannya juga urutan di rekap semua outlet. */
 const STAGES = {
   CLOSE: { label: 'Perlu difinalkan', solid: 'bg-yellow-300 text-ink', note: 'sudah tutup buku' },
   FINALIZED: { label: 'Siap ditransfer', solid: 'bg-violet-800 text-white', note: 'sudah final' },
@@ -78,7 +78,8 @@ export default function PayrollModule() {
   const now = new Date();
 
   const [branches, setBranches] = useState<Branch[] | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Kosong = semua outlet
+  const [selectedId, setSelectedId] = useState('');
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [data, setData] = useState<PayrollList | null>(null);
@@ -94,7 +95,6 @@ export default function PayrollModule() {
   const [viewing, setViewing] = useState<PayrollRow | null>(null);
   const [editing, setEditing] = useState<PayrollRow | null>(null);
   const [removing, setRemoving] = useState<PayrollRow | null>(null);
-  const tabsRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     let stale = false;
@@ -109,24 +109,19 @@ export default function PayrollModule() {
     };
   }, [year, month]);
 
-  /** Simpan rincian cabang sekaligus angkanya di tab, jadi keduanya selalu sama. */
+  /** Simpan rincian cabang sekaligus angkanya di rekap, jadi keduanya selalu sama. */
   const applyData = (d: PayrollList) => {
     setData(d);
     setBranches((all) => all && all.map((b) => (b.outlet.id === d.outlet.id ? summarize(d) : b)));
   };
 
-  // Urutan tab tetap; yang dibuka lebih dulu adalah cabang yang paling perlu dikerjakan
   const list = [...(branches ?? [])].sort((a, b) => a.outlet.name.localeCompare(b.outlet.name));
-  const branch =
-    list.find((b) => b.outlet.id === selectedId) ?? STAGE_ORDER.map((st) => list.find((b) => stageOf(b) === st)).find(Boolean) ?? null;
+  const branch = list.length === 1 ? list[0] : list.find((b) => b.outlet.id === selectedId) ?? null;
   const outletId = branch?.outlet.id ?? '';
   const query = `outletId=${outletId}&year=${year}&month=${month}`;
 
   useEffect(() => {
     if (!outletId) return;
-    // Dikunci supaya cabang yang dibuka tidak berganti saat statusnya berubah
-    setSelectedId(outletId);
-    tabsRef.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     let stale = false;
     setData(null);
     setDetailError(null);
@@ -284,7 +279,8 @@ export default function PayrollModule() {
     ));
 
   const years = [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1];
-  const total = list.reduce((t, b) => ({ net: t.net + b.net, employees: t.employees + b.employees }), { net: 0, employees: 0 });
+  const total = { employees: 0, gross: 0, deductions: 0, kasbon: 0, net: 0, outside: 0 };
+  for (const b of list) for (const k of Object.keys(total) as (keyof typeof total)[]) total[k] += b[k];
   const stage = branch ? stageOf(branch) : 'NONE';
   const onYellow = stage === 'CLOSE';
   const outline = onYellow ? 'btn border border-ink/40 text-ink hover:bg-ink hover:text-white' : 'btn border border-white/50 text-white hover:bg-white hover:text-ink';
@@ -294,7 +290,7 @@ export default function PayrollModule() {
   return (
     <div className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
       <div className="shrink-0 border-b border-slate-200 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 px-4 py-4 sm:px-8">
+        <div className="flex flex-wrap gap-2 px-4 py-4 sm:px-8">
           <div className="flex w-full gap-2 sm:w-auto">
             <select aria-label="Bulan" value={month} onChange={(e) => setMonth(Number(e.target.value))} disabled={busy !== null} className="input flex-1 font-medium sm:w-40">
               {MONTHS.map((m, i) => (
@@ -307,11 +303,13 @@ export default function PayrollModule() {
               ))}
             </select>
           </div>
-          {list.length > 0 && (
-            <div className="sm:text-right">
-              <p className="text-xs text-slate-600">Gaji bersih semua cabang, {total.employees} karyawan</p>
-              <p className="text-xl font-bold tabular-nums tracking-tight text-slate-900">{rp(total.net)}</p>
-            </div>
+          {list.length > 1 && (
+            <select aria-label="Outlet" value={selectedId} onChange={(e) => openBranch(e.target.value)} disabled={busy !== null} className="input font-medium sm:w-auto sm:min-w-[20rem]">
+              <option value="">Semua outlet</option>
+              {list.map((b) => (
+                <option key={b.outlet.id} value={b.outlet.id}>{b.outlet.name}</option>
+              ))}
+            </select>
           )}
         </div>
         {loadError ? (
@@ -320,29 +318,60 @@ export default function PayrollModule() {
           <p className="flex items-center justify-center gap-2 p-8 text-slate-600">{spin} Memuat…</p>
         ) : list.length === 0 ? (
           <p className="p-8 text-center text-slate-600">Belum ada cabang aktif.</p>
-        ) : (
-          <nav ref={tabsRef} aria-label="Cabang" className="flex overflow-x-auto border-t border-slate-200 sm:px-5">
-            {list.map((b) => {
-              const on = b.outlet.id === outletId;
-              return (
-                <button
-                  key={b.outlet.id}
-                  type="button"
-                  aria-current={on ? 'page' : undefined}
-                  disabled={busy !== null}
-                  onClick={() => openBranch(b.outlet.id)}
-                  className={`flex min-w-[8.5rem] max-w-[14rem] flex-1 flex-col items-start justify-between gap-1.5 border-b-4 px-3 py-2.5 text-left focus-visible:!-outline-offset-2 ${
-                    on ? 'border-ink bg-slate-100' : 'border-transparent hover:border-slate-300 hover:bg-slate-50'
-                  }`}
-                >
-                  <span className={`text-xs font-semibold ${on ? 'text-slate-900' : 'text-slate-700'}`}>{b.outlet.name}</span>
-                  <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${STAGES[stageOf(b)].solid}`}>{STAGES[stageOf(b)].label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        )}
+        ) : null}
       </div>
+
+      {!branch && list.length > 0 && (
+        <article aria-label="Gaji semua outlet" className="min-w-0 bg-white lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+          <header className="bg-ink px-4 py-5 text-white sm:px-8 sm:py-6">
+            <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
+              <div>
+                <h2 className="text-2xl font-bold tracking-tight">Semua outlet</h2>
+                <p className="mt-1">Gaji {MONTHS[month - 1]} {year}, {list.length} outlet</p>
+              </div>
+              <div className="sm:text-right">
+                <p>Gaji bersih</p>
+                <p className="text-3xl font-bold tabular-nums tracking-tight">{rp(total.net)}</p>
+              </div>
+            </div>
+            <div className="mt-5">
+              <Figures sum={total} />
+            </div>
+          </header>
+          <table className="w-full border-collapse text-left">
+            <thead>
+              <tr className="border-b-2 border-ink text-xs text-slate-600">
+                <th scope="col" className="py-3 pl-4 pr-2 font-medium sm:pl-8">Outlet</th>
+                {['Karyawan', 'Pendapatan', 'Potongan', 'Kasbon'].map((h) => (
+                  <th key={h} scope="col" className={`${WIDE} py-3 font-medium`}>{h}</th>
+                ))}
+                <th scope="col" className="py-3 pl-2 pr-4 text-right font-medium sm:pr-8">Gaji bersih</th>
+              </tr>
+            </thead>
+            <tbody className="tabular-nums">
+              {/* Yang perlu dikerjakan di atas */}
+              {[...list].sort((a, b) => STAGE_ORDER.indexOf(stageOf(a)) - STAGE_ORDER.indexOf(stageOf(b))).map((b) => (
+                <tr key={b.outlet.id} onClick={() => openBranch(b.outlet.id)} className="cursor-pointer border-t border-slate-200 hover:bg-slate-50">
+                  <td className="w-full py-3 pl-4 pr-2 sm:pl-8">
+                    <button type="button" className="text-left">
+                      <span className="block font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4">{b.outlet.name}</span>
+                      <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
+                        <span className={`rounded px-1.5 py-0.5 font-medium ${STAGES[stageOf(b)].solid}`}>{STAGES[stageOf(b)].label}</span>
+                        {fmtDate(b.period.start)} sampai {fmtDate(b.period.end)}
+                      </span>
+                    </button>
+                  </td>
+                  <td className={WIDE}>{b.employees || '-'}</td>
+                  <td className={WIDE}>{b.employees ? rp(b.gross) : '-'}</td>
+                  <td className={`${WIDE} ${b.deductions ? 'text-rose-700' : 'text-slate-500'}`}>{minus(b.deductions)}</td>
+                  <td className={`${WIDE} ${b.kasbon ? 'text-rose-700' : 'text-slate-500'}`}>{minus(b.kasbon)}</td>
+                  <td className="whitespace-nowrap py-3 pl-2 pr-4 text-right text-base font-bold text-slate-900 sm:pr-8">{b.employees ? rp(b.net) : '-'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </article>
+      )}
 
       {branch && (
         <article key={outletId} aria-label={`Gaji ${branch.outlet.name}`} onScroll={closePeek} className="min-w-0 bg-white lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
@@ -360,20 +389,7 @@ export default function PayrollModule() {
               </div>
             </div>
             <div className="mt-5 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
-              <dl className="flex flex-wrap gap-x-8 gap-y-3">
-                {[
-                  ['Karyawan', String(branch.employees)],
-                  ['Pendapatan', rp(branch.gross)],
-                  ['Potongan', minus(branch.deductions)],
-                  ['Kasbon', minus(branch.kasbon)],
-                  ...(branch.outside ? [['Di luar gaji (bonus)', rp(branch.outside)]] : []),
-                ].map(([k, v]) => (
-                  <div key={k}>
-                    <dt className="text-xs">{k}</dt>
-                    <dd className="text-base font-semibold tabular-nums">{v}</dd>
-                  </div>
-                ))}
-              </dl>
+              <Figures sum={branch} />
               {data && (
                 <div className="flex flex-wrap gap-2">
                   {canEdit && !finalized && (
@@ -595,6 +611,25 @@ export default function PayrollModule() {
         </Dialog>
       )}
     </div>
+  );
+}
+
+function Figures({ sum }: { sum: Pick<Branch, 'employees' | 'gross' | 'deductions' | 'kasbon' | 'outside'> }) {
+  return (
+    <dl className="flex flex-wrap gap-x-8 gap-y-3">
+      {[
+        ['Karyawan', String(sum.employees)],
+        ['Pendapatan', rp(sum.gross)],
+        ['Potongan', minus(sum.deductions)],
+        ['Kasbon', minus(sum.kasbon)],
+        ...(sum.outside ? [['Di luar gaji (bonus)', rp(sum.outside)]] : []),
+      ].map(([k, v]) => (
+        <div key={k}>
+          <dt className="text-xs">{k}</dt>
+          <dd className="text-base font-semibold tabular-nums">{v}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
