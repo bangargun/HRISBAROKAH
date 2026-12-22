@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><title>Draf tampilan Data Karyawan</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config={theme:{extend:{colors:{ink:{DEFAULT:'#15181e',700:'#2b313c'},brand:{50:'#faf6ec',100:'#f3e8cc',400:'#cfa04a',500:'#a8781f',600:'#8a6220',700:'#7a5418'},canvas:'#f4f6f8',slate:{500:'#5a6779'}},fontFamily:{sans:['Inter','ui-sans-serif','system-ui']}}}}</script>
+<style>body{font-family:Inter,ui-sans-serif,system-ui;-webkit-font-smoothing:antialiased}</style></head>
+<body class="bg-canvas text-sm text-slate-700"><div id="app"></div>
+<!-- Draf tampilan: nama dan angka hanya contoh, bukan data asli. Pilihan lewat #a, #b, #c -->
+<script>
+const S=(location.hash||'#a').slice(1);
+// nama, no induk, jabatan, cabang, status, masa kerja, tgl masuk, catatan
+const P=[
+['Contoh Andika','BKN25004','Kepala Cabang','Cabang Tebing Tinggi','Tetap','1 th 8 bln','14 Apr 2025',''],
+['Contoh Bunga','BKN26011','Kasir','Cabang Tebing Tinggi','Kontrak','8 bln','2 Apr 2026',''],
+['Contoh Citra','BKN26029','Waiters','Cabang Tebing Tinggi','Percobaan','4 bln','10 Agu 2026','Percobaan lewat 3 bulan'],
+['Contoh Dimas','BKN26017','Koki','Cabang Tebing Tinggi','Kontrak','7 bln','5 Mei 2026','Rekening kosong'],
+['Contoh Eka','BKN25009','Kepala Cabang','Cabang Kisaran','Tetap','1 th 5 bln','1 Jul 2025',''],
+['Contoh Fajar','BKN26031','Kepala Produksi','Cabang Kisaran','Percobaan','2 bln','12 Okt 2026',''],
+['Contoh Gita','BKN26034','Kasir','Cabang Kisaran','Percobaan','1 bln','9 Nov 2026','Kontak darurat kosong'],
+['Contoh Hendra','BKN26012','Koki','Cabang Kisaran','Kontrak','8 bln','6 Apr 2026',''],
+['Contoh Intan','BKN25015','Kepala Cabang','Cabang Rantau Prapat','Tetap','1 th 2 bln','3 Okt 2025',''],
+['Contoh Joko','BKN26020','Waiters','Cabang Rantau Prapat','Kontrak','6 bln','8 Jun 2026',''],
+['Contoh Kiki','BKN26027','Waiters','Cabang Rantau Prapat','Percobaan','4 bln','3 Agu 2026','Percobaan lewat 3 bulan'],
+['Contoh Lukman','BKN26022','Koki','Cabang Rantau Prapat','Kontrak','5 bln','1 Jul 2026',''],
+];
+const NAV=[['Utama',['Dasbor','Persetujuan']],['Karyawan',['Data Karyawan','Cabang','Surat & Kontrak']],['Operasional',['Presensi & Shift','Kedisiplinan & SP','SOP','Penggajian']],['Pengembangan',['Penilaian Kinerja','Pelatihan','Jenjang Karier','Pendampingan']]];
+const btn=(t,c='')=>`<span class="inline-flex h-9 items-center whitespace-nowrap rounded-md border border-slate-300 bg-white px-3 font-medium ${c}">${t}</span>`;
+const sel=t=>`<span class="inline-flex h-9 items-center gap-3 whitespace-nowrap rounded-md border border-slate-300 bg-white px-3">${t}<svg width="10" height="6" fill="none" stroke="#5a6779" stroke-width="1.5"><path d="M1 1l4 4 4-4"/></svg></span>`;
+const search=(w='w-72')=>`<span class="inline-flex h-9 ${w} items-center rounded-md border border-slate-300 bg-white px-3 text-slate-500">Cari nama atau nomor induk</span>`;
+const dots='<span class="inline-flex h-8 w-8 items-center justify-center rounded-md text-lg leading-none text-slate-500">⋯</span>';
+const warn=t=>t?`<span class="text-amber-700">${t}</span>`:'';
+const shell=body=>`<div class="flex h-screen overflow-hidden"><aside class="w-56 shrink-0 bg-ink text-slate-300"><div class="flex h-14 items-center gap-2.5 border-b border-white/10 px-4"><img src="../../../web-admin/public/logo-barokah.jpg" class="h-8 rounded" alt=""><span class="text-xs">HRIS</span></div>
+<nav class="space-y-4 px-3 py-4">${NAV.map(([g,i])=>`<div><p class="mb-1 px-3 text-xs text-slate-400">${g}</p>${i.map(l=>`<p class="rounded-md px-3 py-1.5 ${l==='Data Karyawan'?'bg-ink-700 font-medium text-white':''}">${l}</p>`).join('')}</div>`).join('')}</nav></aside>
+<main class="flex min-w-0 flex-1 flex-col"><header class="flex h-14 shrink-0 items-center border-b border-slate-200 bg-white px-6"><h1 class="flex-1 text-base font-semibold text-slate-900">Data Karyawan</h1><span class="inline-flex h-9 items-center rounded-md bg-brand-400 px-3 font-medium text-ink">Tambah Karyawan</span></header>
+<div class="flex shrink-0 gap-6 border-b border-slate-200 bg-white px-6">${['Daftar Karyawan','Formulir Masuk','Perubahan Rekening','Karyawan Keluar'].map((t,i)=>`<p class="border-b-2 py-3 ${i?'border-transparent text-slate-500':'border-brand-500 font-medium text-slate-900'}">${t}</p>`).join('')}</div>${body}</main></div>`;
+
+const A=()=>shell(`<div class="flex-1 overflow-hidden p-6">
+<div class="mb-3 flex items-center gap-2">${search()}${sel('Semua cabang')}${sel('Semua status')}${sel('Aktif')}<span class="flex-1"></span>${btn('Ekspor')}${btn('Lainnya')}</div>
+<div class="mb-3 flex items-center gap-5 text-slate-600"><span><b class="font-semibold text-slate-900">12</b> karyawan aktif</span><span class="h-4 w-px bg-slate-300"></span><span>Perlu ditindak:</span><span class="font-medium text-brand-700 underline underline-offset-4">2 percobaan lewat 3 bulan</span><span class="font-medium text-brand-700 underline underline-offset-4">2 data belum lengkap</span></div>
+<div class="overflow-hidden rounded-lg border border-slate-200 bg-white"><table class="w-full text-left"><thead class="border-b border-slate-200 bg-slate-50 text-xs text-slate-600"><tr>${['Nama ↑','No. induk','Jabatan','Cabang','Status','Masa kerja','Catatan',''].map(h=>`<th class="px-4 py-2.5 font-medium">${h}</th>`).join('')}</tr></thead>
+<tbody class="divide-y divide-slate-100">${P.map((p,i)=>`<tr class="${i===2?'bg-slate-50':''}"><td class="px-4 py-2 font-medium text-slate-900">${p[0]}</td><td class="px-4 tabular-nums text-slate-500">${p[1]}</td><td class="px-4">${p[2]}</td><td class="px-4">${p[3]}</td><td class="px-4">${p[4]}</td><td class="px-4 tabular-nums">${p[5]}</td><td class="px-4">${warn(p[7])}</td><td class="w-10 pr-2 text-right">${dots}</td></tr>`).join('')}</tbody></table></div>
+<div class="absolute right-16 top-[336px] w-44 rounded-md border border-slate-200 bg-white py-1 shadow-lg">${['Ubah data','Mutasi cabang','Dokumen','Rapor'].map(t=>`<p class="px-3 py-1.5">${t}</p>`).join('')}<p class="mt-1 border-t border-slate-100 px-3 py-2 text-rose-700">Nonaktifkan</p></div></div>`);
+
+const row=(k,v,m)=>`<div class="flex border-b border-slate-100 py-2"><dt class="w-40 shrink-0 text-slate-500">${k}</dt><dd class="${m?'text-amber-700':'text-slate-900'}">${v}</dd></div>`;
+const B=()=>shell(`<div class="flex min-h-0 flex-1"><section class="flex w-[380px] shrink-0 flex-col border-r border-slate-200 bg-white"><div class="space-y-2 border-b border-slate-200 p-4">${search('w-full')}<div class="flex gap-2">${sel('Semua cabang')}${sel('Aktif')}</div></div>
+<div class="flex justify-between border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-600"><span>12 karyawan</span><span class="font-medium text-brand-700">4 perlu ditindak</span></div>
+<ul class="flex-1 divide-y divide-slate-100 overflow-hidden">${P.map((p,i)=>`<li class="flex items-start justify-between gap-3 border-l-2 px-4 py-2.5 ${i===2?'border-l-brand-500 bg-brand-50':'border-l-transparent'}"><div><p class="font-medium text-slate-900">${p[0]}</p><p class="text-xs text-slate-500">${p[2]} · ${p[3].replace('Cabang ','')}</p></div><p class="pt-0.5 text-xs ${p[7]?'text-amber-700':'text-slate-500'}">${p[7]?'Perlu ditindak':p[4]}</p></li>`).join('')}</ul></section>
+<section class="min-w-0 flex-1 overflow-hidden px-8 py-6"><div class="flex items-start"><div class="flex-1"><h2 class="text-xl font-semibold text-slate-900">Contoh Citra</h2><p class="mt-1 text-slate-600">Waiters, Cabang Tebing Tinggi</p></div><div class="flex gap-2">${btn('Mutasi')}${btn('Dokumen')}${btn('Rapor')}${btn('Ubah data')}</div></div>
+<div class="mt-5 flex items-center justify-between rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900"><span>Masa percobaan sudah lewat 3 bulan. Tetapkan status kontrak atau tetap.</span><span class="font-medium underline underline-offset-4">Tetapkan status</span></div>
+<div class="mt-6 grid grid-cols-2 gap-x-10 gap-y-6"><div><h3 class="mb-1 font-semibold text-slate-900">Kepegawaian</h3><dl>${row('Nomor induk','BKN26029')}${row('Status kerja','Masa percobaan')}${row('Tanggal masuk','10 Agustus 2026')}${row('Masa kerja','4 bulan')}${row('Peran di aplikasi','Kru')}</dl></div>
+<div><h3 class="mb-1 font-semibold text-slate-900">Data diri</h3><dl>${row('Nomor HP','0800 0000 0000')}${row('Tanggal lahir','1 Januari 2002')}${row('Status perkawinan','Belum menikah')}${row('Alamat','Alamat contoh')}${row('Kontak darurat','Nama contoh, 0800')}</dl></div>
+<div><h3 class="mb-1 font-semibold text-slate-900">Pembayaran gaji</h3><dl>${row('Bank','Bank contoh')}${row('Nomor rekening','0000 0000')}${row('Atas nama','Contoh Citra')}</dl></div>
+<div><h3 class="mb-1 font-semibold text-slate-900">Akun</h3><dl>${row('Status akun','Aktif')}${row('Username','contoh.citra')}</dl><p class="mt-3 font-medium text-rose-700">Nonaktifkan akun</p></div></div></section></div>`);
+
+const C=()=>{const g=[...new Set(P.map(p=>p[3]))];return shell(`<div class="flex-1 overflow-hidden p-6"><div class="mb-5 flex items-center gap-2">${search()}${sel('Semua status')}${sel('Aktif')}<span class="flex-1"></span>${btn('Ekspor')}${btn('Lainnya')}</div>
+<div class="flex gap-8"><aside class="w-52 shrink-0"><p class="mb-2 text-xs text-slate-500">Cabang</p>${[['Semua cabang',12],...g.map(x=>[x.replace('Cabang ',''),4])].map(([t,n],i)=>`<p class="flex justify-between border-l-2 px-3 py-1.5 ${i?'border-slate-200':'border-brand-500 font-medium text-slate-900'}"><span>${t}</span><span class="tabular-nums text-slate-500">${n}</span></p>`).join('')}
+<p class="mb-2 mt-6 text-xs text-slate-500">Perlu ditindak</p>${[['Percobaan lewat 3 bulan',2],['Data belum lengkap',2]].map(([t,n])=>`<p class="flex justify-between border-l-2 border-slate-200 px-3 py-1.5"><span>${t}</span><span class="font-medium tabular-nums text-amber-700">${n}</span></p>`).join('')}</aside>
+<div class="min-w-0 flex-1 space-y-6">${g.map(o=>{const m=P.filter(p=>p[3]===o),h=m[0];return `<section><div class="mb-2 flex items-baseline gap-3"><h2 class="text-base font-semibold text-slate-900">${o}</h2><p class="text-slate-500">${m.length} orang, dipimpin ${h[0]}</p><span class="flex-1"></span><span class="font-medium text-brand-700">Buka cabang</span></div>
+<div class="rounded-lg border border-slate-200 bg-white"><table class="w-full table-fixed text-left"><colgroup><col class="w-[23%]"><col class="w-[19%]"><col class="w-[14%]"><col class="w-[14%]"><col><col class="w-12"></colgroup><tbody class="divide-y divide-slate-100">${m.map(p=>`<tr><td class="px-4 py-2 font-medium text-slate-900">${p[0]}</td><td class="px-4 ${p[2]==='Kepala Cabang'?'font-medium text-slate-900':''}">${p[2]}</td><td class="px-4">${p[4]}</td><td class="px-4 tabular-nums">${p[5]}</td><td class="px-4">${warn(p[7])}</td><td class="pr-2 text-right">${dots}</td></tr>`).join('')}</tbody></table></div></section>`}).join('')}</div></div></div>`)};
+document.getElementById('app').innerHTML={a:A,b:B,c:C}[S]();
+</script></body></html>

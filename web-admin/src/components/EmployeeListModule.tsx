@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRightLeft, Award, KeyRound, FileSpreadsheet, FileText, Loader2, Pencil, Printer, Search, Upload, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, ChevronDown, Loader2, Printer, Search } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
@@ -19,6 +19,16 @@ const STATUS_LABEL: Record<string, string> = {
   DAILY_WORKER: 'Harian',
   INTERN: 'Magang',
 };
+/** Satu warna per status kerja: dipakai di bilah komposisi, label daftar, baris terpilih, dan kepala profil. */
+const STATUS_COLOR: Record<string, { solid: string; tag: string }> = {
+  PERMANENT: { solid: 'bg-emerald-800', tag: 'bg-emerald-100 text-emerald-900' },
+  CONTRACT: { solid: 'bg-blue-800', tag: 'bg-blue-100 text-blue-900' },
+  PROBATION: { solid: 'bg-orange-700', tag: 'bg-orange-100 text-orange-900' },
+  DAILY_WORKER: { solid: 'bg-violet-800', tag: 'bg-violet-100 text-violet-900' },
+  INTERN: { solid: 'bg-pink-800', tag: 'bg-pink-100 text-pink-900' },
+};
+const NEUTRAL_COLOR = { solid: 'bg-slate-700', tag: 'bg-slate-200 text-slate-800' };
+const colorOf = (e: EmployeeRecord) => (e.user.isActive && STATUS_COLOR[e.status]) || NEUTRAL_COLOR;
 const ADMIN_ROLES = ['SUPER_ADMIN', 'HR_ADMIN', 'FINANCE_ADMIN'];
 const DEFAULT_PASSWORD = '123456';
 
@@ -101,70 +111,58 @@ const INSIGHTS: Record<Exclude<Insight, `STATUS:${string}`>, { label: string; te
   MARRIED: { label: 'Menikah (tunjangan keluarga)', test: (e) => e.maritalStatus === 'Menikah' },
 };
 const insightTest = (i: Insight) => (i.startsWith('STATUS:') ? (e: EmployeeRecord) => e.status === i.slice(7) : INSIGHTS[i as keyof typeof INSIGHTS].test);
-const insightLabel = (i: Insight) => (i.startsWith('STATUS:') ? `Status ${STATUS_LABEL[i.slice(7)] ?? i.slice(7)}` : INSIGHTS[i as keyof typeof INSIGHTS].label);
+const needsAction = (e: EmployeeRecord) => INSIGHTS.PROBATION_DUE.test(e) || INSIGHTS.INCOMPLETE.test(e);
 
-/** Kartu ringkasan karyawan aktif (cabang terpilih). Tekan kartu untuk menyaring daftar. */
-function SummaryCards({ list, active, onPick }: { list: EmployeeRecord[]; active: Insight | null; onPick: (i: Insight | null) => void }) {
-  const count = (i: Insight) => list.filter(insightTest(i)).length;
-  const statusCounts = Object.keys(STATUS_LABEL)
+const longDate = (iso: string) =>
+  new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso));
+
+/** Komposisi status kerja: lebar warna mengikuti jumlah orang, tombol di bawahnya sekaligus keterangan dan saringan. */
+function StatusBar({ list, active, onPick }: { list: EmployeeRecord[]; active: Insight | null; onPick: (i: Insight | null) => void }) {
+  const counts = Object.keys(STATUS_LABEL)
     .map((k) => [k, list.filter((e) => e.status === k).length] as const)
     .filter(([, n]) => n > 0);
-  const missingTop = Object.entries(
-    list.flatMap(missingData).reduce<Record<string, number>>((m, k) => ({ ...m, [k]: (m[k] ?? 0) + 1 }), {}),
-  )
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 2)
-    .map(([k, n]) => `${n} tanpa ${k}`)
-    .join(' · ');
-  const cards: { id: Insight | null; title: string; value: number; sub: string; tone?: 'warn' }[] = [
-    { id: null, title: 'Karyawan aktif', value: list.length, sub: `${new Set(list.map((e) => e.outlet.id)).size} cabang` },
-    { id: 'PROBATION_DUE', title: INSIGHTS.PROBATION_DUE.label, value: count('PROBATION_DUE'), sub: 'Tetapkan status kontrak atau tetap', tone: 'warn' },
-    { id: 'INCOMPLETE', title: INSIGHTS.INCOMPLETE.label, value: count('INCOMPLETE'), sub: missingTop || 'Semua data lengkap', tone: 'warn' },
-    { id: 'NEW', title: INSIGHTS.NEW.label, value: count('NEW'), sub: 'Karyawan baru' },
-    { id: 'BIRTHDAY', title: INSIGHTS.BIRTHDAY.label, value: count('BIRTHDAY'), sub: new Intl.DateTimeFormat('id-ID', { month: 'long' }).format(new Date()) },
-    { id: 'MARRIED', title: 'Menikah', value: count('MARRIED'), sub: 'Dapat tunjangan keluarga' },
-  ];
+  if (!counts.length) return null;
   return (
-    <div className="space-y-2">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        {cards.map((c) => {
-          const selected = active === c.id;
-          const warn = c.tone === 'warn' && c.value > 0;
+    <div>
+      <div className="flex h-3 gap-0.5" aria-hidden>
+        {counts.map(([k, n]) => (
+          <span key={k} style={{ flexGrow: n }} className={`${STATUS_COLOR[k].solid} ${active?.startsWith('STATUS:') && active !== `STATUS:${k}` ? 'opacity-25' : ''}`} />
+        ))}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Saring status kerja">
+        {counts.map(([k, n]) => {
+          const id = `STATUS:${k}` as Insight;
+          const on = active === id;
           return (
             <button
-              key={c.title}
+              key={k}
               type="button"
-              aria-pressed={selected}
-              onClick={() => onPick(selected ? null : c.id)}
-              className={`card p-3 text-left transition-colors hover:border-slate-400 ${selected ? 'border-brand-500 ring-1 ring-brand-500' : ''}`}
+              aria-pressed={on}
+              onClick={() => onPick(on ? null : id)}
+              className={`min-h-9 rounded px-2.5 text-xs font-medium sm:min-h-7 ${on ? `${STATUS_COLOR[k].solid} text-white` : `${STATUS_COLOR[k].tag} hover:brightness-95`}`}
             >
-              <p className="text-xs text-slate-600">{c.title}</p>
-              <p className={`mt-1 text-2xl font-semibold tabular-nums ${warn ? 'text-amber-700' : 'text-slate-900'}`}>{c.value}</p>
-              <p className="mt-0.5 truncate text-xs text-slate-500" title={c.sub}>{c.sub}</p>
+              {STATUS_LABEL[k]} <span className="font-bold tabular-nums">{n}</span>
             </button>
           );
         })}
       </div>
-      {statusCounts.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-slate-600">Status kerja:</span>
-          {statusCounts.map(([k, n]) => {
-            const id = `STATUS:${k}` as Insight;
-            return (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={active === id}
-                onClick={() => onPick(active === id ? null : id)}
-                className={`rounded-full border px-2.5 py-1 ${active === id ? 'border-brand-500 bg-brand-50 text-slate-900' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'}`}
-              >
-                {STATUS_LABEL[k]} <span className="font-semibold tabular-nums">{n}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
     </div>
+  );
+}
+
+function Facts({ title, rows }: { title: string; rows: [string, string | null | undefined][] }) {
+  return (
+    <section>
+      <h3 className="border-b-2 border-ink pb-2 text-base font-semibold text-slate-900">{title}</h3>
+      <dl className="divide-y divide-slate-200">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex gap-4 py-2.5">
+            <dt className="w-32 shrink-0 text-slate-600">{label}</dt>
+            <dd className={`min-w-0 flex-1 break-words ${value ? 'font-medium text-slate-900' : 'text-slate-500'}`}>{value || 'Belum diisi'}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -200,6 +198,9 @@ export default function EmployeeListModule({
   // Reset login massal (Super Admin): null = tertutup, 'confirm' = konfirmasi, array = hasil untuk PDF
   const [logins, setLogins] = useState<'confirm' | LoginRow[] | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
     apiFetch<EmployeeRecord[]>('/employees')
@@ -247,7 +248,22 @@ export default function EmployeeListModule({
     }
   }
 
-  const btn = 'btn btn-sm btn-secondary';
+  // Layar lebar selalu menampilkan satu profil; di HP profil baru terbuka setelah namanya ditekan
+  const picked = visible.find((e) => e.id === selectedId);
+  const selected = picked ?? visible[0];
+  const openProfile = (id: string | null) => {
+    setSelectedId(id);
+    if (window.matchMedia('(max-width: 1023px)').matches) requestAnimationFrame(() => rootRef.current?.scrollIntoView());
+  };
+  const canSeePrivate = (e: EmployeeRecord) => (canEdit || session?.role === 'FINANCE_ADMIN') && !lockedAdmin(e);
+  const tools: { label: string; run: () => void; disabled?: boolean }[] = [
+    { label: 'Unduh Excel', run: exportExcel, disabled: !visible.length || exporting },
+    { label: 'Cetak PDF', run: printPdf, disabled: !visible.length },
+    ...(canEdit ? [{ label: 'Impor Excel', run: () => setImporting(true) }] : []),
+    ...(session?.role === 'SUPER_ADMIN'
+      ? [{ label: 'Nomor induk & reset password', run: () => { setActionError(null); setLogins('confirm'); } }]
+      : []),
+  ];
 
   // Ekspor mengikuti filter yang sedang tampil (status, cabang, pencarian)
   const exportTitle = `Data karyawan ${view === 'active' ? 'aktif' : 'nonaktif'}${outletFilter !== 'ALL' ? ` · ${outletFilter}` : ''}`;
@@ -316,196 +332,254 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
     w.document.close();
   }
 
-  return (
-    <div className="space-y-4 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <div className="segmented" role="group" aria-label="Status akun">
-            {(['active', 'inactive'] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={view === v}
-                onClick={() => {
-                  setView(v);
-                  setOutletFilter('ALL');
-                  setInsight(null);
-                }}
-                className="segmented-item"
-              >
-                {v === 'active' ? 'Aktif' : `Nonaktif${inactiveCount ? ` (${inactiveCount})` : ''}`}
-              </button>
+  function renderProfile(emp: EmployeeRecord) {
+    const isActive = emp.user.isActive;
+    const editable = canEdit && !lockedAdmin(emp);
+    const seePrivate = canSeePrivate(emp);
+    const probationDue = INSIGHTS.PROBATION_DUE.test(emp);
+    const missing = missingData(emp);
+    const action = 'btn border border-white/50 text-white hover:bg-white hover:text-ink';
+    return (
+      <>
+        <header className={`${colorOf(emp).solid} px-4 py-5 text-white sm:px-8 sm:py-7`}>
+          <button type="button" onClick={() => openProfile(null)} className="btn -ml-3 mb-2 text-white hover:bg-white/15 lg:hidden">
+            <ArrowLeft className="h-4 w-4" aria-hidden /> Daftar karyawan
+          </button>
+          <h2 className="text-balance text-2xl font-bold tracking-tight sm:text-3xl">{emp.fullName}</h2>
+          <p className="mt-1 text-base">{emp.position.title}, {emp.outlet.name}</p>
+          <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-3">
+            {[
+              ['Status kerja', STATUS_LABEL[emp.status] ?? emp.status],
+              ['Masa kerja', tenure(emp.joinDate)],
+              ['Nomor induk', emp.employeeNo || 'Belum ada'],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-xs">{label}</dt>
+                <dd className="text-lg font-semibold tabular-nums">{value}</dd>
+              </div>
             ))}
+          </dl>
+          <div className="mt-5 flex flex-wrap gap-2">
+            {editable && isActive && (
+              <button type="button" onClick={() => setEditing(emp)} className="btn bg-white text-ink hover:bg-slate-100">Ubah data</button>
+            )}
+            {editable && isActive && <button type="button" onClick={() => setTransferFor(emp)} className={action}>Mutasi</button>}
+            {editable && <button type="button" onClick={() => setDocsFor(emp)} className={action}>Dokumen</button>}
+            {isActive && <button type="button" onClick={() => onOpenReport(emp.nik)} className={action}>Rapor</button>}
           </div>
-          <div className="relative w-full sm:w-auto">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
-            <label className="sr-only" htmlFor="emp-search">Cari karyawan</label>
-            <input
-              id="emp-search"
-              type="search"
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              placeholder="Cari nama, NIK, jabatan, username"
-              className="input pl-9 sm:w-64"
-            />
+        </header>
+
+        {isActive && (probationDue || missing.length > 0) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-yellow-300 px-4 py-3 text-ink sm:px-8">
+            <div className="min-w-0 flex-1 space-y-0.5 font-medium">
+              {probationDue && <p>Masa percobaan sudah lewat {PROBATION_MONTHS} bulan. Tetapkan status kontrak atau tetap.</p>}
+              {missing.length > 0 && <p>Belum diisi: {missing.join(', ')}.</p>}
+            </div>
+            {editable && (
+              <button type="button" onClick={() => setEditing(emp)} className="btn btn-dark">{probationDue ? 'Tetapkan status' : 'Lengkapi data'}</button>
+            )}
           </div>
-          <label className="sr-only" htmlFor="emp-outlet">Cabang</label>
-          <select
-            id="emp-outlet"
-            value={outletFilter}
-            onChange={(e) => setOutletFilter(e.target.value)}
-            className="input w-auto"
-          >
-            <option value="ALL">Semua cabang</option>
-            {outletOptions.map((o) => (
-              <option key={o} value={o}>{o}</option>
-            ))}
-          </select>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {employees && (
-            <p className="mr-1 text-slate-600">
-              {visible.length === inView.length ? `${inView.length} karyawan` : `${visible.length} dari ${inView.length} karyawan`}
-            </p>
+        )}
+
+        <div className="grid gap-x-12 gap-y-8 px-4 py-6 sm:px-8 xl:grid-cols-2">
+          <Facts
+            title="Kepegawaian"
+            rows={[
+              ['Tanggal masuk', longDate(emp.joinDate)],
+              ['Departemen', emp.position.department.name],
+              ['NIK', emp.nik],
+              ['Peran di aplikasi', roleLabel(emp.user.role)],
+              ['Username', emp.user.username],
+            ]}
+          />
+          <Facts
+            title="Kontak"
+            rows={[
+              ['Nomor HP', emp.phone],
+              ['Kontak darurat', [emp.emergencyName, emp.emergencyRelation && `(${emp.emergencyRelation})`].filter(Boolean).join(' ')],
+              ['HP darurat', emp.emergencyPhone],
+              ...(seePrivate ? ([['Alamat', emp.address], ['Domisili', emp.domicileAddress]] as [string, string | null][]) : []),
+            ]}
+          />
+          {seePrivate && (
+            <>
+              <Facts
+                title="Data diri"
+                rows={[
+                  ['Tempat lahir', emp.birthPlace],
+                  ['Tanggal lahir', emp.birthDate && longDate(emp.birthDate)],
+                  ['Agama', emp.religion],
+                  ['Perkawinan', emp.maritalStatus],
+                  ['Tanggungan', emp.dependents == null ? null : `${emp.dependents} orang`],
+                ]}
+              />
+              <Facts
+                title="Rekening gaji"
+                rows={[
+                  ['Bank', emp.bankName],
+                  ['Nomor rekening', emp.bankAccountNumber],
+                  ['Atas nama', emp.bankAccountHolder],
+                ]}
+              />
+            </>
           )}
-          {session?.role === 'SUPER_ADMIN' && (
+        </div>
+
+        {editable && !isSelf(emp) && (
+          <div className="mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 py-5 sm:mx-8">
+            <p className="text-slate-600">{isActive ? 'Akun aktif dan bisa login.' : 'Akun nonaktif dan tidak bisa login.'}</p>
             <button
               type="button"
               onClick={() => {
                 setActionError(null);
-                setLogins('confirm');
+                setConfirming(emp);
               }}
-              className={btn}
+              className={`btn ${isActive ? 'btn-danger-outline' : 'btn-secondary'}`}
             >
-              <KeyRound className="h-4 w-4" aria-hidden /> Nomor induk & reset password
+              {isActive ? 'Nonaktifkan akun' : 'Aktifkan lagi'}
             </button>
-          )}
-          {canEdit && (
-            <button type="button" onClick={() => setImporting(true)} className={btn}>
-              <Upload className="h-4 w-4" aria-hidden /> Impor Excel
-            </button>
-          )}
-          <button type="button" onClick={exportExcel} disabled={!visible.length || exporting} className={btn}>
-            {exporting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <FileSpreadsheet className="h-4 w-4" aria-hidden />} Unduh Excel
-          </button>
-          <button type="button" onClick={printPdf} disabled={!visible.length} className={btn}>
-            <Printer className="h-4 w-4" aria-hidden /> Cetak PDF
-          </button>
-        </div>
-      </div>
-
-      {view === 'active' && employees && inOutlet.length > 0 && (
-        <SummaryCards list={inOutlet} active={insight} onPick={setInsight} />
-      )}
-      {insight && (
-        <p className="flex items-center gap-2 text-slate-700">
-          Menyaring: <span className="font-medium">{insightLabel(insight)}</span>
-          <button type="button" onClick={() => setInsight(null)} className="btn btn-ghost btn-sm">
-            <X className="h-4 w-4" aria-hidden /> Hapus saringan
-          </button>
-        </p>
-      )}
-
-      <div className="card overflow-hidden">
-        {loadError ? (
-          <p role="alert" className="p-10 text-center text-rose-700">Gagal memuat karyawan: {loadError}</p>
-        ) : employees === null ? (
-          <p className="flex items-center justify-center gap-2 p-10 text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat karyawan…
-          </p>
-        ) : inView.length === 0 ? (
-          <div className="p-10 text-center text-slate-600">
-            {view === 'active' ? (
-              <>
-                <p className="font-medium text-slate-800">Belum ada karyawan aktif.</p>
-                <p className="mt-1">Gunakan tombol &quot;Tambah Karyawan&quot; di kanan atas untuk mendaftarkan karyawan pertama.</p>
-              </>
-            ) : (
-              <p>Tidak ada karyawan nonaktif.</p>
-            )}
-          </div>
-        ) : visible.length === 0 ? (
-          <p className="p-10 text-center text-slate-600">Tidak ada karyawan yang cocok dengan pencarian ini.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
-              <thead>
-                <tr className="table-head">
-                  <th scope="col" className="px-4 py-3">Karyawan</th>
-                  <th scope="col" className="px-4 py-3">Cabang &amp; jabatan</th>
-                  <th scope="col" className="px-4 py-3">Status kerja</th>
-                  <th scope="col" className="px-4 py-3">Masa kerja</th>
-                  <th scope="col" className="px-4 py-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {visible.map((emp) => {
-                  const editable = canEdit && !lockedAdmin(emp);
-                  return (
-                    <tr key={emp.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-slate-900">{emp.fullName}</p>
-                        <p className="font-mono text-xs text-slate-500">{emp.employeeNo ? `${emp.employeeNo} · ` : ''}NIK {emp.nik} · {emp.user.username}</p>
-                        {insight === 'INCOMPLETE' && (
-                          <p className="text-xs text-amber-700">Belum diisi: {missingData(emp).join(', ')}</p>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="text-slate-800">{emp.position.title}</p>
-                        <p className="text-xs text-slate-500">{emp.outlet.name}</p>
-                      </td>
-                      <td className="px-4 py-3 text-slate-700">
-                        {STATUS_LABEL[emp.status] ?? emp.status}
-                        {INSIGHTS.PROBATION_DUE.test(emp) && <p className="text-xs text-amber-700">lewat {PROBATION_MONTHS} bulan</p>}
-                      </td>
-                      <td className="px-4 py-3 text-slate-700">
-                        {tenure(emp.joinDate)}
-                        <p className="text-xs text-slate-500">sejak {emp.joinDate.slice(0, 10)}</p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex justify-end gap-1.5">
-                          {view === 'active' && (
-                            <button type="button" onClick={() => onOpenReport(emp.nik)} className={btn}>
-                              <Award className="h-4 w-4" aria-hidden /> Rapor
-                            </button>
-                          )}
-                          {editable && view === 'active' && (
-                            <button type="button" onClick={() => setEditing(emp)} className={btn}>
-                              <Pencil className="h-4 w-4" aria-hidden /> Ubah
-                            </button>
-                          )}
-                          {editable && view === 'active' && (
-                            <button type="button" onClick={() => setTransferFor(emp)} className={btn}>
-                              <ArrowRightLeft className="h-4 w-4" aria-hidden /> Mutasi
-                            </button>
-                          )}
-                          {editable && (
-                            <button type="button" onClick={() => setDocsFor(emp)} className={btn}>
-                              <FileText className="h-4 w-4" aria-hidden /> Dokumen
-                            </button>
-                          )}
-                          {editable && !isSelf(emp) && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActionError(null);
-                                setConfirming(emp);
-                              }}
-                              className={view === 'active' ? 'btn btn-sm btn-danger-outline' : btn}
-                            >
-                              {view === 'active' ? 'Nonaktifkan' : 'Aktifkan lagi'}
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
           </div>
         )}
+      </>
+    );
+  }
+
+  return (
+    <div ref={rootRef} className="-m-4 text-sm sm:-m-6 lg:grid lg:h-[calc(100%+3rem)] lg:grid-cols-[22rem_minmax(0,1fr)]">
+      <div className={`flex min-h-0 flex-col bg-white lg:flex lg:border-r lg:border-slate-200 ${picked ? 'hidden' : ''}`}>
+        <div className="space-y-3 border-b border-slate-200 p-4">
+          <div className="flex gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden />
+              <label className="sr-only" htmlFor="emp-search">Cari karyawan</label>
+              <input
+                id="emp-search"
+                type="search"
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+                placeholder="Cari nama atau NIK"
+                className="input h-full pl-9"
+              />
+            </div>
+            <div className="relative" onKeyDown={(e) => e.key === 'Escape' && setMenuOpen(false)}>
+              <button type="button" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)} className="btn btn-secondary">
+                {exporting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null} Lainnya <ChevronDown className="h-4 w-4" aria-hidden />
+              </button>
+              {menuOpen && <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} aria-hidden />}
+              {menuOpen && (
+                <div className="absolute right-0 z-20 mt-1 w-60 rounded-md border border-slate-300 bg-white py-1 shadow-lg">
+                  {tools.map((t) => (
+                    <button
+                      key={t.label}
+                      type="button"
+                      disabled={t.disabled}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        t.run();
+                      }}
+                      className="block min-h-11 w-full px-3 text-left text-slate-800 hover:bg-slate-100 disabled:opacity-50 sm:min-h-9"
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <select aria-label="Cabang" value={outletFilter} onChange={(e) => setOutletFilter(e.target.value)} className="input">
+              <option value="ALL">Semua cabang</option>
+              {outletOptions.map((o) => (
+                <option key={o} value={o}>{o}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Status akun"
+              value={view}
+              onChange={(e) => {
+                setView(e.target.value as 'active' | 'inactive');
+                setOutletFilter('ALL');
+                setInsight(null);
+              }}
+              className="input"
+            >
+              <option value="active">Akun aktif</option>
+              <option value="inactive">Nonaktif ({inactiveCount})</option>
+            </select>
+          </div>
+          {view === 'active' && inOutlet.length > 0 && (
+            <>
+              <select
+                aria-label="Saring karyawan"
+                value={insight && !insight.startsWith('STATUS:') ? insight : ''}
+                onChange={(e) => setInsight((e.target.value || null) as Insight | null)}
+                className="input"
+              >
+                <option value="">Tanpa saringan khusus</option>
+                {(Object.keys(INSIGHTS) as (keyof typeof INSIGHTS)[]).map((k) => (
+                  <option key={k} value={k}>{INSIGHTS[k].label} ({inOutlet.filter(INSIGHTS[k].test).length})</option>
+                ))}
+              </select>
+              <StatusBar list={inOutlet} active={insight} onPick={setInsight} />
+            </>
+          )}
+        </div>
+
+        {loadError ? (
+          <p role="alert" className="p-8 text-center text-rose-700">Gagal memuat karyawan: {loadError}</p>
+        ) : employees === null ? (
+          <p className="flex items-center justify-center gap-2 p-8 text-slate-600">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat karyawan…
+          </p>
+        ) : visible.length === 0 ? (
+          <p className="p-8 text-center text-slate-600">
+            {inView.length > 0
+              ? 'Tidak ada karyawan yang cocok dengan pencarian atau saringan ini.'
+              : view === 'active'
+                ? 'Belum ada karyawan aktif. Tekan "Tambah Karyawan" di kanan atas untuk mendaftarkan yang pertama.'
+                : 'Tidak ada karyawan nonaktif.'}
+          </p>
+        ) : (
+          <>
+            <p className="border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-600" aria-live="polite">
+              {visible.length === inView.length ? `${inView.length} karyawan` : `${visible.length} dari ${inView.length} karyawan`}
+            </p>
+            <ul className="min-h-0 flex-1 divide-y divide-slate-200 lg:overflow-y-auto">
+              {visible.map((emp) => {
+                const on = emp.id === selected?.id;
+                const color = colorOf(emp);
+                return (
+                  <li key={emp.id}>
+                    <button
+                      type="button"
+                      aria-current={on ? 'true' : undefined}
+                      onClick={() => openProfile(emp.id)}
+                      className={`flex w-full items-start gap-3 px-4 py-3 text-left focus-visible:!-outline-offset-2 ${on ? `${color.solid} max-lg:bg-white lg:text-white` : 'hover:bg-slate-50'}`}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className={`block truncate font-semibold text-slate-900 ${on ? 'lg:text-white' : ''}`}>{emp.fullName}</span>
+                        <span className={`block truncate text-xs text-slate-600 ${on ? 'lg:text-white' : ''}`}>{emp.position.title}, {emp.outlet.name}</span>
+                      </span>
+                      <span className="flex shrink-0 flex-col items-end gap-1">
+                        <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${color.tag}`}>{STATUS_LABEL[emp.status] ?? emp.status}</span>
+                        {view === 'active' && needsAction(emp) && (
+                          <span className="rounded bg-yellow-300 px-1.5 py-0.5 text-xs font-medium text-ink">Perlu ditindak</span>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
       </div>
+
+      {selected && (
+        <article key={selected.id} aria-label={`Profil ${selected.fullName}`} className={`min-w-0 bg-white lg:block lg:overflow-y-auto ${picked ? '' : 'hidden'}`}>
+          {renderProfile(selected)}
+        </article>
+      )}
 
       {importing && (
         <ImportEmployeesDialog
