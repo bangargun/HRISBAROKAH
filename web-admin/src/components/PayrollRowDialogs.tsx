@@ -181,7 +181,7 @@ const TONE: Record<SlipView['days'][number]['tone'], string> = {
 };
 
 /** Pendapatan atau potongan dengan cara hitungnya; dipakai di slip dan rincian baris gaji. */
-export function SlipLines({ title, total, lines, less = false }: { title: string; total: number; lines: SlipLine[]; less?: boolean }) {
+function SlipLines({ title, total, lines, less = false }: { title: string; total: number; lines: SlipLine[]; less?: boolean }) {
   const money = (v: number) => (less && v ? `−${rp(v)}` : rp(v));
   return (
     <div>
@@ -205,31 +205,13 @@ export function SlipLines({ title, total, lines, less = false }: { title: string
   );
 }
 
-/** Slip gaji satu karyawan: kalender kehadiran beserta akibatnya ke gaji, lalu rincian uangnya. */
-export function PayslipDialog({ row, outletName, onClose }: { row: PayrollRow; outletName: string; onClose: () => void }) {
+/** Isi slip: dipakai dialog slip dan pratinjau saat nama karyawan disorot. */
+export function SlipBody({ row, outletName }: { row: PayrollRow; outletName: string }) {
   const { slip } = row;
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const lead = (new Date(`${slip.days[0].date}T00:00:00Z`).getUTCDay() + 6) % 7;
   const special = slip.days.filter((d) => d.tone !== 'HADIR' && d.tone !== 'KOSONG');
-
-  async function download() {
-    setBusy(true);
-    setError(null);
-    try {
-      saveBlob(
-        await apiBlob(`/payroll/${row.id}/slip.pdf`),
-        `Slip Gaji ${row.employee.fullName} ${row.periodYear}-${String(row.periodMonth).padStart(2, '0')}.pdf`,
-      );
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
-    <Dialog title="Slip gaji" onClose={onClose} wide>
+    <>
       <div className="-mx-5 bg-blue-800 text-white sm:flex">
         <div className="min-w-0 flex-1 px-5 py-4">
           <p className="text-xl font-bold leading-tight">{row.employee.fullName}</p>
@@ -301,6 +283,33 @@ export function PayslipDialog({ row, outletName, onClose }: { row: PayrollRow; o
       </section>
       {slip.outside.length > 0 && <p>Di luar gaji ini: {slip.outside.map((o) => `${o.label.toLowerCase()} ${rp(o.amount)}`).join(', ')}.</p>}
       {row.adjustmentNote && <p>Catatan HR: {row.adjustmentNote}</p>}
+    </>
+  );
+}
+
+/** Slip gaji satu karyawan: kalender kehadiran beserta akibatnya ke gaji, lalu rincian uangnya. */
+export function PayslipDialog({ row, outletName, onClose }: { row: PayrollRow; outletName: string; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function download() {
+    setBusy(true);
+    setError(null);
+    try {
+      saveBlob(
+        await apiBlob(`/payroll/${row.id}/slip.pdf`),
+        `Slip Gaji ${row.employee.fullName} ${row.periodYear}-${String(row.periodMonth).padStart(2, '0')}.pdf`,
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title="Slip gaji" onClose={onClose} wide>
+      <SlipBody row={row} outletName={outletName} />
       {error && (
         <p role="alert" className="alert-error">
           {error}

@@ -1,11 +1,11 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Calculator, CheckCircle2, ChevronDown, Download, Loader2, RotateCcw, Wallet } from 'lucide-react';
+import { Calculator, CheckCircle2, Download, Loader2, Pencil, RefreshCw, RotateCcw, Trash2, Wallet } from 'lucide-react';
 import { apiBlob, apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
-import { AdjustDialog, OfficeAdjustDialog, PayrollRow, PayslipDialog, SlipLines, hasAdjustment, rowTotals, saveBlob } from '@/components/PayrollRowDialogs';
+import { AdjustDialog, OfficeAdjustDialog, PayrollRow, PayslipDialog, SlipBody, hasAdjustment, rowTotals, saveBlob } from '@/components/PayrollRowDialogs';
 
 interface PayrollList {
   outlet: { id: string; name: string; payrollCutoffDay: number };
@@ -84,7 +84,10 @@ export default function PayrollModule() {
   const [data, setData] = useState<PayrollList | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [openRow, setOpenRow] = useState<string | null>(null);
+  // Pratinjau slip di samping nama yang disorot
+  const [peek, setPeek] = useState<{ id: string; left: number; top: number; width: number } | null>(null);
+  const peekTimer = useRef<ReturnType<typeof setTimeout>>();
+  const [reloading, setReloading] = useState<string | null>(null);
   const [busy, setBusy] = useState<'generate' | 'finalize' | 'paid' | 'pdf' | null>(null);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [confirm, setConfirm] = useState<'finalize' | 'paid' | null>(null);
@@ -138,8 +141,44 @@ export default function PayrollModule() {
   const openBranch = (id: string) => {
     setSelectedId(id);
     setNotice(null);
-    setOpenRow(null);
+    closePeek();
   };
+
+  const closePeek = () => {
+    clearTimeout(peekTimer.current);
+    setPeek(null);
+  };
+  /** Jeda singkat: kursor yang hanya lewat tidak memunculkan slip, dan kursor sempat pindah ke slipnya. */
+  const leavePeek = () => {
+    clearTimeout(peekTimer.current);
+    peekTimer.current = setTimeout(() => setPeek(null), 200);
+  };
+  const enterName = (e: React.PointerEvent<HTMLElement>, id: string) => {
+    if (e.pointerType !== 'mouse') return;
+    const name = e.currentTarget.getBoundingClientRect();
+    // Berhenti sebelum kolom aksi supaya tombolnya tetap bisa ditekan
+    const row = e.currentTarget.closest('tr')!;
+    const edge = row.querySelector('[data-actions]')?.getBoundingClientRect().left ?? row.getBoundingClientRect().right;
+    const left = name.right + 12;
+    const width = Math.min(680, edge - left - 8);
+    clearTimeout(peekTimer.current);
+    if (width < 420) return;
+    peekTimer.current = setTimeout(() => setPeek({ id, left, top: name.top, width }), peek ? 80 : 250);
+  };
+
+  useEffect(() => {
+    if (!peek) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPeek(null);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [peek]);
+  useEffect(() => () => clearTimeout(peekTimer.current), []);
+  // Kabar berhasil menutup sebagian daftar saat digeser, jadi hilang sendiri; pesan gagal tetap tampil
+  useEffect(() => {
+    if (notice?.kind !== 'ok') return;
+    const timer = setTimeout(() => setNotice(null), 8000);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   const rows = data?.rows ?? [];
   const hasDraft = rows.some((r) => r.status === 'DRAFT');
@@ -183,9 +222,11 @@ export default function PayrollModule() {
     }
   }
 
-  async function run(action: 'generate' | 'finalize' | 'paid') {
+  async function run(action: 'generate' | 'finalize' | 'paid', only?: PayrollRow) {
     setConfirm(null);
+    closePeek();
     setBusy(action);
+    setReloading(only?.id ?? null);
     setNotice(null);
     const path = action === 'generate' ? 'generate' : action === 'finalize' ? 'finalize' : 'mark-paid';
     try {
@@ -194,11 +235,16 @@ export default function PayrollModule() {
         body: JSON.stringify({ outletId, year, month }),
       });
       applyData(result);
+      const fresh = only && result.rows.find((x) => x.employee.userId === only.employee.userId);
       const skipped = result.skipped?.length ? ` ${result.skipped.length} karyawan dilewati karena gajinya sudah final di cabang lain.` : '';
       setNotice({
         kind: 'ok',
         text:
-          action === 'generate'
+          fresh
+            ? Number(fresh.netSalary) === Number(only.netSalary)
+              ? `Gaji ${fresh.employee.fullName} sudah dihitung ulang, angkanya tetap ${rp(fresh.netSalary)}.`
+              : `Gaji ${fresh.employee.fullName} dihitung ulang: dari ${rp(only.netSalary)} menjadi ${rp(fresh.netSalary)}.`
+            : action === 'generate'
             ? `Draf gaji ${result.rows.length} karyawan dihitung.${skipped}`
             : action === 'finalize'
               ? 'Gaji periode ini sudah final. Cicilan kasbon telah dicatat.'
@@ -208,8 +254,34 @@ export default function PayrollModule() {
       setNotice({ kind: 'error', text: (e as Error).message });
     } finally {
       setBusy(null);
+      setReloading(null);
     }
   }
+
+  const peekRow = peek && rows.find((r) => r.id === peek.id);
+  const editable = (r: PayrollRow) => canEdit && r.status === 'DRAFT' && !isMine(r);
+  const actionsFor = (r: PayrollRow) =>
+    [
+      { label: r.isOffice ? 'Isi gaji' : 'Ubah gaji', Icon: Pencil, act: () => setEditing(r), tone: 'hover:bg-slate-200 hover:text-slate-900' },
+      { label: 'Keluarkan dari periode ini', Icon: Trash2, act: () => setRemoving(r), tone: 'hover:bg-rose-100 hover:text-rose-700' },
+      { label: 'Hitung ulang', Icon: RefreshCw, act: () => run('generate', r), tone: 'hover:bg-slate-200 hover:text-slate-900' },
+    ].map(({ label, Icon, act, tone }) => (
+      <button
+        key={label}
+        type="button"
+        title={label}
+        aria-label={`${label}: ${r.employee.fullName}`}
+        disabled={busy !== null}
+        onClick={(e) => {
+          e.stopPropagation();
+          closePeek();
+          act();
+        }}
+        className={`inline-flex h-11 w-11 items-center justify-center rounded-md text-slate-600 disabled:opacity-50 sm:h-9 sm:w-9 ${tone}`}
+      >
+        <Icon className={`h-4 w-4 ${Icon === RefreshCw && reloading === r.id ? 'animate-spin' : ''}`} aria-hidden />
+      </button>
+    ));
 
   const years = [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1];
   const total = list.reduce((t, b) => ({ net: t.net + b.net, employees: t.employees + b.employees }), { net: 0, employees: 0 });
@@ -273,7 +345,7 @@ export default function PayrollModule() {
       </div>
 
       {branch && (
-        <article key={outletId} aria-label={`Gaji ${branch.outlet.name}`} className="min-w-0 bg-white lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+        <article key={outletId} aria-label={`Gaji ${branch.outlet.name}`} onScroll={closePeek} className="min-w-0 bg-white lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
           <header className={`${STAGES[stage].solid} px-4 py-5 sm:px-8 sm:py-6`}>
             <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
               <div className="min-w-0 flex-1 basis-64">
@@ -336,7 +408,7 @@ export default function PayrollModule() {
           </header>
 
           {notice && (
-            <p role={notice.kind === 'error' ? 'alert' : 'status'} className={`mx-4 mt-4 sm:mx-8 ${notice.kind === 'error' ? 'alert-error' : 'alert-success'}`}>
+            <p role={notice.kind === 'error' ? 'alert' : 'status'} className={`sticky top-2 z-10 mx-4 mt-4 sm:mx-8 ${notice.kind === 'error' ? 'alert-error' : 'alert-success'}`}>
               {notice.text}
             </p>
           )}
@@ -359,50 +431,43 @@ export default function PayrollModule() {
                     {['Gaji pokok', 'Tunjangan', 'Potongan', 'Kasbon'].map((h) => (
                       <th key={h} scope="col" className={`${WIDE} py-3 font-medium`}>{h}</th>
                     ))}
-                    <th scope="col" className="py-3 pl-2 pr-4 text-right font-medium sm:pr-8">Gaji bersih</th>
+                    <th scope="col" className={`py-3 pl-2 pr-4 text-right font-medium ${rows.some(editable) ? '' : 'sm:pr-8'}`}>Gaji bersih</th>
+                    {rows.some(editable) && <th scope="col" className="hidden py-3 pl-2 pr-8 text-right font-medium sm:table-cell">Aksi</th>}
                   </tr>
                 </thead>
                 <tbody className="tabular-nums">
                   {rows.map((r) => {
                     const t = rowTotals(r);
-                    const open = openRow === r.id;
-                    const editable = canEdit && r.status === 'DRAFT' && !isMine(r);
                     return (
-                      <React.Fragment key={r.id}>
-                        {/* Seluruh baris bisa ditekan; tombol pada nama melayani papan ketik dan pembaca layar */}
-                        <tr onClick={() => setOpenRow(open ? null : r.id)} className={`cursor-pointer border-t border-slate-200 ${open ? 'bg-slate-100' : 'hover:bg-slate-50'}`}>
-                          <td className="w-full py-2.5 pl-4 pr-2 sm:pl-8">
-                            <button type="button" aria-expanded={open} className="flex items-start gap-2 text-left">
-                              <ChevronDown className={`mt-0.5 h-4 w-4 shrink-0 text-slate-500 ${open ? 'rotate-180' : ''}`} aria-hidden />
-                              <span>
-                                <span className="block font-semibold text-slate-900">{r.employee.fullName}</span>
-                                <span className="block text-xs text-slate-600">{r.employee.position.title}</span>
-                                <span className="block text-xs text-slate-600">Hadir {r.isOffice ? `${r.daysPresent} dari ${r.daysEmployed}` : r.daysPresent} hari</span>
-                              </span>
-                            </button>
-                          </td>
-                          <td className={WIDE}>{rp(r.basicSalary)}</td>
-                          <td className={WIDE}>{rp(t.gross - Number(r.basicSalary))}</td>
-                          <td className={`${WIDE} ${t.deductions ? 'text-rose-700' : 'text-slate-500'}`}>{minus(t.deductions)}</td>
-                          <td className={`${WIDE} ${t.kasbon ? 'text-rose-700' : 'text-slate-500'}`}>{minus(t.kasbon)}</td>
-                          <td className="whitespace-nowrap py-2.5 pl-2 pr-4 text-right text-base font-bold text-slate-900 sm:pr-8">
-                            {rp(t.net)}
-                            {hasAdjustment(r) && <span className="block text-xs font-normal text-slate-600">ada penyesuaian</span>}
-                          </td>
-                        </tr>
-                        {open && (
-                          <tr className="bg-slate-100">
-                            <td colSpan={6} className="px-4 pb-5 sm:px-8">
-                              <RowDetail row={r} />
-                              <div className="mt-4 flex flex-wrap gap-2">
-                                <button type="button" onClick={() => setViewing(r)} className="btn btn-secondary">Lihat slip</button>
-                                {editable && <button type="button" onClick={() => setEditing(r)} className="btn btn-secondary">{r.isOffice ? 'Isi gaji' : 'Ubah'}</button>}
-                                {editable && <button type="button" onClick={() => setRemoving(r)} className="btn btn-danger-outline">Keluarkan dari periode ini</button>}
-                              </div>
-                            </td>
-                          </tr>
+                      // Seluruh baris bisa ditekan; tombol pada nama melayani papan ketik dan pembaca layar
+                      <tr
+                        key={r.id}
+                        onClick={() => {
+                          closePeek();
+                          setViewing(r);
+                        }}
+                        className={`cursor-pointer border-t border-slate-200 ${peek?.id === r.id ? 'bg-slate-100' : 'hover:bg-slate-50'}`}
+                      >
+                        <td className="w-full py-2.5 pl-4 pr-2 sm:pl-8">
+                          <button type="button" aria-haspopup="dialog" onPointerEnter={(e) => enterName(e, r.id)} onPointerLeave={leavePeek} className="group text-left">
+                            <span className="block font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 group-hover:decoration-slate-900">{r.employee.fullName}</span>
+                            <span className="mt-0.5 block text-xs text-slate-600">{r.employee.position.title}</span>
+                            <span className="block text-xs text-slate-600">Hadir {r.isOffice ? `${r.daysPresent} dari ${r.daysEmployed}` : r.daysPresent} hari</span>
+                          </button>
+                          {editable(r) && <div className="-ml-3 flex sm:hidden">{actionsFor(r)}</div>}
+                        </td>
+                        <td className={WIDE}>{rp(r.basicSalary)}</td>
+                        <td className={WIDE}>{rp(t.gross - Number(r.basicSalary))}</td>
+                        <td className={`${WIDE} ${t.deductions ? 'text-rose-700' : 'text-slate-500'}`}>{minus(t.deductions)}</td>
+                        <td className={`${WIDE} ${t.kasbon ? 'text-rose-700' : 'text-slate-500'}`}>{minus(t.kasbon)}</td>
+                        <td className={`whitespace-nowrap py-2.5 pl-2 pr-4 text-right text-base font-bold text-slate-900 ${rows.some(editable) ? '' : 'sm:pr-8'}`}>
+                          {rp(t.net)}
+                          {hasAdjustment(r) && <span className="block text-xs font-normal text-slate-600">ada penyesuaian</span>}
+                        </td>
+                        {rows.some(editable) && (
+                          <td data-actions className="hidden whitespace-nowrap py-2.5 pl-2 pr-6 text-right sm:table-cell">{editable(r) && actionsFor(r)}</td>
                         )}
-                      </React.Fragment>
+                      </tr>
                     );
                   })}
                 </tbody>
@@ -440,6 +505,24 @@ export default function PayrollModule() {
             </section>
           )}
         </article>
+      )}
+
+      {/* Hanya untuk tetikus; isi yang sama terbuka lewat klik atau Enter, jadi disembunyikan dari pembaca layar */}
+      {peek && peekRow && data && (
+        <div
+          key={peek.id}
+          aria-hidden
+          ref={(el) => {
+            // Sejajar dengan nama, digeser naik bila melewati tepi bawah layar
+            if (el) el.style.top = `${Math.max(8, Math.min(peek.top, window.innerHeight - el.offsetHeight - 8))}px`;
+          }}
+          onPointerEnter={() => clearTimeout(peekTimer.current)}
+          onPointerLeave={leavePeek}
+          style={{ left: peek.left, width: peek.width }}
+          className="fixed z-40 max-h-[calc(100vh-1rem)] space-y-3 overflow-y-auto overscroll-contain rounded-lg border border-slate-300 bg-white px-5 pb-5 text-sm shadow-xl"
+        >
+          <SlipBody row={peekRow} outletName={data.outlet.name} />
+        </div>
       )}
 
       {viewing && data && <PayslipDialog row={viewing} outletName={data.outlet.name} onClose={() => setViewing(null)} />}
@@ -517,26 +600,3 @@ export default function PayrollModule() {
 
 /** Kolom yang disembunyikan di layar sempit; angkanya tetap ada di rincian baris. */
 const WIDE = 'hidden whitespace-nowrap px-2 text-right sm:table-cell xl:px-3';
-
-/** Komponen gaji satu karyawan beserta cara hitungnya, sama dengan slip. */
-function RowDetail({ row }: { row: PayrollRow }) {
-  const b = row.breakdown;
-  const facts = [
-    b?.hasRoster && `off ${b.offTaken} dari jatah ${b.offQuota}`,
-    row.lateMinutes > 0 && `telat masuk ${row.lateMinutes} menit`,
-    row.breakLateMinutes > 0 && `telat istirahat ${row.breakLateMinutes} menit`,
-    row.unpaidLeaveDays > 0 && `${row.unpaidLeaveDays} hari izin tidak dibayar`,
-    row.absentDays > 0 && `${row.absentDays} hari mangkir`,
-    row.kpiScore !== null && `KPI ${row.kpiScore}${row.kpiGrade ? ` (${row.kpiGrade})` : ', belum lengkap'}`,
-  ].filter(Boolean);
-  return (
-    <div className="border-t border-slate-300 pt-3">
-      {facts.length > 0 && <p className="mb-3 text-slate-700 first-letter:uppercase">{facts.join(', ')}</p>}
-      <div className="grid gap-x-10 gap-y-4 sm:grid-cols-2">
-        <SlipLines title="Pendapatan" total={row.slip.gross} lines={row.slip.earnings} />
-        <SlipLines title="Potongan" total={row.slip.totalDeductions} lines={row.slip.deductions} less />
-      </div>
-      {rowTotals(row).outside > 0 && <p className="mt-3">Di luar gaji (bonus): <span className="font-medium text-slate-900">{rp(rowTotals(row).outside)}</span></p>}
-    </div>
-  );
-}
