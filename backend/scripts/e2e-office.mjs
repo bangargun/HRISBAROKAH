@@ -111,7 +111,9 @@ checks.push(['absen HP kru resto: tertutup sampai cabang menyalakannya, lalu mas
   assert.equal((await phone('CLOCK_IN')).status, 410, 'mati = hanya tablet');
   assert.equal((await http('GET', '/attendance/today', { token: crew.token })).body.phoneAttendance, false);
 
-  const on = await http('PUT', `/outlets/${resto.id}`, { token: admin, body: { phoneAttendance: true } });
+  // Buka 00:00 dan batas telat 23:59: uji memakai jam nyata, jadi harus lulus kapan pun dijalankan
+  const hours = { weekdayWorkStart: '00:00', weekendWorkStart: '00:00', holidayWorkStart: '00:00', severeLateAfter: '23:59' };
+  const on = await http('PUT', `/outlets/${resto.id}`, { token: admin, body: { phoneAttendance: true, ...hours } });
   assert.equal(on.status, 200, JSON.stringify(on.body));
   assert.equal((await http('GET', '/attendance/today', { token: crew.token })).body.phoneAttendance, true);
 
