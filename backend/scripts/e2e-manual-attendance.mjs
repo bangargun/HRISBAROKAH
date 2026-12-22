@@ -33,7 +33,7 @@ checks.push(['isian manual: hanya sebelum tanggal mulai, dihitung di Kehadiran d
   sql(`insert into "Attendance"(id,"employeeId","outletId",date,"clockInTime","lateMinutes",status) values (gen_random_uuid(),'${a.id}','${outlet.id}','${d4}', now() - interval '2 days', 40, 'LATE')`);
 
   const put = (token, entries) => http('PUT', '/attendance-manual', { token, body: { outletId: outlet.id, entries } });
-  assert.equal((await put(admin, [{ employeeId: a.id, date: d1, kind: 'HADIR' }])).status, 400, 'tanggal mulai belum diatur');
+  assert.equal((await put(admin, [{ employeeId: a.id, date: d1, kind: 'HADIR' }])).status, 400, 'tanpa tanggal mulai wajib beralasan');
   assert.equal((await http('PUT', '/attendance-manual/start', { token: sm.token, body: { date: start } })).status, 403);
   const set = await http('PUT', '/attendance-manual/start', { token: admin, body: { date: start } });
   assert.equal(set.status, 200, JSON.stringify(set.body));
@@ -45,7 +45,9 @@ checks.push(['isian manual: hanya sebelum tanggal mulai, dihitung di Kehadiran d
       { employeeId: a.id, date: d3, kind: 'ALPA' },
     ];
     assert.equal((await put(sm.token, entries)).status, 403, 'kepala cabang hanya melihat');
-    assert.equal((await put(admin, [{ employeeId: a.id, date: start, kind: 'HADIR' }])).status, 400, 'tanggal mulai sudah otomatis');
+    assert.equal((await put(admin, [{ employeeId: a.id, date: start, kind: 'HADIR' }])).status, 400, 'sejak tanggal mulai wajib beralasan');
+    assert.equal((await put(admin, [{ employeeId: a.id, date: wib(), kind: 'HADIR', reason: 'ADMIN' }])).status, 400, 'hari ini belum bisa diisi');
+    assert.equal((await put(admin, [{ employeeId: a.id, date: start, kind: 'HADIR', reason: 'LAIN' }])).status, 400, 'alasan tidak dikenal');
     assert.equal((await put(admin, [{ employeeId: a.id, date: d2, kind: 'TELAT' }])).status, 400, 'telat tanpa menit');
     assert.equal((await put(admin, [{ employeeId: stranger.id, date: d1, kind: 'HADIR' }])).status, 400, 'karyawan cabang lain');
     const ok = await put(admin, entries);
@@ -103,6 +105,24 @@ checks.push(['isian manual: hanya sebelum tanggal mulai, dihitung di Kehadiran d
     assert.equal(mineLogin.status, 200, JSON.stringify(mineLogin.body));
     assert.equal(Number(mineLogin.body.payslip.stockFineDeduction), 15000, 'kru melihat denda stok di gaji berjalan');
     sql(`delete from "Payroll" where "outletId"='${outlet.id}'`);
+
+    // Isian beralasan menggantikan absen otomatis (telat, istirahat 5 jam) sesudah tanggal mulai, lalu dikembalikan
+    sql(`insert into "ShiftSchedule"(id,"employeeId",date) values (gen_random_uuid(),'${a.id}','${start}')`);
+    sql(`insert into "Attendance"(id,"employeeId","outletId",date,"clockInTime","clockOutTime","lateMinutes",status) values ('${a.id}','${a.id}','${outlet.id}','${start}', '${start} 05:00', '${start} 14:00', 40, 'LATE')`);
+    sql(`insert into "AttendanceBreak"(id,"attendanceId","startBreak","endBreak") values (gen_random_uuid(),'${a.id}','${start} 06:00','${start} 11:00')`);
+    assert.equal(await kindOf(start), 'TELAT');
+    const [py, pm] = start.split('-').map(Number);
+    const breaks = async () =>
+      (await http('GET', `/break-recap?outletId=${outlet.id}&year=${py}&month=${pm}`, { token: admin })).body.rows.filter((r) => r.date === start).map((r) => [r.manual, r.minutes]);
+    assert.deepEqual(await breaks(), [[false, 300]]);
+    const fix = await put(admin, [{ employeeId: a.id, date: start, kind: 'HADIR', clockIn: '09:55', clockOut: '18:00', breakStart: '13:00', breakEnd: '13:30', reason: 'APLIKASI_BELUM_UPDATE' }]);
+    assert.equal(fix.status, 200, JSON.stringify(fix.body));
+    assert.equal(await kindOf(start), 'HADIR');
+    assert.deepEqual(await breaks(), [[true, 30]], 'istirahat otomatis diganti');
+    const dayView = (await http('GET', `/attendance-manual/day?date=${start}&outletId=${outlet.id}`, { token: admin })).body.entries[0];
+    assert.deepEqual([dayView.reason, dayView.clockIn, dayView.breakDay.breaks.length], ['APLIKASI_BELUM_UPDATE', '09:55', 1]);
+    assert.equal((await put(admin, [{ employeeId: a.id, date: start, kind: null }])).status, 200);
+    assert.equal(await kindOf(start), 'TELAT', 'kembali ke absen');
 
     // Kosongkan sel
     assert.equal((await put(admin, [{ employeeId: a.id, date: d3, kind: null }])).status, 200);

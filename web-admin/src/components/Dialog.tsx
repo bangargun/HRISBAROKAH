@@ -11,12 +11,18 @@ export default function Dialog({
   onClose,
   children,
   wide = false,
+  bar,
+  anchor,
 }: {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
-  /** Form panjang (mis. data cabang) memakai dialog lebih lebar */
-  wide?: boolean;
+  /** Form panjang (mis. data cabang) memakai dialog lebih lebar; `full` untuk tabel */
+  wide?: boolean | 'full';
+  /** Pengganti judul, memenuhi tepi atas dialog */
+  bar?: React.ReactNode;
+  /** Kotak yang diklik: di layar lebar dialog terbuka di sampingnya, bukan di tengah */
+  anchor?: DOMRect | null;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
@@ -28,6 +34,8 @@ export default function Dialog({
       ?.querySelector<HTMLElement>('textarea, input:not([disabled]), select:not([disabled]), button')
       ?.focus();
     const onKey = (e: KeyboardEvent) => {
+      // Ada dialog lain di atasnya: biarkan dialog itu yang menangani
+      if (ref.current?.querySelector('[role="dialog"]')) return;
       if (e.key === 'Escape') {
         closeRef.current();
         return;
@@ -57,17 +65,34 @@ export default function Dialog({
     };
   }, []);
 
+  const floating = !!anchor && window.innerWidth >= 1024;
+  useEffect(() => {
+    const el = ref.current;
+    if (!floating || !anchor || !el) return;
+    // Isi bisa memanjang (rincian dibuka), jadi letaknya dihitung ulang
+    const place = () => {
+      const right = anchor.right + 8;
+      const left = right + el.offsetWidth <= window.innerWidth - 8 ? right : anchor.left - el.offsetWidth - 8;
+      el.style.left = `${Math.max(8, left)}px`;
+      el.style.top = `${Math.max(8, Math.min(anchor.top - 40, window.innerHeight - el.offsetHeight - 8))}px`;
+    };
+    place();
+    const seen = new ResizeObserver(place);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [floating, anchor]);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4" onClick={onClose}>
+    <div className={`fixed inset-0 z-50 ${floating ? '' : 'flex items-center justify-center bg-ink/50 p-4'}`} onClick={onClose}>
       <div
         ref={ref}
         role="dialog"
         aria-modal="true"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className={`max-h-[90vh] w-full ${wide ? 'max-w-2xl' : 'max-w-md'} space-y-3 overflow-y-auto rounded-lg bg-white p-5 text-sm shadow-xl`}
+        className={`max-h-[90vh] w-full ${wide === 'full' ? 'max-w-6xl' : wide ? 'max-w-2xl' : 'max-w-md'} space-y-3 overflow-y-auto rounded-lg bg-white p-5 text-sm ${floating ? 'absolute border border-slate-400 shadow-2xl' : 'shadow-xl'}`}
       >
-        <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+        {bar ? <div className="-mx-5 -mt-5 bg-ink px-5 py-3 text-white">{bar}</div> : <h2 className="text-base font-semibold text-slate-900">{title}</h2>}
         {children}
       </div>
     </div>

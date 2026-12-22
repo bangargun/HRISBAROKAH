@@ -396,12 +396,12 @@ export class AttendanceService {
       this.prisma.employeeRequest.findMany({
         where: {
           employeeId: { in: ids },
-          status: RequestStatus.APPROVED,
+          status: { in: [RequestStatus.APPROVED, RequestStatus.PENDING_STORE_MANAGER, RequestStatus.PENDING_HR] },
           type: { in: [RequestType.CUTI_TAHUNAN, RequestType.CUTI_KHUSUS, RequestType.IZIN, RequestType.SAKIT, RequestType.OFF] },
           startDate: { lte: businessDateTime(days[days.length - 1], '23:59') },
           OR: [{ endDate: { gte: first } }, { endDate: null, startDate: { gte: first } }],
         },
-        select: { employeeId: true, type: true, startDate: true, endDate: true },
+        select: { employeeId: true, type: true, status: true, startDate: true, endDate: true },
       }),
       this.prisma.attendanceCorrection.findMany({
         where: { employeeId: { in: ids }, date: { gte: first, lte: last }, status: { not: 'REJECTED' } },
@@ -422,6 +422,9 @@ export class AttendanceService {
       employees: employees.map((e) => {
         const mine = withBreaks.filter((a) => a.employeeId === e.id);
         const manualMine = manual.byEmployee.get(e.id) ?? [];
+        const asked = leaves
+          .filter((l) => l.employeeId === e.id && l.startDate)
+          .map((l) => ({ type: l.type, status: l.status, start: businessDateString(l.startDate!), end: businessDateString(l.endDate ?? l.startDate!) }));
         const manualOf = new Map(manualMine.map((m) => [m.date, m]));
         const kinds = classifyDays(days, {
           today,
@@ -434,17 +437,16 @@ export class AttendanceService {
             manual.autoStart,
             manualMine,
           ),
-          approvedLeaves: leaves
-            .filter((l) => l.employeeId === e.id && l.startDate)
-            .map((l) => ({ type: l.type, start: businessDateString(l.startDate!), end: businessDateString(l.endDate ?? l.startDate!) })),
+          approvedLeaves: asked.filter((l) => l.status === RequestStatus.APPROVED),
         });
+        const pending = asked.filter((l) => l.status !== RequestStatus.APPROVED);
         const byDate = new Map(mine.map((a) => [ymd(a.date), a]));
         const fixOf = new Map(corrections.filter((c) => c.employeeId === e.id).map((c) => [ymd(c.date), c]));
         // Ditugaskan ke cabang lain hari itu (nama cabang)
         const awayOf = new Map(schedules.filter((s) => s.employeeId === e.id && s.outletId && s.outletId !== outletId).map((s) => [ymd(s.date), s.outlet?.name ?? 'cabang lain']));
         return {
           ...e,
-          days: Object.fromEntries(days.map((d) => [d, { kind: kinds[d], manual: manualOf.get(d) ?? null, attendance: byDate.get(d) ?? null, correction: fixOf.get(d) ?? null, awayOutlet: awayOf.get(d) ?? null }])),
+          days: Object.fromEntries(days.map((d) => [d, { kind: kinds[d], manual: manualOf.get(d) ?? null, attendance: byDate.get(d) ?? null, correction: fixOf.get(d) ?? null, awayOutlet: awayOf.get(d) ?? null, pendingLeave: pending.find((l) => l.start <= d && l.end >= d)?.type ?? null }])),
         };
       }),
     };

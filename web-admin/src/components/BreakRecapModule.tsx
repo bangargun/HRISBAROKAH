@@ -13,7 +13,7 @@ interface OutletOption {
 }
 
 interface RecapRow {
-  // null = dari Isian Manual (diubah di Penggajian → Kehadiran & Jadwal)
+  // null = dari Isian Manual (diubah di Penggajian → Kehadiran)
   breakId: string | null;
   attendanceId: string | null;
   manual?: boolean;
@@ -84,29 +84,31 @@ const fmtDay = (ymd: string) => dayFmt.format(new Date(`${ymd}T00:00:00Z`));
 const todayWib = todayYmd;
 
 /** Rekap istirahat per cabang dan periode gaji; HR bisa mengubah dan menambah istirahat. */
-export default function BreakRecapModule() {
+export default function BreakRecapModule({ fixed }: { /** Dibuka dari Kehadiran: outlet dan periode (YYYY-MM) mengikuti tabel itu */ fixed?: { outletId: string; month: string; employeeId?: string } }) {
   const role = getSessionUser()?.role ?? '';
   const canEdit = EDITORS.includes(role);
   const now = new Date();
   const [outlets, setOutlets] = useState<OutletOption[]>([]);
-  const [outletId, setOutletId] = useState('');
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth() + 1);
+  const [outletId, setOutletId] = useState(fixed?.outletId ?? '');
+  const [year, setYear] = useState(fixed ? Number(fixed.month.slice(0, 4)) : now.getFullYear());
+  const [month, setMonth] = useState(fixed ? Number(fixed.month.slice(5)) : now.getMonth() + 1);
   const [data, setData] = useState<Recap | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<'days' | 'crew'>('days');
-  const [crewFilter, setCrewFilter] = useState('ALL');
+  const [view, setView] = useState<'days' | 'crew'>(fixed && !fixed.employeeId ? 'crew' : 'days');
+  const [crewFilter, setCrewFilter] = useState(fixed?.employeeId ?? 'ALL');
   const [editing, setEditing] = useState<RecapRow | 'new' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
+    if (fixed) return;
     apiFetch<OutletOption[]>('/outlets')
       .then((list) => {
         setOutlets(list);
         setOutletId((c) => c || list[0]?.id || '');
       })
       .catch((e) => setError((e as Error).message));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const load = useCallback(async () => {
@@ -131,11 +133,12 @@ export default function BreakRecapModule() {
     () => (data?.summary ?? []).reduce((t, s) => ({ late: t.late + s.lateMinutes, charged: t.charged + s.charged, penalty: t.penalty + s.penalty }), { late: 0, charged: 0, penalty: 0 }),
     [data],
   );
-  const years = [now.getFullYear() - 1, now.getFullYear()];
+  const years = [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1];
 
   return (
     <div className="space-y-4 text-sm">
-      <div className="card flex flex-wrap items-center gap-2 p-4">
+      <div className={`flex flex-wrap items-center gap-2 ${fixed ? '' : 'card p-4'}`}>
+        {!fixed && <>
         <label className="sr-only" htmlFor="br-outlet">Cabang</label>
         <select id="br-outlet" value={outletId} onChange={(e) => { setOutletId(e.target.value); setCrewFilter('ALL'); }} className="input w-auto font-medium">
           {outlets.map((o) => (
@@ -154,6 +157,7 @@ export default function BreakRecapModule() {
             <option key={y} value={y}>{y}</option>
           ))}
         </select>
+        </>}
         {data && (
           <span className="text-slate-600">
             Periode {fmtDay(data.period.start)} – {fmtDay(data.period.end)} · istirahat {data.outlet.breakLimitMins} menit · toleransi{' '}
@@ -213,8 +217,8 @@ export default function BreakRecapModule() {
           <p className="flex items-center justify-center gap-2 p-10 text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat rekap…
           </p>
-        ) : !data || data.rows.length === 0 ? (
-          <p className="p-10 text-center text-slate-600">Belum ada istirahat tercatat di cabang ini pada periode ini.</p>
+        ) : !data || (view === 'days' ? rows : data.rows).length === 0 ? (
+          <p className="p-10 text-center text-slate-600">Belum ada istirahat tercatat pada periode ini.</p>
         ) : view === 'crew' ? (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[980px] border-collapse text-left">

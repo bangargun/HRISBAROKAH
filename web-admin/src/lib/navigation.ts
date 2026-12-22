@@ -100,12 +100,12 @@ export const LIMITED_MENUS: Record<string, { menu: string; subTabs: string[] }> 
  */
 export const MENU_MODULES: Record<string, string[]> = {
   requests: ['requests'],
-  employees: ['employees', 'break-recap', 'kiosk-monitor'],
+  employees: ['employees', 'kiosk-monitor'],
   outlets: ['outlets'],
   'legal-docs': ['legal-docs'],
   sanctions: ['sanctions'],
   sops: ['sop'],
-  payroll: ['payroll', 'attendance'],
+  payroll: ['payroll', 'attendance', 'break-recap'],
   performance: ['kpi', 'kpi-scorecards', 'inspections', 'survey360'],
   development: ['training'],
   coaching: ['coaching'],
@@ -128,4 +128,5 @@ export const MOVED_TABS: Record<string, string> = {
   'attendance-month': 'attendance-month',
   'work-schedule': 'attendance-month',
   'manual-attendance': 'attendance-month',
+  'break-recap': 'attendance-month',
 };

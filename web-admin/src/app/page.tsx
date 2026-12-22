@@ -1068,7 +1068,6 @@ export default function AdminDashboard() {
       icon: Users,
       subTabs: [
         { id: 'employee-list', label: 'Daftar Karyawan' },
-        { id: 'break-recap', label: 'Rekap Istirahat' },
         { id: 'tablet-monitor', label: 'Pantau Tablet' },
       ],
     },
@@ -1078,7 +1077,8 @@ export default function AdminDashboard() {
       subTabs: [
         { id: 'payroll-calc', label: 'Gaji' },
         { id: 'daily-timesheet', label: 'Presensi Harian' },
-        { id: 'attendance-month', label: 'Kehadiran & Jadwal' },
+        { id: 'attendance-month', label: 'Kehadiran' },
+        { id: 'break-recap', label: 'Rekap Istirahat' },
       ],
     },
     performance: {
@@ -1193,7 +1193,9 @@ export default function AdminDashboard() {
     if (!role || role === 'SUPER_ADMIN') return;
     apiFetch<{ hidden: string[]; denied: string[] }>('/access/me').then((r) => setHiddenModules([...r.hidden, ...r.denied])).catch(() => setHiddenModules([]));
   }, []);
-  const tabAllowed = (tab: { id: string }) => !hiddenModules.includes(TAB_MODULES[tab.id]);
+  // Rekap istirahat sudah menyatu di Kehadiran; tabnya hanya untuk peran yang tidak membuka Kehadiran (Keuangan)
+  const tabAllowed = (tab: { id: string }) =>
+    !hiddenModules.includes(TAB_MODULES[tab.id]) && (tab.id !== 'break-recap' || hiddenModules.includes('attendance'));
   // Hak akses datang setelah halaman terbuka: pindah dari tab yang ternyata tidak boleh dilihat
   useEffect(() => {
     if (tabAllowed({ id: activeSubTab })) return;
@@ -1608,6 +1610,8 @@ export default function AdminDashboard() {
               <DailyAttendanceModule requests={adminRequests.requests} filter={payFilter} onFilter={patchPayFilter} />
             ) : activeSubTab === 'attendance-month' ? (
               <MonthlyAttendanceModule filter={payFilter} onFilter={patchPayFilter} />
+            ) : activeSubTab === 'break-recap' ? (
+              <BreakRecapModule />
             ) : tabAllowed({ id: 'payroll-calc' }) ? (
               <PayrollModule filter={payFilter} onFilter={patchPayFilter} />
             ) : null)}
@@ -1676,9 +1680,7 @@ export default function AdminDashboard() {
           {/* TAB: DATA KARYAWAN RESTO (MASTER SDM BAROKAH GRUP)        */}
           {/* ========================================================= */}
           {activeMenu === 'employees' && (
-            activeSubTab === 'break-recap' ? (
-              <BreakRecapModule />
-            ) : activeSubTab === 'tablet-monitor' ? (
+            activeSubTab === 'tablet-monitor' ? (
               <TabletMonitorModule />
             ) : (
               <EmployeeListModule

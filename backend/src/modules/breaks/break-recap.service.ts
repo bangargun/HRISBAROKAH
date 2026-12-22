@@ -6,7 +6,7 @@ import { holidaysBetween } from '../../common/utils/work-hours.util';
 import { breakLateCharges, payrollPeriod } from '../payroll/payroll.calculator';
 import { PayrollService } from '../payroll/payroll.service';
 import { breakLateMinutes, effectiveBreakEnd } from './break-late.util';
-import { attendanceAutoStart, manualBreakMinutes } from '../../common/utils/manual-attendance.util';
+import { activeManualDays, attendanceAutoStart, manualBreakMinutes, manualDaysFor } from '../../common/utils/manual-attendance.util';
 import { BreakSkipService } from './break-skip.service';
 
 const hhmm = (d: Date) =>
@@ -51,7 +51,8 @@ export class BreakRecapService {
     if (!outlet) throw new NotFoundException('Cabang tidak ditemukan');
     const period = payrollPeriod(year, month, outlet.payrollCutoffDay);
     const [rules, holidays] = await Promise.all([this.payroll.rulesFor(outletId), holidaysBetween(this.prisma, period.start, period.end)]);
-    const attendances = await this.prisma.attendance.findMany({
+    const autoStart = await attendanceAutoStart(this.prisma);
+    const all = await this.prisma.attendance.findMany({
       where: { outletId, date: { gte: toDateOnly(period.start), lte: toDateOnly(period.end) }, breaks: { some: {} } },
       include: {
         breaks: { orderBy: { startBreak: 'asc' } },
@@ -59,6 +60,16 @@ export class BreakRecapService {
       },
       orderBy: [{ date: 'asc' }],
     });
+    // Tanggal yang memakai isian manual: istirahat otomatisnya tidak dihitung (sama dengan gaji)
+    const manual = await this.prisma.manualAttendanceDay.findMany({
+      where: {
+        AND: [{ OR: [{ employee: { outletId } }, { employeeId: { in: all.map((a) => a.employeeId) } }] }, activeManualDays(autoStart)],
+        date: { gte: toDateOnly(period.start), lte: toDateOnly(period.end) },
+      },
+      include: { employee: { select: { outletId: true, fullName: true, position: { select: { title: true } } } } },
+    });
+    const replaced = new Set(manual.map((m) => `${m.employeeId}|${ymd(m.date)}`));
+    const attendances = all.filter((a) => !(autoStart && ymd(a.date) < autoStart) && !replaced.has(`${a.employeeId}|${ymd(a.date)}`));
     const slots = await this.prisma.breakRoster.findMany({
       where: { outletId, date: { gte: toDateOnly(period.start), lte: toDateOnly(period.end) } },
       select: { employeeId: true, date: true, startAt: true, endAt: true },
@@ -117,20 +128,10 @@ export class BreakRecapService {
       }),
     );
 
-    // Jam istirahat dari Isian Manual (tanggal sebelum absensi otomatis), sama dengan yang dihitung gaji
-    const autoStart = await attendanceAutoStart(this.prisma);
-    if (autoStart && period.start < autoStart) {
-      const manual = await this.prisma.manualAttendanceDay.findMany({
-        where: {
-          employee: { outletId },
-          date: { gte: toDateOnly(period.start), lte: toDateOnly(period.end), lt: toDateOnly(autoStart) },
-          breakStart: { not: null },
-          breakEnd: { not: null },
-        },
-        include: { employee: { select: { fullName: true, position: { select: { title: true } } } } },
-      });
-      for (const m of manual) {
-        const minutes = manualBreakMinutes(m.breakStart!, m.breakEnd!);
+    // Jam istirahat dari isian manual, sama dengan yang dihitung gaji
+    for (const m of manual) {
+      if (m.breakStart && m.breakEnd && m.employee.outletId === outletId) {
+        const minutes = manualBreakMinutes(m.breakStart, m.breakEnd);
         rows.push({
           breakId: null,
           attendanceId: null,
@@ -140,8 +141,8 @@ export class BreakRecapService {
           position: m.employee.position?.title ?? '-',
           date: ymd(m.date),
           session: null,
-          start: m.breakStart!,
-          end: m.breakEnd!,
+          start: m.breakStart,
+          end: m.breakEnd,
           countedUntil: null,
           minutes,
           lateMinutes: Math.max(0, minutes - outlet.breakLimitMins),
@@ -243,7 +244,9 @@ export class BreakRecapService {
       include: { employee: { select: { fullName: true } } },
       orderBy: { employee: { fullName: 'asc' } },
     });
-    return rows.map((a) => ({
+    // Hari yang diisi manual memakai jam istirahat dari isiannya, jadi tidak ditawarkan di sini
+    const manual = await manualDaysFor(this.prisma, rows.map((a) => a.employeeId), date, date);
+    return rows.filter((a) => !manual.byEmployee.has(a.employeeId)).map((a) => ({
       attendanceId: a.id,
       fullName: a.employee.fullName,
       clockIn: a.clockInTime ? hhmm(a.clockInTime) : null,

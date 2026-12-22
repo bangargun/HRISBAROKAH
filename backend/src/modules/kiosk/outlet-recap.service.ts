@@ -8,6 +8,7 @@ import {
   businessDateTime,
   toDateOnly,
 } from '../../common/utils/business-date.util';
+import { manualDaysFor } from '../../common/utils/manual-attendance.util';
 import { dayTypeFor, holidaysBetween, workWindow } from '../../common/utils/work-hours.util';
 import { payrollPeriod } from '../payroll/payroll.calculator';
 import { PayrollService } from '../payroll/payroll.service';
@@ -125,7 +126,10 @@ export class OutletRecapService {
     // ---------- periode ini, per kru ----------
     const days: string[] = [];
     for (let d = period.start; d <= today; d = addDays(d, 1)) days.push(d);
+    const manual = await manualDaysFor(this.prisma, ids, period.start, today);
     const periodRows = crew.map((c) => {
+      // Hari yang diisi manual HR menggantikan absen, sama dengan gaji
+      const manualOf = new Map((manual.byEmployee.get(c.id) ?? []).map((m) => [m.date, m]));
       const row = {
         employeeId: c.id,
         fullName: c.fullName,
@@ -141,6 +145,20 @@ export class OutletRecapService {
         noNotice: 0,
       };
       for (const d of days) {
+        const m = manualOf.get(d);
+        if (m) {
+          if (m.kind === 'ALPA') row.noNotice++;
+          else if (m.kind === 'OFF') row.OFF++;
+          else {
+            row.present++;
+            if (m.kind === 'TELAT') {
+              row.lateDays++;
+              row.lateMinutes += m.lateMinutes;
+            }
+          }
+          continue;
+        }
+        if (manual.autoStart && d < manual.autoStart) continue;
         const a = present.get(key(c.id, d));
         if (a) {
           row.present++;

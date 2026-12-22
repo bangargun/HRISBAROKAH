@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsDateString, IsEnum, IsInt, IsOptional, IsUUID, Matches, Max, Min, ValidateIf, ValidateNested } from 'class-validator';
-import { ManualDayKind } from '@prisma/client';
+import { ManualDayKind, ManualDayReason } from '@prisma/client';
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -37,6 +37,19 @@ export class ManualDayEntryDto {
   @Min(1, { message: 'Jam lembur minimal 1' })
   @Max(12, { message: 'Jam lembur paling banyak 12' })
   skipBreakHours?: number | null;
+
+  @IsOptional()
+  @Matches(HHMM, { message: 'Jam masuk harus HH:mm' })
+  clockIn?: string | null;
+
+  @IsOptional()
+  @Matches(HHMM, { message: 'Jam pulang harus HH:mm' })
+  clockOut?: string | null;
+
+  /** Kenapa diisi manual; wajib sejak tanggal mulai hitung otomatis */
+  @IsOptional()
+  @IsEnum(ManualDayReason, { message: 'Alasan isian manual tidak valid' })
+  reason?: ManualDayReason | null;
 }
 
 export class SaveManualDaysDto {

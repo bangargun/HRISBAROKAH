@@ -132,7 +132,7 @@ export function BreaksPanel({ data, onOpen }: { data: DashboardData; onOpen: OnO
       id="dash-breaks"
       title="Istirahat telat terbanyak"
       note={b.days > 0 ? `${num.format(b.days)} hari telat kembali, denda ${rupiah.format(b.penalty)}` : undefined}
-      action={<button type="button" onClick={() => onOpen('employees', 'break-recap')} className={LINK}>Rekap istirahat</button>}
+      action={<button type="button" onClick={() => onOpen('payroll', 'attendance-month')} className={LINK}>Rekap istirahat</button>}
     >
       {top.length === 0 ? (
         <Empty>Tidak ada yang telat kembali dari istirahat di rentang ini.</Empty>

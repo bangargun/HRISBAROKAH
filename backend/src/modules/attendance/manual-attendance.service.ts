@@ -2,18 +2,24 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { ManualDayKind, PayrollStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, OutletFilter, assertOutletAccess } from '../../common/utils/outlet-scope.util';
-import { attendanceAutoStart } from '../../common/utils/manual-attendance.util';
+import { activeManualDays, attendanceAutoStart } from '../../common/utils/manual-attendance.util';
 import { businessDateString, monthDateRange, toDateOnly } from '../../common/utils/business-date.util';
+import { BreakRecapService, type DayBreak } from '../breaks/break-recap.service';
 import { payrollPeriod } from '../payroll/payroll.calculator';
 import { periodDays } from './period-days.util';
 import { SaveManualDaysDto } from './manual-attendance.dto';
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
-/** Isian absensi manual HR untuk tanggal sebelum absensi dihitung otomatis. */
+const FIELDS = { employeeId: true, kind: true, lateMinutes: true, breakStart: true, breakEnd: true, skipBreakHours: true, clockIn: true, clockOut: true, reason: true } as const;
+
+/** Isian absensi manual HR: tanggal sebelum absensi otomatis, atau hari yang sudah lewat dengan alasan. */
 @Injectable()
 export class ManualAttendanceService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private breakRecap: BreakRecapService,
+  ) {}
 
   async setAutoStart(actorId: string, date: string | null) {
     await this.prisma.payrollSetting.upsert({
@@ -24,7 +30,7 @@ export class ManualAttendanceService {
     return { autoStart: date };
   }
 
-  /** Tabel satu cabang satu bulan (atau satu periode gaji bila byPeriod): tanggal sebelum tanggal mulai, karyawan, isian, dan tanggal terkunci (gaji final). */
+  /** Tabel satu cabang satu bulan (atau satu periode gaji bila byPeriod): tanggal sebelum tanggal mulai, karyawan, isian yang berlaku, dan tanggal terkunci (gaji final). */
   async grid(actor: AuthUser, outletId: string, month?: string, byPeriod = false) {
     if (!outletId) throw new BadRequestException('Pilih cabang');
     assertOutletAccess(actor, outletId, 'Anda tidak punya izin untuk cabang ini');
@@ -40,36 +46,39 @@ export class ManualAttendanceService {
       orderBy: { fullName: 'asc' },
     });
     const ids = employees.map((e) => e.id);
-    const entries = days.length
+    const entries = monthDays.length
       ? await this.prisma.manualAttendanceDay.findMany({
-          where: { employeeId: { in: ids }, date: { gte: toDateOnly(days[0]), lte: toDateOnly(days[days.length - 1]) } },
-          select: { employeeId: true, date: true, kind: true, lateMinutes: true, breakStart: true, breakEnd: true, skipBreakHours: true },
+          where: { employeeId: { in: ids }, date: { gte: toDateOnly(monthDays[0]), lte: toDateOnly(monthDays[monthDays.length - 1]) }, ...activeManualDays(autoStart) },
+          select: { ...FIELDS, date: true, updatedAt: true, enteredBy: { select: { username: true } } },
         })
       : [];
-    const locked = await this.lockedDates(ids, days);
+    const locked = await this.lockedDates(ids, monthDays);
     return {
       autoStart,
       days,
       employees: employees.map((e) => ({ id: e.id, fullName: e.fullName, joinDate: ymd(e.joinDate), position: e.position?.title ?? null, lockedDates: locked.get(e.id) ?? [] })),
-      entries: entries.map((x) => ({ employeeId: x.employeeId, date: ymd(x.date), kind: x.kind, lateMinutes: x.lateMinutes, breakStart: x.breakStart, breakEnd: x.breakEnd, skipBreakHours: x.skipBreakHours })),
+      entries: entries.map(({ enteredBy, ...x }) => ({ ...x, date: ymd(x.date), enteredBy: enteredBy.username })),
     };
   }
 
-  /** Isian satu tanggal (Presensi Harian); kosong bila tanggal itu sudah dihitung otomatis. */
+  /** Isian satu tanggal (Presensi Harian); hanya yang berlaku, dengan istirahat dan dendanya. */
   async day(outletId: OutletFilter, date: string) {
     const autoStart = await attendanceAutoStart(this.prisma);
-    if (!autoStart || date >= autoStart) return { autoStart, entries: [] };
     const rows = await this.prisma.manualAttendanceDay.findMany({
-      where: { date: toDateOnly(date), ...(outletId && { employee: { outletId } }) },
-      select: { employeeId: true, kind: true, lateMinutes: true },
+      where: { date: toDateOnly(date), ...(outletId && { employee: { outletId } }), ...activeManualDays(autoStart) },
+      select: { ...FIELDS, employee: { select: { outletId: true, outlet: { select: { breakLimitMins: true } } } } },
     });
-    return { autoStart, entries: rows };
+    const fines = new Map<string, DayBreak>();
+    for (const id of new Set(rows.filter((r) => r.breakStart).map((r) => r.employee.outletId))) {
+      for (const [k, v] of await this.breakRecap.dayFines(id, date, date)) fines.set(k, v);
+    }
+    return { autoStart, entries: rows.map(({ employee, ...r }) => ({ ...r, breakLimitMins: employee.outlet.breakLimitMins, breakDay: fines.get(`${r.employeeId}|${date}`) ?? null })) };
   }
 
   async save(actor: AuthUser, dto: SaveManualDaysDto) {
     assertOutletAccess(actor, dto.outletId, 'Anda tidak punya izin untuk cabang ini');
     const autoStart = await attendanceAutoStart(this.prisma);
-    if (!autoStart) throw new BadRequestException('Atur dulu tanggal mulai hitung absensi otomatis');
+    const today = businessDateString();
     const ids = [...new Set(dto.entries.map((e) => e.employeeId))];
     const employees = await this.prisma.employeeProfile.findMany({ where: { id: { in: ids }, outletId: dto.outletId }, select: { id: true, joinDate: true } });
     const joinOf = new Map(employees.map((e) => [e.id, ymd(e.joinDate)]));
@@ -77,7 +86,10 @@ export class ManualAttendanceService {
     const locked = await this.lockedDates(ids, dates);
     for (const e of dto.entries) {
       if (!joinOf.has(e.employeeId)) throw new BadRequestException('Karyawan bukan dari cabang ini');
-      if (e.date >= autoStart) throw new BadRequestException(`Tanggal ${e.date} sudah dihitung otomatis; isian manual hanya sebelum ${autoStart}`);
+      if (e.date >= today) throw new BadRequestException('Isian manual hanya untuk tanggal yang sudah lewat');
+      if (e.kind && !e.reason && (!autoStart || e.date >= autoStart)) throw new BadRequestException('Pilih alasan diisi manual');
+      if ((e.clockIn || e.clockOut) && e.kind !== ManualDayKind.HADIR && e.kind !== ManualDayKind.TELAT)
+        throw new BadRequestException('Jam masuk dan pulang hanya untuk hari Hadir atau Telat');
       if (e.date < joinOf.get(e.employeeId)!) throw new BadRequestException(`Tanggal ${e.date} sebelum karyawan bergabung`);
       if (locked.get(e.employeeId)?.includes(e.date)) throw new BadRequestException(`Gaji periode tanggal ${e.date} sudah final; isian tidak bisa diubah`);
       if (e.kind === ManualDayKind.TELAT && !e.lateMinutes) throw new BadRequestException('Isi menit telat');
@@ -99,6 +111,9 @@ export class ManualAttendanceService {
           breakStart: e.breakStart || null,
           breakEnd: e.breakEnd || null,
           skipBreakHours: e.skipBreakHours || null,
+          clockIn: e.clockIn || null,
+          clockOut: e.clockOut || null,
+          reason: e.reason || null,
           enteredById: actor.id,
         };
         return this.prisma.manualAttendanceDay.upsert({ where, create: { employeeId: e.employeeId, date: toDateOnly(e.date), ...data }, update: data });

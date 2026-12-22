@@ -553,7 +553,7 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
           </p>
           {confirm === 'finalize' && rows.some((x) => !x.isOffice && x.daysPresent === 0) && (
             <p className="alert-error">
-              {rows.filter((x) => !x.isOffice && x.daysPresent === 0).length} karyawan tercatat 0 hari hadir. Periksa dulu periode ini di tab Kehadiran & Jadwal.
+              {rows.filter((x) => !x.isOffice && x.daysPresent === 0).length} karyawan tercatat 0 hari hadir. Periksa dulu periode ini di tab Kehadiran.
             </p>
           )}
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">

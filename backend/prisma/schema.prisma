@@ -1749,6 +1749,13 @@ enum ManualDayKind {
 }
 
 /// Absensi yang diisi HR untuk tanggal sebelum PayrollSetting.attendanceAutoStart (sebelum aplikasi dipakai)
+enum ManualDayReason {
+  TELAT_ABSEN
+  KEPALA_CABANG
+  ADMIN
+  APLIKASI_BELUM_UPDATE
+}
+
 model ManualAttendanceDay {
   id             String          @id @default(uuid())
   employeeId     String
@@ -1761,6 +1768,12 @@ model ManualAttendanceDay {
   breakEnd       String?
   // Diperintah tidak istirahat (jam lembur tunai); hanya HADIR/TELAT tanpa jam istirahat
   skipBreakHours Int?
+  // Jam masuk/pulang (HH:mm) sebagai keterangan; hitungan memakai kind dan lateMinutes
+  clockIn        String?
+  clockOut       String?
+  // Kenapa diisi manual. Terisi = menggantikan absen otomatis di tanggal mana pun; kosong = isian
+  // lama yang hanya berlaku sebelum tanggal mulai hitung otomatis
+  reason         ManualDayReason?
   enteredById    String
   enteredBy      User            @relation(fields: [enteredById], references: [id])
   updatedAt      DateTime        @updatedAt

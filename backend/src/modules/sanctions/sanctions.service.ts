@@ -3,6 +3,7 @@ import { Prisma, SanctionType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, assertOutletAccess, scopedOutletId, type OutletFilter } from '../../common/utils/outlet-scope.util';
 import { addDays, businessDateString, businessToday, parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
+import { manualDaysFor } from '../../common/utils/manual-attendance.util';
 import { isSevereLate } from '../kiosk/kiosk.rules';
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
@@ -59,7 +60,10 @@ export class SanctionsService {
       },
       orderBy: { date: 'desc' },
     });
-    const severe = rows.filter((r) => isSevereLate(r.clockInTime!, r.lateMinutes, ymd(r.date), r.outlet.severeLateAfter));
+    // Hari yang sudah diganti isian manual HR tidak lagi memakai jam absennya
+    const manual = await manualDaysFor(this.prisma, [...new Set(rows.map((r) => r.employeeId))], ymd(since), businessDateString());
+    const replaced = (r: (typeof rows)[number]) => (manual.byEmployee.get(r.employeeId) ?? []).some((m) => m.date === ymd(r.date));
+    const severe = rows.filter((r) => !replaced(r) && isSevereLate(r.clockInTime!, r.lateMinutes, ymd(r.date), r.outlet.severeLateAfter));
     if (!severe.length) return [];
     const issued = await this.prisma.sanction.findMany({
       where: { employeeId: { in: [...new Set(severe.map((r) => r.employeeId))] }, incidentDate: { gte: since } },

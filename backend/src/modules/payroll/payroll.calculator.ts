@@ -262,13 +262,16 @@ export interface ManualDay {
   lateMinutes: number;
   /** Menit lewat batas istirahat cabang; null = jam istirahat tidak diisi */
   breakLateMinutes?: number | null;
+  /** Isian beralasan: menggantikan absen otomatis walau sesudah tanggal mulai */
+  override?: boolean;
 }
 
 /**
  * Sebelum `autoStart` hanya isian manual HR yang berlaku: absen, jadwal dan istirahat otomatis di
  * tanggal itu dibuang, lalu isian manual dijadikan bahan hitung (HADIR/TELAT = absen + dijadwalkan,
  * ALPA = dijadwalkan tanpa absen, OFF = hari jadwal tanpa masuk). Sel kosong tidak masuk roster,
- * sehingga tidak dihitung alpa maupun off. autoStart null = semua otomatis (isian manual diabaikan).
+ * sehingga tidak dihitung alpa maupun off. Sesudah autoStart (atau autoStart null = semua otomatis)
+ * hanya isian `override` yang dipakai, menggantikan data otomatis tanggal itu.
  */
 export function withManualDays<
   T extends {
@@ -279,9 +282,11 @@ export function withManualDays<
     breakDays?: { date: string; overLimit: boolean }[];
   },
 >(input: T, autoStart: string | null, manual: ManualDay[]): T {
-  if (!autoStart) return input;
-  const auto = (d: string) => d >= autoStart;
-  const mine = manual.filter((m) => !auto(m.date));
+  const before = (d: string) => autoStart !== null && d < autoStart;
+  const mine = manual.filter((m) => m.override || before(m.date));
+  if (!autoStart && !mine.length) return input;
+  const replaced = new Set(mine.map((m) => m.date));
+  const auto = (d: string) => !before(d) && !replaced.has(d);
   const worked = mine.filter((m) => m.kind === 'HADIR' || m.kind === 'TELAT');
   const withBreak = worked.filter((m) => m.breakLateMinutes != null);
   return {

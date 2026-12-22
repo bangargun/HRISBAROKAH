@@ -1,12 +1,12 @@
 import { PrismaService } from '../../prisma/prisma.service';
 import { toDateOnly } from '../../common/utils/business-date.util';
-import { attendanceAutoStart } from '../../common/utils/manual-attendance.util';
+import { activeManualDays, attendanceAutoStart } from '../../common/utils/manual-attendance.util';
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
 /**
  * Lembur tanpa istirahat dalam rentang tanggal (inklusif) per cabang: perintah tablet dan isian manual
- * (tanggal sebelum absensi otomatis), untuk rekap HR dan rincian kru.
+ * yang berlaku, untuk rekap HR dan rincian kru.
  */
 export async function skipBreaksBetween(
   prisma: PrismaService,
@@ -23,18 +23,20 @@ export async function skipBreaksBetween(
     }),
     attendanceAutoStart(prisma),
   ]);
-  const manual =
-    autoStart && from < autoStart
-      ? await prisma.manualAttendanceDay.findMany({
-          where: {
-            ...(where.employeeId && { employeeId: where.employeeId }),
-            ...(where.outletId && { employee: { outletId: where.outletId } }),
-            date: { ...range, lt: toDateOnly(autoStart) },
-            skipBreakHours: { not: null },
-          },
-          include: { employee: { select: { fullName: true, outletId: true } } },
-        })
-      : [];
+  const ordered = new Set(orders.map((o) => `${o.employeeId}|${ymd(o.date)}`));
+  const manual = (
+    await prisma.manualAttendanceDay.findMany({
+      where: {
+        ...(where.employeeId && { employeeId: where.employeeId }),
+        ...(where.outletId && { employee: { outletId: where.outletId } }),
+        date: range,
+        skipBreakHours: { not: null },
+        ...activeManualDays(autoStart),
+      },
+      include: { employee: { select: { fullName: true, outletId: true } } },
+    })
+    // Perintah tablet di hari yang sama sudah mencatat lembur itu
+  ).filter((m) => !ordered.has(`${m.employeeId}|${ymd(m.date)}`));
   const rates = new Map<string, number>();
   const rateOf = async (outletId: string) => {
     if (!rates.has(outletId)) rates.set(outletId, await rateFor(outletId));

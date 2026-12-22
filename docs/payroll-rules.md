@@ -62,7 +62,7 @@ Semua nominal dibulatkan ke rupiah terdekat.
 6. **Lembur**: Rp 7.000 × hari masuk, paling banyak Rp 200.000 per periode. Diatur per cabang (Aturan Gaji); cabang
    tanpa lembur (Ayam Bakar Surabaya) diisi 0. Dihitung otomatis, bukan isian HR.
 
-**Off** = hari dalam periode yang tidak dijadwalkan masuk (Penggajian → Kehadiran & Jadwal), tanpa absen masuk dan tanpa
+**Off** = hari dalam periode yang tidak dijadwalkan masuk (Penggajian → Kehadiran), tanpa absen masuk dan tanpa
 pengajuan. Bila karyawan tidak punya jadwal sama sekali di periode itu, semua aturan off dilewati.
 
 ### Slip gaji
@@ -87,10 +87,18 @@ jam bawaan = jatah istirahat cabang dibulatkan ke atas.
   Istirahat di tablet disembunyikan. Bila kru tetap mulai istirahat, perintah yang belum dibayar batal.
 - Kasir menandai **Sudah dibayar** di tablet dengan PIN-nya; namanya dan jamnya dicatat. Yang sudah dibayar
   tidak bisa diubah atau dibatalkan.
-- **Tidak masuk gaji** maupun slip. Rekapnya ada di Data Karyawan → Rekap Istirahat (status bayar per kru)
+- **Tidak masuk gaji** maupun slip. Rekapnya ada di Penggajian → Kehadiran, klik angka denda istirahat (status bayar per kru)
   dan di Slip Gaji aplikasi kru.
-- Tanggal sebelum absensi otomatis diisi di **Penggajian → Kehadiran & Jadwal** (baris Isi manual) dengan kuas "Tanpa istirahat" (jam lembur); hari itu
+- Hari yang diisi manual di **Penggajian → Kehadiran** memakai centang "Diperintah tidak istirahat" (jam lembur); hari itu
   tidak boleh punya jam istirahat. Nominalnya memakai tarif cabang saat ini.
+
+### Hari yang diisi manual
+
+- Admin HR bisa mengedit tanggal mana pun yang sudah lewat di **Penggajian → Kehadiran**, selama gajinya belum final.
+  Alasannya wajib: telat absen, dikonfirmasi kepala cabang, dikonfirmasi admin, atau aplikasi belum update.
+- Isian itu **menggantikan** absen tablet/HP tanggal itu (status, menit telat, istirahat) di gaji, slip, Presensi Harian,
+  dasbor, rekap tablet, dan daftar Perlu teguran. Absen aslinya tidak dihapus; menghapus isian mengembalikannya.
+- Isian lama tanpa alasan hanya berlaku untuk tanggal sebelum absen dihitung otomatis.
 
 ### Potongan
 
@@ -107,7 +115,7 @@ jam bawaan = jatah istirahat cabang dibulatkan ke atas.
    5 per hari dipotong; menit yang ditoleransi (maks. 5/hari) dijumlah dan setelah 15 menit per periode sisanya ikut
    dipotong; Rp 1.000 per menit. Istirahat paling lambat dimulai sesuai toleransi cabang (bawaan 15 menit) setelah sesinya (lewat itu dimulai otomatis);
    belum menekan selesai = dianggap masih istirahat sampai pulang atau jam tutup cabang. HR bisa mengubah jamnya di
-   Data Karyawan → Rekap Istirahat.
+   Penggajian → Kehadiran.
    **Off** diajukan paling lambat H-3; lebih mendadak ditolak, dan bila tetap tidak masuk dihitung mangkir. Off yang disetujui
    mengosongkan jadwal hari itu dan dihitung sebagai hari off.
    Menit terlambat dihitung dari jam mulai shift (lihat Jadwal Kerja). Tarif awal Rp 0 sampai HR mengisinya.

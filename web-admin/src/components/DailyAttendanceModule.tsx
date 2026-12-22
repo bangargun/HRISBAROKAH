@@ -9,6 +9,7 @@ import type { EmployeeRecord } from '@/components/EmployeeDialog';
 import Dialog from '@/components/Dialog';
 import { PeekCard, usePeek } from '@/components/Peek';
 import { flagLabel, flagsOf } from '@/lib/attendanceFlags';
+import { MANUAL_REASONS, type ManualReason } from '@/lib/manualReasons';
 import type { PayFilterProps } from '@/lib/payFilter';
 
 interface AttendanceRow extends WithActivityPhotos {
@@ -55,6 +56,11 @@ interface ManualEntry {
   employeeId: string;
   kind: 'HADIR' | 'TELAT' | 'ALPA' | 'OFF';
   lateMinutes: number;
+  clockIn: string | null;
+  clockOut: string | null;
+  reason: ManualReason | null;
+  breakDay: AttendanceRow['breakDay'];
+  breakLimitMins: number;
 }
 
 /** Kru di tabel: dari daftar karyawan cabang (punya akun) atau kru tamu dari baris absen (tanpa akun). */
@@ -87,6 +93,23 @@ const TONE: Record<Status, string> = {
 };
 const REST = 'bg-slate-100 text-slate-600';
 const BREAK = 'bg-orange-300 text-ink';
+
+/** Hari yang diisi manual: jam, telat, dan istirahatnya dari isian, foto dari absen bila ada. */
+function manualAttendance(m: ManualEntry, a: AttendanceRow | undefined, date: string, outletName: string): AttendanceRow {
+  const at = (t: string | null, after?: string | null) =>
+    t ? new Date(Date.parse(`${date}T${t}:00+07:00`) + (after && t <= after ? 86_400_000 : 0)).toISOString() : null;
+  return {
+    ...(a ?? { employeeId: m.employeeId, notes: null, scheduleId: null, breaks: [], outlet: { name: outletName, geofenceRadius: 0, breakLimitMins: m.breakLimitMins } }),
+    status: m.kind,
+    flags: [],
+    clockInDistanceM: null,
+    clockOutDistanceM: null,
+    clockInTime: at(m.clockIn),
+    clockOutTime: at(m.clockOut, m.clockIn),
+    lateMinutes: m.lateMinutes,
+    breakDay: m.breakDay,
+  };
+}
 
 function localYmd(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -220,7 +243,8 @@ export default function DailyAttendanceModule({ requests, filter, onFilter }: Pa
       // Karyawan nonaktif tetap tampil bila hari itu tercatat absen
       .filter((e) => attendanceOf.has(e.id) || e.user?.isActive)
       .map((employee) => {
-        const attendance = attendanceOf.get(employee.id);
+        const manual = manualOf.get(employee.id);
+        const attendance = manual ? manualAttendance(manual, attendanceOf.get(employee.id), date, employee.outlet.name) : attendanceOf.get(employee.id);
         const schedule =
           scheduleOf.get(employee.id) ??
           (officeIds.has(employee.outlet.id) && officeWorkday
@@ -230,12 +254,11 @@ export default function DailyAttendanceModule({ requests, filter, onFilter }: Pa
         const clockedIn = !!attendance?.clockInTime;
         // Dilihat per cabang: kru yang hari itu ditugaskan ke cabang lain absen di sana, bukan di sini
         const away = !!outletId && !!schedule?.outletId && schedule.outletId !== outletId;
-        const manual = beforeAuto ? manualOf.get(employee.id) : undefined;
-        const manualStatus: Status | null = !beforeAuto
-          ? null
-          : !manual
+        const manualStatus: Status | null = !manual
+          ? beforeAuto
             ? 'UNFILLED'
-            : ({ HADIR: 'PRESENT', TELAT: 'LATE', ALPA: 'ABSENT', OFF: 'OFF' } as const)[manual.kind];
+            : null
+          : ({ HADIR: 'PRESENT', TELAT: 'LATE', ALPA: 'ABSENT', OFF: 'OFF' } as const)[manual.kind];
         const status: Status = manualStatus ?? (clockedIn
           ? attendance!.status === 'LATE'
             ? 'LATE'
@@ -272,9 +295,9 @@ export default function DailyAttendanceModule({ requests, filter, onFilter }: Pa
   const autoStart = data?.manual.autoStart ?? null;
   const beforeAuto = !!autoStart && date < autoStart;
   const expected =
-    rows?.filter((r) => (beforeAuto ? r.manual && r.manual.kind !== 'OFF' : r.schedule && r.status !== 'LEAVE' && r.status !== 'AWAY')) ?? [];
+    rows?.filter((r) => (r.manual || beforeAuto ? r.manual && r.manual.kind !== 'OFF' : r.schedule && r.status !== 'LEAVE' && r.status !== 'AWAY')) ?? [];
   const attended = expected.filter((r) => r.status === 'PRESENT' || r.status === 'LATE').length;
-  const unscheduledIn = rows?.filter((r) => !r.schedule && !r.attendance?.scheduleId && (r.status === 'PRESENT' || r.status === 'LATE')).length ?? 0;
+  const unscheduledIn = rows?.filter((r) => !r.manual && !r.schedule && !r.attendance?.scheduleId && (r.status === 'PRESENT' || r.status === 'LATE')).length ?? 0;
 
   function exportCsv() {
     if (!rows) return;
@@ -308,7 +331,7 @@ export default function DailyAttendanceModule({ requests, filter, onFilter }: Pa
   }
 
   const timeline = rows && buildTimeline(rows, date, (now - Date.parse(`${date}T00:00:00+07:00`)) / 60_000);
-  const penalty = beforeAuto ? 0 : rows?.reduce((n, r) => n + (r.attendance?.breakDay?.penalty ?? 0), 0) ?? 0;
+  const penalty = rows?.reduce((n, r) => n + (r.attendance?.breakDay?.penalty ?? 0), 0) ?? 0;
   const onBreak = rows?.filter((r) => r.attendance?.breakDay?.breaks.some((b) => !b.end)).length ?? 0;
   const stats: [string, string][] = [
     ['Hadir', `${attended} dari ${expected.length}`],
@@ -375,7 +398,7 @@ export default function DailyAttendanceModule({ requests, filter, onFilter }: Pa
         </header>
         {beforeAuto && autoStart && (
           <p className="bg-yellow-300 px-4 py-2 text-ink sm:px-8">
-            Tanggal ini sebelum absen dihitung otomatis (mulai {longDate.format(new Date(`${autoStart}T00:00:00Z`))}). Statusnya dari isian manual di tab Kehadiran &amp; Jadwal.
+            Tanggal ini sebelum absen dihitung otomatis (mulai {longDate.format(new Date(`${autoStart}T00:00:00Z`))}). Statusnya dari isian manual di tab Kehadiran.
           </p>
         )}
         {!beforeAuto && unscheduledIn > 0 && (
@@ -407,7 +430,7 @@ export default function DailyAttendanceModule({ requests, filter, onFilter }: Pa
               {rows.map((r, i) => {
                 const active = peekApi.peek?.id === r.employee.id;
                 const flags = flagsOf(r.attendance?.flags, r.attendance?.isGuest);
-                const fine = beforeAuto ? 0 : r.attendance?.breakDay?.penalty ?? 0;
+                const fine = r.attendance?.breakDay?.penalty ?? 0;
                 return (
                   <li
                     key={r.employee.id}
@@ -513,7 +536,7 @@ function buildTimeline(rows: Row[], date: string, nowMin: number) {
     const [from, to] = spanOf(r) ?? usual;
     const a = r.attendance;
     // Status seharian tanpa jam absen: satu batang penuh
-    if (r.manual || !a?.clockInTime || !(r.status === 'PRESENT' || r.status === 'LATE')) {
+    if (!a?.clockInTime || !(r.status === 'PRESENT' || r.status === 'LATE')) {
       if (r.status !== 'NOT_YET') return [{ from, to, tone: TONE[r.status], text: statusLabel(r) }];
       if (nowMin <= from) return [{ from, to, tone: REST, text: `Mulai ${clock(from)}` }];
       const until = Math.min(nowMin, to);
@@ -601,7 +624,7 @@ const MEAL_ALWAYS = ['AREA_MANAGER', 'ASST_SPV_PRODUCTION', 'ASST_SPV_SERVICE'];
 function DayDetail({ r, beforeAuto, zoomable = false }: { r: Row; beforeAuto: boolean; zoomable?: boolean }) {
   const a = r.attendance;
   const brk = a?.breakDay;
-  const fine = beforeAuto ? 0 : brk?.penalty ?? 0;
+  const fine = brk?.penalty ?? 0;
   const photos = a ? activityPhotos(a) : [];
   const far = (d: number | null | undefined) => (d == null || !a ? '' : `, ${Math.round(d)} m dari outlet${d > a.outlet.geofenceRadius ? ' (di luar batas)' : ''}`);
   const lostMeal = r.status === 'LATE' && !!r.employee.user && !MEAL_ALWAYS.includes(r.employee.user.role) && !r.employee.officeWorkStart;
@@ -610,15 +633,15 @@ function DayDetail({ r, beforeAuto, zoomable = false }: { r: Row; beforeAuto: bo
     ...(a?.clockInTime ? [['Masuk', `${hhmm(a.clockInTime)}${far(a.clockInDistanceM)}`] as [string, string]] : []),
     ...(brk?.breaks.map((b): [string, string] => ['Istirahat', `${b.start.replace(':', '.')} sampai ${b.end?.replace(':', '.') ?? 'sekarang'}, ${b.minutes} dari ${a!.outlet.breakLimitMins} mnt`]) ?? []),
     ...(a?.clockOutTime ? [['Pulang', `${hhmm(a.clockOutTime)}${far(a.clockOutDistanceM)}`] as [string, string]] : []),
-    ...(brk && brk.lateMinutes > 0 && !beforeAuto
+    ...(brk && brk.lateMinutes > 0
       ? [['Lewat batas istirahat', brk.penalty > 0 ? `${brk.lateMinutes} mnt, ${brk.charged} mnt didenda` : `${brk.lateMinutes} mnt, masuk toleransi`] as [string, string]]
       : []),
     ...(lostMeal ? [['Akibat ke gaji', 'Tanpa uang makan'] as [string, string]] : []),
-    ...(r.manual ? [['Sumber', 'Isian manual'] as [string, string]] : a ? [['Absen lewat', sourceLabel(a)] as [string, string]] : []),
+    ...(r.manual ? [['Diisi manual', r.manual.reason ? MANUAL_REASONS[r.manual.reason][0] : 'Tanpa alasan tercatat'] as [string, string]] : a ? [['Absen lewat', sourceLabel(a)] as [string, string]] : []),
   ];
   const notes = [
     ...(a ? flagsOf(a.flags, a.isGuest).map(flagLabel) : []),
-    ...(!beforeAuto && a?.clockInTime && !r.schedule && !a.scheduleId ? ['Di luar jadwal'] : []),
+    ...(!beforeAuto && !r.manual && a?.clockInTime && !r.schedule && !a.scheduleId ? ['Di luar jadwal'] : []),
     ...(a?.notes?.includes('Koreksi presensi') ? ['Hasil koreksi'] : []),
   ];
   if (notes.length) lines.push(['Catatan', notes.join(', ')]);

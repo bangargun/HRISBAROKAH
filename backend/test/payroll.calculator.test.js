@@ -445,6 +445,14 @@ test('sebelum tanggal mulai: hanya isian manual; sel kosong tidak dihitung alpa 
   assert.deepEqual(Object.values(k2), [null, null, null, null]);
   // Tanggal mulai kosong: isian manual diabaikan
   assert.equal(withManualDays(input, null, manual), input);
+  // Isian beralasan menggantikan absen otomatis, sebelum maupun sesudah tanggal mulai
+  const fix = [{ date: '2026-12-05', kind: 'ALPA', lateMinutes: 0, override: true }];
+  for (const start of ['2026-12-02', null]) {
+    const o = withManualDays(input, start, fix);
+    assert.deepEqual(o.attendance.map((a) => a.date), start ? [] : ['2026-12-01']);
+    assert.ok(!o.breakLate.some((b) => b.date === '2026-12-05'));
+    assert.equal(classifyDays(['2026-12-05'], { today: '2026-12-07', approvedLeaves: [], ...o })['2026-12-05'], 'MANGKIR');
+  }
 });
 
 test('isian manual: jam istirahat ikut dihitung telat istirahat', () => {
