@@ -155,7 +155,7 @@ checks.push(['rekening: HR diberi tahu (dengan tanda nama berbeda), kru menerima
   await http('POST', '/me/profile/bank-change', { token: crew.token, body: { bankName: 'BCA', bankAccountNumber: '1234567', bankAccountHolder: 'Orang Lain' } });
   const toHr = await messageTo(7001, crew.name);
   assert.ok(toHr && toHr.text.includes('Nama pemilik berbeda'));
-  assert.equal(toHr.reply_markup.inline_keyboard[0][0].url, 'https://hris.test/?menu=employees&tab=bank-changes');
+  assert.equal(toHr.reply_markup.inline_keyboard[0][0].url, 'https://hris.test/?menu=employees');
   const pending = (await http('GET', '/bank-changes?status=PENDING', { token: admin })).body.find((c) => c.employee.fullName === crew.name);
   await http('POST', `/bank-changes/${pending.id}/approve`, { token: admin });
   assert.ok(await messageTo(7002, 'Gaji berikutnya dibayar ke BCA 1234567'));

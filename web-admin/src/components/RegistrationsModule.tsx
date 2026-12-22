@@ -8,7 +8,7 @@ import { STATUSES, type OutletOption, type PositionOption } from '@/components/E
 
 type Status = 'PENDING' | 'ACCEPTED' | 'REJECTED';
 
-interface Row {
+export interface RegistrationRow {
   id: string;
   status: Status;
   nik: string;
@@ -62,7 +62,7 @@ interface Detail {
   changes: { key: string; label: string; from: string | null; to: string | null }[];
 }
 
-interface AcceptResult {
+export interface AcceptResult {
   created: boolean;
   employeeId: string;
   fullName: string;
@@ -123,7 +123,7 @@ function LinkCard({ showToast }: { showToast: (msg: string) => void }) {
           <h3 className="font-semibold text-slate-900">Link formulir data karyawan</h3>
           <p className="text-sm text-slate-600">
             Bagikan ke kru (misalnya di grup WhatsApp). Kru mengisi data diri, kontak darurat, data kerja, rekening dan foto wajah
-            dari HP tanpa login. Isian masuk ke daftar di bawah dan baru tersimpan setelah Anda terima.
+            dari HP tanpa login. Isian masuk ke Daftar Karyawan dan baru tersimpan setelah Anda terima.
           </p>
         </div>
       </div>
@@ -160,7 +160,7 @@ function LinkCard({ showToast }: { showToast: (msg: string) => void }) {
 /** Formulir data karyawan dari link publik yang menunggu pemeriksaan HR. */
 export default function RegistrationsModule({ showToast, onChanged }: { showToast: (msg: string) => void; onChanged: () => void }) {
   const [view, setView] = useState<'PENDING' | 'DONE'>('PENDING');
-  const [rows, setRows] = useState<Row[] | null>(null);
+  const [rows, setRows] = useState<RegistrationRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [result, setResult] = useState<AcceptResult | null>(null);
@@ -168,7 +168,7 @@ export default function RegistrationsModule({ showToast, onChanged }: { showToas
   const load = useCallback(() => {
     setRows(null);
     setError(null);
-    apiFetch<Row[]>(`/registrations${view === 'PENDING' ? '?status=PENDING' : ''}`)
+    apiFetch<RegistrationRow[]>(`/registrations${view === 'PENDING' ? '?status=PENDING' : ''}`)
       .then(setRows)
       .catch((e) => setError((e as Error).message));
   }, [view]);
@@ -283,7 +283,7 @@ function Item({ label, value, wide }: { label: string; value: React.ReactNode; w
   );
 }
 
-function ReviewDialog({
+export function ReviewDialog({
   id,
   onClose,
   onAccepted,
@@ -524,7 +524,7 @@ function ReviewDialog({
   );
 }
 
-function AcceptedDialog({ result, onClose, showToast }: { result: AcceptResult; onClose: () => void; showToast: (msg: string) => void }) {
+export function AcceptedDialog({ result, onClose, showToast }: { result: AcceptResult; onClose: () => void; showToast: (msg: string) => void }) {
   const text = result.username ? `Username: ${result.username}\nPassword: ${result.generatedPassword}` : '';
   return (
     <Dialog title={result.created ? `Akun ${result.fullName}` : `Data ${result.fullName} diperbarui`} onClose={onClose}>

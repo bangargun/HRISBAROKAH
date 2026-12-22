@@ -2,13 +2,16 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, Loader2, Printer, Search } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
+import { apiBlob, apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
 import EmployeeDialog, { EmployeeRecord } from '@/components/EmployeeDialog';
 import ImportEmployeesDialog from '@/components/ImportEmployeesDialog';
 import EmployeeDocumentsDialog from '@/components/EmployeeDocumentsDialog';
 import EmployeeTransferDialog from '@/components/EmployeeTransferDialog';
+import BankChangePanel, { type BankChange } from '@/components/BankChangePanel';
+import RegistrationsModule, { AcceptedDialog, ReviewDialog, type AcceptResult, type RegistrationRow } from '@/components/RegistrationsModule';
+import { CreateExitDialog, EXIT_STATUS, ManageExitDialog, REASON_LABEL, TYPE_LABEL, type ExitRow } from '@/components/ExitDialogs';
 import { ROLE_LABEL } from '@/lib/navigation';
 import { downloadWorkbook, newWorkbook, styleHeader } from '@/lib/excel';
 
@@ -101,9 +104,9 @@ function missingData(e: EmployeeRecord) {
   ].filter(Boolean) as string[];
 }
 
-type Insight = 'PROBATION_DUE' | 'INCOMPLETE' | 'NEW' | 'BIRTHDAY' | 'MARRIED' | `STATUS:${string}`;
+type Insight = 'BANK' | 'LEAVING' | 'PROBATION_DUE' | 'INCOMPLETE' | 'NEW' | 'BIRTHDAY' | 'MARRIED' | `STATUS:${string}`;
 
-const INSIGHTS: Record<Exclude<Insight, `STATUS:${string}`>, { label: string; test: (e: EmployeeRecord) => boolean }> = {
+const INSIGHTS: Record<Exclude<Insight, 'BANK' | 'LEAVING' | `STATUS:${string}`>, { label: string; test: (e: EmployeeRecord) => boolean }> = {
   PROBATION_DUE: { label: `Masa percobaan lewat ${PROBATION_MONTHS} bulan`, test: (e) => e.status === 'PROBATION' && monthsSince(e.joinDate) >= PROBATION_MONTHS },
   INCOMPLETE: { label: 'Data belum lengkap', test: (e) => missingData(e).length > 0 },
   NEW: { label: 'Masuk 30 hari terakhir', test: (e) => Date.now() - new Date(e.joinDate).getTime() < 30 * 86_400_000 },
@@ -148,6 +151,34 @@ function StatusBar({ list, active, onPick }: { list: EmployeeRecord[]; active: I
       </div>
     </div>
   );
+}
+
+/** Foto wajah karyawan (selfie formulir, kiriman kru, atau wajah terdaftar di tablet); berkas privat, hanya HR dan Super Admin. */
+function EmployeePhoto({ emp }: { emp: EmployeeRecord }) {
+  const [photo, setPhoto] = useState<string | 'loading' | 'none'>('loading');
+  useEffect(() => {
+    let url: string | null = null;
+    let gone = false;
+    apiBlob(`/employees/${emp.id}/photo`)
+      .then((b) => {
+        if (!gone) setPhoto((url = URL.createObjectURL(b)));
+      })
+      .catch(() => !gone && setPhoto('none'));
+    return () => {
+      gone = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [emp.id, emp.photoPath]);
+  const box = 'h-36 w-28 shrink-0 rounded-md sm:h-48 sm:w-36';
+  if (photo === 'loading' || photo === 'none') {
+    return (
+      <div className={`${box} flex items-center justify-center border border-white/50 p-2 text-center text-xs`}>
+        {photo === 'loading' ? 'Memuat foto…' : emp.photoRequestedAt ? 'Menunggu foto baru dari kru' : 'Belum ada foto'}
+      </div>
+    );
+  }
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={photo} alt={`Foto wajah ${emp.fullName}`} className={`${box} bg-white object-cover`} />;
 }
 
 function Facts({ title, rows }: { title: string; rows: [string, string | null | undefined][] }) {
@@ -200,6 +231,16 @@ export default function EmployeeListModule({
   const [exporting, setExporting] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  // Yang menyatu dengan daftar ini: formulir masuk, pengajuan rekening, dan proses keluar
+  const [forms, setForms] = useState<RegistrationRow[]>([]);
+  const [bankChanges, setBankChanges] = useState<BankChange[]>([]);
+  const [exits, setExits] = useState<ExitRow[]>([]);
+  const [sideErrors, setSideErrors] = useState<string[]>([]);
+  const [reviewingForm, setReviewingForm] = useState<string | null>(null);
+  const [accepted, setAccepted] = useState<AcceptResult | null>(null);
+  const [formsOpen, setFormsOpen] = useState(false);
+  const [exitFor, setExitFor] = useState<EmployeeRecord | null>(null);
+  const [managingExit, setManagingExit] = useState<ExitRow | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
@@ -209,7 +250,22 @@ export default function EmployeeListModule({
         setLoadError(null);
       })
       .catch((e) => setLoadError((e as Error).message));
-  }, []);
+    setSideErrors([]);
+    const side = <T,>(path: string, label: string, set: (rows: T[]) => void) =>
+      apiFetch<T[]>(path).then(set).catch((e) => setSideErrors((all) => [...all, `${label}: ${(e as Error).message}`]));
+    side<ExitRow>('/employee-exits', 'Proses keluar', setExits);
+    if (canEdit) {
+      side<RegistrationRow>('/registrations?status=PENDING', 'Formulir masuk', setForms);
+      side<BankChange>('/bank-changes?status=PENDING', 'Pengajuan rekening', setBankChanges);
+    }
+  }, [canEdit]);
+
+  const refresh = () => {
+    load();
+    onChanged();
+  };
+  const bankOf = (e: EmployeeRecord) => bankChanges.find((b) => b.employee.id === e.id);
+  const openExitOf = (e: EmployeeRecord) => exits.find((x) => x.employee.id === e.id && x.status === 'OPEN');
 
   useEffect(load, [load, reloadKey]);
 
@@ -223,10 +279,15 @@ export default function EmployeeListModule({
   );
   const q = keyword.trim().toLowerCase();
   const inOutlet = inView.filter((e) => outletFilter === 'ALL' || e.outlet.name === outletFilter);
+  const matches = (i: Insight, e: EmployeeRecord) => (i === 'BANK' ? !!bankOf(e) : i === 'LEAVING' ? !!openExitOf(e) : insightTest(i)(e));
   const visible = inOutlet.filter((e) => {
-    if (insight && !insightTest(insight)(e)) return false;
+    if (insight && !matches(insight, e)) return false;
     return !q || [e.fullName, e.nik, e.position.title, e.user.username, e.employeeNo ?? ''].some((v) => v.toLowerCase().includes(q));
   });
+  // Formulir dari link publik tampil di puncak daftar sampai diterima atau ditolak
+  const visibleForms = view === 'active' && !insight
+    ? forms.filter((r) => (outletFilter === 'ALL' || r.outlet.name === outletFilter) && (!q || [r.fullName, r.nik].some((v) => v.toLowerCase().includes(q))))
+    : [];
   const inactiveCount = (employees ?? []).filter((e) => !e.user.isActive).length;
 
   const isSelf = (e: EmployeeRecord) => e.user.id === session?.id;
@@ -259,7 +320,12 @@ export default function EmployeeListModule({
   const tools: { label: string; run: () => void; disabled?: boolean }[] = [
     { label: 'Unduh Excel', run: exportExcel, disabled: !visible.length || exporting },
     { label: 'Cetak PDF', run: printPdf, disabled: !visible.length },
-    ...(canEdit ? [{ label: 'Impor Excel', run: () => setImporting(true) }] : []),
+    ...(canEdit
+      ? [
+          { label: 'Impor Excel', run: () => setImporting(true) },
+          { label: 'Link & riwayat formulir', run: () => setFormsOpen(true) },
+        ]
+      : []),
     ...(session?.role === 'SUPER_ADMIN'
       ? [{ label: 'Nomor induk & reset password', run: () => { setActionError(null); setLogins('confirm'); } }]
       : []),
@@ -338,6 +404,11 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
     const seePrivate = canSeePrivate(emp);
     const probationDue = INSIGHTS.PROBATION_DUE.test(emp);
     const missing = missingData(emp);
+    const bankChange = bankOf(emp);
+    // Server mengurutkan yang terbuka lebih dulu, lalu yang terbaru
+    const exit = exits.find((x) => x.employee.id === emp.id);
+    const leaving = exit?.status === 'OPEN';
+    const canRecordExit = canEdit || session?.role === 'STORE_MANAGER';
     const action = 'btn border border-white/50 text-white hover:bg-white hover:text-ink';
     return (
       <>
@@ -345,29 +416,55 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
           <button type="button" onClick={() => openProfile(null)} className="btn -ml-3 mb-2 text-white hover:bg-white/15 lg:hidden">
             <ArrowLeft className="h-4 w-4" aria-hidden /> Daftar karyawan
           </button>
-          <h2 className="text-balance text-2xl font-bold tracking-tight sm:text-3xl">{emp.fullName}</h2>
-          <p className="mt-1 text-base">{emp.position.title}, {emp.outlet.name}</p>
-          <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-3">
-            {[
-              ['Status kerja', STATUS_LABEL[emp.status] ?? emp.status],
-              ['Masa kerja', tenure(emp.joinDate)],
-              ['Nomor induk', emp.employeeNo || 'Belum ada'],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <dt className="text-xs">{label}</dt>
-                <dd className="text-lg font-semibold tabular-nums">{value}</dd>
+          <div className="flex flex-wrap gap-x-8 gap-y-5">
+            {canEdit && <EmployeePhoto key={emp.photoPath ?? 'none'} emp={emp} />}
+            <div className="min-w-0 flex-1 basis-60">
+              <h2 className="text-balance text-2xl font-bold tracking-tight sm:text-3xl">{emp.fullName}</h2>
+              <p className="mt-1 text-base">{emp.position.title}, {emp.outlet.name}</p>
+              <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-3">
+                {[
+                  ['Status kerja', STATUS_LABEL[emp.status] ?? emp.status],
+                  ['Masa kerja', tenure(emp.joinDate)],
+                  ['Nomor induk', emp.employeeNo || 'Belum ada'],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <dt className="text-xs">{label}</dt>
+                    <dd className="text-lg font-semibold tabular-nums">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="mt-5 flex flex-wrap gap-2">
+                {editable && isActive && (
+                  <button type="button" onClick={() => setEditing(emp)} className="btn bg-white text-ink hover:bg-slate-100">Ubah data</button>
+                )}
+                {editable && isActive && <button type="button" onClick={() => setTransferFor(emp)} className={action}>Mutasi</button>}
+                {editable && <button type="button" onClick={() => setDocsFor(emp)} className={action}>Dokumen</button>}
+                {isActive && <button type="button" onClick={() => onOpenReport(emp.nik)} className={action}>Rapor</button>}
               </div>
-            ))}
-          </dl>
-          <div className="mt-5 flex flex-wrap gap-2">
-            {editable && isActive && (
-              <button type="button" onClick={() => setEditing(emp)} className="btn bg-white text-ink hover:bg-slate-100">Ubah data</button>
-            )}
-            {editable && isActive && <button type="button" onClick={() => setTransferFor(emp)} className={action}>Mutasi</button>}
-            {editable && <button type="button" onClick={() => setDocsFor(emp)} className={action}>Dokumen</button>}
-            {isActive && <button type="button" onClick={() => onOpenReport(emp.nik)} className={action}>Rapor</button>}
+            </div>
           </div>
         </header>
+
+        {leaving && exit && (
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-rose-700 px-4 py-3 text-white sm:px-8">
+            <p className="min-w-0 flex-1 font-medium">
+              Sedang proses keluar ({TYPE_LABEL[exit.type].toLowerCase()}). Hari terakhir kerja {longDate(exit.lastWorkingDate)}.
+            </p>
+            <button type="button" onClick={() => setManagingExit(exit)} className="btn bg-white text-ink hover:bg-slate-100">
+              {canRecordExit ? 'Kelola' : 'Lihat'}
+            </button>
+          </div>
+        )}
+        {bankChange && (
+          <BankChangePanel
+            key={bankChange.id}
+            change={bankChange}
+            onDone={(msg) => {
+              showToast(msg);
+              refresh();
+            }}
+          />
+        )}
 
         {isActive && (probationDue || missing.length > 0) && (
           <div className="flex flex-wrap items-center justify-between gap-3 bg-yellow-300 px-4 py-3 text-ink sm:px-8">
@@ -425,19 +522,41 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
           )}
         </div>
 
-        {editable && !isSelf(emp) && (
+        {exit && !leaving && (
+          <div className="px-4 pb-6 sm:px-8">
+            <Facts
+              title="Riwayat keluar"
+              rows={[
+                ['Jenis', TYPE_LABEL[exit.type]],
+                ['Alasan', REASON_LABEL[exit.reason] ?? exit.reason],
+                ['Hari terakhir', longDate(exit.lastWorkingDate)],
+                ['Status proses', EXIT_STATUS[exit.status]],
+              ]}
+            />
+            <button type="button" onClick={() => setManagingExit(exit)} className="btn btn-secondary mt-3">Lihat rincian keluar</button>
+          </div>
+        )}
+
+        {(editable || (canRecordExit && isActive && !leaving)) && !isSelf(emp) && (
           <div className="mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 py-5 sm:mx-8">
             <p className="text-slate-600">{isActive ? 'Akun aktif dan bisa login.' : 'Akun nonaktif dan tidak bisa login.'}</p>
-            <button
-              type="button"
-              onClick={() => {
-                setActionError(null);
-                setConfirming(emp);
-              }}
-              className={`btn ${isActive ? 'btn-danger-outline' : 'btn-secondary'}`}
-            >
-              {isActive ? 'Nonaktifkan akun' : 'Aktifkan lagi'}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              {canRecordExit && isActive && !leaving && (
+                <button type="button" onClick={() => setExitFor(emp)} className="btn btn-secondary">Catat keluar</button>
+              )}
+              {editable && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActionError(null);
+                    setConfirming(emp);
+                  }}
+                  className={`btn ${isActive ? 'btn-danger-outline' : 'btn-secondary'}`}
+                >
+                  {isActive ? 'Nonaktifkan akun' : 'Aktifkan lagi'}
+                </button>
+              )}
+            </div>
           </div>
         )}
       </>
@@ -504,7 +623,7 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
               className="input"
             >
               <option value="active">Akun aktif</option>
-              <option value="inactive">Nonaktif ({inactiveCount})</option>
+              <option value="inactive">Sudah keluar ({inactiveCount})</option>
             </select>
           </div>
           {view === 'active' && inOutlet.length > 0 && (
@@ -516,6 +635,8 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
                 className="input"
               >
                 <option value="">Tanpa saringan khusus</option>
+                {canEdit && <option value="BANK">Mengajukan ganti rekening ({inOutlet.filter(bankOf).length})</option>}
+                <option value="LEAVING">Sedang proses keluar ({inOutlet.filter(openExitOf).length})</option>
                 {(Object.keys(INSIGHTS) as (keyof typeof INSIGHTS)[]).map((k) => (
                   <option key={k} value={k}>{INSIGHTS[k].label} ({inOutlet.filter(INSIGHTS[k].test).length})</option>
                 ))}
@@ -525,6 +646,25 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
           )}
         </div>
 
+        {sideErrors.length > 0 && <p role="alert" className="alert-error m-4">Sebagian data tidak termuat. {sideErrors.join('. ')}</p>}
+        {visibleForms.length > 0 && (
+          <section aria-label="Formulir masuk" className="max-h-60 shrink-0 overflow-y-auto border-b border-yellow-500 bg-yellow-300 text-ink">
+            <h2 className="px-4 pt-3 text-xs font-semibold">Formulir masuk, belum diperiksa ({visibleForms.length})</h2>
+            <ul className="divide-y divide-yellow-500/60">
+              {visibleForms.map((r) => (
+                <li key={r.id}>
+                  <button type="button" onClick={() => setReviewingForm(r.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-yellow-200 focus-visible:!-outline-offset-2">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">{r.fullName}</span>
+                      <span className="block truncate text-xs">{r.registered ? 'Perbarui data' : 'Karyawan baru'}, {r.outlet.name}</span>
+                    </span>
+                    <span className="font-semibold underline underline-offset-4">Periksa</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {loadError ? (
           <p role="alert" className="p-8 text-center text-rose-700">Gagal memuat karyawan: {loadError}</p>
         ) : employees === null ? (
@@ -537,7 +677,7 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
               ? 'Tidak ada karyawan yang cocok dengan pencarian atau saringan ini.'
               : view === 'active'
                 ? 'Belum ada karyawan aktif. Tekan "Tambah Karyawan" di kanan atas untuk mendaftarkan yang pertama.'
-                : 'Tidak ada karyawan nonaktif.'}
+                : 'Belum ada karyawan yang keluar.'}
           </p>
         ) : (
           <>
@@ -562,7 +702,8 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
                       </span>
                       <span className="flex shrink-0 flex-col items-end gap-1">
                         <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${color.tag}`}>{STATUS_LABEL[emp.status] ?? emp.status}</span>
-                        {view === 'active' && needsAction(emp) && (
+                        {openExitOf(emp) && <span className="rounded bg-rose-700 px-1.5 py-0.5 text-xs font-medium text-white">Proses keluar</span>}
+                        {((view === 'active' && needsAction(emp)) || bankOf(emp)) && (
                           <span className="rounded bg-yellow-300 px-1.5 py-0.5 text-xs font-medium text-ink">Perlu ditindak</span>
                         )}
                       </span>
@@ -579,6 +720,55 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
         <article key={selected.id} aria-label={`Profil ${selected.fullName}`} className={`min-w-0 bg-white lg:block lg:overflow-y-auto ${picked ? '' : 'hidden'}`}>
           {renderProfile(selected)}
         </article>
+      )}
+
+      {formsOpen && (
+        <Dialog wide title="Formulir data karyawan" onClose={() => setFormsOpen(false)}>
+          <RegistrationsModule showToast={showToast} onChanged={refresh} />
+        </Dialog>
+      )}
+      {reviewingForm && (
+        <ReviewDialog
+          id={reviewingForm}
+          onClose={() => setReviewingForm(null)}
+          onAccepted={(res) => {
+            setReviewingForm(null);
+            showToast(res.created ? `${res.fullName} ditambahkan sebagai karyawan` : `Data ${res.fullName} diperbarui`);
+            if (res.created || res.emailSkipped) setAccepted(res);
+            setSelectedId(res.employeeId);
+            refresh();
+          }}
+          onRejected={(name) => {
+            setReviewingForm(null);
+            showToast(`Formulir ${name} ditolak`);
+            refresh();
+          }}
+        />
+      )}
+      {accepted && <AcceptedDialog result={accepted} onClose={() => setAccepted(null)} showToast={showToast} />}
+      {exitFor && (
+        <CreateExitDialog
+          employee={exitFor}
+          isHr={canEdit}
+          onClose={() => setExitFor(null)}
+          onSaved={(name) => {
+            setExitFor(null);
+            showToast(`Proses keluar ${name} dicatat.`);
+            refresh();
+          }}
+        />
+      )}
+      {managingExit && (
+        <ManageExitDialog
+          exit={managingExit}
+          isHr={canEdit}
+          onClose={() => setManagingExit(null)}
+          onDone={(message) => {
+            setManagingExit(null);
+            showToast(message);
+            refresh();
+          }}
+        />
       )}
 
       {importing && (

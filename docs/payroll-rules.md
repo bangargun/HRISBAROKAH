@@ -62,7 +62,7 @@ Semua nominal dibulatkan ke rupiah terdekat.
 6. **Lembur**: Rp 7.000 × hari masuk, paling banyak Rp 200.000 per periode. Diatur per cabang (Aturan Gaji); cabang
    tanpa lembur (Ayam Bakar Surabaya) diisi 0. Dihitung otomatis, bukan isian HR.
 
-**Off** = hari dalam periode yang tidak dijadwalkan masuk (Presensi & Shift), tanpa absen masuk dan tanpa
+**Off** = hari dalam periode yang tidak dijadwalkan masuk (Data Karyawan → Jadwal Kerja), tanpa absen masuk dan tanpa
 pengajuan. Bila karyawan tidak punya jadwal sama sekali di periode itu, semua aturan off dilewati.
 
 ### Pendapatan di luar gaji
@@ -80,7 +80,7 @@ jam bawaan = jatah istirahat cabang dibulatkan ke atas.
   Istirahat di tablet disembunyikan. Bila kru tetap mulai istirahat, perintah yang belum dibayar batal.
 - Kasir menandai **Sudah dibayar** di tablet dengan PIN-nya; namanya dan jamnya dicatat. Yang sudah dibayar
   tidak bisa diubah atau dibatalkan.
-- **Tidak masuk gaji** maupun slip. Rekapnya ada di Presensi & Shift → Rekap Istirahat (status bayar per kru)
+- **Tidak masuk gaji** maupun slip. Rekapnya ada di Data Karyawan → Rekap Istirahat (status bayar per kru)
   dan di Slip Gaji aplikasi kru.
 - Tanggal sebelum absensi otomatis diisi di **Isian Manual** dengan kuas "Tanpa istirahat" (jam lembur); hari itu
   tidak boleh punya jam istirahat. Nominalnya memakai tarif cabang saat ini.
@@ -100,7 +100,7 @@ jam bawaan = jatah istirahat cabang dibulatkan ke atas.
    5 per hari dipotong; menit yang ditoleransi (maks. 5/hari) dijumlah dan setelah 15 menit per periode sisanya ikut
    dipotong; Rp 1.000 per menit. Istirahat paling lambat dimulai sesuai toleransi cabang (bawaan 15 menit) setelah sesinya (lewat itu dimulai otomatis);
    belum menekan selesai = dianggap masih istirahat sampai pulang atau jam tutup cabang. HR bisa mengubah jamnya di
-   Presensi & Shift → Rekap Istirahat.
+   Data Karyawan → Rekap Istirahat.
    **Off** diajukan paling lambat H-3; lebih mendadak ditolak, dan bila tetap tidak masuk dihitung mangkir. Off yang disetujui
    mengosongkan jadwal hari itu dan dihitung sebagai hari off.
    Menit terlambat dihitung dari jam mulai shift (lihat Jadwal Kerja). Tarif awal Rp 0 sampai HR mengisinya.

@@ -415,11 +415,14 @@ export class RegistrationsService {
     return p;
   }
 
-  /** Foto profil karyawan (dari selfie formulir, atau foto baru kiriman kru). */
+  /** Foto profil karyawan (selfie formulir atau kiriman kru); bila belum ada, foto wajah terdaftar untuk absen. */
   async employeePhoto(actor: AuthUser, employeeId: string) {
     const p = await this.photoOwner(actor, employeeId);
-    if (!p.photoPath) throw new NotFoundException('Karyawan ini belum punya foto');
-    return readImage(p.photoPath, 'Karyawan ini belum punya foto');
+    const path =
+      p.photoPath ??
+      (await this.prisma.faceEnrollment.findFirst({ where: { employeeId }, orderBy: { createdAt: 'desc' }, select: { photoPath: true } }))?.photoPath;
+    if (!path) throw new NotFoundException('Karyawan ini belum punya foto');
+    return readImage(path, 'Karyawan ini belum punya foto');
   }
 
   /** HR menghapus foto yang tidak sesuai; kru diminta mengirim foto baru dari aplikasi HP. */

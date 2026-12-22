@@ -528,6 +528,10 @@ checks.push(['daftar wajah di tablet: PIN sendiri, hanya kru cabang ini yang bel
   assert.equal(ok.status, 201, JSON.stringify(ok.body));
   const userId = sql(`select "userId" from "EmployeeProfile" where id='${crew.id}'`);
   assert.equal(sql(`select count(*)||'|'||bool_and("enrolledById"='${userId}') from "FaceEnrollment" where "employeeId"='${crew.id}'`), '3|true');
+  // Belum ada foto profil: profil di web admin memakai wajah yang baru didaftarkan
+  const face = await fetch(`${API}/employees/${crew.id}/photo`, { headers: { Authorization: `Bearer ${ctx.admin}` } });
+  assert.equal(face.status, 200);
+  assert.match(face.headers.get('content-type'), /^image\//);
   const again = await enroll(crew.id, '135790');
   assert.equal(again.status, 409, 'sudah punya wajah: daftar ulang lewat Kepala Cabang');
   // Wajah B dipakai check lain sebagai "wajah asing": lepaskan

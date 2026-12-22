@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { BACKEND_API, getSessionUser, getToken } from '@/lib/auth';
-import { LIMITED_MENUS } from '@/lib/navigation';
+import { LIMITED_MENUS, TAB_MODULES } from '@/lib/navigation';
 import { apiFetch } from '@/lib/api';
 import AccessRightsModule from '@/components/AccessRightsModule';
 import CoachingModule from '@/components/CoachingModule';
@@ -13,8 +13,6 @@ import AppShell from '@/components/AppShell';
 import DashboardHome from '@/components/DashboardHome';
 import EmployeeDialog from '@/components/EmployeeDialog';
 import EmployeeListModule from '@/components/EmployeeListModule';
-import BankChangesModule from '@/components/BankChangesModule';
-import RegistrationsModule from '@/components/RegistrationsModule';
 import MonthlyAttendanceModule from '@/components/MonthlyAttendanceModule';
 import TabletMonitorModule from '@/components/TabletMonitorModule';
 import ManualAttendanceModule from '@/components/ManualAttendanceModule';
@@ -64,7 +62,6 @@ import {
   Briefcase,
   FileDown,
 } from 'lucide-react';
-import ExitsModule from '@/components/ExitsModule';
 import SopModule from '@/components/sop/SopModule';
 import SopDocument, { type SopDocId } from '@/components/sop/SopDocument';
 import {
@@ -74,7 +71,6 @@ import {
 type MainMenuId =
   | 'hub'
   | 'employees'
-  | 'attendance'
   | 'payroll'
   | 'performance'
   | 'development'
@@ -1073,19 +1069,6 @@ export default function AdminDashboard() {
       icon: Users,
       subTabs: [
         { id: 'employee-list', label: 'Daftar Karyawan' },
-        ...(canReviewBank
-          ? [
-              { id: 'registrations', label: 'Formulir Masuk', badge: registrationCount },
-              { id: 'bank-changes', label: 'Perubahan Rekening', badge: bankChangeCount },
-            ]
-          : []),
-        { id: 'resignation-exit', label: 'Karyawan Keluar' },
-      ],
-    },
-    attendance: {
-      title: 'Presensi & Shift',
-      icon: Clock,
-      subTabs: [
         { id: 'daily-timesheet', label: 'Presensi Harian' },
         { id: 'attendance-month', label: 'Kehadiran' },
         { id: 'work-schedule', label: 'Jadwal Kerja' },
@@ -1206,10 +1189,18 @@ export default function AdminDashboard() {
 
   // Peran dengan menu terbatas (mis. Asisten SPV: hanya Sidak) tidak bisa membuka menu lain
   const limited = typeof window === 'undefined' ? undefined : LIMITED_MENUS[getSessionUser()?.role ?? ''];
+  // Tab yang aksesnya dicabut Super Admin untuk peran ini (Hak Akses → Matriks Peran)
+  const [hiddenModules, setHiddenModules] = useState<string[]>([]);
+  useEffect(() => {
+    const role = getSessionUser()?.role;
+    if (!role || role === 'SUPER_ADMIN') return;
+    apiFetch<{ hidden: string[] }>('/access/me').then((r) => setHiddenModules(r.hidden)).catch(() => setHiddenModules([]));
+  }, []);
+  const tabAllowed = (tab: { id: string }) => !hiddenModules.includes(TAB_MODULES[tab.id]);
   const handleMenuChange = (menuId: MainMenuId) => {
     if (limited && menuId !== limited.menu) return;
     setActiveMenu(menuId);
-    setActiveSubTab(limited ? limited.subTabs[0] : menuConfig[menuId].subTabs[0].id);
+    setActiveSubTab(limited ? limited.subTabs[0] : (menuConfig[menuId].subTabs.find(tabAllowed) ?? menuConfig[menuId].subTabs[0]).id);
   };
   useEffect(() => {
     if (limited) handleMenuChange(limited.menu as MainMenuId);
@@ -1219,7 +1210,8 @@ export default function AdminDashboard() {
   // Menu samping di halaman lain dan tautan notifikasi membuka /?menu=<id>[&tab=<sub-tab>]
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const menu = params.get('menu');
+    // Menu Presensi & Shift sudah menyatu; tautan notifikasi lama tetap terbuka
+    const menu = params.get('menu') === 'attendance' ? 'employees' : params.get('menu');
     if (menu && menu in menuConfig) {
       handleMenuChange(menu as MainMenuId);
       const tab = params.get('tab');
@@ -1468,7 +1460,7 @@ export default function AdminDashboard() {
   const btnSecondary = 'btn btn-secondary';
 
   const moduleActions =
-    activeMenu === 'employees' ? (
+    activeMenu === 'employees' && activeSubTab === 'employee-list' ? (
       <button type="button" onClick={() => setIsAddEmployeeModalOpen(true)} className={btnPrimary}>
         <UserPlus className="h-4 w-4" aria-hidden /> Tambah Karyawan
       </button>
@@ -1491,7 +1483,7 @@ export default function AdminDashboard() {
       activeId={activeMenu}
       onSelect={(id) => handleMenuChange(id as MainMenuId)}
       title={menuConfig[activeMenu].title}
-      counts={{ requests: requestsAwaitingMe }}
+      counts={{ requests: requestsAwaitingMe, employees: registrationCount + bankChangeCount }}
     >
       {/* Notifikasi singkat; satu-satunya elemen melayang, jadi satu-satunya yang berbayang */}
       <div role="status" aria-live="polite" className="pointer-events-none fixed right-4 top-4 z-50 max-w-sm">
@@ -1508,7 +1500,7 @@ export default function AdminDashboard() {
           <div className="shrink-0 border-b border-slate-200 bg-white px-4 sm:px-6">
             {moduleActions && <div className="flex flex-wrap items-center justify-end gap-2 pt-3">{moduleActions}</div>}
             <nav className="-mb-px flex gap-1 overflow-x-auto" aria-label={`Bagian ${menuConfig[activeMenu].title}`}>
-              {menuConfig[activeMenu].subTabs.filter((sub) => !limited || limited.subTabs.includes(sub.id)).map((sub) => {
+              {menuConfig[activeMenu].subTabs.filter((sub) => tabAllowed(sub) && (!limited || limited.subTabs.includes(sub.id))).map((sub) => {
                 const isSubActive = activeSubTab === sub.id;
                 return (
                   <button
@@ -1588,24 +1580,6 @@ export default function AdminDashboard() {
           {/* ========================================================= */}
           {/* TAB 1: KEHADIRAN & FLOOR OPS                             */}
           {/* ========================================================= */}
-          {activeMenu === 'attendance' && (
-            <div className="space-y-5">
-              {activeSubTab === 'work-schedule' ? (
-                <WorkScheduleModule />
-              ) : activeSubTab === 'attendance-month' ? (
-                <MonthlyAttendanceModule />
-              ) : activeSubTab === 'break-recap' ? (
-                <BreakRecapModule />
-              ) : activeSubTab === 'manual-attendance' ? (
-                <ManualAttendanceModule />
-              ) : activeSubTab === 'tablet-monitor' ? (
-                <TabletMonitorModule />
-              ) : (
-                <DailyAttendanceModule requests={adminRequests.requests} />
-              )}
-            </div>
-          )}
-
           {/* ========================================================= */}
           {/* MENU KHUSUS: APLIKASI KRU RESTO (PORTAL MOBILE DI WEB)     */}
           {/* ========================================================= */}
@@ -1701,35 +1675,26 @@ export default function AdminDashboard() {
           {/* TAB: DATA KARYAWAN RESTO (MASTER SDM BAROKAH GRUP)        */}
           {/* ========================================================= */}
           {activeMenu === 'employees' && (
-            activeSubTab === 'registrations' && canReviewBank ? (
-              <RegistrationsModule
-                showToast={showToast}
-                onChanged={() => {
-                  refreshRegistrationCount();
-                  setEmployeeListKey((k) => k + 1);
-                  reloadEmployees();
-                }}
-              />
-            ) : activeSubTab === 'bank-changes' && canReviewBank ? (
-              <BankChangesModule
-                showToast={showToast}
-                onChanged={() => {
-                  refreshBankChangeCount();
-                  setEmployeeListKey((k) => k + 1);
-                }}
-              />
-            ) : activeSubTab === 'resignation-exit' ? (
-              <ExitsModule
-                showToast={showToast}
-                onChanged={() => {
-                  setEmployeeListKey((k) => k + 1);
-                  reloadEmployees();
-                }}
-              />
+            activeSubTab === 'daily-timesheet' ? (
+              <DailyAttendanceModule requests={adminRequests.requests} />
+            ) : activeSubTab === 'attendance-month' ? (
+              <MonthlyAttendanceModule />
+            ) : activeSubTab === 'work-schedule' ? (
+              <WorkScheduleModule />
+            ) : activeSubTab === 'break-recap' ? (
+              <BreakRecapModule />
+            ) : activeSubTab === 'tablet-monitor' ? (
+              <TabletMonitorModule />
+            ) : activeSubTab === 'manual-attendance' ? (
+              <ManualAttendanceModule />
             ) : (
               <EmployeeListModule
                 reloadKey={employeeListKey}
-                onChanged={reloadEmployees}
+                onChanged={() => {
+                  reloadEmployees();
+                  refreshBankChangeCount();
+                  refreshRegistrationCount();
+                }}
                 showToast={showToast}
                 onOpenReport={(nik) => {
                   const emp = employeesMasterList.find((e) => e.nikKtp === nik);

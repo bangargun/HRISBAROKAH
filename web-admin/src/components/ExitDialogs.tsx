@@ -11,7 +11,7 @@ type ExitType = 'RESIGN' | 'TERMINATION';
 type Status = 'OPEN' | 'COMPLETED' | 'CANCELLED';
 type Who = { username: string; profile: { fullName: string } | null } | null;
 
-interface ExitRow {
+export interface ExitRow {
   id: string;
   type: ExitType;
   submittedDate: string;
@@ -45,7 +45,7 @@ interface ExitRow {
   closedBy: Who;
 }
 
-const TYPE_LABEL: Record<ExitType, string> = { RESIGN: 'Mengundurkan diri', TERMINATION: 'PHK' };
+export const TYPE_LABEL: Record<ExitType, string> = { RESIGN: 'Mengundurkan diri', TERMINATION: 'PHK' };
 const PAY_RULE: Record<ExitType, string> = {
   RESIGN: 'Gaji periode terakhir tidak dibayar (sesuai kesepakatan kerja).',
   TERMINATION: 'Gaji periode terakhir dibayar prorata sampai hari terakhir kerja.',
@@ -69,7 +69,7 @@ const REASONS: Record<ExitType, [string, string][]> = {
     ['OTHER', 'Lainnya'],
   ],
 };
-const REASON_LABEL = Object.fromEntries([...REASONS.RESIGN, ...REASONS.TERMINATION]);
+export const REASON_LABEL = Object.fromEntries([...REASONS.RESIGN, ...REASONS.TERMINATION]);
 const NOTICES: [string, string][] = [
   ['STANDARD', 'Pemberitahuan 30 hari (sesuai SOP)'],
   ['SHORT', 'Kurang dari 30 hari'],
@@ -80,11 +80,7 @@ const REHIRE: [string, string][] = [
   ['CONDITIONAL', 'Bersyarat'],
   ['NOT_RECOMMENDED', 'Tidak direkomendasikan'],
 ];
-const STATUS_STYLE: Record<Status, [string, string]> = {
-  OPEN: ['Proses serah terima', 'bg-amber-50 text-amber-800 border-amber-200'],
-  COMPLETED: ['Selesai', 'bg-slate-100 text-slate-700 border-slate-200'],
-  CANCELLED: ['Dibatalkan', 'bg-slate-50 text-slate-500 border-slate-200'],
-};
+export const EXIT_STATUS: Record<Status, string> = { OPEN: 'Proses serah terima', COMPLETED: 'Selesai', CANCELLED: 'Dibatalkan' };
 
 const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 const who = (u: Who) => u?.profile?.fullName ?? u?.username ?? '-';
@@ -93,174 +89,11 @@ function localYmd(d = new Date()) {
 }
 const field = 'input';
 
-/** Karyawan keluar (mengundurkan diri / PHK): pencatatan, serah terima, exit interview, penutupan akun. */
-export default function ExitsModule({ showToast, onChanged }: { showToast: (msg: string) => void; onChanged: () => void }) {
-  const role = getSessionUser()?.role;
-  const isHr = role === 'SUPER_ADMIN' || role === 'HR_ADMIN';
-  const canRecord = isHr || role === 'STORE_MANAGER';
-
-  const [rows, setRows] = useState<ExitRow[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [view, setView] = useState<'OPEN' | 'DONE'>('OPEN');
-  const [creating, setCreating] = useState(false);
-  const [managing, setManaging] = useState<ExitRow | null>(null);
-
-  const load = useCallback(() => {
-    apiFetch<ExitRow[]>('/employee-exits')
-      .then((d) => {
-        setRows(d);
-        setLoadError(null);
-      })
-      .catch((e) => setLoadError((e as Error).message));
-  }, []);
-
-  useEffect(load, [load]);
-
-  const visible = useMemo(
-    () => (rows ?? []).filter((r) => (view === 'OPEN' ? r.status === 'OPEN' : r.status !== 'OPEN')),
-    [rows, view],
-  );
-  const openCount = rows?.filter((r) => r.status === 'OPEN').length ?? 0;
-
-  function refresh(message: string) {
-    showToast(message);
-    load();
-    onChanged();
-  }
-
-  return (
-    <div className="space-y-4 text-sm">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="segmented" role="group" aria-label="Status">
-          {(['OPEN', 'DONE'] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={view === v}
-              onClick={() => setView(v)}
-              className="segmented-item"
-            >
-              {v === 'OPEN' ? `Sedang diproses${openCount ? ` (${openCount})` : ''}` : 'Selesai & dibatalkan'}
-            </button>
-          ))}
-        </div>
-        {canRecord && (
-          <button
-            type="button"
-            onClick={() => setCreating(true)}
-            className="btn btn-primary shrink-0"
-          >
-            <Plus className="h-4 w-4" aria-hidden /> Catat karyawan keluar
-          </button>
-        )}
-      </div>
-
-      <div className="card overflow-hidden">
-        {loadError ? (
-          <p role="alert" className="p-10 text-center text-rose-700">Gagal memuat data: {loadError}</p>
-        ) : rows === null ? (
-          <p className="flex items-center justify-center gap-2 p-10 text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat…
-          </p>
-        ) : visible.length === 0 ? (
-          <p className="p-10 text-center text-slate-600">
-            {view === 'OPEN' ? 'Tidak ada karyawan yang sedang dalam proses keluar.' : 'Belum ada riwayat karyawan keluar.'}
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
-              <thead>
-                <tr className="table-head">
-                  <th scope="col" className="px-4 py-3">Karyawan</th>
-                  <th scope="col" className="px-4 py-3">Jenis & alasan</th>
-                  <th scope="col" className="px-4 py-3">Hari terakhir</th>
-                  <th scope="col" className="px-4 py-3">Serah terima</th>
-                  <th scope="col" className="px-4 py-3">Status</th>
-                  <th scope="col" className="px-4 py-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {visible.map((r) => {
-                  const [label, style] = STATUS_STYLE[r.status];
-                  return (
-                    <tr key={r.id} className="align-top hover:bg-slate-50">
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-slate-900">{r.employee.fullName}</p>
-                        <p className="text-xs text-slate-500">{r.employee.position.title} · {r.employee.outlet.name}</p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className={r.type === 'TERMINATION' ? 'font-medium text-rose-700' : 'text-slate-800'}>{TYPE_LABEL[r.type]}</p>
-                        <p className="text-xs text-slate-500">{REASON_LABEL[r.reason] ?? r.reason}</p>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-800">{r.lastWorkingDate.slice(0, 10)}</td>
-                      <td className="px-4 py-3 text-xs">
-                        <Item done={r.uniformReturned} label="Seragam" />
-                        <Item done={r.lockerCleared} label="Loker & ID card" />
-                        <Item done={!!r.interviewedAt} label="Exit interview" />
-                        {r.kasbonRemaining > 0 && <p className="mt-0.5 font-medium text-rose-700">Sisa kasbon {rupiah.format(r.kasbonRemaining)}</p>}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className={`inline-block rounded border px-2 py-0.5 text-xs font-medium ${style}`}>{label}</span>
-                        {r.closedBy && <p className="mt-1 text-xs text-slate-500">oleh {who(r.closedBy)}</p>}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setManaging(r)}
-                          className="rounded-md border border-slate-300 px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-50"
-                        >
-                          {r.status === 'OPEN' ? 'Kelola' : 'Lihat'}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {creating && (
-        <CreateExitDialog
-          isHr={isHr}
-          onClose={() => setCreating(false)}
-          onSaved={(name) => {
-            setCreating(false);
-            setView('OPEN');
-            refresh(`Proses keluar ${name} dicatat.`);
-          }}
-        />
-      )}
-      {managing && (
-        <ManageExitDialog
-          exit={managing}
-          isHr={isHr}
-          onClose={() => setManaging(null)}
-          onDone={(message) => {
-            setManaging(null);
-            refresh(message);
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-function Item({ done, label }: { done: boolean; label: string }) {
-  return (
-    <p className={`flex items-center gap-1 ${done ? 'text-emerald-700' : 'text-slate-500'}`}>
-      {done ? <Check className="h-3.5 w-3.5" aria-hidden /> : <X className="h-3.5 w-3.5" aria-hidden />}
-      {label}
-    </p>
-  );
-}
-
-function CreateExitDialog({ isHr, onClose, onSaved }: { isHr: boolean; onClose: () => void; onSaved: (name: string) => void }) {
+/** Catat pengunduran diri atau PHK seorang karyawan. */
+export function CreateExitDialog({ employee, isHr, onClose, onSaved }: { employee: EmployeeRecord; isHr: boolean; onClose: () => void; onSaved: (name: string) => void }) {
   const today = localYmd();
-  const [employees, setEmployees] = useState<EmployeeRecord[] | null>(null);
   const [form, setForm] = useState({
-    employeeId: '',
+    employeeId: employee.id,
     type: 'RESIGN' as ExitType,
     submittedDate: today,
     lastWorkingDate: today,
@@ -271,20 +104,6 @@ function CreateExitDialog({ isHr, onClose, onSaved }: { isHr: boolean; onClose: 
   });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    const self = getSessionUser()?.id;
-    apiFetch<EmployeeRecord[]>('/employees')
-      .then((d) => {
-        const active = d.filter((e) => e.user.isActive && e.user.id !== self);
-        setEmployees(active);
-        setForm((f) => ({ ...f, employeeId: active[0]?.id ?? '' }));
-      })
-      .catch((e) => {
-        setEmployees([]);
-        setError((e as Error).message);
-      });
-  }, []);
 
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm({ ...form, [key]: e.target.value });
@@ -300,7 +119,7 @@ function CreateExitDialog({ isHr, onClose, onSaved }: { isHr: boolean; onClose: 
         method: 'POST',
         body: JSON.stringify(form.type === 'RESIGN' ? form : rest),
       });
-      onSaved(employees?.find((x) => x.id === form.employeeId)?.fullName ?? '');
+      onSaved(employee.fullName);
     } catch (err) {
       setError((err as Error).message);
       setSaving(false);
@@ -308,23 +127,8 @@ function CreateExitDialog({ isHr, onClose, onSaved }: { isHr: boolean; onClose: 
   }
 
   return (
-    <Dialog wide title="Catat karyawan keluar" onClose={onClose}>
-      {employees === null ? (
-        <p className="flex items-center gap-2 py-6 text-slate-500">
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat karyawan…
-        </p>
-      ) : employees.length === 0 ? (
-        <p className="text-slate-700">{error ?? 'Belum ada karyawan aktif.'}</p>
-      ) : (
-        <form onSubmit={submit} className="space-y-3">
-          <label className="block space-y-1">
-            <span className="font-medium text-slate-700">Karyawan</span>
-            <select required value={form.employeeId} onChange={set('employeeId')} className={field}>
-              {employees.map((e) => (
-                <option key={e.id} value={e.id}>{e.fullName} · {e.outlet.name}</option>
-              ))}
-            </select>
-          </label>
+    <Dialog wide title={`Catat ${employee.fullName} keluar`} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-3">
           <fieldset className="space-y-1.5">
             <legend className="font-medium text-slate-700">Jenis</legend>
             <div className="flex flex-wrap gap-4">
@@ -392,7 +196,6 @@ function CreateExitDialog({ isHr, onClose, onSaved }: { isHr: boolean; onClose: 
             </button>
           </div>
         </form>
-      )}
     </Dialog>
   );
 }
@@ -404,7 +207,8 @@ const RATINGS: [keyof ExitRow, string][] = [
   ['ratingTraining', 'Pelatihan & bimbingan'],
 ];
 
-function ManageExitDialog({
+/** Serah terima, exit interview, dan penutupan akun. */
+export function ManageExitDialog({
   exit,
   isHr,
   onClose,

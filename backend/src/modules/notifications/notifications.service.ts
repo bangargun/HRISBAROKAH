@@ -297,7 +297,7 @@ export class NotificationsService {
     await this.notify(
       await this.admins([UserRole.HR_ADMIN]),
       `🏦 Perubahan rekening menunggu persetujuan\n${c.employee.fullName} (${c.employee.outlet.name})\n${c.bankName} ${c.bankAccountNumber} a.n. ${c.bankAccountHolder}${differs ? '\n⚠️ Nama pemilik berbeda dari nama karyawan' : ''}`,
-      this.adminLink('employees', 'bank-changes'),
+      this.adminLink('employees'),
     );
   }
 
@@ -311,7 +311,7 @@ export class NotificationsService {
     await this.notify(
       await this.admins([UserRole.HR_ADMIN], r.outletId),
       `📝 Formulir data karyawan masuk\n${r.fullName} · ${r.position.title} · ${r.outlet.name}\n${registered ? 'Karyawan terdaftar (memperbarui data)' : 'Karyawan baru'}`,
-      this.adminLink('employees', 'registrations'),
+      this.adminLink('employees'),
     );
   }
 
@@ -338,7 +338,7 @@ export class NotificationsService {
     await this.notify(
       await this.admins([UserRole.HR_ADMIN]),
       `🕒 Koreksi absen menunggu persetujuan\n${c.employee.fullName} (${c.employee.outlet.name}) · ${day(c.date)}\nAlasan: ${c.reason}`,
-      this.adminLink('attendance', 'attendance-month'),
+      this.adminLink('employees', 'attendance-month'),
     );
   }
 
@@ -355,7 +355,7 @@ export class NotificationsService {
     await this.notify(
       await this.storeManagers(outletId),
       `👀 ${count} absen tablet di ${outlet?.name ?? 'cabang'} perlu ditinjau`,
-      this.adminLink('attendance', 'attendance-month'),
+      this.adminLink('employees', 'attendance-month'),
     );
   }
 }
