@@ -40,6 +40,19 @@ export function lateMinutesAt(b: BootstrapPayload, employeeId: string, at: Date)
   return Math.max(0, Math.floor((at.getTime() - start) / 60_000));
 }
 
+// Sama dengan CLOCK_IN_EARLY_MINS di backend/src/modules/kiosk/kiosk.rules.ts
+const CLOCK_IN_EARLY_MINS = 30;
+
+/** Jam paling awal absen masuk (HH:mm) bila `at` masih terlalu pagi; null bila sudah boleh masuk. */
+export function clockInOpensAt(b: BootstrapPayload, at: Date): string | null {
+  const ymd = businessDate(at);
+  const start = Date.parse(`${ymd}T${workStart(b.outlet.hours, dayTypeFor(ymd, b.holidays))}:00+07:00`);
+  if (Number.isNaN(start)) return null;
+  const opens = start - CLOCK_IN_EARLY_MINS * 60_000;
+  if (at.getTime() >= opens) return null;
+  return new Date(opens + 7 * 3600_000).toISOString().slice(11, 16);
+}
+
 export interface Person {
   employeeId: string;
   fullName: string;

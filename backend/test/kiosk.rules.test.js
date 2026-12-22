@@ -92,3 +92,13 @@ test('inFuture: waktu efektif lebih dari 2 menit di depan waktu terima', () => {
   assert.equal(inFuture(d('2026-11-22T01:02:00.001Z'), recv), true);
   assert.equal(inFuture(d('2026-11-22T00:30:00Z'), recv), false);
 });
+
+test('absen masuk paling cepat 30 menit sebelum jam buka (WIB)', () => {
+  const { clockInOpensAt } = require('../dist/modules/kiosk/kiosk.rules');
+  const opens = clockInOpensAt('2026-12-22', '10:00');
+  assert.equal(opens.toISOString(), '2026-12-22T02:30:00.000Z'); // 09:30 WIB
+  // 01:04 WIB: scan sesudah shift lewat tengah malam bukan absen masuk hari baru
+  assert.deepEqual(checkTransition(null, 'CLOCK_IN', d('2026-12-21T18:04:00Z'), opens), { ok: false, reason: 'Belum jam masuk' });
+  assert.deepEqual(checkTransition(null, 'CLOCK_IN', d('2026-12-22T02:30:00Z'), opens), { ok: true });
+  assert.deepEqual(checkTransition(null, 'CLOCK_IN', d('2026-12-22T03:15:00Z'), opens), { ok: true });
+});

@@ -11,6 +11,7 @@ import { AttendanceService } from '../attendance/attendance.service';
 import { FaceEnrollmentService } from '../face/face-enrollment.service';
 import { DecodedPhoto, UPLOADS_ROOT, decodePhoto, saveAttendancePhoto } from '../../common/utils/attendance-photo.util';
 import { businessDateString, toDateOnly } from '../../common/utils/business-date.util';
+import { dayTypeFor, holidaysBetween, workWindow } from '../../common/utils/work-hours.util';
 import { AttemptLimiter } from './attempt-limiter';
 import { DeviceContext } from './device-auth.guard';
 import { KioskEventDto, KioskEventsDto } from './kiosk.dto';
@@ -28,6 +29,7 @@ import {
   FLAG_UNSCHEDULED,
   OPEN_ATTENDANCE_MAX_MS,
   checkTransition,
+  clockInOpensAt,
   isSevereLate,
   clockChanged,
   effectiveTime,
@@ -63,6 +65,7 @@ export interface EventResult {
 type Tx = Prisma.TransactionClient;
 
 interface ClockInContext {
+  opensAt: Date;
   date: Date;
   punctuality: Awaited<ReturnType<AttendanceService['punctuality']>>;
 }
@@ -233,9 +236,11 @@ export class EventsService {
   }
 
   private async clockInContext(employeeId: string, outletId: string, effective: Date): Promise<ClockInContext> {
-    const date = toDateOnly(businessDateString(effective));
+    const ymd = businessDateString(effective);
+    const date = toDateOnly(ymd);
     const outlet = await this.prisma.outlet.findUniqueOrThrow({ where: { id: outletId } });
-    return { date, punctuality: await this.attendance.punctuality(employeeId, outlet, date, effective) };
+    const { start } = workWindow(outlet, dayTypeFor(ymd, await holidaysBetween(this.prisma, ymd, ymd)));
+    return { date, opensAt: clockInOpensAt(ymd, start), punctuality: await this.attendance.punctuality(employeeId, outlet, date, effective) };
   }
 
   /**
@@ -360,7 +365,7 @@ export class EventsService {
       if (!here) flags.add(FLAG_UNSCHEDULED);
     }
 
-    const transition = checkTransition(state, e.type, effective);
+    const transition = checkTransition(state, e.type, effective, clockIn?.opensAt);
     if ('reason' in transition) {
       if (rejectInvalid) throw new BadRequestException(transition.reason);
       // Urutan tidak sah: disimpan agar terlihat, tidak diterapkan

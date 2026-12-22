@@ -430,6 +430,8 @@ const eventRow = (id) => sql(`select status||'|'||applied||'|'||coalesce(reason,
 
 async function tabletOutlet(ctx, tag) {
   const out = await createOutlet(ctx.admin, `${Date.now().toString(36).toUpperCase()}${tag}`);
+  // Uji berjalan jam berapa pun: buka 00:00 agar batas masuk 30 menit sebelum buka tidak berlaku
+  sql(`update "Outlet" set "weekdayWorkStart"='00:00',"weekendWorkStart"='00:00',"holidayWorkStart"='00:00' where id='${out.id}'`);
   const dev = await pairDevice(ctx.admin, out.id, `Tablet ${tag}`);
   return { out, dev };
 }
@@ -649,6 +651,20 @@ checks.push(['jam mulai kerja cabang diubah -> absen masuk hari ini dihitung ula
   const u = await http('PUT', `/outlets/${out.id}`, { token: ctx.admin, body: { weekdayWorkStart: '23:59', weekendWorkStart: '23:59', holidayWorkStart: '23:59' } });
   assert.equal(u.status, 200, JSON.stringify(u.body));
   assert.equal(late(), '0|PRESENT');
+}]);
+
+checks.push(['events: absen masuk lebih dari 30 menit sebelum jam buka -> NEEDS_REVIEW "Belum jam masuk", tidak membuat absen', async (ctx) => {
+  const { out, dev } = await tabletOutlet(ctx, 'E4c');
+  const crew = await enrolledCrew(ctx.admin, out.id);
+  const d = jakartaYmd(-3);
+  sql(`update "Outlet" set "weekdayWorkStart"='10:00',"weekendWorkStart"='10:00',"holidayWorkStart"='10:00' where id='${out.id}'`);
+  // 01:04: scan sesudah shift lewat tengah malam; 09:29 masih terlalu pagi; 09:30 boleh
+  const early = [ev(crew.id, 'CLOCK_IN', { at: `${d}T01:04:00+07:00` }), ev(crew.id, 'CLOCK_IN', { at: `${d}T09:29:00+07:00` })];
+  const r = await postEvents(dev.token, early);
+  assert.deepEqual(r.body.results.map((x) => x.reason), ['Belum jam masuk', 'Belum jam masuk'], JSON.stringify(r.body));
+  assert.equal(sql(`select count(*) from "Attendance" where "employeeId"='${crew.id}'`), '0');
+  const ok = await postEvents(dev.token, [ev(crew.id, 'CLOCK_IN', { at: `${d}T09:30:00+07:00` })]);
+  assert.equal(ok.body.results[0].status, 'APPLIED', JSON.stringify(ok.body));
 }]);
 
 checks.push(['events: CLOCK_IN kedua di hari sama -> NEEDS_REVIEW tidak diterapkan, "Sudah absen masuk"', async (ctx) => {

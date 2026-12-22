@@ -10,7 +10,7 @@ import { bestMatch, loadFace, type FaceCapture } from '@/lib/kiosk/face';
 import { allowedActions, currentDay, type CurrentDay } from '@/lib/kiosk/status';
 import { breakBlockedReason, sessionOf, withAutoBreak } from '@/lib/kiosk/breaks';
 import { syncNow, type SyncState } from '@/lib/kiosk/sync';
-import { lateMinutesAt, noBreakAfter, personFor, recapFor, type Person } from '@/lib/kiosk/today';
+import { clockInOpensAt, lateMinutesAt, noBreakAfter, personFor, recapFor, type Person } from '@/lib/kiosk/today';
 import type { BootstrapPayload, BootstrapTodayRow, DeviceConfig, IdentifyResponse, KioskEventType, KioskMethod, QueuedEvent } from '@/lib/kiosk/types';
 import Board from './Board';
 import Capture, { NotRecognized } from './Capture';
@@ -440,8 +440,11 @@ export default function Kiosk({ config, sync, bootstrap, onSwitchOutlet }: Kiosk
           person={step.person}
           day={step.day}
           actions={allowedActions(step.day.status).filter(
-            (a) => a !== 'BREAK_START' || (!noBreakAfter(bootstrap, step.person.employeeId, step.day.clockIn) && !bootstrap.noBreak?.includes(step.person.employeeId)),
+            (a) =>
+              (a !== 'BREAK_START' || (!noBreakAfter(bootstrap, step.person.employeeId, step.day.clockIn) && !bootstrap.noBreak?.includes(step.person.employeeId))) &&
+              (a !== 'CLOCK_IN' || !clockInOpensAt(bootstrap, serverNow())),
           )}
+          clockInFrom={step.day.status === 'OUT' ? clockInOpensAt(bootstrap, serverNow()) : null}
           noBreakAfter={noBreakAfter(bootstrap, step.person.employeeId, step.day.clockIn)}
           busy={busy}
           error={step.error}

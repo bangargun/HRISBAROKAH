@@ -25,7 +25,16 @@ export const REASON_NOT_CLOCKED_IN = 'Belum absen masuk';
 export const REASON_ALREADY_ON_BREAK = 'Masih istirahat';
 export const REASON_NOT_ON_BREAK = 'Tidak sedang istirahat';
 export const REASON_BEFORE_CLOCK_IN = 'Waktu sebelum absen masuk';
+export const REASON_TOO_EARLY = 'Belum jam masuk';
 export const REASON_SEVERE_LATE = 'Telat masuk lewat batas jam cabang, tidak dapat jatah istirahat';
+
+// Absen masuk paling cepat 30 menit sebelum jam buka cabang (scan lewat tengah malam bukan hari baru)
+export const CLOCK_IN_EARLY_MINS = 30;
+
+/** Jam paling awal absen masuk pada tanggal `ymd` untuk jam buka `workStart` (HH:mm). */
+export function clockInOpensAt(ymd: string, workStart: string): Date {
+  return new Date(businessDateTime(ymd, workStart).getTime() - CLOCK_IN_EARLY_MINS * 60_000);
+}
 
 // Absen yang belum pulang dianggap tidak lagi terbuka setelah 16 jam
 export const OPEN_ATTENDANCE_MAX_MS = 16 * 3600_000;
@@ -71,13 +80,14 @@ export function isOpen(state: DayState | null, at: Date): boolean {
 
 export type TransitionResult = { ok: true; closeBreakAt?: Date } | { ok: false; reason: string };
 
-// Untuk CLOCK_IN, pemanggil memberi state baris absen pada tanggal itu (atau null).
-export function checkTransition(state: DayState | null, type: KioskEventType, at: Date): TransitionResult {
+// Untuk CLOCK_IN, pemanggil memberi state baris absen pada tanggal itu (atau null) dan jam paling awal masuk.
+export function checkTransition(state: DayState | null, type: KioskEventType, at: Date, opensAt?: Date): TransitionResult {
   if (state && at.getTime() < state.clockIn.getTime()) {
     return { ok: false, reason: REASON_BEFORE_CLOCK_IN };
   }
   if (type === 'CLOCK_IN') {
-    return state ? { ok: false, reason: REASON_ALREADY_CLOCKED_IN } : { ok: true };
+    if (state) return { ok: false, reason: REASON_ALREADY_CLOCKED_IN };
+    return opensAt && at.getTime() < opensAt.getTime() ? { ok: false, reason: REASON_TOO_EARLY } : { ok: true };
   }
   if (!state || !isOpen(state, at)) return { ok: false, reason: REASON_NOT_CLOCKED_IN };
   if (type === 'BREAK_START') {
