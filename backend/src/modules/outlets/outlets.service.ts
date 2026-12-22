@@ -32,7 +32,7 @@ export class OutletsService {
       },
       include: {
         manager: { select: { id: true, fullName: true } },
-        _count: { select: { employees: true } },
+        _count: { select: { employees: { where: { user: { isActive: true } } } } },
       },
       orderBy: { name: 'asc' },
     });
@@ -120,7 +120,7 @@ export class OutletsService {
 
     return this.prisma.outlet.create({
       data: { ...createData, managerId: undefined },
-      include: { manager: { select: { id: true, fullName: true } }, _count: { select: { employees: true } } },
+      include: { manager: { select: { id: true, fullName: true } }, _count: { select: { employees: { where: { user: { isActive: true } } } } } },
     });
   }
 
@@ -140,7 +140,7 @@ export class OutletsService {
     const updated = await this.prisma.outlet.update({
       where: { id },
       data,
-      include: { manager: { select: { id: true, fullName: true } }, _count: { select: { employees: true } } },
+      include: { manager: { select: { id: true, fullName: true } }, _count: { select: { employees: { where: { user: { isActive: true } } } } } },
     });
     // Simpan ulang jam yang sama juga menghitung ulang: memperbaiki absen hari ini yang tercatat dengan jam lama
     const hoursSaved = (['weekdayWorkStart', 'weekendWorkStart', 'holidayWorkStart'] as const).some((k) => dto[k] !== undefined);

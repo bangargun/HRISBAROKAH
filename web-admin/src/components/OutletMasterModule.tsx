@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { Coffee, Edit2, ExternalLink, Loader2, Plus, RefreshCw } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Coffee, ExternalLink, Loader2, Pencil, Plus, Power, RefreshCw, RotateCcw, Search } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
+import { PeekCard, usePeek } from '@/components/Peek';
 import HolidayList from '@/components/HolidayList';
 import OutletDevicesPanel from '@/components/OutletDevicesPanel';
 import PayrollSettingsModule, { OutletSettings, Settings } from '@/components/PayrollSettingsModule';
@@ -311,21 +312,42 @@ const PAY_CARDS: { title: string; sections: string[]; office: boolean; both?: bo
   { title: 'Potongan staf kantor', sections: ['kantor'], office: true, rows: [['Tidak masuk tanpa keterangan', (v) => `${rp(v.officeAbsentFine)}/hari`]] },
 ];
 
-function RuleCard({ title, badge, onEdit, children }: { title: string; badge?: React.ReactNode; onEdit?: () => void; children: React.ReactNode }) {
+function RuleCard({ title, onEdit, children }: { title: string; onEdit?: () => void; children: React.ReactNode }) {
   return (
-    <section className="card">
-      <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
-        <h3 className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">
-          {title} {badge}
-        </h3>
+    <section>
+      <div className="flex min-h-11 items-end justify-between gap-2 border-b-2 border-ink pb-1 sm:min-h-9">
+        <h3 className="pb-1 text-base font-semibold text-slate-900">{title}</h3>
         {onEdit && (
           <button type="button" onClick={onEdit} className="btn btn-sm btn-ghost" aria-label={`Ubah ${title}`}>
-            Ubah
+            <Pencil className="h-3.5 w-3.5" aria-hidden /> Ubah
           </button>
         )}
       </div>
-      <div className="space-y-2 px-4 py-3">{children}</div>
+      <div className="divide-y divide-slate-200">{children}</div>
     </section>
+  );
+}
+
+/** Kolom yang disembunyikan di layar sempit; isinya tetap ada di halaman cabang. */
+const WIDE = 'hidden whitespace-nowrap px-2 md:table-cell xl:px-3';
+
+/** Yang belum lengkap di satu cabang, beserta bagian form yang mengisinya. */
+function todo(o: Outlet): { label: string; section: OpsSection }[] {
+  if (!o.isActive) return [];
+  return [
+    ...(o.kind !== 'KANTOR' && !o.manager ? [{ label: 'Kepala cabang belum dipilih', section: 'kepala' as const }] : []),
+    ...(!o.prayerCityId ? [{ label: 'Wilayah sholat belum dipilih', section: 'lokasi' as const }] : []),
+  ];
+}
+const tint = (o: Outlet) => (!o.isActive ? 'bg-slate-700' : o.kind === 'KANTOR' ? 'bg-violet-800' : 'bg-blue-800');
+const hours = (o: Outlet, d: DayKey) => `${o[`${d}WorkStart`]}–${o[`${d}WorkEnd`]}`;
+
+function Figure({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs">{label}</dt>
+      <dd className="text-base font-semibold tabular-nums">{children}</dd>
+    </div>
   );
 }
 
@@ -379,9 +401,9 @@ function PositionTargetsCard({ outletId, outletName, canEdit }: { outletId: stri
       onEdit={canEdit && rows ? () => { setDraft({}); setEditing(true); } : undefined}
     >
       {!rows ? (
-        <p className="text-slate-500">{error ?? 'Memuat…'}</p>
+        <p className="py-2.5 text-slate-600">{error ?? 'Memuat…'}</p>
       ) : shown.length === 0 ? (
-        <p className="text-slate-500">Belum diisi. Isi jumlah ideal agar Dashboard bisa menunjukkan jabatan yang kurang.</p>
+        <p className="py-2.5 text-slate-600">Belum diisi. Isi jumlah ideal agar Dashboard bisa menunjukkan jabatan yang kurang.</p>
       ) : (
         shown.map((r) => (
           <Row key={r.positionId} label={r.title}>
@@ -428,9 +450,9 @@ function PositionTargetsCard({ outletId, outletName, canEdit }: { outletId: stri
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-4">
+    <div className="flex items-baseline justify-between gap-4 py-2.5">
       <span className="text-slate-600">{label}</span>
-      <span className="text-right tabular-nums text-slate-900">{children}</span>
+      <span className="text-right font-medium tabular-nums text-slate-900">{children}</span>
     </div>
   );
 }
@@ -513,6 +535,7 @@ export default function OutletMasterModule() {
     await load();
   }
 
+  const rootRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [only, setOnly] = useState<OpsSection[] | null>(null);
@@ -520,7 +543,20 @@ export default function OutletMasterModule() {
   const [pay, setPay] = useState<OutletSettings | null>(null);
 
   const shown = outlets.filter((o) => `${o.name} ${o.code} ${o.brand ?? ''} ${o.city ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()));
-  const selected = outlets.find((o) => o.id === selectedId) ?? shown[0] ?? null;
+  // Kepala Cabang hanya punya satu cabang, jadi langsung halaman cabangnya
+  const selected = outlets.length === 1 ? outlets[0] : outlets.find((o) => o.id === selectedId) ?? null;
+  // Yang nonaktif di bawah
+  const sorted = [...shown].sort((a, b) => Number(b.isActive) - Number(a.isActive));
+  const peekApi = usePeek({ width: 560, min: 380 });
+  const { peek, enter: enterName, leave: leavePeek, close: closePeek } = peekApi;
+  const peekOutlet = peek && shown.find((o) => o.id === peek.id);
+  const open = (id: string | null) => {
+    closePeek();
+    setNotice(null);
+    setSelectedId(id);
+    // Di HP yang bergulir seluruh halaman, jadi kembali ke kepala cabangnya
+    rootRef.current?.scrollIntoView();
+  };
 
   const loadPay = useCallback(async (outletId: string) => {
     setPay(null);
@@ -539,251 +575,362 @@ export default function OutletMasterModule() {
     setOnly(sections);
     setForm(toForm(o));
   };
+  const rowActions = (o: Outlet) =>
+    [
+      canEdit && { label: 'Ubah info', Icon: Pencil, act: () => editOps(o, ['info']), tone: 'hover:bg-slate-200 hover:text-slate-900' },
+      canRoster && o.isActive && o.kind !== 'KANTOR' && { label: 'Giliran istirahat hari ini', Icon: Coffee, act: () => setRosterOf(o), tone: 'hover:bg-slate-200 hover:text-slate-900' },
+      canChangeStatus && {
+        label: o.isActive ? 'Nonaktifkan' : 'Aktifkan',
+        Icon: o.isActive ? Power : RotateCcw,
+        act: () => setToggling(o),
+        tone: o.isActive ? 'hover:bg-rose-100 hover:text-rose-700' : 'hover:bg-slate-200 hover:text-slate-900',
+      },
+    ].flatMap((a) =>
+      a
+        ? [
+            <button
+              key={a.label}
+              type="button"
+              title={a.label}
+              aria-label={`${a.label}: ${titleCase(o.name)}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                closePeek();
+                a.act();
+              }}
+              className={`inline-flex h-11 w-11 items-center justify-center rounded-md text-slate-600 sm:h-9 sm:w-9 ${a.tone}`}
+            >
+              <a.Icon className="h-4 w-4" aria-hidden />
+            </button>,
+          ]
+        : [],
+    );
   const editPay = (title: string, sections: string[]) => {
     setNotice(null);
     setPayEdit({ title, sections });
   };
 
+  const people = outlets.reduce((n, o) => n + (o.isActive ? o._count.employees : 0), 0);
+  const activeCount = outlets.filter((o) => o.isActive).length;
+  const items = selected ? todo(selected) : [];
+  const outline = 'btn border border-white/50 text-white hover:bg-white hover:text-ink';
+  const todoTag = (label: string) => <span key={label} className="rounded bg-yellow-300 px-1.5 py-0.5 text-xs font-medium text-ink">{label}</span>;
+  const kindTag = (o: Outlet) => (
+    <>
+      {!o.isActive && <span className="rounded bg-slate-200 px-1.5 py-0.5 text-xs font-medium text-slate-800">Nonaktif</span>}
+      {o.kind === 'KANTOR' && <span className="rounded bg-violet-100 px-1.5 py-0.5 text-xs font-medium text-violet-900">Kantor</span>}
+    </>
+  );
+  const hasActions = canEdit || canRoster || canChangeStatus;
+
   return (
-    <div className="space-y-6 text-sm">
-      {notice && (
-        <p
-          role={notice.kind === 'error' ? 'alert' : 'status'}
-          className={`rounded-md border px-3 py-2 ${
-            notice.kind === 'error' ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800'
-          }`}
-        >
-          {notice.text}
-        </p>
-      )}
-
-      {loadError && outlets.length === 0 ? (
-        <div role="alert" className="card bg-rose-50 p-8 text-center text-rose-800">
-          <p>{loadError}</p>
-          <button type="button" onClick={load} className="btn btn-secondary mt-3">
-            Coba lagi
-          </button>
-        </div>
-      ) : loading && outlets.length === 0 ? (
-        <div className="card flex items-center justify-center gap-2 p-10 text-slate-500">
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat cabang…
-        </div>
-      ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
-          {/* Daftar cabang */}
-          <div className="card overflow-hidden lg:sticky lg:top-4">
-            <div className="space-y-2 border-b border-slate-100 p-3">
-              <div className="flex gap-2">
-                <label className="flex-1">
-                  <span className="sr-only">Cari cabang</span>
-                  <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari cabang" className="input" />
-                </label>
-                <button type="button" onClick={load} disabled={loading} aria-label="Muat ulang" className="btn btn-secondary w-10 shrink-0 px-0 text-slate-600">
-                  <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
-                </button>
-              </div>
-              {canCreate && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNotice(null);
-                    setOnly(null);
-                    setForm({ ...EMPTY_FORM });
-                  }}
-                  className="btn btn-primary w-full"
-                >
-                  <Plus className="h-4 w-4" aria-hidden /> Tambah Cabang
-                </button>
-              )}
-              <p className="text-xs text-slate-500">{outlets.filter((o) => o.isActive).length} cabang aktif</p>
-            </div>
-            {outlets.length === 0 ? (
-              <p className="p-6 text-center text-slate-600">Belum ada cabang.</p>
-            ) : shown.length === 0 ? (
-              <p className="p-6 text-center text-slate-600">Tidak ada cabang yang cocok.</p>
-            ) : (
-              <ul className="max-h-[70vh] divide-y divide-slate-100 overflow-y-auto">
-                {shown.map((o) => {
-                  const active = selected?.id === o.id;
-                  return (
-                    <li key={o.id}>
-                      <button
-                        type="button"
-                        aria-current={active || undefined}
-                        onClick={() => setSelectedId(o.id)}
-                        className={`block w-full border-l-2 px-3 py-2.5 text-left ${
-                          active ? 'border-brand-500 bg-brand-50' : 'border-transparent hover:bg-slate-50'
-                        }`}
-                      >
-                        <span className="flex items-start justify-between gap-2">
-                          <span className={`font-medium ${o.isActive ? 'text-slate-900' : 'text-slate-500'}`}>{titleCase(o.name)}</span>
-                          <span className="shrink-0 pt-0.5 text-xs tabular-nums text-slate-500">{o._count.employees} kru</span>
-                        </span>
-                        <span className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
-                          <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${o.isActive ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                          {o.isActive ? 'Aktif' : 'Nonaktif'} · <span className="font-mono">{o.code}</span>
-                          {o.kind === 'KANTOR' && <> · Kantor</>}
-                        </span>
-                        {o.isActive && o.kind !== 'KANTOR' && !o.manager && <span className="mt-0.5 block text-xs text-amber-700">Kepala cabang belum dipilih</span>}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+    <div ref={rootRef} className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
+      <div className="flex shrink-0 flex-wrap gap-2 border-b border-slate-200 bg-white px-4 py-4 sm:px-8">
+        {outlets.length > 1 && (
+          <select aria-label="Outlet" value={selected?.id ?? ''} onChange={(e) => open(e.target.value || null)} className="input font-medium sm:w-auto sm:min-w-[20rem]">
+            <option value="">Semua outlet</option>
+            {outlets.map((o) => (
+              <option key={o.id} value={o.id}>{titleCase(o.name)}{o.isActive ? '' : ' (nonaktif)'}</option>
+            ))}
+          </select>
+        )}
+        {!selected && outlets.length > 1 && (
+          <div className="relative min-w-[11rem] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden />
+            <label className="sr-only" htmlFor="outlet-search">Cari outlet</label>
+            <input id="outlet-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari nama, kode, atau kota" className="input h-full pl-9" />
           </div>
+        )}
+        <button type="button" onClick={load} disabled={loading} aria-label="Muat ulang" title="Muat ulang" className="btn btn-secondary ml-auto w-11 shrink-0 px-0 sm:w-10">
+          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
+        </button>
+      </div>
 
-          {/* Aturan cabang terpilih */}
-          {selected && (
-            <div className="min-w-0 space-y-4">
-              <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0">
-                  <h2 className="text-xl font-semibold text-slate-900">{titleCase(selected.name)}</h2>
-                  <p className="mt-0.5 text-slate-600">
-                    {[selected.brand, selected.code, selected.kind === 'KANTOR' ? 'Kantor' : 'Resto', selected.isActive ? 'Aktif' : 'Nonaktif']
-                      .filter(Boolean)
-                      .join(' · ')}
+      <article key={selected?.id ?? 'all'} aria-label={selected ? titleCase(selected.name) : 'Semua outlet'} onScroll={closePeek} className="min-w-0 bg-white lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+        {loadError && outlets.length === 0 ? (
+          <div role="alert" className="alert-error m-4 sm:mx-8">
+            <p>{loadError}</p>
+            <button type="button" onClick={load} className="btn btn-secondary mt-3">Coba lagi</button>
+          </div>
+        ) : loading && outlets.length === 0 ? (
+          <p className="flex items-center justify-center gap-2 p-10 text-slate-600">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat cabang…
+          </p>
+        ) : (
+          <>
+            <header className={`${selected ? tint(selected) : 'bg-ink'} px-4 py-5 text-white sm:px-8 sm:py-6`}>
+              <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
+                <div className="min-w-0 flex-1 basis-64">
+                  <h2 className="text-balance text-2xl font-bold tracking-tight">{selected ? titleCase(selected.name) : 'Semua outlet'}</h2>
+                  <p className="mt-1">
+                    {selected
+                      ? [selected.brand, selected.code, selected.kind === 'KANTOR' ? 'Kantor' : 'Resto', !selected.isActive && 'Nonaktif'].filter(Boolean).join(', ')
+                      : `${activeCount} outlet aktif${outlets.length > activeCount ? `, ${outlets.length - activeCount} nonaktif` : ''}`}
                   </p>
                 </div>
-                <div className="flex shrink-0 flex-wrap gap-2">
-                  {canRoster && selected.kind !== 'KANTOR' && (
-                    <button type="button" onClick={() => setRosterOf(selected)} className="btn btn-secondary">
-                      <Coffee className="h-4 w-4" aria-hidden /> Giliran istirahat hari ini
-                    </button>
+                <div className="sm:text-right">
+                  <p>Karyawan</p>
+                  <p className="text-3xl font-bold tabular-nums tracking-tight">{selected ? selected._count.employees : people}</p>
+                </div>
+              </div>
+              <div className="mt-5 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
+                <dl className="flex flex-wrap gap-x-8 gap-y-3">
+                  {selected ? (
+                    <>
+                      {selected.kind !== 'KANTOR' && <Figure label="Kepala cabang">{selected.manager?.fullName ?? 'Belum dipilih'}</Figure>}
+                      {selected.kind !== 'KANTOR' && <Figure label="Jam kerja Sen–Jum">{hours(selected, 'weekday')}</Figure>}
+                      <Figure label="Tutup buku">{dayOfMonth(selected.payrollCutoffDay)}</Figure>
+                      <Figure label="Gajian">{dayOfMonth(selected.paydayDay)}</Figure>
+                    </>
+                  ) : (
+                    <>
+                      <Figure label="Resto">{outlets.filter((o) => o.isActive && o.kind !== 'KANTOR').length}</Figure>
+                      <Figure label="Kantor">{outlets.filter((o) => o.isActive && o.kind === 'KANTOR').length}</Figure>
+                      <Figure label="Belum lengkap">{outlets.filter((o) => todo(o).length > 0).length}</Figure>
+                    </>
                   )}
-                  {canEdit && (
-                    <button type="button" onClick={() => editOps(selected, ['info'])} className="btn btn-secondary">
-                      <Edit2 className="h-4 w-4" aria-hidden /> Ubah info
-                    </button>
-                  )}
-                  {canChangeStatus && (
-                    <button
-                      type="button"
-                      onClick={() => setToggling(selected)}
-                      className={`btn ${selected.isActive ? 'btn-danger-outline' : 'btn-secondary'}`}
-                    >
-                      {selected.isActive ? 'Nonaktifkan' : 'Aktifkan'}
-                    </button>
+                </dl>
+                <div className="flex flex-wrap gap-2">
+                  {selected ? (
+                    <>
+                      {canRoster && selected.isActive && selected.kind !== 'KANTOR' && (
+                        <button type="button" onClick={() => setRosterOf(selected)} className={outline}>
+                          <Coffee className="h-4 w-4" aria-hidden /> Giliran istirahat hari ini
+                        </button>
+                      )}
+                      {canChangeStatus && (
+                        <button type="button" onClick={() => setToggling(selected)} className={outline}>{selected.isActive ? 'Nonaktifkan' : 'Aktifkan'}</button>
+                      )}
+                      {canEdit && (
+                        <button type="button" onClick={() => editOps(selected, ['info'])} className="btn bg-white text-ink hover:bg-slate-100">
+                          <Pencil className="h-4 w-4" aria-hidden /> Ubah info
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    canCreate && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNotice(null);
+                          setOnly(null);
+                          setForm({ ...EMPTY_FORM });
+                        }}
+                        className="btn bg-white text-ink hover:bg-slate-100"
+                      >
+                        <Plus className="h-4 w-4" aria-hidden /> Tambah cabang
+                      </button>
+                    )
                   )}
                 </div>
               </div>
+            </header>
 
-              <div className="grid items-start gap-4 xl:grid-cols-2">
-                <RuleCard title="Lokasi & absen" onEdit={canEdit ? () => editOps(selected, ['lokasi', 'absen']) : undefined}>
-                  <Row label="Alamat">
-                    {[selected.address, selected.city].filter(Boolean).join(', ')} ·{' '}
-                    <a href={`https://www.google.com/maps?q=${selected.latitude},${selected.longitude}`} target="_blank" rel="noreferrer" className="link inline-flex items-center gap-1">
-                      Peta <ExternalLink className="h-3 w-3" aria-hidden />
-                    </a>
-                  </Row>
-                  <Row label="Jadwal sholat">{selected.prayerCityName ? `${cityLabel(selected.prayerCityName)} (jadwal resmi Kemenag)` : 'Wilayah belum dipilih'}</Row>
-                  <Row label="Radius absen">{selected.geofenceRadius} m</Row>
-                  {selected.kind === 'KANTOR' ? (
-                    <Row label="Cara absen">HP dengan selfie</Row>
-                  ) : (
-                    <>
-                      <Row label="Cara absen">Tablet cabang</Row>
-                      <Row label="Absen lewat HP">{selected.phoneAttendance ? <span className="badge badge-success">Boleh</span> : 'Tidak'}</Row>
-                    </>
-                  )}
-                </RuleCard>
-
-                <RuleCard title="Jam kerja (buka tamu)" onEdit={canEdit && selected.kind !== 'KANTOR' ? () => editOps(selected, ['jam']) : undefined}>
-                  {selected.kind === 'KANTOR' ? (
-                    <p className="text-slate-600">Jam masuk dan pulang diatur per karyawan. Senin–Sabtu, absen lewat HP.</p>
-                  ) : (
-                    <table className="w-full text-left tabular-nums">
-                      <thead>
-                        <tr className="text-xs text-slate-500">
-                          <th scope="col" className="pb-1 font-medium">Hari</th>
-                          <th scope="col" className="pb-1 text-right font-medium">Jam kerja</th>
-                          <th scope="col" className="pb-1 text-right font-medium">Buka tamu</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {DAYS.map((d) => {
-                          const open = selected[`${d.key}Open`];
-                          const close = selected[`${d.key}Close`];
-                          return (
-                            <tr key={d.key}>
-                              <th scope="row" className="py-1.5 text-left font-normal text-slate-600">{d.label.split(' (')[0]}</th>
-                              <td className="py-1.5 text-right text-slate-900">{selected[`${d.key}WorkStart`]}–{selected[`${d.key}WorkEnd`]}</td>
-                              <td className="py-1.5 text-right text-slate-900">{open && close ? `${open}–${close}` : <span className="text-slate-400">–</span>}</td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  )}
-                </RuleCard>
-
-                {selected.kind !== 'KANTOR' && (
-                  <RuleCard title="Istirahat" onEdit={canEdit ? () => editOps(selected, ['istirahat']) : undefined}>
-                    <Row label="Durasi">{selected.breakLimitMins} menit</Row>
-                    <Row label="Toleransi mulai istirahat">{selected.breakAutoStartMins} menit, lewat itu dimulai otomatis</Row>
-                    <Row label="Cara mengatur">{breakModeLabel(selected)}</Row>
-                    {selected.breakRosterEnabled && selected.breakManual ? null : selected.breakSessions?.length ? (
-                      <Row label="Sesi sendiri">
-                        {selected.breakSessions.map((x, i) => (
-                          <span key={i} className="block tabular-nums">Sesi {i + 1}: {x.start}–{x.end} · {x.capacity} orang</span>
-                        ))}
-                      </Row>
-                    ) : selected.breakWindowStart && selected.breakWindowEnd ? (
-                      <Row label="Giliran">
-                        {slotsIn(selected.breakWindowStart, selected.breakWindowEnd, String(selected.breakLimitMins))} giliran, {selected.breakWindowStart}–{selected.breakWindowEnd}
-                      </Row>
-                    ) : (
-                      <Row label="Giliran">Bebas, tanpa jam istirahat</Row>
-                    )}
-                    <Row label="Tidak dapat istirahat bila masuk telat lewat">{selected.severeLateAfter}</Row>
-                    {!selected.breakManual && !selected.breakSessions?.length && selected.breakWindowStart && selected.breakWindowEnd && (
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        {slotTimes(selected.breakWindowStart, selected.breakWindowEnd, selected.breakLimitMins).map((t) => (
-                          <span key={t} className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs tabular-nums text-slate-700">{t}</span>
-                        ))}
-                      </div>
-                    )}
-                  </RuleCard>
+            {items.length > 0 && selected && (
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-yellow-300 px-4 py-3 text-ink sm:px-8">
+                <p className="min-w-0 flex-1 font-medium">{items.map((t) => t.label).join('. ')}.</p>
+                {canEdit && (
+                  <button type="button" onClick={() => editOps(selected, items.map((t) => t.section))} className="btn btn-dark">Lengkapi</button>
                 )}
+              </div>
+            )}
+            {notice && (
+              <p role={notice.kind === 'error' ? 'alert' : 'status'} className={`sticky top-2 z-10 mx-4 mt-4 sm:mx-8 ${notice.kind === 'error' ? 'alert-error' : 'alert-success'}`}>
+                {notice.text}
+              </p>
+            )}
 
-                <RuleCard title="Kepala cabang & kru" onEdit={canEdit ? () => editOps(selected, ['kepala']) : undefined}>
-                  <Row label="Kepala cabang">{selected.manager?.fullName ?? <span className="text-amber-700">Belum dipilih</span>}</Row>
-                  <Row label="Karyawan aktif">{selected._count.employees} orang</Row>
-                </RuleCard>
-
-                {selected.kind !== 'KANTOR' && <PositionTargetsCard key={selected.id} outletId={selected.id} outletName={titleCase(selected.name)} canEdit={TARGET_EDITORS.includes(role)} />}
-
-                <RuleCard title="Tutup buku & gajian" onEdit={canEdit ? () => editOps(selected, ['gaji']) : undefined}>
-                  <Row label="Tutup buku">{dayOfMonth(selected.payrollCutoffDay)}</Row>
-                  <Row label="Tanggal gajian">{dayOfMonth(selected.paydayDay)}</Row>
-                </RuleCard>
-
-                {canSetPayroll &&
-                  PAY_CARDS.filter((c) => (selected.kind === 'KANTOR') === c.office || c.both).map((c) => (
-                    <RuleCard
-                      key={c.title}
-                      title={c.title}
-                      badge={pay ? (pay.custom ? <span className="badge badge-warning">Khusus cabang</span> : <span className="badge badge-neutral">Memakai Standar</span>) : null}
-                      onEdit={() => editPay(c.title, c.sections)}
-                    >
-                      {pay ? (
-                        c.rows.map(([label, fmt]) => (
-                          <Row key={label} label={label}>
-                            {fmt(pay.settings)}
-                          </Row>
-                        ))
+            {selected ? (
+              <>
+                <div className="grid items-start gap-x-12 gap-y-8 px-4 py-6 sm:px-8 lg:grid-cols-2">
+                    <RuleCard title="Lokasi & absen" onEdit={canEdit ? () => editOps(selected, ['lokasi', 'absen']) : undefined}>
+                      <Row label="Alamat">
+                        {[selected.address, selected.city].filter(Boolean).join(', ')} ·{' '}
+                        <a href={`https://www.google.com/maps?q=${selected.latitude},${selected.longitude}`} target="_blank" rel="noreferrer" className="link inline-flex items-center gap-1">
+                          Peta <ExternalLink className="h-3 w-3" aria-hidden />
+                        </a>
+                      </Row>
+                      <Row label="Jadwal sholat">{selected.prayerCityName ? `${cityLabel(selected.prayerCityName)} (jadwal resmi Kemenag)` : 'Wilayah belum dipilih'}</Row>
+                      <Row label="Radius absen">{selected.geofenceRadius} m</Row>
+                      {selected.kind === 'KANTOR' ? (
+                        <Row label="Cara absen">HP dengan selfie</Row>
                       ) : (
-                        <p className="text-slate-500">Memuat…</p>
+                        <>
+                          <Row label="Cara absen">Tablet cabang</Row>
+                          <Row label="Absen lewat HP">{selected.phoneAttendance ? <span className="badge badge-success">Boleh</span> : 'Tidak'}</Row>
+                        </>
                       )}
                     </RuleCard>
-                  ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
 
-      <HolidayList />
+                    <RuleCard title="Jam kerja (buka tamu)" onEdit={canEdit && selected.kind !== 'KANTOR' ? () => editOps(selected, ['jam']) : undefined}>
+                      {selected.kind === 'KANTOR' ? (
+                        <p className="py-2.5 text-slate-600">Jam masuk dan pulang diatur per karyawan. Senin–Sabtu, absen lewat HP.</p>
+                      ) : (
+                        <table className="mt-2 w-full text-left tabular-nums">
+                          <thead>
+                            <tr className="text-xs text-slate-500">
+                              <th scope="col" className="pb-1 font-medium">Hari</th>
+                              <th scope="col" className="pb-1 text-right font-medium">Jam kerja</th>
+                              <th scope="col" className="pb-1 text-right font-medium">Buka tamu</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {DAYS.map((d) => {
+                              const open = selected[`${d.key}Open`];
+                              const close = selected[`${d.key}Close`];
+                              return (
+                                <tr key={d.key}>
+                                  <th scope="row" className="py-1.5 text-left font-normal text-slate-600">{d.label.split(' (')[0]}</th>
+                                  <td className="py-1.5 text-right text-slate-900">{selected[`${d.key}WorkStart`]}–{selected[`${d.key}WorkEnd`]}</td>
+                                  <td className="py-1.5 text-right text-slate-900">{open && close ? `${open}–${close}` : <span className="text-slate-400">–</span>}</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      )}
+                    </RuleCard>
+
+                    {selected.kind !== 'KANTOR' && (
+                      <RuleCard title="Istirahat" onEdit={canEdit ? () => editOps(selected, ['istirahat']) : undefined}>
+                        <Row label="Durasi">{selected.breakLimitMins} menit</Row>
+                        <Row label="Toleransi mulai istirahat">{selected.breakAutoStartMins} menit, lewat itu dimulai otomatis</Row>
+                        <Row label="Cara mengatur">{breakModeLabel(selected)}</Row>
+                        {selected.breakRosterEnabled && selected.breakManual ? null : selected.breakSessions?.length ? (
+                          <Row label="Sesi sendiri">
+                            {selected.breakSessions.map((x, i) => (
+                              <span key={i} className="block tabular-nums">Sesi {i + 1}: {x.start}–{x.end} · {x.capacity} orang</span>
+                            ))}
+                          </Row>
+                        ) : selected.breakWindowStart && selected.breakWindowEnd ? (
+                          <Row label="Giliran">
+                            {slotsIn(selected.breakWindowStart, selected.breakWindowEnd, String(selected.breakLimitMins))} giliran, {selected.breakWindowStart}–{selected.breakWindowEnd}
+                          </Row>
+                        ) : (
+                          <Row label="Giliran">Bebas, tanpa jam istirahat</Row>
+                        )}
+                        <Row label="Tidak dapat istirahat bila masuk telat lewat">{selected.severeLateAfter}</Row>
+                        {!selected.breakManual && !selected.breakSessions?.length && selected.breakWindowStart && selected.breakWindowEnd && (
+                          <div className="flex flex-wrap gap-2 py-2.5">
+                            {slotTimes(selected.breakWindowStart, selected.breakWindowEnd, selected.breakLimitMins).map((t) => (
+                              <span key={t} className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs tabular-nums text-slate-700">{t}</span>
+                            ))}
+                          </div>
+                        )}
+                      </RuleCard>
+                    )}
+
+                    <RuleCard title="Kepala cabang & kru" onEdit={canEdit ? () => editOps(selected, ['kepala']) : undefined}>
+                      <Row label="Kepala cabang">{selected.manager?.fullName ?? <span className="rounded bg-yellow-300 px-1.5 py-0.5 text-xs text-ink">Belum dipilih</span>}</Row>
+                      <Row label="Karyawan aktif">{selected._count.employees} orang</Row>
+                    </RuleCard>
+
+                    {selected.kind !== 'KANTOR' && <PositionTargetsCard key={selected.id} outletId={selected.id} outletName={titleCase(selected.name)} canEdit={TARGET_EDITORS.includes(role)} />}
+
+                    <RuleCard title="Tutup buku & gajian" onEdit={canEdit ? () => editOps(selected, ['gaji']) : undefined}>
+                      <Row label="Tutup buku">{dayOfMonth(selected.payrollCutoffDay)}</Row>
+                      <Row label="Tanggal gajian">{dayOfMonth(selected.paydayDay)}</Row>
+                    </RuleCard>
+                </div>
+                {canSetPayroll && (
+                  <div className="px-4 pb-8 sm:px-8">
+                    <div className="flex flex-wrap items-center gap-3 pb-4">
+                      <h2 className="text-xl font-bold tracking-tight text-slate-900">Aturan gaji</h2>
+                      {pay && (
+                        <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${pay.custom ? 'bg-orange-100 text-orange-900' : 'bg-slate-200 text-slate-800'}`}>
+                          {pay.custom ? 'Khusus cabang ini' : 'Memakai Aturan Standar'}
+                        </span>
+                      )}
+                    </div>
+                    {pay ? (
+                      <div className="grid items-start gap-x-12 gap-y-8 lg:grid-cols-2">
+                        {PAY_CARDS.filter((c) => (selected.kind === 'KANTOR') === c.office || c.both).map((c) => (
+                          <RuleCard key={c.title} title={c.title} onEdit={() => editPay(c.title, c.sections)}>
+                            {c.rows.map(([label, fmt]) => (
+                              <Row key={label} label={label}>{fmt(pay.settings)}</Row>
+                            ))}
+                          </RuleCard>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-slate-600">Memuat…</p>
+                    )}
+                  </div>
+                )}
+              </>
+            ) : sorted.length === 0 ? (
+              <p className="p-10 text-center text-slate-600">{outlets.length === 0 ? 'Belum ada cabang.' : 'Tidak ada cabang yang cocok.'}</p>
+            ) : (
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="border-b-2 border-ink text-xs text-slate-600">
+                    <th scope="col" className="py-3 pl-4 pr-2 font-medium sm:pl-8">Outlet</th>
+                    {['Kepala cabang', 'Jam kerja Sen–Jum', 'Tutup buku', 'Gajian'].map((h) => (
+                      <th key={h} scope="col" className={`${WIDE} py-3 font-medium`}>{h}</th>
+                    ))}
+                    <th scope="col" className={`py-3 pl-2 pr-4 text-right font-medium ${hasActions ? '' : 'sm:pr-8'}`}>Karyawan</th>
+                    {hasActions && <th scope="col" className="hidden py-3 pl-2 pr-8 text-right font-medium sm:table-cell">Aksi</th>}
+                  </tr>
+                </thead>
+                <tbody className="tabular-nums">
+                  {sorted.map((o) => (
+                    // Seluruh baris bisa ditekan; tombol pada nama melayani papan ketik dan pembaca layar
+                    <tr key={o.id} onClick={() => open(o.id)} className={`cursor-pointer border-t border-slate-200 ${peek?.id === o.id ? 'bg-slate-100' : 'hover:bg-slate-50'}`}>
+                      <td className="w-full py-2.5 pl-4 pr-2 sm:pl-8">
+                        <button type="button" onPointerEnter={(e) => enterName(e, o.id)} onPointerLeave={leavePeek} className="group text-left">
+                          <span className={`block font-semibold underline decoration-slate-300 underline-offset-4 group-hover:decoration-slate-900 ${o.isActive ? 'text-slate-900' : 'text-slate-600'}`}>{titleCase(o.name)}</span>
+                          <span className="mt-0.5 block text-xs text-slate-600">{[o.code, o.city].filter(Boolean).join(', ')}</span>
+                        </button>
+                        <div className="mt-1 flex flex-wrap gap-1.5 empty:hidden">
+                          {kindTag(o)}
+                          {todo(o).map((t) => todoTag(t.label))}
+                        </div>
+                        <div className="-ml-3 flex sm:hidden">{rowActions(o)}</div>
+                      </td>
+                      <td className={`${WIDE} ${o.manager ? '' : 'text-slate-500'}`}>{o.manager?.fullName ?? '-'}</td>
+                      <td className={WIDE}>{o.kind === 'KANTOR' ? 'Per orang' : hours(o, 'weekday')}</td>
+                      <td className={WIDE}>{dayOfMonth(o.payrollCutoffDay)}</td>
+                      <td className={WIDE}>{dayOfMonth(o.paydayDay)}</td>
+                      <td className={`whitespace-nowrap py-2.5 pl-2 pr-4 text-right text-base font-bold text-slate-900 ${hasActions ? '' : 'sm:pr-8'}`}>{o._count.employees}</td>
+                      {hasActions && <td data-actions className="hidden whitespace-nowrap py-2.5 pl-2 pr-6 text-right sm:table-cell">{rowActions(o)}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+
+            {(!selected || outlets.length === 1) && (
+              <div className="px-4 py-8 sm:px-8">
+                <HolidayList />
+              </div>
+            )}
+          </>
+        )}
+      </article>
+
+      {peekOutlet && (
+        <PeekCard api={peekApi}>
+          <div className={`${tint(peekOutlet)} px-5 py-4 text-white`}>
+            <p className="text-balance text-xl font-bold">{titleCase(peekOutlet.name)}</p>
+            <p className="mt-0.5">{[peekOutlet.address, peekOutlet.city].filter(Boolean).join(', ')}</p>
+          </div>
+          <div className="divide-y divide-slate-200 px-5 py-2">
+            {peekOutlet.kind !== 'KANTOR' &&
+              DAYS.map((d) => {
+                const from = peekOutlet[`${d.key}Open`];
+                const to = peekOutlet[`${d.key}Close`];
+                return (
+                  <Row key={d.key} label={d.label}>
+                    {hours(peekOutlet, d.key)}
+                    {from && to && <span className="block text-xs font-normal text-slate-600">buka tamu {from}–{to}</span>}
+                  </Row>
+                );
+              })}
+            {peekOutlet.kind !== 'KANTOR' && <Row label="Istirahat">{peekOutlet.breakLimitMins} menit</Row>}
+            <Row label="Absen">{peekOutlet.kind === 'KANTOR' ? 'HP dengan selfie' : peekOutlet.phoneAttendance ? 'Tablet cabang dan HP' : 'Tablet cabang'}</Row>
+          </div>
+        </PeekCard>
+      )}
 
       {rosterOf && <BreakRosterDialog outlet={rosterOf} onClose={() => setRosterOf(null)} />}
 
@@ -900,7 +1047,7 @@ function OutletFormDialog({
   const heading = 'text-sm font-semibold text-slate-900';
 
   return (
-    <Dialog wide title={!isEdit ? 'Tambah cabang' : only ? `Ubah ${SECTION_TITLE[only[0]]} · ${titleCase(initial.name)}` : `Ubah cabang · ${titleCase(initial.name)}`} onClose={onCancel}>
+    <Dialog wide title={!isEdit ? 'Tambah cabang' : only ? `${only.length > 1 && only[0] === 'kepala' ? 'Lengkapi data' : `Ubah ${SECTION_TITLE[only[0]]}`} · ${titleCase(initial.name)}` : `Ubah cabang · ${titleCase(initial.name)}`} onClose={onCancel}>
         <form onSubmit={submit} className="space-y-4">
           {show('info') && (
           <div className="space-y-3">

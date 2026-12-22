@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeftRight, ChevronDown, Loader2, LogOut, Pencil, Printer, RotateCcw, Search, UserPlus, X } from 'lucide-react';
 import { apiBlob, apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
@@ -212,6 +212,7 @@ export default function EmployeeListModule({
   const [formsOpen, setFormsOpen] = useState(false);
   const [exitFor, setExitFor] = useState<EmployeeRecord | null>(null);
   const [managingExit, setManagingExit] = useState<ExitRow | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const peekApi = usePeek({ width: 640, min: 420 });
   const { peek, enter: enterName, leave: leavePeek, close: closePeek } = peekApi;
 
@@ -322,6 +323,8 @@ export default function EmployeeListModule({
   const openOutlet = (name: string) => {
     closePeek();
     setOutletFilter(name);
+    // Di HP yang bergulir seluruh halaman, jadi kembali ke kepala cabangnya
+    rootRef.current?.scrollIntoView();
   };
   const canRecordExit = canEdit || session?.role === 'STORE_MANAGER';
   const canSeePrivate = (e: EmployeeRecord) => (canEdit || session?.role === 'FINANCE_ADMIN') && !lockedAdmin(e);
@@ -819,7 +822,7 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
   );
 
   return (
-    <div className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
+    <div ref={rootRef} className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
       <div className="flex shrink-0 flex-wrap gap-2 border-b border-slate-200 bg-white px-4 py-4 sm:px-8">
         {outletOptions.length > 1 && (
           <select aria-label="Cabang" value={outletName} onChange={(e) => openOutlet(e.target.value)} className="input font-medium sm:w-auto sm:min-w-[16rem]">
