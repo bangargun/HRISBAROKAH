@@ -19,7 +19,7 @@ export default function Dialog({
   children: React.ReactNode;
   /** Form panjang (mis. data cabang) memakai dialog lebih lebar; `full` untuk tabel */
   wide?: boolean | 'full';
-  /** Pengganti judul, memenuhi tepi atas dialog */
+  /** Pengganti judul, memenuhi tepi atas dialog; `null` bila isinya sudah membawa kepala sendiri */
   bar?: React.ReactNode;
   /** Kotak yang diklik: di layar lebar dialog terbuka di sampingnya, bukan di tengah */
   anchor?: DOMRect | null;
@@ -92,7 +92,7 @@ export default function Dialog({
         onClick={(e) => e.stopPropagation()}
         className={`max-h-[90vh] w-full ${wide === 'full' ? 'max-w-6xl' : wide ? 'max-w-2xl' : 'max-w-md'} space-y-3 overflow-y-auto rounded-lg bg-white p-5 text-sm ${floating ? 'absolute border border-slate-400 shadow-2xl' : 'shadow-xl'}`}
       >
-        {bar ? <div className="-mx-5 -mt-5 bg-ink px-5 py-3 text-white">{bar}</div> : <h2 className="text-base font-semibold text-slate-900">{title}</h2>}
+        {bar === null ? null : bar ? <div className="-mx-5 -mt-5 bg-ink px-5 py-3 text-white">{bar}</div> : <h2 className="text-base font-semibold text-slate-900">{title}</h2>}
         {children}
       </div>
     </div>

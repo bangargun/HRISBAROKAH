@@ -54,7 +54,6 @@ import {
   Activity,
   ShieldCheck,
   Printer,
-  UserPlus,
   LayoutGrid,
   Award,
   Star,
@@ -1470,11 +1469,7 @@ export default function AdminDashboard() {
   const btnSecondary = 'btn btn-secondary';
 
   const moduleActions =
-    activeMenu === 'employees' && activeSubTab === 'employee-list' ? (
-      <button type="button" onClick={() => setIsAddEmployeeModalOpen(true)} className={btnPrimary}>
-        <UserPlus className="h-4 w-4" aria-hidden /> Tambah Karyawan
-      </button>
-    ) : activeMenu === 'performance' ? (
+    activeMenu === 'performance' ? (
       <button type="button" onClick={() => setActiveSubTab('spv-inspections')} className={btnSecondary}>
         <Calendar className="h-4 w-4" aria-hidden /> Jadwal Sidak
       </button>
@@ -1685,6 +1680,7 @@ export default function AdminDashboard() {
             ) : (
               <EmployeeListModule
                 reloadKey={employeeListKey}
+                onAdd={() => setIsAddEmployeeModalOpen(true)}
                 onChanged={() => {
                   reloadEmployees();
                   refreshBankChangeCount();
