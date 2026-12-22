@@ -5,7 +5,7 @@ import { ArrowLeft, Calculator, CheckCircle2, ChevronDown, Download, Loader2, Ro
 import { apiBlob, apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
-import { AdjustDialog, DEDUCTIONS, EARNINGS, OfficeAdjustDialog, PayrollRow, PayslipDialog, componentNote, hasAdjustment, rowTotals, saveBlob } from '@/components/PayrollRowDialogs';
+import { AdjustDialog, OfficeAdjustDialog, PayrollRow, PayslipDialog, SlipLines, hasAdjustment, rowTotals, saveBlob } from '@/components/PayrollRowDialogs';
 
 interface PayrollList {
   outlet: { id: string; name: string; payrollCutoffDay: number };
@@ -533,9 +533,8 @@ export default function PayrollModule() {
 /** Kolom yang disembunyikan di layar sempit; angkanya tetap ada di rincian baris. */
 const WIDE = 'hidden whitespace-nowrap px-2 text-right sm:table-cell lg:hidden xl:table-cell 2xl:px-3';
 
-/** Komponen gaji satu karyawan: hanya yang ada isinya, dengan keterangan cara hitungnya. */
+/** Komponen gaji satu karyawan beserta cara hitungnya, sama dengan slip. */
 function RowDetail({ row }: { row: PayrollRow }) {
-  const used = (list: typeof EARNINGS) => list.filter(([k]) => Number(row[k] ?? 0));
   const b = row.breakdown;
   const facts = [
     b?.hasRoster && `off ${b.offTaken} dari jatah ${b.offQuota}`,
@@ -545,29 +544,12 @@ function RowDetail({ row }: { row: PayrollRow }) {
     row.absentDays > 0 && `${row.absentDays} hari mangkir`,
     row.kpiScore !== null && `KPI ${row.kpiScore}${row.kpiGrade ? ` (${row.kpiGrade})` : ', belum lengkap'}`,
   ].filter(Boolean);
-  const group = (title: string, items: typeof EARNINGS, less: boolean) => (
-    <div>
-      <h3 className="border-b border-slate-400 pb-1 font-semibold text-slate-900">{title}</h3>
-      {items.length === 0 && <p className="py-1.5 text-slate-600">Tidak ada</p>}
-      <dl>
-        {items.map(([k, label]) => (
-          <div key={k} className="flex justify-between gap-4 border-b border-slate-200 py-1.5">
-            <dt>
-              {label}
-              {componentNote(row, k) && <span className="block text-xs text-slate-600">{componentNote(row, k)}</span>}
-            </dt>
-            <dd className={`whitespace-nowrap font-medium ${less ? 'text-rose-700' : 'text-slate-900'}`}>{less ? minus(Number(row[k])) : rp(Number(row[k]))}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
   return (
     <div className="border-t border-slate-300 pt-3">
       {facts.length > 0 && <p className="mb-3 text-slate-700 first-letter:uppercase">{facts.join(', ')}</p>}
       <div className="grid gap-x-10 gap-y-4 sm:grid-cols-2">
-        {group('Pendapatan', used(EARNINGS), false)}
-        {group('Potongan', used(DEDUCTIONS), true)}
+        <SlipLines title="Pendapatan" total={row.slip.gross} lines={row.slip.earnings} />
+        <SlipLines title="Potongan" total={row.slip.totalDeductions} lines={row.slip.deductions} less />
       </div>
       {rowTotals(row).outside > 0 && <p className="mt-3">Di luar gaji (bonus): <span className="font-medium text-slate-900">{rp(rowTotals(row).outside)}</span></p>}
     </div>

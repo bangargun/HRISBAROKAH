@@ -97,6 +97,8 @@ export interface PayrollBreakdown {
   basicDays: number | null;
   /** Hari masuk tepat waktu (dapat uang makan) */
   mealDays: number;
+  /** Tanggal masuk, untuk kalender slip (tidak ada di gaji yang dihitung sebelum 22 Desember 2026) */
+  presentDates?: string[];
 }
 
 export interface PayrollPeriod {
@@ -174,6 +176,8 @@ export type KasbonAllocation = {
   amount: number;
   loanAmount?: number;
   disbursedAt?: string | null;
+  /** Sisa kasbon setelah cicilan ini */
+  remainingAfter?: number;
 };
 
 export type KpiGrade = 'A' | 'B' | 'C' | 'D';
@@ -513,7 +517,7 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
     if (kasbonBudget <= 0) break;
     const amount = Math.min(Math.round(k.monthlyDeduction), Math.round(k.remainingAmount), kasbonBudget);
     if (amount > 0) {
-      kasbonAllocations.push({ kasbonId: k.id, amount, ...(k.amount != null && { loanAmount: Math.round(k.amount) }), ...(k.disbursedAt && { disbursedAt: k.disbursedAt }) });
+      kasbonAllocations.push({ kasbonId: k.id, amount, remainingAfter: Math.round(k.remainingAmount) - amount, ...(k.amount != null && { loanAmount: Math.round(k.amount) }), ...(k.disbursedAt && { disbursedAt: k.disbursedAt }) });
       kasbonBudget -= amount;
     }
   }
@@ -553,6 +557,7 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
       dailyRate: Math.round(dailyRate),
       basicDays,
       mealDays,
+      presentDates: Array.from(present.keys()).sort(),
     },
     latePenalty,
     kasbonDeduction,

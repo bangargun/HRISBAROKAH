@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><title>Draf desain slip gaji</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config={theme:{extend:{colors:{ink:{DEFAULT:'#15181e',700:'#2b313c'},brand:{400:'#cfa04a',500:'#a8781f'},slate:{500:'#5a6779'}},fontFamily:{sans:['Inter','ui-sans-serif','system-ui']}}}}</script>
+<style>body{font-family:Inter,ui-sans-serif,system-ui;-webkit-font-smoothing:antialiased}</style></head>
+<body class="bg-white text-[13px] leading-snug text-slate-700"><div id="app" class="flex h-[1123px] w-[794px] flex-col overflow-hidden"></div>
+<!-- Draf desain: nama, cabang dan angka hanya contoh; hitungannya mengikuti docs/payroll-rules.md. Pilihan lewat #a, #b, #c -->
+<script>
+const S=(location.hash||'#a').slice(1);
+const rp=n=>'Rp\u00a0'+n.toLocaleString('id-ID'), mn=n=>'−'+rp(n);
+const ID=[['Nomor induk','BKN26017'],['Jabatan','Koki'],['Cabang','Contoh Tebing Tinggi'],['Masuk kerja','5 Mei 2026 (7 bulan)'],['Ditransfer ke','Bank contoh 0000 1234'],['Atas nama','Contoh Dimas']];
+// nama, jumlah, hitungan / sebab kosong
+const E=[
+['Gaji pokok',1200000,'Periode penuh, 30 hari × Rp 40.000'],
+['Uang makan',500000,'25 hari masuk tepat waktu × Rp 20.000'],
+['Tunjangan keluarga',200000,'Status menikah'],
+['Lembur',196000,'28 hari masuk × Rp 7.000'],
+['Tunjangan masa kerja',100000,'Bulan kerja ke-8 (bulan 7 sampai 12)'],
+['Tunjangan full hadir',0,'Jatah 2 hari sudah terpakai: 1 off, 1 sakit'],
+['Tunjangan prestasi',0,'Penilaian KPI periode ini belum lengkap']];
+const D=[
+['Cicilan kasbon',150000,'Kasbon Rp 600.000 (14 Okt), sisa Rp 300.000'],
+['Hari tanpa gaji',40000,'Sakit rawat jalan 1 hari × Rp 40.000'],
+['Terlambat istirahat',12000,'12 menit di luar toleransi × Rp 1.000'],
+['Denda dan sanksi',0,'Tidak ada']];
+const sum=a=>a.reduce((n,x)=>n+x[1],0),G=sum(E),P=sum(D),N=G-P,X=75000;
+const HR='Catatan HR: terima kasih sudah membantu cabang saat libur akhir pekan.';
+const logo='<img src="../../../web-admin/public/logo-barokah.jpg" class="h-9 rounded" alt="">';
+const ids=(c,l,v)=>`<dl class="grid grid-cols-3 gap-x-8 gap-y-3 ${c}">${ID.map(([k,x])=>`<div><dt class="text-[11px] ${l}">${k}</dt><dd class="font-semibold ${v}">${x}</dd></div>`).join('')}</dl>`;
+const foot='<footer class="mt-auto flex justify-between border-t border-slate-300 px-10 py-4 text-[11px] text-slate-500"><span>Dibuat otomatis oleh HRIS Barokah Grup</span><span>Ada yang tidak cocok? Hubungi HR</span></footer>';
+
+/* A: buku hitungan. Setiap baris menampilkan cara hitungnya, termasuk yang kosong */
+const A=()=>{const tb=(t,a,neg,tot)=>`<section class="px-10 pt-6"><div class="flex items-baseline justify-between border-b-2 border-ink pb-1.5"><h2 class="text-base font-bold text-ink">${t}</h2><span class="text-base font-bold tabular-nums ${neg?'text-rose-700':'text-emerald-800'}">${neg?mn(tot):rp(tot)}</span></div>
+<table class="w-full">${a.map(([n,v,h])=>`<tr class="border-b border-slate-200"><td class="w-44 py-2.5 font-semibold ${v?'text-ink':'text-slate-500'}">${n}</td><td class="${v?'':'text-slate-500'}">${h}</td><td class="text-right font-semibold tabular-nums ${v?(neg?'text-rose-700':'text-ink'):'text-slate-500'}">${v?(neg?mn(v):rp(v)):'Rp 0'}</td></tr>`).join('')}</table></section>`;
+return `<header class="bg-ink px-10 py-7 text-slate-300"><div class="flex items-center justify-between">${logo}<p>Gaji Desember 2026, sudah final</p></div><div class="mt-6 flex items-end justify-between"><div><h1 class="text-3xl font-bold tracking-tight text-white">Contoh Dimas</h1><p class="mt-1">Periode 9 November sampai 8 Desember 2026</p></div><div class="text-right"><p>Ditransfer</p><p class="text-4xl font-bold tabular-nums tracking-tight text-brand-400">${rp(N)}</p></div></div></header>
+${ids('bg-slate-100 px-10 py-5','text-slate-500','text-ink')}
+${tb('Pendapatan',E,0,G)}${tb('Potongan',D,1,P)}
+<section class="mx-10 mt-6 grid grid-cols-3 bg-ink text-white">${[['Pendapatan',rp(G)],['Potongan',mn(P)],['Gaji bersih',rp(N)]].map(([k,v],i)=>`<div class="px-5 py-3.5 ${i===2?'bg-brand-400 text-ink':''}"><p class="text-[11px]">${k}</p><p class="text-lg font-bold tabular-nums">${v}</p></div>`).join('')}</section>
+<div class="px-10 pt-5"><p><b class="text-ink">Hadir 28 hari</b>, 1 off, 1 sakit, 3 hari telat. Bonus harian ${rp(X)} dibayar terpisah, di luar gaji ini.</p><p class="mt-1.5">${HR}</p></div>${foot}`};
+
+/* B: kalender kehadiran sebagai pusat; uang dijelaskan dari hari ke hari */
+const B=()=>{const sp={'11-17':['Off','bg-violet-800 text-white'],'12-2':['Sakit','bg-rose-700 text-white','−Rp 40.000'],'11-12':['Telat 12 mnt','bg-yellow-300 text-ink','Tanpa uang makan'],'11-25':['Telat 8 mnt','bg-yellow-300 text-ink','Tanpa uang makan'],'12-4':['Telat 21 mnt','bg-yellow-300 text-ink','Tanpa uang makan'],'11-20':['Istirahat +10','bg-orange-200 text-ink','−Rp 5.000'],'11-28':['Istirahat +12','bg-orange-200 text-ink','−Rp 7.000']};
+const days=[...Array(30)].map((_,i)=>{const d=new Date(Date.UTC(2026,10,9+i));return[d.getUTCMonth()+1,d.getUTCDate()]});
+const li=(a,neg)=>a.map(([n,v,h])=>`<li class="flex justify-between gap-3 border-b border-slate-200 py-1.5 ${v?'':'text-slate-500'}"><span><span class="font-semibold ${v?'text-ink':''}">${n}</span><span class="block text-[11px]">${h}</span></span><span class="whitespace-nowrap font-semibold tabular-nums ${v?(neg?'text-rose-700':'text-ink'):''}">${v?(neg?mn(v):rp(v)):'Rp 0'}</span></li>`).join('');
+return `<header class="flex bg-blue-800 text-white"><div class="flex-1 px-10 py-6"><div class="flex items-center gap-3">${logo}<p>Slip gaji Desember 2026</p></div><h1 class="mt-5 text-3xl font-bold tracking-tight">Contoh Dimas</h1><p class="mt-1">Koki, Contoh Tebing Tinggi, BKN26017</p><p>Bank contoh 0000 1234 a.n. Contoh Dimas</p></div><div class="flex w-72 flex-col justify-end bg-yellow-300 px-7 py-6 text-ink"><p class="font-medium">Ditransfer ke rekening</p><p class="text-3xl font-bold tabular-nums tracking-tight">${rp(N)}</p><p class="mt-1 text-[11px]">${rp(G)} dikurangi ${rp(P)}</p></div></header>
+<section class="px-10 pt-6"><div class="flex items-baseline justify-between"><h2 class="text-base font-bold text-ink">Kehadiran 9 November sampai 8 Desember 2026</h2></div>
+<div class="mt-3 grid grid-cols-7 gap-1 text-[11px]">${['Senin','Selasa','Rabu','Kamis','Jumat','Sabtu','Minggu'].map(d=>`<p class="pb-0.5 text-slate-500">${d}</p>`).join('')}${days.map(([m,d],i)=>{const x=sp[m+'-'+d];return`<div class="h-[62px] rounded p-1.5 ${x?x[1]:'bg-emerald-100 text-emerald-950'}"><p class="font-bold">${d}${i===0?' Nov':d===1?' Des':''}</p><p class="mt-0.5 whitespace-nowrap text-[10.5px] font-semibold leading-tight">${x?x[0]:'Hadir'}</p>${x&&x[2]?`<p class="whitespace-nowrap text-[9.5px] leading-tight">${x[2]}</p>`:''}</div>`}).join('')}</div>
+<dl class="mt-4 grid grid-cols-5 border-y-2 border-ink py-3">${[['Hadir','28 hari'],['Tepat waktu','25 hari'],['Telat','3 hari'],['Off dan sakit','2 dari jatah 2'],['Telat istirahat','22 menit']].map(([k,v])=>`<div><dt class="text-[11px]">${k}</dt><dd class="text-base font-bold text-ink">${v}</dd></div>`).join('')}</dl></section>
+<section class="grid grid-cols-2 gap-10 px-10 pt-5"><div><h2 class="flex justify-between text-base font-bold text-emerald-800"><span>Pendapatan</span><span class="tabular-nums">${rp(G)}</span></h2><ul class="mt-1">${li(E)}</ul></div><div><h2 class="flex justify-between text-base font-bold text-rose-700"><span>Potongan</span><span class="tabular-nums">${mn(P)}</span></h2><ul class="mt-1">${li(D,1)}</ul><p class="mt-4 font-semibold text-ink">Di luar gaji ini</p><p>Bonus harian ${rp(X)}, dibayar terpisah.</p><p class="mt-3">${HR}</p></div></section>${foot}`};
+
+/* C: tangga gaji. Balok hijau menambah, balok merah mengurangi, sampai gaji bersih */
+const C=()=>{let at=0;const max=G,pc=n=>(n/max*100).toFixed(2)+'%';
+const r=(n,v,h,neg)=>{const from=neg?at-v:at;at=neg?at-v:at+v;return`<div class="grid h-[53px] grid-cols-[250px_1fr_116px] items-center gap-4 border-b border-slate-200"><div><p class="font-semibold text-ink">${n}</p><p class="text-[11px] leading-tight text-slate-500">${h}</p></div><div class="relative h-7"><span class="absolute inset-y-0 rounded-sm ${neg?'bg-rose-700':'bg-emerald-700'}" style="left:${pc(from)};width:max(3px,${pc(v)})"></span></div><p class="text-right text-sm font-bold tabular-nums ${neg?'text-rose-700':'text-emerald-800'}">${neg?mn(v):'+'+rp(v)}</p></div>`};
+const plus=E.filter(e=>e[1]).map(e=>r(e[0],e[1],e[2])).join('');const less=D.filter(e=>e[1]).map(e=>r(e[0],e[1],e[2],1)).join('');
+const tot=(n,v,c)=>`<div class="-mx-10 grid h-12 grid-cols-[250px_1fr_160px] items-center gap-4 px-10 ${c}"><p class="text-base font-bold">${n}</p><span class="block"></span><p class="text-right text-lg font-bold tabular-nums">${rp(v)}</p></div>`;
+return `<header class="bg-emerald-800 px-10 py-7 text-white"><div class="flex items-center justify-between">${logo}<p>Slip gaji Desember 2026, sudah final</p></div><h1 class="mt-6 text-2xl font-bold tracking-tight">Contoh Dimas</h1><p>Koki, Contoh Tebing Tinggi, BKN26017</p><p class="mt-4">Gaji yang masuk ke rekeningmu</p><p class="text-5xl font-bold tabular-nums tracking-tight">${rp(N)}</p><p class="mt-2">Bank contoh 0000 1234, untuk kerja 9 November sampai 8 Desember 2026</p></header>
+<section class="px-10 pt-4"><h2 class="pb-1 text-base font-bold text-ink">Dari mana angkanya</h2>${plus}${tot('Total pendapatan',G,'bg-emerald-100 text-emerald-950')}${less}${tot('Gaji bersih',N,'bg-ink text-white')}</section>
+<section class="grid grid-cols-2 gap-10 px-10 pt-5"><div><h2 class="text-base font-bold text-ink">Yang bisa kamu dapat lagi</h2><ul class="mt-1"><li class="border-b border-slate-200 py-2"><b class="text-ink">Uang makan ${rp(60000)}</b><br>Hilang karena telat 12 Nov, 25 Nov dan 4 Des</li><li class="border-b border-slate-200 py-2"><b class="text-ink">Tunjangan full hadir ${rp(150000)}</b><br>Untuk 2 jatah off yang tidak diambil</li><li class="py-2"><b class="text-ink">Tunjangan prestasi</b><br>Penilaian KPI periode ini belum lengkap</li></ul></div>
+<div><h2 class="text-base font-bold text-ink">Kehadiran</h2><dl class="mt-2 grid grid-cols-3 gap-y-3">${[['Hadir','28 hari'],['Telat','3 hari'],['Off','1 hari'],['Sakit','1 hari'],['Sisa kasbon','Rp 300.000'],['Bonus harian','Rp 75.000']].map(([k,v])=>`<div><dt class="text-[11px]">${k}</dt><dd class="text-sm font-bold text-ink">${v}</dd></div>`).join('')}</dl><p class="mt-4">${HR}</p></div></section>${foot}`};
+document.getElementById('app').innerHTML=({a:A,b:B,c:C})[S]();
+</script></body></html>

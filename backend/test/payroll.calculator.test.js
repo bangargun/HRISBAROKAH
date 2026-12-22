@@ -134,7 +134,7 @@ test('cicilan kasbon dibatasi 50% gaji pokok dan sisa pinjaman', () => {
   ];
   const r = calculatePayroll(rules, { ...base, attendance: days(2, 20).map((d) => ({ date: d, lateMinutes: 0 })), kasbons });
   // batas 600.000: kasbon a 300.000 (sisa), kasbon b 300.000
-  assert.deepEqual(r.kasbonAllocations, [{ kasbonId: 'a', amount: 300_000 }, { kasbonId: 'b', amount: 300_000 }]);
+  assert.deepEqual(r.kasbonAllocations, [{ kasbonId: 'a', amount: 300_000, remainingAfter: 0 }, { kasbonId: 'b', amount: 300_000, remainingAfter: 700_000 }]);
   assert.equal(r.kasbonDeduction, 600_000);
 });
 
@@ -486,5 +486,5 @@ test('lembur otomatis per hari masuk dengan batas per periode; 0 = tanpa lembur'
 
 test('rincian kasbon menyimpan tanggal dan jumlah pinjaman', () => {
   const r = calculatePayroll(rules, { ...base, kasbons: [{ id: 'k', monthlyDeduction: 100_000, remainingAmount: 300_000, amount: 300_000, disbursedAt: '2026-10-20' }] });
-  assert.deepEqual(r.kasbonAllocations, [{ kasbonId: 'k', amount: 100_000, loanAmount: 300_000, disbursedAt: '2026-10-20' }]);
+  assert.deepEqual(r.kasbonAllocations, [{ kasbonId: 'k', amount: 100_000, remainingAfter: 200_000, loanAmount: 300_000, disbursedAt: '2026-10-20' }]);
 });

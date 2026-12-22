@@ -34,6 +34,9 @@ export interface OfficeResult extends OfficeManual {
   workDays: number;
   daysPresent: number;
   absentDays: number;
+  /** Untuk kalender slip */
+  presentDates: string[];
+  absentDates: string[];
   officeAbsentDeduction: number;
   netSalary: number;
 }
@@ -69,14 +72,18 @@ export function calculateOfficePayroll(input: OfficeInput): OfficeResult {
   for (const [d, k] of manual) if (before(d) && (k === 'HADIR' || k === 'TELAT')) present.add(d);
   const excused = new Set(input.excusedDates);
   const passed = work.filter((d) => d <= input.today);
-  const daysPresent = passed.filter((d) => present.has(d)).length;
-  const absentDays = passed.filter((d) => !present.has(d) && !excused.has(d) && (!before(d) || manual.get(d) === 'ALPA')).length;
+  const presentDates = passed.filter((d) => present.has(d));
+  const absentDates = passed.filter((d) => !present.has(d) && !excused.has(d) && (!before(d) || manual.get(d) === 'ALPA'));
+  const daysPresent = presentDates.length;
+  const absentDays = absentDates.length;
   const officeAbsentDeduction = absentDays * input.absentFine;
   return {
     ...input.manual,
     workDays: work.length,
     daysPresent,
     absentDays,
+    presentDates,
+    absentDates,
     officeAbsentDeduction,
     netSalary: officeNet(input.manual, officeAbsentDeduction),
   };

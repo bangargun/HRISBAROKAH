@@ -154,206 +154,178 @@ class _PayslipDetail extends StatelessWidget {
   final Map slip;
   const _PayslipDetail({required this.slip});
 
+  static const _ink = Color(0xFF15181E);
+  static const _muted = Color(0xFF526070);
+  static const _red = Color(0xFFBE123C);
+
+  /// (latar, tulisan) per status hari; sama dengan PDF dan web admin.
+  static const _tones = <String, (Color, Color)>{
+    'HADIR': (Color(0xFFD1FAE5), Color(0xFF022C22)),
+    'TELAT': (Color(0xFFFDE047), _ink),
+    'ISTIRAHAT': (Color(0xFFFED7AA), _ink),
+    'OFF': (Color(0xFF5B21B6), Colors.white),
+    'CUTI': (Color(0xFF1E40AF), Colors.white),
+    'ABSEN': (_red, Colors.white),
+    'KOSONG': (Color(0xFFE2E8F0), _muted),
+  };
+  static (Color, Color) _tone(dynamic t) => _tones[t] ?? _tones['KOSONG']!;
+
   @override
   Widget build(BuildContext context) {
     final n = _PayslipScreenState._num;
     final rp = _PayslipScreenState._rupiah.format;
     final date = _PayslipScreenState._date;
-    final b = (slip['breakdown'] as Map?) ?? const {};
-    final late = (b['late'] as List?) ?? const [];
-    final breakLate = ((b['breakLate'] as List?) ?? const []).where((x) => (x['minutes'] ?? 0) > 0).toList();
-    final kasbons = (slip['kasbonAllocations'] as List?) ?? const [];
+    // Isi slip disusun backend agar sama dengan PDF dan web admin
+    final view = slip['slip'] as Map;
+    final days = view['days'] as List;
+    final special = days.where((d) => d['tone'] != 'HADIR' && d['tone'] != 'KOSONG').toList();
+    final outside = view['outside'] as List;
     final skips = (slip['skipBreaks'] as List?) ?? const [];
-    final daysPresent = (slip['daysPresent'] ?? 0) as int;
-    final mealDays = b['mealDays'] as int?;
-    final noMeal = mealDays != null && mealDays < daysPresent;
-    final latePerDay = late.isEmpty ? 0.0 : n(slip['latePenalty']) / late.length;
-    final breakCharged = (slip['breakLateCharged'] ?? 0) as int;
-    final breakRate = breakCharged == 0 ? 0.0 : n(slip['breakLatePenalty']) / breakCharged;
-    final tenureMonths = (slip['tenureMonths'] ?? 0) as int;
-    final tenureText = [if (tenureMonths ~/ 12 > 0) '${tenureMonths ~/ 12} tahun', '${tenureMonths % 12} bulan'].join(' ');
-    final dailyRate = b['dailyRate'];
-    // Hanya baris yang berisi agar slip ringkas: (label, nilai, keterangan)
-    final earnings = <(String, double, String?)>[
-      (
-        'Gaji pokok',
-        n(slip['basicSalary']),
-        dailyRate == null
-            ? null
-            : b['basicDays'] != null
-                ? 'Gaji harian ${rp(n(dailyRate))} × ${b['basicDays']} hari berjalan; digenapkan di akhir periode'
-                : 'Gaji harian ${rp(n(dailyRate))}; periode penuh, digenapkan',
-      ),
-      ('Uang makan', n(slip['mealAllowance']), mealDays == null ? null : '$mealDays hari masuk tepat waktu${noMeal ? '; hari telat tidak dapat uang makan' : ''}'),
-      ('Tunjangan full hadir', n(slip['attendanceAllowance']), b['unusedOff'] == null ? null : '${b['unusedOff']} jatah off tidak diambil'),
-      ('Lembur', n(slip['overtimePay']), '$daysPresent hari masuk'),
-      (
-        'Tunjangan masa kerja',
-        n(slip['tenureAllowance']),
-        slip['joinDate'] != null ? 'Masuk ${date(slip['joinDate'])}; $tenureText s.d. tutup buku ${date(slip['periodEnd'])}' : null,
-      ),
-      ('Tunjangan transportasi', n(slip['transportAllowance']), null),
-      ('Tunjangan keluarga', n(slip['familyAllowance']), 'Status menikah'),
-      ('Tunjangan prestasi (KPI)', n(slip['bonusIncentive']), slip['kpiScore'] != null ? 'KPI ${slip['kpiScore']}${slip['kpiGrade'] != null ? ', nilai ${slip['kpiGrade']}' : ''}' : null),
-      ('Service charge', n(slip['serviceCharge']), null),
-      ('Pendapatan lain', n(slip['otherEarning']), null),
-    ].where((e) => e.$1 == 'Gaji pokok' || e.$2 != 0).toList();
-    final deductions = <(String, double, String?)>[
-      ('Potongan tidak masuk (${slip['unpaidLeaveDays']} hari)', n(slip['unpaidDeduction']), null),
-      ('Denda terlambat masuk (${late.length} hari)', n(slip['latePenalty']), null),
-      ('Denda terlambat istirahat', n(slip['breakLatePenalty']), '${slip['breakLateCharged']} dari ${slip['breakLateMinutes']} menit dipotong'),
-      ('Denda off (akhir pekan, libur nasional, melebihi jatah)', n(slip['offFine']), null),
-      ('Denda SOP', n(slip['sopFineDeduction']), null),
-      ('Denda stok', n(slip['stockFineDeduction']), null),
-      ('Tidak masuk tanpa keterangan (${slip['absentDays']} hari)', n(slip['officeAbsentDeduction']), null),
-      (
-        'Cicilan kasbon',
-        n(slip['kasbonDeduction']),
-        kasbons.isEmpty
-            ? null
-            : kasbons
-                .map((k) => 'Kasbon${k['disbursedAt'] != null ? ' ${date(k['disbursedAt'])}' : ''}${k['loanAmount'] != null ? ' sebesar ${rp(n(k['loanAmount']))}' : ''}: cicilan ${rp(n(k['amount']))}')
-                .join('\n'),
-      ),
-      ('Denda / sanksi', n(slip['sanctionDeduction']), null),
-      ('BPJS Kesehatan', n(slip['bpjsKesehatan']), null),
-      ('BPJS Ketenagakerjaan', n(slip['bpjsKetenagakerjaan']), null),
-      ('Potongan lain', n(slip['otherDeduction']), null),
-    ].where((e) => e.$2 != 0).toList();
+    final running = slip['asOf'] != null;
 
-    Widget line(String label, double value, {bool minus = false, bool bold = false, String? note}) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
+    const heading = TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: _ink);
+    Widget section(List<Widget> children) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+        );
+    Widget ruled(Widget child) => Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFCBD5E1)))),
+          child: child,
+        );
+
+    Widget amounts(String title, dynamic total, List lines, {bool minus = false}) {
+      final color = minus ? _red : const Color(0xFF065F46);
+      String money(dynamic v) => '${minus && n(v) != 0 ? '−' : ''}${rp(n(v))}';
+      return section([
+        Row(children: [
+          Expanded(child: Text(title, style: heading.copyWith(color: color))),
+          Text(money(total), style: heading.copyWith(color: color)),
+        ]),
+        if (lines.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Tidak ada potongan.', style: TextStyle(color: _muted))),
+        for (final l in lines)
+          ruled(Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Expanded(child: Text(label, style: TextStyle(fontWeight: bold ? FontWeight.bold : null))),
-                  Text(
-                    '${minus ? '- ' : ''}${rp(value)}',
-                    style: TextStyle(fontWeight: bold ? FontWeight.bold : null, color: minus ? Colors.red.shade700 : null),
-                  ),
-                ],
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(l['label'], style: TextStyle(fontWeight: FontWeight.w600, color: n(l['amount']) == 0 ? _muted : _ink)),
+                  if (l['note'] != null) Text(l['note'], style: const TextStyle(fontSize: 12, color: _muted)),
+                ]),
               ),
-              if (note != null) Text(note, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+              const SizedBox(width: 12),
+              Text(money(l['amount']), style: TextStyle(fontWeight: FontWeight.w600, color: n(l['amount']) == 0 ? _muted : (minus ? _red : _ink))),
             ],
-          ),
-        );
-    Widget small(String left, String right, {bool red = false}) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Row(
-            children: [
-              Expanded(child: Text(left, style: const TextStyle(fontSize: 13))),
-              Text(right, style: TextStyle(fontSize: 13, color: red ? Colors.red.shade700 : null)),
-            ],
-          ),
+          )),
+      ]);
+    }
+
+    Widget cell(Map d) {
+      final (bg, fg) = _tone(d['tone']);
+      return Semantics(
+        label: [date(d['date']), d['label'], ...(d['notes'] as List)].where((x) => x != '').join(', '),
+        excludeSemantics: true,
+        child: Container(
+          height: 38,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(4)),
+          child: Text('${DateTime.parse(d['date']).day}', style: TextStyle(fontWeight: FontWeight.bold, color: fg)),
+        ),
+      );
+    }
+
+    final lead = DateTime.parse(days.first['date']).weekday - 1;
+    final cells = <Widget>[for (var i = 0; i < lead; i++) const SizedBox(), for (final d in days) cell(d as Map)];
+    while (cells.length % 7 != 0) {
+      cells.add(const SizedBox());
+    }
+    Widget week(List<Widget> items) => Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Row(children: [
+            for (final (i, c) in items.indexed) ...[if (i > 0) const SizedBox(width: 4), Expanded(child: c)],
+          ]),
         );
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        title: Text('${slip['asOf'] != null ? 'Gaji berjalan' : 'Slip'} ${_PayslipScreenState._period(slip)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-        backgroundColor: const Color(0xFF0F172A),
+        title: Text('${running ? 'Gaji berjalan' : 'Slip'} ${_PayslipScreenState._period(slip)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        backgroundColor: const Color(0xFF1E40AF),
         foregroundColor: Colors.white,
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.only(bottom: 24),
         children: [
-          Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(slip['outlet']?['name'] ?? '-', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  Text(
-                    'Periode ${_PayslipScreenState._date(slip['periodStart'])} – ${_PayslipScreenState._date(slip['periodEnd'])}',
-                    style: TextStyle(color: Colors.grey.shade700),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Hadir ${slip['daysPresent']} hari · tidak masuk ${slip['absentDays']} hari · terlambat ${slip['lateMinutes']} menit',
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
-                  ),
-                  const Divider(height: 24),
-                  const Text('Pendapatan', style: TextStyle(fontWeight: FontWeight.bold)),
-                  for (final e in earnings) line(e.$1, e.$2, note: e.$3),
-                  if (deductions.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    const Text('Potongan', style: TextStyle(fontWeight: FontWeight.bold)),
-                    for (final d in deductions) line(d.$1, d.$2, minus: true, note: d.$3),
-                  ],
-                  if (late.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    const Text('Terlambat masuk', style: TextStyle(fontWeight: FontWeight.bold)),
-                    for (final l in late)
-                      small(
-                        '${date(l['date'])}${l['clockIn'] != null ? ' · masuk ${l['clockIn']}' : ''}',
-                        [
-                          '${l['minutes']} menit',
-                          if (noMeal) 'tanpa uang makan',
-                          if (latePerDay > 0) 'denda ${rp(latePerDay)}',
-                        ].join(' · '),
-                        red: true,
-                      ),
-                  ],
-                  if (breakLate.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    const Text('Terlambat istirahat', style: TextStyle(fontWeight: FontWeight.bold)),
-                    for (final l in breakLate)
-                      small(
-                        date(l['date']),
-                        (l['charged'] ?? 0) > 0
-                            ? '${l['minutes']} menit · ${l['charged']} dipotong${breakRate > 0 ? ' = ${rp(l['charged'] * breakRate)}' : ''}'
-                            : '${l['minutes']} menit · ditoleransi',
-                        red: (l['charged'] ?? 0) > 0,
-                      ),
-                  ],
-                  const Divider(height: 24),
-                  line('A. Gaji ditransfer (gaji bersih)', n(slip['netSalary']), bold: true),
-                  if (n(slip['monthlyBonus']) + n(slip['dailyBonus']) != 0) ...[
-                    line('B. Di luar gaji: bonus bulanan', n(slip['monthlyBonus'])),
-                    line('B. Di luar gaji: bonus harian', n(slip['dailyBonus'])),
-                    line('Total pendapatan (A + B)', n(slip['netSalary']) + n(slip['monthlyBonus']) + n(slip['dailyBonus']), bold: true),
-                  ],
-                  if (skips.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    const Text('Lembur tanpa istirahat (tunai dari kasir, tidak masuk gaji)', style: TextStyle(fontWeight: FontWeight.bold)),
-                    for (final s in skips)
-                      small(
-                        date(s['date']),
-                        [
-                          '${s['hours']} jam',
-                          rp(n(s['amount'])),
-                          if (s['manual'] != true) s['paidAt'] != null ? 'sudah dibayar' : 'belum dibayar',
-                        ].join(' · '),
-                      ),
-                  ],
-                  if ((slip['adjustmentNote'] ?? '').toString().isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text('Catatan: ${slip['adjustmentNote']}', style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
-                    ),
-                  const SizedBox(height: 8),
-                  if (slip['asOf'] != null)
-                    Text(
-                      'Perkiraan sampai ${_PayslipScreenState._date(slip['asOf'])}. Angka final mengikuti hitung gaji HR di akhir periode.',
-                      style: TextStyle(fontSize: 12, color: Colors.orange.shade900),
-                    )
-                  else
+          Container(
+            color: const Color(0xFFFDE047),
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(running ? 'Perkiraan sampai ${date(slip['asOf'])}, belum final' : (slip['isPaid'] == true ? 'Gaji yang ditransfer' : 'Gaji yang akan ditransfer'), style: const TextStyle(color: _ink)),
+                Text(rp(n(view['net'])), style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: _ink)),
+                Text('${rp(n(view['gross']))} dikurangi ${rp(n(view['totalDeductions']))}', style: const TextStyle(color: _ink)),
+                if (!running)
                   Text(
                     slip['isPaid'] == true && slip['paidAt'] != null
                         ? 'Dibayar ${DateFormat('d MMM yyyy', 'id_ID').format(DateTime.parse(slip['paidAt']).toLocal())}'
                         : 'Belum dibayar',
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                    style: const TextStyle(color: _ink),
                   ),
-                ],
-              ),
+              ],
             ),
           ),
-          if (slip['asOf'] == null && slip['id'] != null) ...[
+          section([
+            const Text('Kehadiran', style: heading),
+            Text('${slip['outlet']?['name'] ?? '-'}, ${date(slip['periodStart'])} sampai ${date(slip['periodEnd'])}', style: const TextStyle(color: _muted)),
+            const SizedBox(height: 8),
+            week([
+              for (final d in const ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'])
+                Text(d, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: _muted)),
+            ]),
+            for (var i = 0; i < cells.length; i += 7) week(cells.sublist(i, i + 7)),
+            if (view['daysNote'] != null)
+              Padding(padding: const EdgeInsets.only(top: 8), child: Text(view['daysNote'], style: const TextStyle(fontSize: 12, color: _muted))),
+            const SizedBox(height: 8),
+            for (final d in special)
+              ruled(Row(children: [
+                Container(width: 14, height: 14, decoration: BoxDecoration(color: _tone(d['tone']).$1, borderRadius: BorderRadius.circular(3))),
+                const SizedBox(width: 8),
+                Text(DateFormat('EEE, d MMM', 'id_ID').format(DateTime.parse(d['date']))),
+                const SizedBox(width: 12),
+                Expanded(child: Text([d['label'], ...(d['notes'] as List)].join(', '), textAlign: TextAlign.right, style: const TextStyle(color: _ink))),
+              ])),
             const SizedBox(height: 12),
+            Wrap(spacing: 24, runSpacing: 12, children: [
+              for (final s in view['stats'] as List)
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(s['label'], style: const TextStyle(fontSize: 12, color: _muted)),
+                  Text(s['value'], style: const TextStyle(fontWeight: FontWeight.bold, color: _ink)),
+                ]),
+            ]),
+          ]),
+          amounts('Pendapatan', view['gross'], view['earnings'] as List),
+          amounts('Potongan', view['totalDeductions'], view['deductions'] as List, minus: true),
+          if (outside.isNotEmpty || skips.isNotEmpty)
+            section([
+              const Text('Di luar gaji ini', style: heading),
+              for (final o in outside) ruled(Row(children: [Expanded(child: Text(o['label'])), Text(rp(n(o['amount'])))])),
+              for (final s in skips)
+                ruled(Row(children: [
+                  Expanded(child: Text('Lembur tanpa istirahat ${date(s['date'])}')),
+                  const SizedBox(width: 12),
+                  Text([
+                    '${s['hours']} jam',
+                    rp(n(s['amount'])),
+                    if (s['manual'] != true) s['paidAt'] != null ? 'sudah dibayar' : 'belum dibayar',
+                  ].join(', ')),
+                ])),
+            ]),
+          if ((slip['adjustmentNote'] ?? '').toString().isNotEmpty) section([Text('Catatan HR: ${slip['adjustmentNote']}')]),
+          if (running)
+            section([const Text('Angka final mengikuti hitung gaji HR di akhir periode.', style: TextStyle(color: _muted))]),
+          if (!running && slip['id'] != null)
+            section([
             Builder(
               builder: (ctx) => ElevatedButton.icon(
                 icon: const Icon(Icons.picture_as_pdf_outlined),
@@ -376,13 +348,7 @@ class _PayslipDetail extends StatelessWidget {
                 },
               ),
             ),
-            const SizedBox(height: 4),
-            Text(
-              'Slip PDF berisi rincian off, terlambat, dan jenis potongan.',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
-              textAlign: TextAlign.center,
-            ),
-          ],
+            ]),
         ],
       ),
     );

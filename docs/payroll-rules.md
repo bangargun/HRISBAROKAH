@@ -65,6 +65,13 @@ Semua nominal dibulatkan ke rupiah terdekat.
 **Off** = hari dalam periode yang tidak dijadwalkan masuk (Data Karyawan → Jadwal Kerja), tanpa absen masuk dan tanpa
 pengajuan. Bila karyawan tidak punya jadwal sama sekali di periode itu, semua aturan off dilewati.
 
+### Slip gaji
+
+Isi slip disusun sekali di `backend/src/modules/payroll/payslip-view.ts` dan dipakai PDF, web admin, dan aplikasi kru:
+kalender kehadiran satu periode beserta akibatnya ke gaji, lalu pendapatan dan potongan dengan cara hitungnya. Tunjangan
+yang Rp 0 tetap ditulis bila sebabnya diketahui. PDF menampilkan 4 angka terakhir rekening saja. Gaji yang sudah final
+sebelum 22 Desember 2026 tidak menyimpan tanggal hadir, jadi hari hadirnya kosong di kalender.
+
 ### Pendapatan di luar gaji
 
 Bonus bulanan dan bonus harian (total periode) diisi HR di tombol **Ubah**. Tidak ikut gaji bersih yang

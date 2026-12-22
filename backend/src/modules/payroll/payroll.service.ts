@@ -3,6 +3,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { ConfigService } from '@nestjs/config';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { renderPayslips } from './payslip-pdf';
+import { SlipRow, buildSlip, maskedAccount } from './payslip-view';
 import { AttendanceStatus, OutletKind, Prisma, PayrollStatus, RequestStatus, RequestType, ExitStatus, ExitType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { businessDateString, businessDateTime, toDateOnly } from '../../common/utils/business-date.util';
@@ -12,7 +13,7 @@ import { holidaysBetween } from '../../common/utils/work-hours.util';
 import { breakLateMinutes, effectiveBreakEnd } from '../breaks/break-late.util';
 import { OfficePayrollAdjustmentDto, PayrollAdjustmentDto, PayrollPeriodDto, PayrollYearMonthDto, UpdatePayrollSettingsDto } from './payroll.dto';
 import { manualDaysFor } from '../../common/utils/manual-attendance.util';
-import { OFFICE_MANUAL_KEYS, OfficeManual, calculateOfficePayroll, officeNet } from './office.calculator';
+import { OFFICE_MANUAL_KEYS, OfficeManual, calculateOfficePayroll, officeNet, officeWorkDays } from './office.calculator';
 import { AuthUser, allowedOutlets, assertNotOwn, assertOutletAccess } from '../../common/utils/outlet-scope.util';
 
 const SETTINGS_ID = 'default';
@@ -66,7 +67,7 @@ export class PayrollService {
   // ---------- Slip gaji PDF ----------
 
   private slipInclude = {
-    employee: { select: { fullName: true, nik: true, position: { select: { title: true } } } },
+    employee: { select: { fullName: true, nik: true, bankName: true, bankAccountNumber: true, bankAccountHolder: true, position: { select: { title: true } } } },
     outlet: { select: { name: true } },
   } as const;
 
@@ -74,7 +75,7 @@ export class PayrollService {
     if (!rows.length) throw new NotFoundException('Belum ada gaji untuk dibuat slipnya');
     const rules = await this.rulesFor(rows[0].outletId);
     return renderPayslips(
-      rows.map((r) => ({ row: r as unknown as Parameters<typeof renderPayslips>[0][number]['row'], employee: r.employee, outletName: r.outlet.name })),
+      rows.map((r) => ({ row: r, slip: buildSlip(r as SlipRow), account: maskedAccount(r.employee), employee: r.employee, outletName: r.outlet.name })),
       rules,
     );
   }
@@ -269,7 +270,7 @@ export class PayrollService {
     return {
       outlet: { id: outlet.id, name: outlet.name, payrollCutoffDay: outlet.payrollCutoffDay, kind: outlet.kind },
       period,
-      rows,
+      rows: rows.map((r) => ({ ...r, slip: buildSlip(r as SlipRow) })),
       excluded: excluded.map((x) => ({ id: x.id, employeeId: x.employeeId, fullName: x.employee.fullName, createdAt: x.createdAt })),
     };
   }
@@ -411,8 +412,9 @@ export class PayrollService {
       take: 12,
       include: { outlet: { select: { name: true } } },
     });
-    return rows.map(({ kasbonAllocations, finalizedById, payslipPdfUrl, ...r }) => ({
+    return rows.map(({ finalizedById, payslipPdfUrl, ...r }) => ({
       ...r,
+      slip: buildSlip(r as SlipRow),
       periodStart: ymd(r.periodStart),
       periodEnd: ymd(r.periodEnd),
     }));
@@ -510,8 +512,9 @@ export class PayrollService {
     let payslip: Record<string, unknown> | null = row && row.outletId === profile.outlet.id ? Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v instanceof Prisma.Decimal ? Number(v) : v])) : null;
     if (!payslip && mine) {
       const { kpi, kpiIncentive, ...amounts } = mine;
-      payslip = { ...amounts, bonusIncentive: kpiIncentive };
+      payslip = { ...amounts, bonusIncentive: kpiIncentive, kpiScore: kpi.score, kpiGrade: kpi.grade };
     }
+    if (payslip) payslip.slip = buildSlip({ ...payslip, periodStart: period.start, periodEnd: period.end });
     return {
       outlet: profile.outlet.name,
       periodYear: year,
@@ -587,7 +590,7 @@ export class PayrollService {
           startDate: { lte: businessDateTime(period.end, '23:59') },
           OR: [{ endDate: { gte: start } }, { endDate: null, startDate: { gte: start } }],
         },
-        select: { employeeId: true, startDate: true, endDate: true },
+        select: { employeeId: true, type: true, startDate: true, endDate: true },
       }),
       this.prisma.publicHoliday.findMany({ where: { religious: true, date: { gte: start, lte: end } }, select: { date: true } }),
       this.prisma.payrollExclusion.findMany({ where: { employeeId: { in: ids }, periodYear: year, periodMonth: month }, select: { employeeId: true } }),
@@ -625,11 +628,11 @@ export class PayrollService {
             kasbonDeduction: 0,
           };
       const mine = attendance.filter((a) => a.employeeId === e.id);
-      const excusedDates = leaves
+      const excused = leaves
         .filter((l) => l.employeeId === e.id && l.startDate)
         .flatMap((l) => {
-          const days: string[] = [];
-          for (let d = businessDateString(l.startDate!); d <= businessDateString(l.endDate ?? l.startDate!); d = ymd(new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000))) days.push(d);
+          const days: { date: string; kind: string }[] = [];
+          for (let d = businessDateString(l.startDate!); d <= businessDateString(l.endDate ?? l.startDate!); d = ymd(new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000))) days.push({ date: d, kind: l.type });
           return days;
         });
       const r = calculateOfficePayroll({
@@ -638,23 +641,43 @@ export class PayrollService {
         endDate: exit ? ymd(exit.lastWorkingDate) : null,
         religiousHolidays: religious,
         presentDates: mine.map((a) => ymd(a.date)),
-        excusedDates,
+        excusedDates: excused.map((x) => x.date),
         manual,
         absentFine: rules.officeAbsentFine,
         today,
         autoStart: manualDays.autoStart,
         manualDays: manualDays.byEmployee.get(e.id) ?? [],
       });
+      const workDays = new Set(officeWorkDays(period, ymd(e.joinDate), exit ? ymd(exit.lastWorkingDate) : null, religious));
+      const presentDates = new Set(r.presentDates);
+      // Sama dengan hari hadir: sebelum absen otomatis mulai, telat diambil dari isian manual
+      const { autoStart } = manualDays;
+      const late = [
+        ...mine.filter((a) => !autoStart || ymd(a.date) >= autoStart).map((a) => ({ date: ymd(a.date), minutes: a.lateMinutes })),
+        ...(manualDays.byEmployee.get(e.id) ?? []).filter((m) => autoStart && m.date < autoStart && m.kind === 'TELAT').map((m) => ({ date: m.date, minutes: Math.max(1, m.lateMinutes) })),
+      ].filter((l) => l.minutes > 0 && presentDates.has(l.date));
+      const missed = new Map(
+        [
+          ...excused.filter((x) => workDays.has(x.date) && !presentDates.has(x.date)).map((x) => ({ ...x, unpaid: false })),
+          ...r.absentDates.map((date) => ({ date, kind: 'MANGKIR', unpaid: true })),
+        ].map((x) => [x.date, { ...x, dayType: 'WEEKDAY' }]),
+      );
       data.push({
         ...manual,
         isOffice: true,
+        // Hanya bagian kehadiran, untuk kalender slip
+        breakdown: {
+          presentDates: r.presentDates,
+          late,
+          days: Array.from(missed.values()),
+        },
         officeAbsentDeduction: r.officeAbsentDeduction,
         netSalary: r.netSalary,
         tenureMonths,
         daysEmployed: r.workDays,
         daysPresent: r.daysPresent,
         absentDays: r.absentDays,
-        lateMinutes: mine.reduce((n, a) => n + a.lateMinutes, 0),
+        lateMinutes: late.reduce((n, l) => n + l.minutes, 0),
         adjustmentNote: draft?.adjustmentNote ?? null,
         employeeId: e.id,
         outletId: outlet.id,

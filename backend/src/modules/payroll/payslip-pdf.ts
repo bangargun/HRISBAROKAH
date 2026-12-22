@@ -1,62 +1,60 @@
+import { existsSync } from 'fs';
+import { join } from 'path';
 import PDFDocument = require('pdfkit');
-import { MissedKind, PayrollBreakdown, PayrollRules, SOP_FINES, SopFineCode } from './payroll.calculator';
+import { PayrollRules } from './payroll.calculator';
+import { SlipLine, SlipTone, SlipView, rp } from './payslip-view';
 
-/** Data satu slip: baris gaji tersimpan beserta karyawan dan cabang. */
+/** Data satu slip: baris gaji tersimpan, isi slip siap tampil, karyawan dan cabang. */
 export interface SlipData {
-  row: Record<string, unknown> & {
+  row: {
     periodStart: Date;
     periodEnd: Date;
+    periodYear: number;
+    periodMonth: number;
     status: string;
     isPaid: boolean;
-    tenureMonths: number;
-    daysPresent: number;
-    unpaidLeaveDays: number;
-    absentDays: number;
-    lateMinutes: number;
-    offExcessDays: number;
-    breakLateMinutes: number;
-    breakLateCharged: number;
-    kpiScore: number | null;
-    kpiGrade: string | null;
+    isOffice: boolean;
     adjustmentNote: string | null;
-    sopFines: unknown;
-    breakdown: unknown;
   };
+  slip: SlipView;
+  /** Rekening tujuan, sudah disamarkan */
+  account: string | null;
   employee: { fullName: string; nik: string; position: { title: string } };
   outletName: string;
 }
 
-const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
-const rp = (v: unknown) => rupiah.format(Number(v ?? 0));
 const longDate = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-const shortDate = new Intl.DateTimeFormat('id-ID', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-const ymdDate = (ymd: string) => new Date(`${ymd}T00:00:00Z`);
+const monthName = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const shortMonth = new Intl.DateTimeFormat('id-ID', { month: 'short', timeZone: 'UTC' });
 
-const KIND_LABEL: Record<MissedKind, string> = {
-  OFF: 'Off',
-  SAKIT: 'Sakit',
-  IZIN: 'Izin',
-  CUTI_TAHUNAN: 'Cuti tahunan',
-  CUTI_KHUSUS: 'Cuti khusus',
-  MANGKIR: 'Mangkir',
-};
-const DAY_LABEL = { WEEKDAY: '', WEEKEND: 'akhir pekan', HOLIDAY: 'libur nasional' } as const;
-
-const INK = '#0f172a';
-const MUTED = '#475569';
+const INK = '#15181e';
+const MUTED = '#5a6779';
 const LINE = '#cbd5e1';
-const RED = '#b91c1c';
+const RED = '#be123c';
+const GREEN = '#065f46';
+const BLUE = '#1e40af';
+const YELLOW = '#fde047';
+/** [latar, tulisan] per status hari; sama dengan web admin dan aplikasi kru. */
+const TONES: Record<SlipTone, [string, string]> = {
+  HADIR: ['#d1fae5', '#022c22'],
+  TELAT: [YELLOW, INK],
+  ISTIRAHAT: ['#fed7aa', INK],
+  OFF: ['#5b21b6', '#ffffff'],
+  CUTI: [BLUE, '#ffffff'],
+  ABSEN: [RED, '#ffffff'],
+  KOSONG: ['#f1f5f9', MUTED],
+};
+const LOGO = join(__dirname, '../../../assets/logo-barokah.jpg');
 
 /** Slip gaji (satu atau banyak karyawan) sebagai PDF A4. */
 export function renderPayslips(slips: SlipData[], rules: PayrollRules): Promise<Buffer> {
-  const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: 'Slip Gaji Barokah Grup' } });
+  const doc = new PDFDocument({ size: 'A4', margin: X, info: { Title: 'Slip Gaji Barokah Grup' } });
   const chunks: Buffer[] = [];
   doc.on('data', (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
   slips.forEach((s, i) => {
     if (i > 0) doc.addPage();
-    if (s.row.isOffice) officeSlipPage(doc, s);
-    else slipPage(doc, s);
+    slipPage(doc, s);
   });
   // Panduan denda resto tidak berlaku untuk staf Kantor
   if (slips.some((s) => !s.row.isOffice)) {
@@ -68,212 +66,141 @@ export function renderPayslips(slips: SlipData[], rules: PayrollRules): Promise<
 }
 
 type Doc = InstanceType<typeof PDFDocument>;
-const W = 595.28 - 80; // lebar isi A4
+const PAGE = 595.28;
+const X = 36;
+const W = PAGE - 2 * X; // lebar isi A4
 
 function ensure(doc: Doc, height: number) {
   if (doc.y + height > doc.page.height - doc.page.margins.bottom) doc.addPage();
 }
 
-function heading(doc: Doc, text: string) {
-  ensure(doc, 40);
-  doc.moveDown(0.6).font('Helvetica-Bold').fontSize(11).fillColor(INK).text(text, 40);
-  const y = doc.y + 2;
-  doc.moveTo(40, y).lineTo(40 + W, y).lineWidth(0.5).strokeColor(LINE).stroke();
-  doc.moveDown(0.4);
-}
-
-function row(doc: Doc, label: string, value: string, opts: { bold?: boolean; color?: string; indent?: number } = {}) {
-  ensure(doc, 16);
-  const y = doc.y;
-  const x = 40 + (opts.indent ?? 0);
-  doc.font(opts.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9.5).fillColor(opts.color ?? INK);
-  doc.text(label, x, y, { width: W - 150 - (opts.indent ?? 0) });
-  const h = doc.y - y;
-  doc.text(value, 40 + W - 150, y, { width: 150, align: 'right' });
-  doc.y = y + Math.max(h, 13);
-  doc.x = 40;
-}
-
 function note(doc: Doc, text: string) {
   ensure(doc, 14);
-  doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text(text, 40, doc.y, { width: W });
+  doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text(text, X, doc.y, { width: W });
 }
 
-function slipHeader(doc: Doc, s: SlipData) {
-  const r = s.row;
-  doc.font('Helvetica-Bold').fontSize(15).fillColor(INK).text('SLIP GAJI', 40, 40);
-  doc.font('Helvetica').fontSize(9.5).fillColor(MUTED).text(`Barokah Grup · ${s.outletName}`);
-  doc.moveDown(0.5);
-  doc.font('Helvetica-Bold').fontSize(11).fillColor(INK).text(s.employee.fullName);
-  doc.font('Helvetica').fontSize(9.5).fillColor(MUTED)
-    .text(`NIK ${s.employee.nik} · ${s.employee.position.title} · bulan kerja ke-${r.tenureMonths + 1}`)
-    .text(
-      `Periode ${longDate.format(r.periodStart)} – ${longDate.format(r.periodEnd)} · ` +
-        (r.status === 'DRAFT' ? 'DRAF (belum final)' : r.isPaid ? 'Final, sudah dibayar' : 'Final'),
-    );
+/** Satu baris yang dikecilkan sampai muat, agar nama panjang tidak terpotong. */
+function fitText(doc: Doc, text: string, x: number, y: number, width: number, size: number, min: number) {
+  let s = size;
+  while (s > min && doc.fontSize(s).widthOfString(text) > width) s -= 0.5;
+  doc.fontSize(s).text(text, x, y, { width, height: s * 1.2, ellipsis: true, lineBreak: false });
 }
 
-/** Slip staf Kantor: komponen manual dan potongan alpa saja. */
-function officeSlipPage(doc: Doc, s: SlipData) {
+function header(doc: Doc, s: SlipData) {
   const r = s.row;
-  const n = (k: string) => Number(r[k] ?? 0);
-  slipHeader(doc, s);
+  const H = 122;
+  const side = 200;
+  doc.rect(0, 0, PAGE - side, H).fill(BLUE);
+  doc.rect(PAGE - side, 0, side, H).fill(YELLOW);
+  const w = PAGE - side - X - 12;
+  if (existsSync(LOGO)) doc.image(LOGO, X, 16, { height: 27 });
+  const status = r.status === 'DRAFT' ? 'draf, belum final' : r.isPaid ? 'sudah dibayar' : 'final';
+  const month = monthName.format(new Date(Date.UTC(r.periodYear, r.periodMonth - 1, 1)));
+  doc.fillColor('#ffffff').font('Helvetica').fontSize(9.5).text(`Slip gaji ${month}, ${status}`, X + 78, 25, { width: w - 78, lineBreak: false });
+  doc.font('Helvetica-Bold');
+  fitText(doc, s.employee.fullName, X, 57, w, 19, 11);
+  doc.font('Helvetica');
+  fitText(doc, `${s.employee.position.title}, ${s.outletName}, ${s.employee.nik}`, X, 82, w, 9.5, 7);
+  if (s.account) fitText(doc, s.account, X, 96, w, 9.5, 7);
 
-  heading(doc, 'Pendapatan');
-  const earnings: [string, string][] = [
-    ['Gaji pokok', 'basicSalary'],
-    ['Tunjangan lama bekerja', 'tenureAllowance'],
-    ['Tunjangan transportasi', 'transportAllowance'],
-    ['Insentif', 'bonusIncentive'],
+  const sx = PAGE - side + 18;
+  doc.fillColor(INK).font('Helvetica').fontSize(9.5).text(r.isPaid ? 'Gaji yang ditransfer' : 'Gaji yang akan ditransfer', sx, 52, { width: side - 30, lineBreak: false });
+  doc.font('Helvetica-Bold');
+  fitText(doc, rp(s.slip.net), sx, 67, side - 30, 21, 12);
+  doc.font('Helvetica');
+  fitText(doc, `${rp(s.slip.gross)} dikurangi ${rp(s.slip.totalDeductions)}`, sx, 94, side - 30, 8.5, 6.5);
+  doc.y = H + 16;
+}
+
+function calendar(doc: Doc, s: SlipData) {
+  const { days, daysNote, stats } = s.slip;
+  doc.font('Helvetica-Bold').fontSize(11.5).fillColor(INK)
+    .text(`Kehadiran ${longDate.format(s.row.periodStart)} sampai ${longDate.format(s.row.periodEnd)}`, X, doc.y, { width: W });
+  const top = doc.y + 7;
+  const gap = 3;
+  const cw = (W - 6 * gap) / 7;
+  const ch = 43;
+  doc.font('Helvetica').fontSize(8).fillColor(MUTED);
+  ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'].forEach((d, i) => doc.text(d, X + i * (cw + gap), top, { width: cw, lineBreak: false }));
+  const lead = (new Date(`${days[0].date}T00:00:00Z`).getUTCDay() + 6) % 7;
+  days.forEach((d, i) => {
+    const slot = lead + i;
+    const x = X + (slot % 7) * (cw + gap);
+    const y = top + 12 + Math.floor(slot / 7) * (ch + gap);
+    const [bg, fg] = TONES[d.tone];
+    const date = new Date(`${d.date}T00:00:00Z`);
+    doc.roundedRect(x, y, cw, ch, 2.5).fill(bg);
+    doc.fillColor(fg).font('Helvetica-Bold').fontSize(8.5)
+      .text(`${date.getUTCDate()}${i === 0 || date.getUTCDate() === 1 ? ` ${shortMonth.format(date)}` : ''}`, x + 5, y + 4, { width: cw - 8, lineBreak: false });
+    if (d.label) fitText(doc, d.label, x + 5, y + 15, cw - 8, 8, 6);
+    doc.font('Helvetica');
+    d.notes.forEach((t, k) => fitText(doc, t, x + 5, y + 25 + k * 8.5, cw - 8, 7, 5));
+  });
+  doc.x = X;
+  doc.y = top + 12 + Math.ceil((lead + days.length) / 7) * (ch + gap) + 1;
+  if (daysNote) note(doc, daysNote);
+
+  const y = doc.y + 6;
+  const rule = (at: number) => doc.moveTo(X, at).lineTo(X + W, at).lineWidth(1).strokeColor(INK).stroke();
+  rule(y);
+  const sw = W / stats.length;
+  stats.forEach((st, i) => {
+    doc.fillColor(MUTED).font('Helvetica').fontSize(8).text(st.label, X + i * sw, y + 6, { width: sw - 6, lineBreak: false });
+    doc.fillColor(INK).font('Helvetica-Bold');
+    fitText(doc, st.value, X + i * sw, y + 17, sw - 6, 11, 7);
+  });
+  rule(y + 34);
+  doc.y = y + 46;
+}
+
+const GAP = 26;
+const CW = (W - GAP) / 2;
+
+/** Pendapatan kiri, potongan kanan; berpindah halaman per pasangan baris agar tidak terpotong. */
+function amounts(doc: Doc, slip: SlipView) {
+  const cols: { title: string; total: number; items: SlipLine[]; minus: boolean; x: number }[] = [
+    { title: 'Pendapatan', total: slip.gross, items: slip.earnings, minus: false, x: X },
+    { title: 'Potongan', total: slip.totalDeductions, items: slip.deductions, minus: true, x: X + CW + GAP },
   ];
-  let gross = 0;
-  for (const [label, key] of earnings) {
-    gross += n(key);
-    row(doc, label, rp(n(key)));
+  const money = (v: number, minus: boolean) => (minus && v ? `–${rp(v)}` : rp(v));
+  ensure(doc, 50);
+  let y = doc.y;
+  for (const c of cols) {
+    doc.font('Helvetica-Bold').fontSize(11.5).fillColor(c.minus ? RED : GREEN);
+    doc.text(c.title, c.x, y, { width: CW / 2, lineBreak: false });
+    doc.text(money(c.total, c.minus), c.x + CW / 2, y, { width: CW / 2, align: 'right', lineBreak: false });
+    if (!c.items.length) doc.font('Helvetica').fontSize(9).fillColor(MUTED).text('Tidak ada potongan.', c.x, y + 19, { width: CW });
   }
-  row(doc, 'Total pendapatan', rp(gross), { bold: true });
-
-  heading(doc, 'Potongan');
-  const deductions: [string, number][] = [
-    ['Kasbon', n('kasbonDeduction')],
-    [`Tidak masuk tanpa keterangan (${r.absentDays} hari)`, n('officeAbsentDeduction')],
-  ];
-  const shown = deductions.filter(([, v]) => v);
-  for (const [label, v] of shown) row(doc, label, `-${rp(v)}`, { color: RED });
-  if (!shown.length) note(doc, 'Tidak ada potongan.');
-  else row(doc, 'Total potongan', `-${rp(shown.reduce((t, [, v]) => t + v, 0))}`, { bold: true, color: RED });
-
-  heading(doc, 'Gaji bersih');
-  row(doc, 'Gaji yang ditransfer', rp(n('netSalary')), { bold: true });
-  if (r.adjustmentNote) note(doc, `Catatan HR: ${r.adjustmentNote}`);
-
-  heading(doc, 'Kehadiran');
-  note(
-    doc,
-    `Hari kerja ${n('daysEmployed')} (Senin–Sabtu, di luar tanggal merah keagamaan) · hadir ${r.daysPresent} · ` +
-      `tidak masuk tanpa keterangan ${r.absentDays} · total terlambat ${r.lateMinutes} menit (dicatat, tanpa denda).`,
-  );
-  doc.moveDown(1);
-  note(doc, 'Slip ini dibuat otomatis oleh HRIS Barokah Grup.');
+  doc.y = y + 18;
+  const nw = CW - 76;
+  const height = (l?: SlipLine) => (!l ? 0 : 17 + (l.note ? doc.font('Helvetica').fontSize(7.5).heightOfString(l.note, { width: nw }) : 0));
+  const count = Math.max(slip.earnings.length, slip.deductions.length);
+  for (let i = 0; i < count; i++) {
+    const h = Math.max(...cols.map((c) => height(c.items[i])));
+    ensure(doc, h);
+    y = doc.y;
+    for (const c of cols) {
+      const l = c.items[i];
+      if (!l) continue;
+      const color = l.amount ? (c.minus ? RED : INK) : MUTED;
+      doc.font('Helvetica-Bold').fontSize(9).fillColor(l.amount ? INK : MUTED).text(l.label, c.x, y + 3, { width: nw, lineBreak: false });
+      doc.fillColor(color).text(money(l.amount, c.minus), c.x + nw, y + 3, { width: CW - nw, align: 'right', lineBreak: false });
+      if (l.note) doc.font('Helvetica').fontSize(7.5).fillColor(MUTED).text(l.note, c.x, y + 14, { width: nw });
+      doc.moveTo(c.x, y + h).lineTo(c.x + CW, y + h).lineWidth(0.5).strokeColor(LINE).stroke();
+    }
+    doc.y = y + h;
+  }
+  doc.x = X;
+  doc.y += 8;
 }
 
 function slipPage(doc: Doc, s: SlipData) {
-  const r = s.row;
-  const b = (r.breakdown ?? null) as PayrollBreakdown | null;
-  const n = (k: string) => Number(r[k] ?? 0);
-
-  // Kepala slip
-  slipHeader(doc, s);
-
-  // Pendapatan
-  heading(doc, 'Pendapatan (ditransfer bersama gaji)');
-  const earnings: [string, string][] = [
-    [b?.basicDays != null ? `Gaji pokok (gaji harian ${rp(b.dailyRate)} × ${b.basicDays} hari berjalan)` : 'Gaji pokok', 'basicSalary'],
-    [b?.mealDays != null ? `Uang makan (${b.mealDays} hari masuk tepat waktu)` : 'Uang makan', 'mealAllowance'],
-    ['Tunjangan masa kerja', 'tenureAllowance'],
-    ['Tunjangan keluarga', 'familyAllowance'],
-    [`Tunjangan full hadir (${b?.unusedOff ?? 0} jatah off tidak diambil)`, 'attendanceAllowance'],
-    [`Insentif KPI${r.kpiScore !== null ? ` (KPI ${r.kpiScore}${r.kpiGrade ? `, nilai ${r.kpiGrade}` : ''})` : ''}`, 'bonusIncentive'],
-    [`Lembur (${r.daysPresent} hari masuk)`, 'overtimePay'],
-    ['Service charge', 'serviceCharge'],
-    ['Bonus lain', 'otherEarning'],
-  ];
-  let gross = 0;
-  for (const [label, key] of earnings) {
-    gross += n(key);
-    if (key === 'basicSalary' || n(key)) row(doc, label, rp(n(key)));
-  }
-  row(doc, 'Total pendapatan', rp(gross), { bold: true });
-
-  // Potongan
-  heading(doc, 'Potongan');
-  const unpaidDays = r.unpaidLeaveDays + r.absentDays + r.offExcessDays;
-  const deductions: [string, number][] = [
-    [
-      `Hari tanpa gaji: ${[r.unpaidLeaveDays && `${r.unpaidLeaveDays} izin/sakit tidak dibayar`, r.absentDays && `${r.absentDays} mangkir`, r.offExcessDays && `${r.offExcessDays} off melebihi jatah`].filter(Boolean).join(', ') || '-'}`,
-      unpaidDays ? n('unpaidDeduction') : 0,
-    ],
-    [`Terlambat masuk (${b?.late?.length ?? 0} hari)`, n('latePenalty')],
-    [`Terlambat istirahat (${r.breakLateCharged} dari ${r.breakLateMinutes} menit dipotong)`, n('breakLatePenalty')],
-    [
-      `Denda off${b ? ` (${[b.weekendOffDays && `${b.weekendOffDays} akhir pekan`, b.holidayOffDays && `${b.holidayOffDays} libur nasional`, b.offExcessDays && `${b.offExcessDays} melebihi jatah`].filter(Boolean).join(', ')})` : ''}`,
-      n('offFine'),
-    ],
-    ...((Array.isArray(r.sopFines) ? r.sopFines : []) as { code: string; qty: number; amount: number }[]).map(
-      (f) => [`${SOP_FINES[f.code as SopFineCode]?.label ?? f.code} × ${f.qty}`, f.amount] as [string, number],
-    ),
-    ['Denda stok', n('stockFineDeduction')],
-    ['Denda / sanksi lain', n('sanctionDeduction')],
-    ['Cicilan kasbon', n('kasbonDeduction')],
-    ['BPJS Kesehatan', n('bpjsKesehatan')],
-    ['BPJS Ketenagakerjaan', n('bpjsKetenagakerjaan')],
-    ['Potongan lain', n('otherDeduction')],
-  ];
-  const shown = deductions.filter(([, v]) => v);
-  let totalDeductions = 0;
-  for (const [label, v] of shown) {
-    totalDeductions += v;
-    row(doc, label, `-${rp(v)}`, { color: RED });
-  }
-  if (!shown.length) note(doc, 'Tidak ada potongan.');
-  else row(doc, 'Total potongan', `-${rp(totalDeductions)}`, { bold: true, color: RED });
-
-  // Ringkasan uang diterima
-  heading(doc, 'Ringkasan uang yang Anda terima');
-  const outside = n('monthlyBonus') + n('dailyBonus');
-  row(doc, 'A. Gaji yang ditransfer akhir bulan (gaji bersih)', rp(n('netSalary')), { bold: true });
-  row(doc, 'B. Pendapatan di luar gaji', rp(outside), { bold: true });
-  if (n('monthlyBonus')) row(doc, 'Bonus bulanan', rp(n('monthlyBonus')), { indent: 12 });
-  if (n('dailyBonus')) row(doc, 'Bonus harian', rp(n('dailyBonus')), { indent: 12 });
-  row(doc, 'Total pendapatan bulan ini (A + B)', rp(n('netSalary') + outside), { bold: true });
-  if (r.adjustmentNote) note(doc, `Catatan HR: ${r.adjustmentNote}`);
-
-  // Off dan tidak masuk
-  heading(doc, 'Rincian off dan tidak masuk');
-  if (!b) {
-    note(doc, 'Rincian belum tersedia untuk gaji yang dihitung sebelum fitur ini ada.');
-  } else {
-    if (!b.hasRoster) note(doc, 'Jadwal kerja periode ini belum dibuat, jadi off tidak dihitung.');
-    else
-      note(
-        doc,
-        `Hadir ${r.daysPresent} hari · off ${b.offTaken} dari jatah ${b.offQuota} · ` +
-          `${b.days.filter((d) => d.kind === 'SAKIT').length} sakit · ${b.days.filter((d) => d.kind === 'IZIN').length} izin · ` +
-          `${b.days.filter((d) => d.kind.startsWith('CUTI')).length} cuti · ${b.days.filter((d) => d.kind === 'MANGKIR').length} mangkir`,
-      );
-    doc.moveDown(0.3);
-    if (!b.days.length) note(doc, 'Tidak ada hari off atau tidak masuk.');
-    for (const d of b.days) {
-      const tags = [DAY_LABEL[d.dayType], d.unpaid ? 'tidak dibayar' : ''].filter(Boolean).join(', ');
-      row(doc, `${shortDate.format(ymdDate(d.date))}`, `${KIND_LABEL[d.kind] ?? d.kind}${tags ? ` (${tags})` : ''}`, { indent: 8 });
-    }
-  }
-
-  // Terlambat
-  heading(doc, 'Rincian terlambat');
-  const late = b?.late ?? [];
-  if (!late.length) note(doc, r.lateMinutes ? `Total ${r.lateMinutes} menit.` : 'Tidak pernah terlambat.');
-  for (const l of late) {
-    row(doc, `${shortDate.format(ymdDate(l.date))}${l.clockIn ? ` · masuk ${l.clockIn}` : ''}`, `${l.minutes} menit`, { indent: 8 });
-  }
-  if (late.length) row(doc, 'Total terlambat', `${late.length} hari, ${r.lateMinutes} menit${n('latePenalty') ? ` · -${rp(n('latePenalty'))}` : ''}`, { bold: true });
-
-  // Terlambat kembali dari istirahat
-  heading(doc, 'Rincian terlambat istirahat');
-  const bl = b?.breakLate ?? [];
-  if (!bl.length) note(doc, 'Tidak pernah terlambat kembali dari istirahat.');
-  for (const l of bl) {
-    row(
-      doc,
-      shortDate.format(ymdDate(l.date)),
-      `${l.minutes} menit${l.charged ? ` · ${l.charged} dipotong` : ' · ditoleransi'}`,
-      { indent: 8, color: l.charged ? RED : INK },
-    );
-  }
-  if (bl.length) row(doc, 'Total', `${r.breakLateMinutes} menit · ${r.breakLateCharged} dipotong${n('breakLatePenalty') ? ` · -${rp(n('breakLatePenalty'))}` : ''}`, { bold: true });
-
-  doc.moveDown(1);
-  note(doc, 'Slip ini dibuat otomatis oleh HRIS Barokah Grup. Penjelasan jenis potongan ada di halaman terakhir.');
+  header(doc, s);
+  calendar(doc, s);
+  amounts(doc, s.slip);
+  if (s.slip.outside.length) note(doc, `Di luar gaji ini: ${s.slip.outside.map((o) => `${o.label.toLowerCase()} ${rp(o.amount)}`).join(', ')}.`);
+  if (s.row.adjustmentNote) note(doc, `Catatan HR: ${s.row.adjustmentNote}`);
+  note(doc, `Dibuat otomatis oleh HRIS Barokah Grup.${s.row.isOffice ? '' : ' Penjelasan jenis potongan ada di halaman terakhir.'} Ada yang tidak cocok? Hubungi HR.`);
 }
 
 /** Halaman penjelasan jenis potongan (mengacu SOP). */
@@ -302,13 +229,13 @@ export function deductionGuideItems(rules: PayrollRules): [string, string][] {
 }
 
 function deductionGuide(doc: Doc, rules: PayrollRules) {
-  doc.font('Helvetica-Bold').fontSize(13).fillColor(INK).text('Jenis potongan gaji', 40, 40);
+  doc.font('Helvetica-Bold').fontSize(13).fillColor(INK).text('Jenis potongan gaji', X, 40);
   note(doc, 'Mengacu SOP Barokah Grup. Nominal mengikuti Aturan Gaji yang berlaku.');
   doc.moveDown(0.5);
   for (const [title, body] of deductionGuideItems(rules)) {
     ensure(doc, 36);
-    doc.font('Helvetica-Bold').fontSize(9.5).fillColor(INK).text(title, 40, doc.y, { width: W });
-    doc.font('Helvetica').fontSize(9).fillColor(MUTED).text(body, 40, doc.y, { width: W });
+    doc.font('Helvetica-Bold').fontSize(9.5).fillColor(INK).text(title, X, doc.y, { width: W });
+    doc.font('Helvetica').fontSize(9).fillColor(MUTED).text(body, X, doc.y, { width: W });
     doc.moveDown(0.4);
   }
 }
