@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Calculator, CheckCircle2, ChevronDown, Download, Loader2, RotateCcw, Wallet } from 'lucide-react';
+import { Calculator, CheckCircle2, ChevronDown, Download, Loader2, RotateCcw, Wallet } from 'lucide-react';
 import { apiBlob, apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
@@ -44,7 +44,7 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-/** Satu warna penuh per tahap; kuning terang hanya untuk yang harus dikerjakan. Urutannya juga urutan daftar. */
+/** Satu warna penuh per tahap; kuning terang hanya untuk yang harus dikerjakan. Urutannya menentukan cabang yang dibuka lebih dulu. */
 const STAGES = {
   CLOSE: { label: 'Perlu difinalkan', solid: 'bg-yellow-300 text-ink', note: 'sudah tutup buku' },
   FINALIZED: { label: 'Siap ditransfer', solid: 'bg-violet-800 text-white', note: 'sudah final' },
@@ -79,8 +79,6 @@ export default function PayrollModule() {
 
   const [branches, setBranches] = useState<Branch[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  // HP: rincian menggantikan daftar setelah cabang dipilih
-  const [picked, setPicked] = useState(false);
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [data, setData] = useState<PayrollList | null>(null);
@@ -93,7 +91,7 @@ export default function PayrollModule() {
   const [viewing, setViewing] = useState<PayrollRow | null>(null);
   const [editing, setEditing] = useState<PayrollRow | null>(null);
   const [removing, setRemoving] = useState<PayrollRow | null>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
+  const tabsRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     let stale = false;
@@ -108,21 +106,24 @@ export default function PayrollModule() {
     };
   }, [year, month]);
 
-  /** Simpan rincian cabang sekaligus angkanya di daftar, jadi keduanya selalu sama. */
+  /** Simpan rincian cabang sekaligus angkanya di tab, jadi keduanya selalu sama. */
   const applyData = (d: PayrollList) => {
     setData(d);
     setBranches((all) => all && all.map((b) => (b.outlet.id === d.outlet.id ? summarize(d) : b)));
   };
 
-  const list = [...(branches ?? [])].sort((a, b) => STAGE_ORDER.indexOf(stageOf(a)) - STAGE_ORDER.indexOf(stageOf(b)) || a.outlet.name.localeCompare(b.outlet.name));
-  const branch = list.find((b) => b.outlet.id === selectedId) ?? list[0] ?? null;
+  // Urutan tab tetap; yang dibuka lebih dulu adalah cabang yang paling perlu dikerjakan
+  const list = [...(branches ?? [])].sort((a, b) => a.outlet.name.localeCompare(b.outlet.name));
+  const branch =
+    list.find((b) => b.outlet.id === selectedId) ?? STAGE_ORDER.map((st) => list.find((b) => stageOf(b) === st)).find(Boolean) ?? null;
   const outletId = branch?.outlet.id ?? '';
   const query = `outletId=${outletId}&year=${year}&month=${month}`;
 
   useEffect(() => {
     if (!outletId) return;
-    // Dikunci supaya cabang yang dibuka tidak berganti saat urutan daftar berubah
+    // Dikunci supaya cabang yang dibuka tidak berganti saat statusnya berubah
     setSelectedId(outletId);
+    tabsRef.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     let stale = false;
     setData(null);
     setDetailError(null);
@@ -134,12 +135,10 @@ export default function PayrollModule() {
     };
   }, [outletId, query]);
 
-  const openBranch = (id: string | null) => {
-    if (id) setSelectedId(id);
-    setPicked(id !== null);
+  const openBranch = (id: string) => {
+    setSelectedId(id);
     setNotice(null);
     setOpenRow(null);
-    if (window.matchMedia('(max-width: 1023px)').matches) requestAnimationFrame(() => rootRef.current?.scrollIntoView());
   };
 
   const rows = data?.rows ?? [];
@@ -221,11 +220,11 @@ export default function PayrollModule() {
   const spin = <Loader2 className="h-4 w-4 animate-spin" aria-hidden />;
 
   return (
-    <div ref={rootRef} className="-m-4 text-sm sm:-m-6 lg:grid lg:h-[calc(100%+3rem)] lg:grid-cols-[21rem_minmax(0,1fr)]">
-      <div className={`flex-col border-slate-200 bg-white lg:flex lg:min-h-0 lg:border-r ${picked ? 'hidden' : 'flex'}`}>
-        <div className="space-y-3 border-b border-slate-200 p-4">
-          <div className="flex gap-2">
-            <select aria-label="Bulan" value={month} onChange={(e) => setMonth(Number(e.target.value))} disabled={busy !== null} className="input flex-1 font-medium">
+    <div className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
+      <div className="shrink-0 border-b border-slate-200 bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 px-4 py-4 sm:px-8">
+          <div className="flex w-full gap-2 sm:w-auto">
+            <select aria-label="Bulan" value={month} onChange={(e) => setMonth(Number(e.target.value))} disabled={busy !== null} className="input flex-1 font-medium sm:w-40">
               {MONTHS.map((m, i) => (
                 <option key={m} value={i + 1}>{m}</option>
               ))}
@@ -237,59 +236,45 @@ export default function PayrollModule() {
             </select>
           </div>
           {list.length > 0 && (
-            <div>
-              <p className="text-slate-600">Gaji bersih semua cabang</p>
-              <p className="text-2xl font-bold tabular-nums tracking-tight text-slate-900">{rp(total.net)}</p>
-              {total.net > 0 && (
-                <div className="mt-2 flex h-2 gap-0.5" aria-hidden>
-                  {list.filter((b) => b.net > 0).map((b) => (
-                    <span key={b.outlet.id} className={STAGES[stageOf(b)].solid} style={{ flex: b.net }} />
-                  ))}
-                </div>
-              )}
-              <p className="mt-2 text-xs text-slate-600">{total.employees} karyawan di {list.length} cabang</p>
+            <div className="sm:text-right">
+              <p className="text-xs text-slate-600">Gaji bersih semua cabang, {total.employees} karyawan</p>
+              <p className="text-xl font-bold tabular-nums tracking-tight text-slate-900">{rp(total.net)}</p>
             </div>
           )}
         </div>
         {loadError ? (
-          <p role="alert" className="alert-error m-4">{loadError}</p>
+          <p role="alert" className="alert-error m-4 sm:mx-8">{loadError}</p>
         ) : !branches ? (
           <p className="flex items-center justify-center gap-2 p-8 text-slate-600">{spin} Memuat…</p>
         ) : list.length === 0 ? (
           <p className="p-8 text-center text-slate-600">Belum ada cabang aktif.</p>
         ) : (
-          <ul className="min-h-0 flex-1 divide-y divide-slate-200 lg:overflow-y-auto">
+          <nav ref={tabsRef} aria-label="Cabang" className="flex overflow-x-auto border-t border-slate-200 sm:px-5">
             {list.map((b) => {
               const on = b.outlet.id === outletId;
               return (
-                <li key={b.outlet.id}>
-                  <button
-                    type="button"
-                    aria-current={on ? 'true' : undefined}
-                    disabled={busy !== null}
-                    onClick={() => openBranch(b.outlet.id)}
-                    className={`w-full px-4 py-3 text-left focus-visible:!-outline-offset-2 ${on ? 'lg:bg-ink' : 'hover:bg-slate-50'}`}
-                  >
-                    <span className={`block font-semibold text-slate-900 ${on ? 'lg:text-white' : ''}`}>{b.outlet.name}</span>
-                    <span className="mt-1 flex items-center justify-between gap-3">
-                      <span className={`text-xs text-slate-600 ${on ? 'lg:text-slate-300' : ''}`}>{fmtDate(b.period.start)} sampai {fmtDate(b.period.end)}</span>
-                      <span className={`font-semibold tabular-nums text-slate-900 ${on ? 'lg:text-white' : ''}`}>{b.employees ? rp(b.net) : '-'}</span>
-                    </span>
-                    <span className={`mt-1.5 inline-block rounded px-1.5 py-0.5 text-xs font-medium ${STAGES[stageOf(b)].solid}`}>{STAGES[stageOf(b)].label}</span>
-                  </button>
-                </li>
+                <button
+                  key={b.outlet.id}
+                  type="button"
+                  aria-current={on ? 'page' : undefined}
+                  disabled={busy !== null}
+                  onClick={() => openBranch(b.outlet.id)}
+                  className={`flex min-w-[8.5rem] max-w-[14rem] flex-1 flex-col items-start justify-between gap-1.5 border-b-4 px-3 py-2.5 text-left focus-visible:!-outline-offset-2 ${
+                    on ? 'border-ink bg-slate-100' : 'border-transparent hover:border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <span className={`text-xs font-semibold ${on ? 'text-slate-900' : 'text-slate-700'}`}>{b.outlet.name}</span>
+                  <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${STAGES[stageOf(b)].solid}`}>{STAGES[stageOf(b)].label}</span>
+                </button>
               );
             })}
-          </ul>
+          </nav>
         )}
       </div>
 
       {branch && (
-        <article key={outletId} aria-label={`Gaji ${branch.outlet.name}`} className={`min-w-0 bg-white lg:block lg:overflow-y-auto ${picked ? '' : 'hidden'}`}>
+        <article key={outletId} aria-label={`Gaji ${branch.outlet.name}`} className="min-w-0 bg-white lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
           <header className={`${STAGES[stage].solid} px-4 py-5 sm:px-8 sm:py-6`}>
-            <button type="button" onClick={() => openBranch(null)} className={`btn -ml-3 mb-2 lg:hidden ${onYellow ? 'hover:bg-ink/10' : 'text-white hover:bg-white/15'}`}>
-              <ArrowLeft className="h-4 w-4" aria-hidden /> Daftar cabang
-            </button>
             <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
               <div className="min-w-0 flex-1 basis-64">
                 <h2 className="text-balance text-2xl font-bold tracking-tight">{branch.outlet.name}</h2>
@@ -531,7 +516,7 @@ export default function PayrollModule() {
 }
 
 /** Kolom yang disembunyikan di layar sempit; angkanya tetap ada di rincian baris. */
-const WIDE = 'hidden whitespace-nowrap px-2 text-right sm:table-cell lg:hidden xl:table-cell 2xl:px-3';
+const WIDE = 'hidden whitespace-nowrap px-2 text-right sm:table-cell xl:px-3';
 
 /** Komponen gaji satu karyawan beserta cara hitungnya, sama dengan slip. */
 function RowDetail({ row }: { row: PayrollRow }) {
