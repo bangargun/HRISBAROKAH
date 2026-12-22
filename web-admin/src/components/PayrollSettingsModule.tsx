@@ -272,8 +272,8 @@ export default function PayrollSettingsModule({
         </p>
       ) : (
         <p className="text-slate-600">
-          <b>Standar</b>: dipakai semua cabang yang belum punya pengaturan gaji sendiri. Angka khusus cabang diatur di menu Cabang →
-          Daftar Cabang → Aturan. Mengubah angka tidak mengubah gaji yang sudah final; hitung ulang draf yang masih berjalan agar memakai angka baru.
+          <b>Standar</b>: dipakai semua cabang yang belum punya pengaturan gaji sendiri. Angka khusus cabang diatur di menu Cabang:
+          buka outletnya, lalu bagian Aturan gaji. Mengubah angka tidak mengubah gaji yang sudah final; hitung ulang draf yang masih berjalan agar memakai angka baru.
         </p>
       )}
 

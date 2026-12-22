@@ -79,7 +79,6 @@ type MainMenuId =
   | 'requests'
   | 'kru-portal'
   | 'permissions'
-  | 'legal-docs'
   | 'outlets';
 
 export default function AdminDashboard() {
@@ -1125,6 +1124,8 @@ export default function AdminDashboard() {
         { id: 'sop-library', label: 'Pustaka SOP' },
         { id: 'ai-sop-generator', label: 'Template SOP' },
         { id: 'daily-store-reports', label: 'Laporan Harian Cabang' },
+        { id: 'clause-library', label: 'Klausul Baku' },
+        ...(canSetPayrollRules ? [{ id: 'outlet-standard', label: 'Aturan Standar' }] : []),
       ],
     },
     sanctions: {
@@ -1162,23 +1163,12 @@ export default function AdminDashboard() {
         { id: 'user-assignment', label: 'Penugasan Peran' },
       ],
     },
-    'legal-docs': {
-      title: 'Surat & Kontrak',
-      icon: FileText,
-      subTabs: [
-        { id: 'sk-list', label: 'Surat Keputusan' },
-        { id: 'contract-list', label: 'Kontrak Kerja' },
-        { id: 'edaran-list', label: 'Surat Edaran' },
-        { id: 'generate-doc', label: 'Buat Surat' },
-        { id: 'template-library', label: 'Klausul Baku' },
-      ],
-    },
     outlets: {
       title: 'Cabang',
       icon: Building2,
       subTabs: [
         { id: 'outlet-master', label: 'Daftar Cabang' },
-        ...(canSetPayrollRules ? [{ id: 'outlet-standard', label: 'Aturan Standar' }] : []),
+        { id: 'letters', label: 'Surat & Kontrak' },
       ],
     },
   };
@@ -1233,6 +1223,9 @@ export default function AdminDashboard() {
   // Master Data Dokumen SOP Resmi Barokah Grup (SOP-001 s/d SOP-008)
   // Naskah SOP resmi yang sedang dibuka (dari menu SOP atau Persetujuan)
   const [openSopDoc, setOpenSopDoc] = useState<SopDocId | null>(null);
+  // Klausul dari SOP → Klausul Baku yang menunggu dipakai di formulir surat (Cabang → Surat & Kontrak)
+  const [draftClause, setDraftClause] = useState<string | null>(null);
+  const clearDraftClause = useCallback(() => setDraftClause(null), []);
   const [isAiSopModalOpen, setIsAiSopModalOpen] = useState<boolean>(false);
 
 
@@ -1477,7 +1470,7 @@ export default function AdminDashboard() {
       <button type="button" onClick={() => setOpenSopDoc('SOP-HR-001')} className={btnSecondary}>
         <FileText className="h-4 w-4" aria-hidden /> Naskah SK Libur
       </button>
-    ) : activeMenu === 'sops' ? (
+    ) : activeMenu === 'sops' && !['clause-library', 'outlet-standard'].includes(activeSubTab) ? (
       <button type="button" onClick={() => setIsAiSopModalOpen(true)} className={btnPrimary}>
         <Plus className="h-4 w-4" aria-hidden /> Buat dari Template
       </button>
@@ -1621,6 +1614,11 @@ export default function AdminDashboard() {
               showToast={showToast}
               employeesCount={employeesMasterList.length}
               onOpenDoc={setOpenSopDoc}
+              onUseClause={(text) => {
+                setDraftClause(text);
+                setActiveMenu('outlets');
+                setActiveSubTab('letters');
+              }}
               aiModalOpen={isAiSopModalOpen}
               onCloseAiModal={() => setIsAiSopModalOpen(false)}
             />
@@ -1695,18 +1693,11 @@ export default function AdminDashboard() {
             )
           )}
 
-          {activeMenu === 'legal-docs' && (
-            <LegalDocsModule
-              tab={(['sk-list', 'contract-list', 'edaran-list', 'generate-doc', 'template-library'] as const).find((t) => t === activeSubTab) ?? 'sk-list'}
-              onNavigate={setActiveSubTab}
-            />
-          )}
-
           {/* ========================================================= */}
           {/* TAB: PENGELOLAAN DATA OUTLET & SIKLUS PAYROLL/KASBON      */}
           {/* ========================================================= */}
           {activeMenu === 'outlets' && activeSubTab === 'outlet-master' && <OutletMasterModule />}
-          {activeMenu === 'outlets' && activeSubTab === 'outlet-standard' && <PayrollSettingsModule />}
+          {activeMenu === 'outlets' && activeSubTab === 'letters' && <LegalDocsModule clause={draftClause} onClauseUsed={clearDraftClause} />}
 
         </main>
 

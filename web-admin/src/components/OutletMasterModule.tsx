@@ -644,6 +644,9 @@ export default function OutletMasterModule() {
         <button type="button" onClick={load} disabled={loading} aria-label="Muat ulang" title="Muat ulang" className="btn btn-secondary ml-auto w-11 shrink-0 px-0 sm:w-10">
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
         </button>
+        {selected && outlets.length > 1 && (
+          <button type="button" onClick={() => open(null)} className="btn btn-dark shrink-0">Selesai</button>
+        )}
       </div>
 
       <article key={selected?.id ?? 'all'} aria-label={selected ? titleCase(selected.name) : 'Semua outlet'} onScroll={closePeek} className="min-w-0 bg-white lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
@@ -905,6 +908,11 @@ export default function OutletMasterModule() {
               </div>
             )}
           </>
+        )}
+        {selected && outlets.length > 1 && (
+          <div className="border-t border-slate-200 px-4 py-4 sm:px-8 lg:hidden">
+            <button type="button" onClick={() => open(null)} className="btn btn-dark w-full">Selesai</button>
+          </div>
         )}
       </article>
 

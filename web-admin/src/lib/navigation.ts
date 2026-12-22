@@ -3,7 +3,6 @@ import {
   Briefcase,
   ClipboardCheck,
   FileCheck2,
-  FileText,
   GraduationCap,
   LayoutGrid,
   MapPin,
@@ -45,7 +44,6 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'employees', label: 'Data Karyawan', icon: Users },
       { id: 'outlets', label: 'Cabang', icon: MapPin },
-      { id: 'legal-docs', label: 'Surat & Kontrak', icon: FileText },
     ],
   },
   {
@@ -101,8 +99,7 @@ export const LIMITED_MENUS: Record<string, { menu: string; subTabs: string[] }> 
 export const MENU_MODULES: Record<string, string[]> = {
   requests: ['requests'],
   employees: ['employees', 'kiosk-monitor'],
-  outlets: ['outlets'],
-  'legal-docs': ['legal-docs'],
+  outlets: ['outlets', 'legal-docs'],
   sanctions: ['sanctions'],
   sops: ['sop'],
   payroll: ['payroll', 'attendance', 'break-recap'],
@@ -112,7 +109,7 @@ export const MENU_MODULES: Record<string, string[]> = {
   'kru-portal': ['announcements', 'knowledge'],
 };
 
-/** Fitur server di balik tab Data Karyawan dan Penggajian: tab disembunyikan bila aksesnya dicabut dari peran. */
+/** Fitur server di balik tab: tab disembunyikan bila aksesnya dicabut dari peran. */
 export const TAB_MODULES: Record<string, string> = {
   'employee-list': 'employees',
   'payroll-calc': 'payroll',
@@ -120,6 +117,10 @@ export const TAB_MODULES: Record<string, string> = {
   'attendance-month': 'attendance',
   'break-recap': 'break-recap',
   'tablet-monitor': 'kiosk-monitor',
+  'outlet-master': 'outlets',
+  letters: 'legal-docs',
+  'clause-library': 'legal-docs',
+  'outlet-standard': 'payroll',
 };
 
 /** Tab yang pindah ke Penggajian; tautan lama (notifikasi Telegram) tetap terbuka. */

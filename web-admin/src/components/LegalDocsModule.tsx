@@ -2,14 +2,13 @@
 
 import { todayYmd } from '@/lib/ymd';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Copy, Loader2, Printer, Search } from 'lucide-react';
+import { Ban, Check, Copy, Loader2, Plus, Printer, RefreshCw, Search } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import { EDARAN_TEMPLATES, LEGAL_CLAUSES } from '@/lib/legalTemplates';
 import Dialog from '@/components/Dialog';
 import type { EmployeeRecord } from '@/components/EmployeeDialog';
 
-export type LegalTab = 'sk-list' | 'contract-list' | 'edaran-list' | 'generate-doc' | 'template-library';
 type Category = 'SK' | 'PKWT' | 'EDARAN';
 type DocType =
   | 'SK_PENGANGKATAN'
@@ -32,6 +31,7 @@ interface LegalDoc {
   employeeName: string | null;
   employeeNik: string | null;
   positionTitle: string | null;
+  outletId: string | null;
   outletName: string | null;
   targetPosition: { id: string; title: string } | null;
   targetOutlet: { id: string; name: string } | null;
@@ -74,7 +74,6 @@ const APPLY_EFFECT: Partial<Record<DocType, string>> = {
   PKWTT_TETAP: 'status kerja karyawan menjadi Tetap',
   PKWT_KRU: 'status kerja karyawan menjadi Kontrak',
 };
-const TAB_CATEGORY: Partial<Record<LegalTab, Category>> = { 'sk-list': 'SK', 'contract-list': 'PKWT', 'edaran-list': 'EDARAN' };
 const DOC_HEADING: Record<Category, string> = {
   SK: 'SURAT KEPUTUSAN',
   PKWT: 'PERJANJIAN KERJA',
@@ -93,240 +92,321 @@ const rupiah = (v: string | number) => `Rp ${Number(v).toLocaleString('id-ID')}`
 const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-/** Surat & kontrak resmi: arsip di server, nomor otomatis, terapkan ke data karyawan, batalkan dengan alasan. */
-export default function LegalDocsModule({ tab, onNavigate }: { tab: LegalTab; onNavigate: (tab: LegalTab) => void }) {
+const CATEGORY_LABEL: Record<Category, string> = { SK: 'Surat keputusan', PKWT: 'Kontrak kerja', EDARAN: 'Surat edaran' };
+const CATEGORY_TINT: Record<Category, string> = { SK: 'bg-blue-100 text-blue-900', PKWT: 'bg-violet-100 text-violet-900', EDARAN: 'bg-emerald-100 text-emerald-900' };
+type Status = 'active' | 'pending' | 'cancelled';
+const statusOf = (d: LegalDoc): Status => (d.status === 'CANCELLED' ? 'cancelled' : APPLY_EFFECT[d.docType] && !d.appliedAt ? 'pending' : 'active');
+const STATUS_LABEL: Record<Status, string> = { active: 'Berlaku', pending: 'Belum diterapkan', cancelled: 'Dibatalkan' };
+const CELL = 'hidden px-2 py-3 md:table-cell xl:px-3';
+
+/**
+ * Surat & kontrak resmi dalam satu rekapan: arsip di server, nomor otomatis, terapkan ke data karyawan,
+ * batalkan dengan alasan. `clause` = klausul dari SOP → Klausul Baku yang langsung dibuka di formulir surat baru.
+ */
+export default function LegalDocsModule({ clause, onClauseUsed }: { clause: string | null; onClauseUsed: () => void }) {
   const role = getSessionUser()?.role;
   const canManage = role === 'SUPER_ADMIN' || role === 'HR_ADMIN';
-  const [draftBody, setDraftBody] = useState<string | null>(null);
-  const [viewing, setViewing] = useState<LegalDoc | null>(null);
-  const category = TAB_CATEGORY[tab];
-
-  return (
-    <div className="space-y-4">
-      {category && <DocList key={category} category={category} canManage={canManage} onView={setViewing} />}
-      {tab === 'generate-doc' &&
-        (canManage ? (
-          <IssueForm
-            pendingClause={draftBody}
-            onClauseUsed={() => setDraftBody(null)}
-            onIssued={(doc) => {
-              onNavigate(doc.category === 'SK' ? 'sk-list' : doc.category === 'PKWT' ? 'contract-list' : 'edaran-list');
-              setViewing(doc);
-            }}
-          />
-        ) : (
-          <p className="empty-state">Hanya HR dan Super Admin yang bisa menerbitkan surat.</p>
-        ))}
-      {tab === 'template-library' && (
-        <ClauseLibrary
-          canUse={canManage}
-          onUse={(text) => {
-            setDraftBody(text);
-            onNavigate('generate-doc');
-          }}
-        />
-      )}
-      {viewing && <DocViewer doc={viewing} onClose={() => setViewing(null)} />}
-    </div>
-  );
-}
-
-function DocList({ category, canManage, onView }: { category: Category; canManage: boolean; onView: (d: LegalDoc) => void }) {
-  const isStoreManager = getSessionUser()?.role === 'STORE_MANAGER';
+  const isStoreManager = role === 'STORE_MANAGER';
   const [docs, setDocs] = useState<LegalDoc[] | null>(null);
   const [outlets, setOutlets] = useState<OutletOption[]>([]);
   const [outletId, setOutletId] = useState('');
-  const [status, setStatus] = useState<'' | 'ISSUED' | 'CANCELLED'>('');
+  const [category, setCategory] = useState<'' | Category>('');
+  const [status, setStatus] = useState<'' | Status>('');
   const [query, setQuery] = useState('');
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [confirmApply, setConfirmApply] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [creating, setCreating] = useState(!!clause && canManage);
+  const [viewing, setViewing] = useState<LegalDoc | null>(null);
+  const [applying, setApplying] = useState<LegalDoc | null>(null);
   const [cancelling, setCancelling] = useState<LegalDoc | null>(null);
 
   const load = useCallback(() => {
-    const params = new URLSearchParams({ category });
-    if (outletId) params.set('outletId', outletId);
-    apiFetch<LegalDoc[]>(`/legal-docs?${params}`)
-      .then(setDocs)
-      .catch((e) => setError((e as Error).message));
-  }, [category, outletId]);
-  useEffect(load, [load]);
+    setLoading(true);
+    return apiFetch<LegalDoc[]>('/legal-docs')
+      .then((d) => {
+        setDocs(d);
+        setError(null);
+      })
+      .catch((e) => setError((e as Error).message))
+      .finally(() => setLoading(false));
+  }, []);
   useEffect(() => {
-    if (!isStoreManager && category !== 'EDARAN') apiFetch<OutletOption[]>('/outlets').then(setOutlets).catch(() => setOutlets([]));
-  }, [isStoreManager, category]);
+    load();
+  }, [load]);
+  useEffect(() => {
+    if (!isStoreManager) apiFetch<OutletOption[]>('/outlets').then(setOutlets).catch(() => setOutlets([]));
+  }, [isStoreManager]);
 
   const today = todayYmd();
+  // Surat edaran berlaku untuk semua outlet, jadi tetap tampil saat satu outlet dipilih
+  const inOutlet = useMemo(() => (docs ?? []).filter((d) => !outletId || d.category === 'EDARAN' || d.outletId === outletId), [docs, outletId]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (docs ?? []).filter(
+    return inOutlet.filter(
       (d) =>
-        (!status || d.status === status) &&
-        (!q ||
-          [d.docNumber, d.title, d.employeeName ?? '', d.employeeNik ?? '', d.audience ?? '', d.subject ?? ''].some((v) =>
-            v.toLowerCase().includes(q),
-          )),
+        (!category || d.category === category) &&
+        (!status || statusOf(d) === status) &&
+        (!q || [d.docNumber, d.title, d.employeeName, d.employeeNik, d.audience, d.subject].some((v) => v?.toLowerCase().includes(q))),
     );
-  }, [docs, query, status]);
+  }, [inOutlet, category, status, query]);
+  const count = (c: Category) => inOutlet.filter((d) => d.category === c).length;
+  const pending = inOutlet.filter((d) => statusOf(d) === 'pending').length;
 
-  async function apply(doc: LegalDoc) {
-    setBusy(doc.id);
-    setError(null);
-    try {
-      await apiFetch(`/legal-docs/${doc.id}/apply`, { method: 'POST' });
-      setConfirmApply(null);
-      load();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(null);
-    }
+  if (creating) {
+    return (
+      <IssueForm
+        pendingClause={clause}
+        onClauseUsed={onClauseUsed}
+        onClose={() => setCreating(false)}
+        onIssued={(doc) => {
+          setCreating(false);
+          setNotice(`Surat ${doc.docNumber} diterbitkan.`);
+          setViewing(doc);
+          load();
+        }}
+      />
+    );
   }
 
+  const actions = (d: LegalDoc) => {
+    const effective = d.effectiveDate.slice(0, 10);
+    const open = canManage && d.status === 'ISSUED' && !d.appliedAt;
+    const early = effective > today;
+    return [
+      { label: 'Lihat & cetak', Icon: Printer, act: () => setViewing(d), tone: 'hover:bg-slate-200 hover:text-slate-900' },
+      open && APPLY_EFFECT[d.docType] && {
+        label: early ? `Bisa diterapkan mulai ${longDate(effective)}` : 'Terapkan ke data karyawan',
+        Icon: Check,
+        act: () => setApplying(d),
+        disabled: early,
+        tone: 'hover:bg-emerald-100 hover:text-emerald-800',
+      },
+      open && { label: 'Batalkan surat', Icon: Ban, act: () => setCancelling(d), tone: 'hover:bg-rose-100 hover:text-rose-700' },
+    ].flatMap((a) =>
+      a
+        ? [
+            <button
+              key={a.label}
+              type="button"
+              title={a.label}
+              aria-label={`${a.label}: ${d.docNumber}`}
+              disabled={'disabled' in a && a.disabled}
+              onClick={() => {
+                setNotice(null);
+                a.act();
+              }}
+              className={`inline-flex h-11 w-11 items-center justify-center rounded-md text-slate-600 disabled:opacity-40 sm:h-9 sm:w-9 ${a.tone}`}
+            >
+              <a.Icon className="h-4 w-4" aria-hidden />
+            </button>,
+          ]
+        : [],
+    );
+  };
+  const statusTag = (d: LegalDoc) => {
+    const st = statusOf(d);
+    const tint = st === 'pending' ? 'bg-yellow-300 text-ink' : st === 'cancelled' ? 'bg-slate-200 text-slate-800' : 'bg-emerald-100 text-emerald-900';
+    return (
+      <>
+        <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${tint}`}>{d.appliedAt && st === 'active' ? 'Sudah diterapkan' : STATUS_LABEL[st]}</span>
+        {d.cancelReason && <span className="mt-1 block max-w-[14rem] text-xs text-slate-600">{d.cancelReason}</span>}
+      </>
+    );
+  };
+  const target = (d: LegalDoc) =>
+    d.category === 'EDARAN' ? (
+      d.audience || 'Seluruh karyawan'
+    ) : (
+      <>
+        <span className="block font-medium text-slate-900">{d.employeeName}</span>
+        <span className="block text-xs text-slate-600">{d.outletName}</span>
+        {d.targetOutlet && <span className="block text-xs text-slate-600">Ke cabang: {d.targetOutlet.name}</span>}
+        {d.targetPosition && <span className="block text-xs text-slate-600">Jabatan baru: {d.targetPosition.title}</span>}
+      </>
+    );
+  const period = (d: LegalDoc) => (
+    <>
+      {longDate(d.effectiveDate)}
+      {d.expiredDate && <span className="block text-xs text-slate-600">s.d. {longDate(d.expiredDate)}</span>}
+    </>
+  );
+
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
-          <label htmlFor={`legal-search-${category}`} className="sr-only">Cari surat</label>
-          <input
-            id={`legal-search-${category}`}
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari nomor, judul, nama, NIK"
-            className="input pl-9"
-          />
-        </div>
-        <div className="segmented" role="group" aria-label="Saring status surat">
-          {(['', 'ISSUED', 'CANCELLED'] as const).map((s) => (
-            <button key={s || 'all'} type="button" aria-pressed={status === s} onClick={() => setStatus(s)} className="segmented-item">
-              {s === '' ? 'Semua' : s === 'ISSUED' ? 'Berlaku' : 'Dibatalkan'}
-            </button>
-          ))}
-        </div>
-        {outlets.length > 0 && (
-          <>
-            <label htmlFor={`legal-outlet-${category}`} className="sr-only">Cabang</label>
-            <select id={`legal-outlet-${category}`} value={outletId} onChange={(e) => setOutletId(e.target.value)} className="input w-auto">
-              <option value="">Semua cabang</option>
-              {outlets.map((o) => (
-                <option key={o.id} value={o.id}>{o.name}</option>
-              ))}
-            </select>
-          </>
+    <div className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
+      <div className="flex shrink-0 flex-wrap gap-2 border-b border-slate-200 bg-white px-4 py-4 sm:px-8">
+        {outlets.length > 1 && (
+          <select aria-label="Outlet" value={outletId} onChange={(e) => setOutletId(e.target.value)} className="input font-medium sm:w-auto">
+            <option value="">Semua outlet</option>
+            {outlets.map((o) => (
+              <option key={o.id} value={o.id}>{o.name}</option>
+            ))}
+          </select>
         )}
+        <select aria-label="Jenis surat" value={category} onChange={(e) => setCategory(e.target.value as '' | Category)} className="input w-auto flex-1 sm:flex-none">
+          <option value="">Semua jenis</option>
+          {(Object.keys(CATEGORY_LABEL) as Category[]).map((c) => (
+            <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>
+          ))}
+        </select>
+        <select aria-label="Status surat" value={status} onChange={(e) => setStatus(e.target.value as '' | Status)} className="input w-auto flex-1 sm:flex-none">
+          <option value="">Semua status</option>
+          {(Object.keys(STATUS_LABEL) as Status[]).map((v) => (
+            <option key={v} value={v}>{STATUS_LABEL[v]}</option>
+          ))}
+        </select>
+        <div className="relative min-w-[11rem] flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden />
+          <label htmlFor="legal-search" className="sr-only">Cari surat</label>
+          <input id="legal-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari nomor, judul, atau nama" className="input h-full pl-9" />
+        </div>
+        <button type="button" onClick={load} disabled={loading} aria-label="Muat ulang" title="Muat ulang" className="btn btn-secondary w-11 shrink-0 px-0 sm:w-10">
+          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
+        </button>
       </div>
-      {error && <p role="alert" className="alert-error">{error}</p>}
-      <div className="card overflow-x-auto">
-        <table className="w-full min-w-[820px] text-left text-sm">
-          <thead className="table-head">
-            <tr>
-              <th scope="col" className="px-4 py-3">Nomor & judul</th>
-              <th scope="col" className="px-4 py-3">{category === 'EDARAN' ? 'Ditujukan kepada' : 'Karyawan'}</th>
-              <th scope="col" className="px-4 py-3">Berlaku</th>
-              <th scope="col" className="px-4 py-3">Status</th>
-              <th scope="col" className="px-4 py-3 text-right">Aksi</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 text-slate-800">
-            {docs === null ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-6 text-slate-500">
-                  <span className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat…</span>
-                </td>
-              </tr>
-            ) : shown.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="empty-state">{docs.length === 0 ? 'Belum ada surat di arsip ini.' : 'Tidak ada surat yang cocok.'}</td>
-              </tr>
-            ) : (
-              shown.map((d) => {
-                const effect = APPLY_EFFECT[d.docType];
-                const effective = d.effectiveDate.slice(0, 10);
-                const canApply = canManage && effect && d.status === 'ISSUED' && !d.appliedAt;
-                return (
-                  <tr key={d.id} className="align-top">
-                    <td className="max-w-xs px-4 py-3">
-                      <div className="font-mono text-xs text-slate-500">{d.docNumber}</div>
-                      <div className="font-medium text-slate-900">{TYPE_BY[d.docType]?.label ?? d.docType}</div>
-                      <div className="text-xs text-slate-600">{d.title}</div>
-                    </td>
-                    <td className="px-4 py-3">
-                      {d.category === 'EDARAN' ? (
-                        <span className="text-slate-700">{d.audience || 'Seluruh karyawan'}</span>
-                      ) : (
-                        <>
-                          <div className="font-medium text-slate-900">{d.employeeName}</div>
-                          <div className="text-xs text-slate-500">NIK {d.employeeNik} · {d.outletName}</div>
-                          {d.targetOutlet && <div className="text-xs text-slate-600">Ke cabang: {d.targetOutlet.name}</div>}
-                          {d.targetPosition && <div className="text-xs text-slate-600">Jabatan baru: {d.targetPosition.title}</div>}
-                        </>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3">
-                      {longDate(effective)}
-                      {d.expiredDate && <div className="text-xs text-slate-500">s.d. {longDate(d.expiredDate)}</div>}
-                    </td>
-                    <td className="px-4 py-3">
-                      {d.status === 'CANCELLED' ? (
-                        <>
-                          <span className="badge badge-neutral">Dibatalkan</span>
-                          {d.cancelReason && <div className="mt-1 max-w-[14rem] text-xs text-slate-500">{d.cancelReason}</div>}
-                        </>
-                      ) : d.appliedAt ? (
-                        <span className="badge badge-success">Sudah diterapkan</span>
-                      ) : effect ? (
-                        <span className="badge badge-warning">Belum diterapkan</span>
-                      ) : (
-                        <span className="badge badge-success">Berlaku</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      {confirmApply === d.id ? (
-                        <div className="flex flex-col items-end gap-1.5">
-                          <span className="max-w-[16rem] text-right text-xs text-slate-600">Terapkan: {effect}. Tidak bisa dibatalkan.</span>
-                          <span className="flex gap-1.5">
-                            <button type="button" disabled={!!busy} onClick={() => apply(d)} className="btn btn-sm btn-primary">
-                              {busy === d.id && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Terapkan
-                            </button>
-                            <button type="button" disabled={!!busy} onClick={() => setConfirmApply(null)} className="btn btn-sm btn-ghost">Batal</button>
-                          </span>
-                        </div>
-                      ) : (
-                        <span className="flex flex-wrap items-center justify-end gap-1.5">
-                          <button type="button" onClick={() => onView(d)} className="btn btn-sm btn-secondary">Lihat & cetak</button>
-                          {canApply &&
-                            (effective <= today ? (
-                              <button type="button" disabled={!!busy} onClick={() => setConfirmApply(d.id)} className="btn btn-sm btn-primary">
-                                Terapkan
-                              </button>
-                            ) : (
-                              <span className="text-xs text-slate-500">Bisa diterapkan mulai {longDate(effective)}</span>
-                            ))}
-                          {canManage && d.status === 'ISSUED' && !d.appliedAt && (
-                            <button type="button" disabled={!!busy} onClick={() => setCancelling(d)} className="btn btn-sm btn-ghost">Batalkan</button>
-                          )}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })
+
+      <article aria-label="Surat dan kontrak" className="min-w-0 bg-white lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+        <header className="bg-ink px-4 py-5 text-white sm:px-8 sm:py-6">
+          <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
+            <div className="min-w-0 flex-1 basis-64">
+              <h2 className="text-balance text-2xl font-bold tracking-tight">Surat &amp; kontrak</h2>
+              <p className="mt-1">{outlets.find((o) => o.id === outletId)?.name ?? (isStoreManager ? 'Cabang Anda' : 'Semua outlet')}</p>
+            </div>
+            <div className="sm:text-right">
+              <p>Jumlah surat</p>
+              <p className="text-3xl font-bold tabular-nums tracking-tight">{docs ? inOutlet.length : '–'}</p>
+            </div>
+          </div>
+          <div className="mt-5 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
+            <dl className="flex flex-wrap gap-x-8 gap-y-3">
+              {([['Surat keputusan', count('SK')], ['Kontrak kerja', count('PKWT')], ['Surat edaran', count('EDARAN')], ['Belum diterapkan', pending]] as const).map(([label, n]) => (
+                <div key={label}>
+                  <dt className="text-xs">{label}</dt>
+                  <dd className="mt-0.5 text-base font-semibold tabular-nums">{docs ? n : '–'}</dd>
+                </div>
+              ))}
+            </dl>
+            {canManage && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNotice(null);
+                  setCreating(true);
+                }}
+                className="btn bg-white text-ink hover:bg-slate-100"
+              >
+                <Plus className="h-4 w-4" aria-hidden /> Buat surat
+              </button>
             )}
-          </tbody>
-        </table>
-      </div>
+          </div>
+        </header>
+
+        {error && <p role="alert" className="alert-error mx-4 mt-4 sm:mx-8">{error}</p>}
+        {notice && <p role="status" className="alert-success mx-4 mt-4 sm:mx-8">{notice}</p>}
+
+        {docs === null ? (
+          loading && (
+            <p className="flex items-center justify-center gap-2 p-10 text-slate-600">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat surat…
+            </p>
+          )
+        ) : shown.length === 0 ? (
+          <p className="p-10 text-center text-slate-600">{docs.length === 0 ? 'Belum ada surat yang diterbitkan.' : 'Tidak ada surat yang cocok.'}</p>
+        ) : (
+          <table className="w-full text-left">
+            <thead>
+              <tr className="border-b-2 border-ink text-xs text-slate-700">
+                <th scope="col" className="py-3 pl-4 pr-2 font-medium sm:pl-8">Surat</th>
+                <th scope="col" className={`${CELL} font-medium`}>Jenis</th>
+                <th scope="col" className={`${CELL} font-medium`}>Untuk</th>
+                <th scope="col" className={`${CELL} font-medium`}>Berlaku</th>
+                <th scope="col" className={`${CELL} font-medium`}>Status</th>
+                <th scope="col" className="hidden py-3 pl-2 pr-8 text-right font-medium md:table-cell">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {shown.map((d) => (
+                <tr key={d.id} className="align-top hover:bg-slate-50">
+                  <td className="py-3 pl-4 pr-4 sm:pl-8 md:pr-2">
+                    <button type="button" onClick={() => setViewing(d)} className="text-left font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900">
+                      {TYPE_BY[d.docType]?.label ?? d.docType}
+                    </button>
+                    <span className="mt-0.5 block text-xs tabular-nums text-slate-600">{d.docNumber}</span>
+                    <div className="mt-2 space-y-1.5 md:hidden">
+                      <div>{target(d)}</div>
+                      <div className="text-slate-700">{period(d)}</div>
+                      <div>{statusTag(d)}</div>
+                      <div className="-ml-3 flex">{actions(d)}</div>
+                    </div>
+                  </td>
+                  <td className={`${CELL} whitespace-nowrap`}>
+                    <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${CATEGORY_TINT[d.category]}`}>{CATEGORY_LABEL[d.category]}</span>
+                  </td>
+                  <td className={CELL}>{target(d)}</td>
+                  <td className={`${CELL} whitespace-nowrap`}>{period(d)}</td>
+                  <td className={CELL}>{statusTag(d)}</td>
+                  <td className="hidden whitespace-nowrap py-1.5 pl-2 pr-6 text-right md:table-cell">{actions(d)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </article>
+
+      {viewing && <DocViewer doc={viewing} onClose={() => setViewing(null)} />}
+      {applying && (
+        <ApplyDialog
+          doc={applying}
+          onClose={() => setApplying(null)}
+          onDone={() => {
+            setNotice(`Surat ${applying.docNumber} diterapkan ke data karyawan.`);
+            setApplying(null);
+            load();
+          }}
+        />
+      )}
       {cancelling && (
         <CancelDialog
           doc={cancelling}
           onClose={() => setCancelling(null)}
           onDone={() => {
+            setNotice(`Surat ${cancelling.docNumber} dibatalkan.`);
             setCancelling(null);
             load();
           }}
         />
       )}
     </div>
+  );
+}
+
+function ApplyDialog({ doc, onClose, onDone }: { doc: LegalDoc; onClose: () => void; onDone: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  async function apply() {
+    setSaving(true);
+    setError(null);
+    try {
+      await apiFetch(`/legal-docs/${doc.id}/apply`, { method: 'POST' });
+      onDone();
+    } catch (e) {
+      setError((e as Error).message);
+      setSaving(false);
+    }
+  }
+  return (
+    <Dialog title="Terapkan surat?" onClose={() => !saving && onClose()}>
+      <p className="text-slate-700">
+        {doc.docNumber}, {doc.employeeName}: {APPLY_EFFECT[doc.docType]}. Tidak bisa dibatalkan.
+      </p>
+      {error && <p role="alert" className="alert-error">{error}</p>}
+      <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+        <button type="button" disabled={saving} onClick={onClose} className="btn btn-ghost">Batal</button>
+        <button type="button" disabled={saving} onClick={apply} className="btn btn-primary">
+          {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Terapkan
+        </button>
+      </div>
+    </Dialog>
   );
 }
 
@@ -382,10 +462,12 @@ function readSignatory(): { name: string; role: string } {
 function IssueForm({
   pendingClause,
   onClauseUsed,
+  onClose,
   onIssued,
 }: {
   pendingClause: string | null;
   onClauseUsed: () => void;
+  onClose: () => void;
   onIssued: (doc: LegalDoc) => void;
 }) {
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
@@ -408,7 +490,7 @@ function IssueForm({
       signatoryRole: sig.role,
       considerations: '',
       decisions: '',
-      contentBody: DEFAULT_BODY.SK,
+      contentBody: pendingClause ? `${DEFAULT_BODY.SK}\n\n${pendingClause}` : DEFAULT_BODY.SK,
     };
   });
   const [error, setError] = useState<string | null>(null);
@@ -420,12 +502,9 @@ function IssueForm({
     apiFetch<Department[]>('/departments').then(setDepartments).catch(() => setDepartments([]));
   }, []);
 
-  useEffect(() => {
-    if (pendingClause) {
-      setForm((f) => ({ ...f, contentBody: f.contentBody ? `${f.contentBody}\n\n${pendingClause}` : pendingClause }));
-      onClauseUsed();
-    }
-  }, [pendingClause, onClauseUsed]);
+  const addClause = (text: string) => setForm((f) => ({ ...f, contentBody: f.contentBody ? `${f.contentBody}\n\n${text}` : text }));
+  // Klausulnya sudah masuk ke isi awal formulir di atas
+  useEffect(onClauseUsed, [onClauseUsed]);
 
   const type = TYPE_BY[form.docType];
   const isEdaran = type.category === 'EDARAN';
@@ -486,7 +565,7 @@ function IssueForm({
   return (
     <form onSubmit={submit} className="card space-y-4 p-4">
       <div>
-        <h2 className="text-base font-semibold text-slate-900">Terbitkan surat</h2>
+        <h2 className="text-base font-semibold text-slate-900">Buat surat</h2>
         <p className="text-sm text-slate-600">Nomor surat dibuat otomatis saat diterbitkan. Surat yang sudah terbit tidak bisa diubah; kesalahan diperbaiki dengan membatalkan lalu menerbitkan surat baru.</p>
       </div>
       <div className="grid gap-3 md:grid-cols-2">
@@ -609,10 +688,26 @@ function IssueForm({
       <label className="block space-y-1">
         <span className="field-label">Isi surat</span>
         <textarea required rows={8} maxLength={20000} value={form.contentBody} onChange={set('contentBody')} className="input" />
-        <span className="text-xs text-slate-500">Klausul dari menu Klausul Baku bisa ditambahkan ke sini.</span>
+      </label>
+      <label className="block space-y-1 md:max-w-md">
+        <span className="field-label">Tambahkan klausul baku ke isi surat</span>
+        <select
+          value=""
+          onChange={(e) => {
+            const c = LEGAL_CLAUSES.find((x) => x.id === e.target.value);
+            if (c) addClause(c.text);
+          }}
+          className="input"
+        >
+          <option value="">Pilih klausul</option>
+          {LEGAL_CLAUSES.map((c) => (
+            <option key={c.id} value={c.id}>{c.title}</option>
+          ))}
+        </select>
       </label>
       {error && <p role="alert" className="alert-error">{error}</p>}
-      <div className="flex justify-end border-t border-slate-100 pt-3">
+      <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+        <button type="button" disabled={saving} onClick={onClose} className="btn btn-ghost">Batal</button>
         <button type="submit" disabled={saving} className="btn btn-primary">
           {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Terbitkan surat
         </button>
@@ -621,13 +716,15 @@ function IssueForm({
   );
 }
 
-function ClauseLibrary({ canUse, onUse }: { canUse: boolean; onUse: (text: string) => void }) {
+/** Klausul acuan (menu SOP → Klausul Baku); HR membukanya langsung di formulir surat baru. */
+export function ClauseLibrary({ onUse }: { onUse: (text: string) => void }) {
+  const canUse = ['SUPER_ADMIN', 'HR_ADMIN'].includes(getSessionUser()?.role ?? '');
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const clauses = LEGAL_CLAUSES.filter((c) => !q || c.title.toLowerCase().includes(q) || c.category.toLowerCase().includes(q) || c.text.toLowerCase().includes(q));
   return (
     <div className="space-y-3">
-      <p className="text-sm text-slate-600">Klausul acuan untuk isi surat dan kontrak. Salin ke formulir lalu sesuaikan sebelum diterbitkan.</p>
+      <p className="text-sm text-slate-600">Klausul acuan untuk isi surat dan kontrak.{canUse && ' Tombol "Pakai di surat baru" membuka formulir surat dengan klausul itu; sesuaikan sebelum diterbitkan.'}</p>
       <div className="relative w-full sm:w-80">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
         <label htmlFor="clause-search" className="sr-only">Cari klausul</label>
@@ -643,7 +740,7 @@ function ClauseLibrary({ canUse, onUse }: { canUse: boolean; onUse: (text: strin
               </div>
               {canUse && (
                 <button type="button" onClick={() => onUse(c.text)} className="btn btn-sm btn-secondary shrink-0">
-                  <Copy className="h-4 w-4" aria-hidden /> Salin ke formulir
+                  <Copy className="h-4 w-4" aria-hidden /> Pakai di surat baru
                 </button>
               )}
             </div>

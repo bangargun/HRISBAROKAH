@@ -158,7 +158,7 @@ export default function EmployeeTransferDialog({ employee, onClose, onDone }: { 
             </label>
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={form.createDoc} onChange={set('createDoc')} />
-              Terbitkan SK Mutasi sekaligus (nomor surat otomatis, tampil di Surat & Kontrak)
+              Terbitkan SK Mutasi sekaligus (nomor surat otomatis, tampil di Cabang → Surat & Kontrak)
             </label>
             {form.createDoc && (
               <div className="grid gap-3 sm:grid-cols-2">

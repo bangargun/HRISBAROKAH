@@ -3,16 +3,19 @@
 import React, { useState } from 'react';
 import { AiSopStudio, AiSopModal, AiSopOfficialViewerModal, GeneratedSopDocument } from '@/components/AiSopGenerator';
 import DailyReportsModule from '@/components/DailyReportsModule';
+import { ClauseLibrary } from '@/components/LegalDocsModule';
+import PayrollSettingsModule from '@/components/PayrollSettingsModule';
 import SopLibrary from './SopLibrary';
 import type { SopDocId } from './SopDocument';
 
-/** Menu SOP: pustaka SOP, template SOP dan laporan harian cabang. */
+/** Menu SOP: pustaka SOP, template, laporan harian cabang, klausul baku dan aturan gaji standar. */
 export default function SopModule({
   subTab,
   onSubTab,
   showToast,
   employeesCount,
   onOpenDoc,
+  onUseClause,
   aiModalOpen,
   onCloseAiModal,
 }: {
@@ -21,6 +24,7 @@ export default function SopModule({
   showToast: (msg: string) => void;
   employeesCount: number;
   onOpenDoc: (doc: SopDocId) => void;
+  onUseClause: (text: string) => void;
   aiModalOpen: boolean;
   onCloseAiModal: () => void;
 }) {
@@ -43,6 +47,10 @@ export default function SopModule({
                 />
               ) : subTab === 'daily-store-reports' ? (
                 <DailyReportsModule />
+              ) : subTab === 'clause-library' ? (
+                <ClauseLibrary onUse={onUseClause} />
+              ) : subTab === 'outlet-standard' ? (
+                <PayrollSettingsModule />
               ) : (
                 <div className="space-y-5">
                   {/* Official SOP Banner */}
