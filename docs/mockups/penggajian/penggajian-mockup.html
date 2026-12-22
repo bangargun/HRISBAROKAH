@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><title>Draf tampilan Penggajian</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config={theme:{extend:{colors:{ink:{DEFAULT:'#15181e',700:'#2b313c',800:'#1d222b'},brand:{400:'#cfa04a',500:'#a8781f'},canvas:'#f4f6f8',slate:{500:'#5a6779'}},fontFamily:{sans:['Inter','ui-sans-serif','system-ui']}}}}</script>
+<style>body{font-family:Inter,ui-sans-serif,system-ui;-webkit-font-smoothing:antialiased}</style></head>
+<body class="bg-canvas text-sm text-slate-700"><div id="app"></div>
+<!-- Draf tampilan: cabang, nama dan angka hanya contoh, bukan data asli. Pilihan lewat #a, #b, #c -->
+<script>
+const S=(location.hash||'#a').slice(1);
+const rp=n=>'Rp '+Math.round(n).toLocaleString('id-ID'), min=n=>n?'−'+rp(n):'-';
+const sum=(a,f)=>a.reduce((n,x)=>n+f(x),0);
+// Status: warna penuh; kuning terang hanya untuk yang perlu ditindak
+const ST={CLOSE:['Perlu difinalkan','bg-yellow-300 text-ink','bg-yellow-300'],RUN:['Masih berjalan','bg-blue-800 text-white','bg-blue-800'],FINAL:['Siap ditransfer','bg-violet-800 text-white','bg-violet-800'],PAID:['Sudah dibayar','bg-emerald-800 text-white','bg-emerald-800']};
+// nama, jabatan, hadir, pokok, makan, masa kerja, keluarga, full hadir, potongan, kasbon
+const E=[
+['Contoh Andika','Kepala Cabang',26,2600000,520000,150000,200000,200000,0,250000],
+['Contoh Bunga','Kasir',25,1900000,480000,50000,0,0,40000,0],
+['Contoh Citra','Waiters',26,1700000,520000,0,0,200000,0,0],
+['Contoh Dimas','Koki',24,2200000,440000,50000,100000,0,146667,200000],
+['Contoh Eka','Koki',26,2200000,520000,100000,0,200000,0,0],
+['Contoh Fajar','Waiters',23,1700000,400000,0,0,0,130000,0],
+['Contoh Gita','Waiters',26,1700000,500000,0,0,200000,20000,0]].map(([n,j,h,p,m,t,k,f,d,c])=>({n,j,h,p,m,t,k,f,d,c,tj:m+t+k+f,net:p+m+t+k+f-d-c}));
+const own={emp:E.length,gross:sum(E,e=>e.p+e.tj),ded:sum(E,e=>e.d),kas:sum(E,e=>e.c)};
+// cabang, status, mulai, selesai, (hari sejak 1 Nov), angka
+const O=[
+['Contoh Tebing Tinggi','CLOSE','5 Nov','4 Des',4,33,own.emp,own.gross,own.ded,own.kas],
+['Contoh Kisaran','CLOSE','9 Nov','8 Des',8,37,12,28450000,310000,500000],
+['Contoh Rantau Prapat','FINAL','5 Nov','4 Des',4,33,13,31280000,280000,750000],
+['Contoh Lubuk Pakam','PAID','1 Nov','30 Nov',0,29,6,14150000,95000,0],
+['Contoh Perbaungan','RUN','1 Des','31 Des',30,60,5,8887666,40000,0],
+['Contoh Siantar','RUN','1 Des','31 Des',30,60,13,22640332,280000,0],
+['Contoh Kantor Pusat','RUN','1 Des','31 Des',30,60,5,16300000,0,0],
+].map(([n,s,a,b,x,y,emp,gross,ded,kas])=>({n,s,a,b,x,y,emp,gross,ded,kas,net:gross-ded-kas}));
+const T={emp:sum(O,o=>o.emp),gross:sum(O,o=>o.gross),ded:sum(O,o=>o.ded),kas:sum(O,o=>o.kas),net:sum(O,o=>o.net)};
+const note=o=>({CLOSE:`Tutup buku ${o.b}, belum difinalkan`,RUN:'Tutup buku 31 Des, 9 hari lagi',FINAL:'Sudah final, belum ditransfer',PAID:'Ditransfer 2 Des'})[o.s];
+
+const NAV=[['Utama',['Dasbor','Persetujuan']],['Karyawan',['Data Karyawan','Cabang','Surat & Kontrak']],['Operasional',['Kedisiplinan & SP','SOP','Penggajian']],['Pengembangan',['Penilaian Kinerja','Pelatihan','Jenjang Karier','Pendampingan']],['Pengaturan',['Aplikasi Kru','Master Data','Hak Akses']]];
+const sel=(t,c='bg-white border-slate-300')=>`<span class="inline-flex h-9 items-center gap-3 whitespace-nowrap rounded-md border px-3 font-medium ${c}">${t}<svg width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 1l4 4 4-4"/></svg></span>`;
+const btn=(t,c='border border-slate-300 bg-white text-slate-800')=>`<span class="inline-flex h-9 items-center whitespace-nowrap rounded-md px-3 font-medium ${c}">${t}</span>`;
+const chip=s=>`<span class="inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium ${ST[s][1]}">${ST[s][0]}</span>`;
+const shell=(body,right='')=>`<div class="flex h-screen overflow-hidden"><aside class="w-56 shrink-0 bg-ink text-slate-300"><div class="flex h-14 items-center gap-2.5 border-b border-white/10 px-4"><img src="../../../web-admin/public/logo-barokah.jpg" class="h-8 rounded" alt=""><span class="text-xs">HRIS</span></div>
+<nav class="space-y-4 px-3 py-4">${NAV.map(([g,i])=>`<div><p class="mb-1 px-3 text-xs text-slate-400">${g}</p>${i.map(l=>`<p class="rounded-md px-3 py-1.5 ${l==='Penggajian'?'bg-ink-700 font-medium text-white':''}">${l}</p>`).join('')}</div>`).join('')}</nav></aside>
+<main class="flex min-w-0 flex-1 flex-col"><header class="flex h-14 shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-6"><h1 class="flex-1 text-base font-semibold text-slate-900">Penggajian</h1>${right}</header>${body}</main></div>`;
+
+/* A: daftar cabang di kiri, gaji cabang terpilih di kanan */
+const A=()=>{const o=O[0];return shell(`<div class="flex min-h-0 flex-1"><section class="flex w-[336px] shrink-0 flex-col border-r border-slate-200 bg-white">
+<div class="border-b border-slate-200 p-4"><p class="text-slate-600">Gaji bersih semua cabang</p><p class="mt-0.5 text-2xl font-bold tabular-nums tracking-tight text-slate-900">${rp(T.net)}</p>
+<div class="mt-3 flex h-2 gap-0.5">${Object.keys(ST).map(s=>`<span class="${ST[s][2]}" style="flex:${sum(O.filter(x=>x.s===s),x=>x.net)}"></span>`).join('')}</div><p class="mt-2 text-xs text-slate-600">${T.emp} karyawan di ${O.length} cabang</p></div>
+<ul class="flex-1 divide-y divide-slate-100">${O.map((x,i)=>`<li class="px-4 py-3 ${i?'':'bg-ink text-white'}"><div class="flex items-baseline justify-between gap-2"><p class="truncate font-semibold ${i?'text-slate-900':''}">${x.n.replace('Contoh ','Contoh ')}</p><p class="shrink-0 font-semibold tabular-nums ${i?'text-slate-900':''}">${rp(x.net)}</p></div><div class="mt-1.5 flex items-center justify-between"><p class="text-xs ${i?'text-slate-500':'text-slate-300'}">${x.a} sampai ${x.b}</p>${chip(x.s)}</div></li>`).join('')}</ul></section>
+<article class="min-w-0 flex-1 bg-white"><header class="bg-yellow-300 px-8 py-6 text-ink"><div class="flex items-start justify-between gap-6"><div><h2 class="text-2xl font-bold tracking-tight">${o.n}</h2><p class="mt-1">Periode ${o.a} sampai ${o.b} 2026, sudah tutup buku</p></div><div class="text-right"><p>Gaji bersih</p><p class="text-3xl font-bold tabular-nums tracking-tight">${rp(o.net)}</p></div></div>
+<div class="mt-5 flex items-end justify-between"><dl class="flex gap-8">${[['Karyawan',o.emp],['Pendapatan',rp(o.gross)],['Potongan',min(o.ded)],['Kasbon',min(o.kas)]].map(([k,v])=>`<div><dt class="text-xs">${k}</dt><dd class="text-base font-semibold tabular-nums">${v}</dd></div>`).join('')}</dl><div class="flex gap-2">${btn('Unduh semua slip','border border-ink/40')}${btn('Finalkan gaji','bg-ink text-white')}</div></div></header>
+<table class="w-full text-left"><thead class="border-b-2 border-ink text-xs text-slate-600"><tr>${['Karyawan','Hadir','Gaji pokok','Tunjangan','Potongan','Kasbon','Gaji bersih'].map((h,i)=>`<th class="py-3 font-medium ${i?'px-3 text-right':'pl-8'} ${i===6?'pr-8':''}">${h}</th>`).join('')}</tr></thead><tbody class="tabular-nums">${E.map((e,i)=>`<tr class="${i===0?'bg-slate-100':'border-t border-slate-100'}"><td class="py-2.5 pl-8"><p class="font-semibold text-slate-900">${e.n}</p><p class="text-xs text-slate-500">${e.j}</p></td><td class="px-3 text-right">${e.h} hari</td><td class="px-3 text-right">${rp(e.p)}</td><td class="px-3 text-right">${rp(e.tj)}</td><td class="px-3 text-right ${e.d?'text-rose-700':'text-slate-400'}">${min(e.d)}</td><td class="px-3 text-right ${e.c?'text-rose-700':'text-slate-400'}">${min(e.c)}</td><td class="pr-8 text-right text-base font-bold text-slate-900">${rp(e.net)}</td></tr>${i===0?`<tr class="bg-slate-100"><td colspan="7" class="px-8 pb-4"><div class="flex items-end justify-between border-t border-slate-300 pt-3"><dl class="flex gap-8">${[['Uang makan',e.m],['Masa kerja',e.t],['Keluarga',e.k],['Full hadir',e.f],['Lembur',0]].map(([k,v])=>`<div><dt class="text-xs text-slate-600">${k}</dt><dd class="font-medium text-slate-900">${v?rp(v):'-'}</dd></div>`).join('')}</dl><div class="flex gap-2">${btn('Lihat slip')}${btn('Ubah')}</div></div></td></tr>`:''}`).join('')}</tbody></table></article></div>`,sel('Desember 2026'))};
+
+/* B: dikelompokkan menurut langkah kerja */
+const B=()=>{const act={CLOSE:'Periksa & finalkan',FINAL:'Tandai dibayar',RUN:'Lihat',PAID:'Lihat slip'},sub={CLOSE:'Sudah tutup buku. Periksa lalu kunci.',FINAL:'Sudah dikunci. Tinggal ditransfer.',RUN:'Angka masih berubah sampai tutup buku.',PAID:'Selesai bulan ini.'},ord=['CLOSE','FINAL','RUN','PAID'];
+return shell(`<div class="flex shrink-0 text-white">${ord.map(s=>{const g=O.filter(o=>o.s===s);return`<div class="flex-1 px-6 py-5 ${ST[s][1]}"><p class="font-semibold">${ST[s][0]}</p><p class="mt-2 text-2xl font-bold tabular-nums tracking-tight">${rp(sum(g,o=>o.net))}</p><p class="mt-0.5">${g.length} cabang, ${sum(g,o=>o.emp)} karyawan</p></div>`}).join('')}</div>
+<div class="flex-1 overflow-hidden bg-white px-6 pt-2">${ord.map(s=>`<section class="grid grid-cols-[220px_1fr] gap-6 border-b border-slate-300 py-4 last:border-0"><div><h2 class="flex items-center gap-2 text-base font-bold text-slate-900"><span class="h-3 w-3 ${ST[s][2]}"></span>${ST[s][0]}</h2><p class="mt-1 text-slate-600">${sub[s]}</p></div><ul class="divide-y divide-slate-100">${O.filter(o=>o.s===s).map(o=>`<li class="grid grid-cols-[1fr_150px_100px_150px_160px_170px] items-center py-2"><p class="font-semibold text-slate-900">${o.n}</p><p class="text-slate-600">${o.a} sampai ${o.b}</p><p class="text-slate-600">${o.emp} orang</p><p class="text-right tabular-nums text-rose-700">${o.ded+o.kas?min(o.ded+o.kas):''}</p><p class="text-right text-base font-bold tabular-nums text-slate-900">${rp(o.net)}</p><p class="text-right">${btn(act[s],s==='CLOSE'?'bg-ink text-white':s==='FINAL'?'bg-violet-800 text-white':undefined)}</p></li>`).join('')}</ul></section>`).join('')}</div>
+<footer class="flex shrink-0 items-center gap-10 bg-ink px-6 py-3.5 text-slate-300"><p class="flex-1 font-semibold text-white">Total ${T.emp} karyawan</p>${[['Pendapatan',rp(T.gross)],['Potongan',min(T.ded)],['Kasbon',min(T.kas)]].map(([k,v])=>`<p>${k} <span class="ml-1 font-medium tabular-nums text-white">${v}</span></p>`).join('')}<p>Gaji bersih <span class="ml-1 text-lg font-bold tabular-nums text-brand-400">${rp(T.net)}</span></p></footer>`,sel('Semua cabang')+sel('Desember 2026'))};
+
+/* C: garis waktu periode tiap cabang; sumbu 1 Nov sampai 31 Des (61 hari), hari ini 22 Des */
+const C=()=>{const D=61,pc=d=>(d/D*100).toFixed(2)+'%',today=51.5,cols='grid grid-cols-[210px_1fr_160px] items-center gap-6 px-6';
+return shell(`<section class="shrink-0 bg-ink px-6 py-6 text-slate-300"><div class="flex items-end justify-between"><div><p>Gaji bersih Desember 2026</p><p class="mt-1 text-4xl font-bold tabular-nums tracking-tight text-white">${rp(T.net)}</p></div><dl class="flex gap-10">${[['Karyawan',T.emp],['Pendapatan',rp(T.gross)],['Potongan',min(T.ded)],['Kasbon',min(T.kas)]].map(([k,v])=>`<div><dt>${k}</dt><dd class="mt-0.5 text-lg font-semibold tabular-nums text-white">${v}</dd></div>`).join('')}</dl></div></section>
+<div class="flex min-h-0 flex-1 flex-col bg-white"><div class="${cols} border-b-2 border-ink py-2.5 text-xs font-medium text-slate-600"><p>Cabang</p><div class="relative h-4">${[['1 Nov',0],['10 Nov',9],['20 Nov',19],['1 Des',30],['10 Des',39],['31 Des',60]].map(([t,d])=>`<span class="absolute whitespace-nowrap ${d===60?'-translate-x-full':''}" style="left:${d===60?'100%':pc(d)}">${t}</span>`).join('')}<span class="absolute -translate-x-1/2 rounded bg-rose-700 px-1.5 text-white" style="left:${pc(today)}">Hari ini</span></div><p class="text-right">Gaji bersih</p></div>
+<div class="relative">${O.map(o=>`<div class="${cols} h-[68px] border-b border-slate-100"><div><p class="font-semibold text-slate-900">${o.n}</p><p class="text-xs text-slate-500">${o.emp} karyawan</p></div><div class="relative h-full"><span class="absolute inset-y-0 border-l border-slate-200" style="left:${pc(30)}"></span><div class="absolute top-3 flex h-11 items-center overflow-hidden rounded px-3 ${ST[o.s][1]}" style="left:${pc(o.x)};width:${pc(o.y-o.x+1)}"><div class="min-w-0 leading-tight"><p class="truncate font-semibold">${ST[o.s][0]}</p><p class="truncate text-xs">${o.a} sampai ${o.b}</p></div></div>${o.s==='CLOSE'?`<span class="absolute top-[18px]" style="left:calc(${pc(o.y+1)} + 10px)">${btn('Finalkan','bg-ink text-white h-8')}</span>`:o.s==='FINAL'?`<span class="absolute top-[18px]" style="left:calc(${pc(o.y+1)} + 10px)">${btn('Tandai dibayar','bg-violet-800 text-white')}</span>`:''}<span class="absolute inset-y-0 z-10 w-0.5 bg-rose-700" style="left:${pc(today)}"></span></div><p class="text-right text-base font-bold tabular-nums text-slate-900">${rp(o.net)}</p></div>`).join('')}</div>
+<p class="px-6 py-4 text-slate-600">Absen setelah akhir balok masuk ke gaji bulan berikutnya. Tekan cabang untuk melihat gaji per karyawan.</p></div>`,sel('Semua cabang')+sel('Desember 2026'))};
+document.getElementById('app').innerHTML=({a:A,b:B,c:C})[S]();
+</script></body></html>

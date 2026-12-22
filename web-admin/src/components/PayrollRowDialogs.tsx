@@ -108,7 +108,7 @@ const KIND_LABEL: Record<MissedKind, string> = {
   MANGKIR: 'Mangkir',
 };
 
-const EARNINGS: [keyof PayrollRow, string][] = [
+export const EARNINGS: [keyof PayrollRow, string][] = [
   ['basicSalary', 'Gaji pokok'],
   ['mealAllowance', 'Uang makan'],
   ['tenureAllowance', 'Tunjangan masa kerja'],
@@ -120,7 +120,7 @@ const EARNINGS: [keyof PayrollRow, string][] = [
   ['serviceCharge', 'Service charge'],
   ['otherEarning', 'Bonus lain'],
 ];
-const DEDUCTIONS: [keyof PayrollRow, string][] = [
+export const DEDUCTIONS: [keyof PayrollRow, string][] = [
   ['unpaidDeduction', 'Hari tanpa gaji'],
   ['latePenalty', 'Terlambat masuk'],
   ['breakLatePenalty', 'Terlambat istirahat'],
@@ -170,7 +170,7 @@ function tenureText(months: number) {
 }
 
 /** Keterangan cara hitung tiap komponen untuk rincian. */
-function componentNote(row: PayrollRow, key: keyof PayrollRow): string | null {
+export function componentNote(row: PayrollRow, key: keyof PayrollRow): string | null {
   const b = row.breakdown;
   switch (key) {
     case 'basicSalary':

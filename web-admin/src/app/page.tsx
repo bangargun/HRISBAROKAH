@@ -1496,7 +1496,8 @@ export default function AdminDashboard() {
       </div>
 
 
-        {activeMenu !== 'hub' && (
+        {/* Penggajian hanya punya satu bagian, jadi tanpa baris tab */}
+        {activeMenu !== 'hub' && activeMenu !== 'payroll' && (
           <div className="shrink-0 border-b border-slate-200 bg-white px-4 sm:px-6">
             {moduleActions && <div className="flex flex-wrap items-center justify-end gap-2 pt-3">{moduleActions}</div>}
             <nav className="-mb-px flex gap-1 overflow-x-auto" aria-label={`Bagian ${menuConfig[activeMenu].title}`}>
@@ -1595,21 +1596,7 @@ export default function AdminDashboard() {
           {/* ========================================================= */}
           {/* TAB 2: PAYROLL & KASBON                                   */}
           {/* ========================================================= */}
-          {activeMenu === 'payroll' && (
-            <div className="space-y-5">
-              {/* =================================================== */}
-              {/* SUB-TAB 1: STRUKTUR GAJI MASTER 2026 (EDITABLE)     */}
-              {/* =================================================== */}
-
-              {/* =================================================== */}
-              {/* SUB-TAB 2: KALKULASI GAJI KARYAWAN CABANG           */}
-              {/* =================================================== */}
-              {activeSubTab === 'payroll-calc' && <PayrollModule />}
-
-
-
-            </div>
-          )}
+          {activeMenu === 'payroll' && <PayrollModule />}
 
           {/* ========================================================= */}
           {/* TAB 3: STANDAR SOP RESTO                                  */}
