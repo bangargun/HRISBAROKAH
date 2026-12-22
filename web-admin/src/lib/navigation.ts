@@ -6,7 +6,6 @@ import {
   GraduationCap,
   LayoutGrid,
   MapPin,
-  ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   Smartphone,
@@ -49,7 +48,6 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Operasional',
     items: [
-      { id: 'sanctions', label: 'Kedisiplinan & SP', icon: ShieldAlert },
       { id: 'sops', label: 'SOP', icon: FileCheck2 },
       { id: 'payroll', label: 'Penggajian', icon: Wallet },
     ],
@@ -98,9 +96,8 @@ export const LIMITED_MENUS: Record<string, { menu: string; subTabs: string[] }> 
  */
 export const MENU_MODULES: Record<string, string[]> = {
   requests: ['requests'],
-  employees: ['employees', 'kiosk-monitor'],
+  employees: ['employees', 'sanctions', 'kiosk-monitor'],
   outlets: ['outlets', 'legal-docs'],
-  sanctions: ['sanctions'],
   sops: ['sop'],
   payroll: ['payroll', 'attendance', 'break-recap'],
   performance: ['kpi', 'kpi-scorecards', 'inspections', 'survey360'],
@@ -112,6 +109,7 @@ export const MENU_MODULES: Record<string, string[]> = {
 /** Fitur server di balik tab: tab disembunyikan bila aksesnya dicabut dari peran. */
 export const TAB_MODULES: Record<string, string> = {
   'employee-list': 'employees',
+  discipline: 'sanctions',
   'payroll-calc': 'payroll',
   'daily-timesheet': 'attendance',
   'attendance-month': 'attendance',

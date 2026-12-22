@@ -39,7 +39,6 @@ import {
   Wallet,
   CalendarDays,
   FileText,
-  ShieldAlert,
   GraduationCap,
   CheckCircle2,
   FileCheck2,
@@ -75,7 +74,6 @@ type MainMenuId =
   | 'career'
   | 'coaching'
   | 'sops'
-  | 'sanctions'
   | 'requests'
   | 'kru-portal'
   | 'permissions'
@@ -1066,6 +1064,7 @@ export default function AdminDashboard() {
       icon: Users,
       subTabs: [
         { id: 'employee-list', label: 'Daftar Karyawan' },
+        { id: 'discipline', label: 'Kedisiplinan & SP' },
         { id: 'tablet-monitor', label: 'Pantau Tablet' },
       ],
     },
@@ -1127,13 +1126,6 @@ export default function AdminDashboard() {
         ...(['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'].includes(getSessionUser()?.role ?? '') ? [{ id: 'daily-store-reports', label: 'Laporan Harian Cabang' }] : []),
         { id: 'clause-library', label: 'Klausul Baku' },
         ...(canSetPayrollRules ? [{ id: 'outlet-standard', label: 'Aturan Standar' }] : []),
-      ],
-    },
-    sanctions: {
-      title: 'Kedisiplinan & SP',
-      icon: ShieldAlert,
-      subTabs: [
-        { id: 'active-sp', label: 'Surat Peringatan' },
       ],
     },
     requests: {
@@ -1618,11 +1610,6 @@ export default function AdminDashboard() {
           )}
 
           {/* ========================================================= */}
-          {/* TAB 4: SANKSI, SURAT PERINGATAN (SP) & BERITA ACARA (BAP) */}
-          {/* ========================================================= */}
-          {activeMenu === 'sanctions' && <SanctionsModule showToast={showToast} />}
-
-          {/* ========================================================= */}
           {/* TAB 5: MATERI TRAINING & LMS KNOWLEDGE BASE               */}
           {/* ========================================================= */}
           {activeMenu === 'development' &&
@@ -1668,6 +1655,8 @@ export default function AdminDashboard() {
           {activeMenu === 'employees' && (
             activeSubTab === 'tablet-monitor' ? (
               <TabletMonitorModule />
+            ) : activeSubTab === 'discipline' ? (
+              <SanctionsModule showToast={showToast} />
             ) : (
               <EmployeeListModule
                 reloadKey={employeeListKey}

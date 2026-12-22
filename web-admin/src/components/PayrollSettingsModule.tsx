@@ -112,7 +112,7 @@ export const PAY_SECTIONS: { id: string; title: string; fields: { key: Key; labe
       { key: 'fineShortNotice', label: 'Pengajuan off mendadak (< H-3)', unit: 'rp' },
       { key: 'fineSickNoLetter', label: 'Sakit di weekend/libur nasional tanpa surat dokter', unit: 'rp' },
       { key: 'fineHalfDay', label: 'Masuk 25–50% jam kerja di weekend/libur nasional', unit: 'rp' },
-      { key: 'fineQuarterDay', label: 'Masuk < 25% jam kerja di weekend/libur nasional', unit: 'rp', hint: 'Terbitkan juga SP1 di menu Kedisiplinan' },
+      { key: 'fineQuarterDay', label: 'Masuk < 25% jam kerja di weekend/libur nasional', unit: 'rp', hint: 'Terbitkan juga SP1 di Data Karyawan, tab Kedisiplinan & SP' },
     ],
   },
   {

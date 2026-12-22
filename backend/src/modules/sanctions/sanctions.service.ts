@@ -52,6 +52,7 @@ export class SanctionsService {
       where: { date: { gte: since }, lateMinutes: { gt: 0 }, clockInTime: { not: null }, employee: { user: { isActive: true } } },
       select: {
         employeeId: true,
+        outletId: true,
         date: true,
         clockInTime: true,
         lateMinutes: true,
@@ -75,6 +76,7 @@ export class SanctionsService {
       .map((r) => ({
         employeeId: r.employeeId,
         fullName: r.employee.fullName,
+        outletId: r.outletId,
         outletName: r.outlet.name,
         date: ymd(r.date),
         clockIn: r.clockInTime!.toISOString(),

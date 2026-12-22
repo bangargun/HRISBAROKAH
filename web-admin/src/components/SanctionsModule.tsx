@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Loader2, Plus, Printer, Search } from 'lucide-react';
+import { Eye, Loader2, Plus, Printer, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
+import ModulePage from '@/components/ModulePage';
+import { PeekCard, usePeek } from '@/components/Peek';
 import type { EmployeeRecord } from '@/components/EmployeeDialog';
 
 type SanctionType = 'TEGURAN_LISAN' | 'SP_1' | 'SP_2' | 'SP_3' | 'SUSPENSION';
@@ -20,7 +22,7 @@ interface Sanction {
   witness: string | null;
   validUntil: string;
   createdAt: string;
-  employee: { id: string; fullName: string; nik: string; outlet: { name: string }; position: { title: string } };
+  employee: { id: string; fullName: string; nik: string; outlet: { id: string; name: string }; position: { title: string } };
   issuedBy: { username: string; profile: { fullName: string } | null };
 }
 
@@ -39,6 +41,17 @@ const TYPE_TITLE: Record<SanctionType, string> = {
   SUSPENSION: 'Surat Keputusan Skorsing',
 };
 const ORDER: SanctionType[] = ['TEGURAN_LISAN', 'SP_1', 'SP_2', 'SP_3', 'SUSPENSION'];
+const TYPE_TINT: Record<SanctionType, string> = {
+  TEGURAN_LISAN: 'bg-blue-100 text-blue-900',
+  SP_1: 'bg-orange-100 text-orange-900',
+  SP_2: 'bg-rose-100 text-rose-900',
+  SP_3: 'bg-rose-700 text-white',
+  SUSPENSION: 'bg-violet-800 text-white',
+};
+const WIDE = 'hidden px-2 py-3 md:table-cell xl:px-3';
+const ICON = 'inline-flex h-11 w-11 items-center justify-center rounded-md text-slate-600 sm:h-9 sm:w-9';
+/** Teguran tertunda yang langsung tampil; sisanya lewat tombol. */
+const PENDING_SHOWN = 3;
 const CATEGORIES = [
   'Kedisiplinan & Presensi',
   'Hygiene, Grooming & Kebersihan',
@@ -61,11 +74,11 @@ const issuer = (s: Sanction) => s.issuedBy.profile?.fullName ?? s.issuedBy.usern
 const fmtDate = (ymd: string) =>
   new Date(`${ymd.slice(0, 10)}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
 
-/** Surat peringatan dan teguran, tersimpan di database dengan nomor surat otomatis. */
 /** Telat berat yang belum diberi surat (GET /sanctions/needs-warning). */
 interface NeedsWarning {
   employeeId: string;
   fullName: string;
+  outletId: string;
   outletName: string;
   date: string;
   clockIn: string;
@@ -73,15 +86,21 @@ interface NeedsWarning {
 }
 type IssuePrefill = Partial<Pick<Sanction, 'type'> & { employeeId: string; category: string; incidentDate: string; violationDesc: string }>;
 
-const jamWib = (iso: string) => new Date(iso).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' });
+const jamWib = (iso: string) => new Date(iso).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }).replace('.', ':');
 
+/** Surat peringatan dan teguran, tersimpan di database dengan nomor surat otomatis. */
 export default function SanctionsModule({ showToast }: { showToast: (msg: string) => void }) {
   const role = getSessionUser()?.role;
   const canIssue = role === 'SUPER_ADMIN' || role === 'HR_ADMIN';
 
   const [rows, setRows] = useState<Sanction[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [view, setView] = useState<'active' | 'all'>('active');
+  const [view, setView] = useState<'active' | 'ended' | 'all'>('active');
+  const [outletId, setOutletId] = useState('');
+  const [outlets, setOutlets] = useState<{ id: string; name: string }[]>([]);
+  const [type, setType] = useState<'' | SanctionType>('');
+  const [allPending, setAllPending] = useState(false);
+  const peekApi = usePeek({ width: 460, min: 280 });
   const [keyword, setKeyword] = useState('');
   const [issuing, setIssuing] = useState<IssuePrefill | null>(null);
   const [pending, setPending] = useState<NeedsWarning[]>([]);
@@ -101,12 +120,21 @@ export default function SanctionsModule({ showToast }: { showToast: (msg: string
   }, [canIssue]);
 
   useEffect(load, [load]);
+  useEffect(() => {
+    if (role !== 'STORE_MANAGER') apiFetch<{ id: string; name: string }[]>('/outlets').then(setOutlets).catch(() => setOutlets([]));
+  }, [role]);
 
-  const inView = useMemo(() => (rows ?? []).filter((s) => view === 'all' || isActive(s)), [rows, view]);
+  const inOutlet = useMemo(() => (rows ?? []).filter((s) => !outletId || s.employee.outlet.id === outletId), [rows, outletId]);
+  const active = inOutlet.filter(isActive);
   const q = keyword.trim().toLowerCase();
-  const visible = inView.filter(
-    (s) => !q || [s.employee.fullName, s.employee.nik, s.letterNumber, s.employee.outlet.name].some((v) => v.toLowerCase().includes(q)),
+  const visible = inOutlet.filter(
+    (s) =>
+      (view === 'all' || isActive(s) === (view === 'active')) &&
+      (!type || s.type === type) &&
+      (!q || [s.employee.fullName, s.employee.nik, s.letterNumber].some((v) => v.toLowerCase().includes(q))),
   );
+  const pendingHere = pending.filter((p) => !outletId || p.outletId === outletId);
+  const peeked = visible.find((s) => s.id === peekApi.peek?.id);
 
   async function cancel(s: Sanction) {
     setBusy(true);
@@ -114,7 +142,7 @@ export default function SanctionsModule({ showToast }: { showToast: (msg: string
     try {
       await apiFetch(`/sanctions/${s.id}`, { method: 'DELETE' });
       setCancelling(null);
-      showToast(`Surat ${s.letterNumber} dibatalkan.`);
+      showToast(`Surat ${s.letterNumber} dihapus.`);
       load();
     } catch (e) {
       setActionError((e as Error).message);
@@ -123,160 +151,198 @@ export default function SanctionsModule({ showToast }: { showToast: (msg: string
     }
   }
 
-  return (
-    <div className="space-y-4 text-sm">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="segmented" role="group" aria-label="Masa berlaku">
-            {(['active', 'all'] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={view === v}
-                onClick={() => setView(v)}
-                className="segmented-item"
-              >
-                {v === 'active' ? 'Masih berlaku' : 'Semua'}
-              </button>
-            ))}
-          </div>
-          <div className="relative w-full sm:w-auto">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
-            <label className="sr-only" htmlFor="sp-search">Cari surat</label>
-            <input
-              id="sp-search"
-              type="search"
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              placeholder="Cari nama, NIK, nomor surat, cabang"
-              className="input pl-9 sm:w-72"
-            />
-          </div>
-        </div>
-        {canIssue && (
-          <button
-            type="button"
-            onClick={() => setIssuing({})}
-            className="btn btn-primary shrink-0"
-          >
-            <Plus className="h-4 w-4" aria-hidden /> Terbitkan SP
-          </button>
-        )}
-      </div>
-
-      {pending.length > 0 && (
-        <section className="card border-amber-200" aria-labelledby="perlu-teguran">
-          <div className="border-b border-amber-100 bg-amber-50 px-4 py-3">
-            <h2 id="perlu-teguran" className="font-semibold text-slate-900">Perlu teguran · {pending.length}</h2>
-            <p className="text-xs text-slate-600">Telat masuk lewat batas jam cabang dalam 60 hari terakhir dan belum diberi surat pada tanggal itu.</p>
-          </div>
-          <ul className="divide-y divide-slate-100">
-            {pending.map((p) => (
-              <li key={`${p.employeeId}-${p.date}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
-                <div>
-                  <p className="font-medium text-slate-900">{p.fullName}</p>
-                  <p className="text-xs text-slate-500">
-                    {p.outletName} · {p.date} · masuk {jamWib(p.clockIn)} (batas {p.cutoff})
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() =>
-                    setIssuing({
-                      employeeId: p.employeeId,
-                      type: 'TEGURAN_LISAN',
-                      category: 'Kedisiplinan & Presensi',
-                      incidentDate: p.date,
-                      violationDesc: `Terlambat masuk kerja pada ${p.date}: absen masuk pukul ${jamWib(p.clockIn)}, melewati batas ${p.cutoff}. Tidak mendapat jatah istirahat hari itu dan dikenakan denda terlambat.`,
-                    })
-                  }
-                >
-                  Buat teguran
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
+  const typeTag = (s: Sanction) => (
+    <span className={`whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium ${isActive(s) ? TYPE_TINT[s.type] : 'bg-slate-200 text-slate-800'}`}>{TYPE_LABEL[s.type]}</span>
+  );
+  const validity = (s: Sanction) => (
+    <>
+      <span className="block text-slate-900">{fmtDate(s.validUntil)}</span>
+      <span className={`block text-xs ${isActive(s) ? 'font-medium text-rose-700' : 'text-slate-600'}`}>{isActive(s) ? 'Masih berlaku' : 'Sudah berakhir'}</span>
+    </>
+  );
+  const actions = (s: Sanction) => (
+    <>
+      <button type="button" title="Lihat & cetak" aria-label={`Lihat & cetak: ${s.letterNumber}`} onClick={() => setViewing(s)} className={`${ICON} hover:bg-slate-200 hover:text-slate-900`}>
+        <Eye className="h-4 w-4" aria-hidden />
+      </button>
+      {canIssue && (
+        <button
+          type="button"
+          title="Hapus surat yang salah terbit"
+          aria-label={`Hapus: ${s.letterNumber}`}
+          onClick={() => {
+            setActionError(null);
+            setCancelling(s);
+          }}
+          className={`${ICON} hover:bg-rose-100 hover:text-rose-700`}
+        >
+          <Trash2 className="h-4 w-4" aria-hidden />
+        </button>
       )}
+    </>
+  );
 
-      <div className="card overflow-hidden">
-        {loadError ? (
-          <p role="alert" className="p-10 text-center text-rose-700">Gagal memuat surat: {loadError}</p>
-        ) : rows === null ? (
-          <p className="flex items-center justify-center gap-2 p-10 text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat…
-          </p>
-        ) : inView.length === 0 ? (
-          <p className="p-10 text-center text-slate-600">
-            {view === 'active' ? 'Tidak ada SP atau teguran yang masih berlaku.' : 'Belum ada SP atau teguran yang diterbitkan.'}
-          </p>
-        ) : visible.length === 0 ? (
-          <p className="p-10 text-center text-slate-600">Tidak ada surat yang cocok dengan pencarian ini.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
-              <thead>
-                <tr className="table-head">
-                  <th scope="col" className="px-4 py-3">Surat</th>
-                  <th scope="col" className="px-4 py-3">Karyawan</th>
-                  <th scope="col" className="px-4 py-3">Pelanggaran</th>
-                  <th scope="col" className="px-4 py-3">Berlaku sampai</th>
-                  <th scope="col" className="px-4 py-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {visible.map((s) => (
-                  <tr key={s.id} className="align-top hover:bg-slate-50">
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-slate-900">{TYPE_LABEL[s.type]}</p>
-                      <p className="font-mono text-xs text-slate-500">{s.letterNumber}</p>
-                    </td>
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-slate-900">{s.employee.fullName}</p>
-                      <p className="text-xs text-slate-500">{s.employee.position.title} · {s.employee.outlet.name}</p>
-                    </td>
-                    <td className="max-w-sm px-4 py-3 text-slate-700">
-                      {s.category && <p className="text-xs font-medium text-slate-500">{s.category}</p>}
-                      <p className="line-clamp-2">{s.violationDesc}</p>
-                      <p className="mt-1 text-xs text-slate-500">Kejadian {s.incidentDate.slice(0, 10)}</p>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3">
-                      <p className="text-slate-800">{s.validUntil.slice(0, 10)}</p>
-                      <p className={`text-xs ${isActive(s) ? 'font-medium text-rose-700' : 'text-slate-500'}`}>
-                        {isActive(s) ? 'Masih berlaku' : 'Sudah berakhir'}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setViewing(s)}
-                          className="rounded-md border border-slate-300 px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-50"
-                        >
-                          Lihat surat
-                        </button>
-                        {canIssue && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActionError(null);
-                              setCancelling(s);
-                            }}
-                            className="rounded-md border border-slate-300 px-2.5 py-1.5 font-medium text-rose-700 hover:bg-rose-50"
-                          >
-                            Batalkan
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+  return (
+    <>
+      <ModulePage
+        onScroll={peekApi.close}
+        bar={
+          <>
+            {outlets.length > 1 && (
+              <select aria-label="Outlet" value={outletId} onChange={(e) => setOutletId(e.target.value)} className="input font-medium sm:w-auto">
+                <option value="">Semua outlet</option>
+                {outlets.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+              </select>
+            )}
+            <select aria-label="Masa berlaku" value={view} onChange={(e) => setView(e.target.value as typeof view)} className="input w-auto flex-1 sm:flex-none">
+              <option value="active">Masih berlaku</option>
+              <option value="ended">Sudah berakhir</option>
+              <option value="all">Semua masa</option>
+            </select>
+            <select aria-label="Jenis surat" value={type} onChange={(e) => setType(e.target.value as typeof type)} className="input w-auto flex-1 sm:flex-none">
+              <option value="">Semua jenis</option>
+              {ORDER.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
+            </select>
+            <div className="relative min-w-[11rem] flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden />
+              <label className="sr-only" htmlFor="sp-search">Cari surat</label>
+              <input id="sp-search" type="search" value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Cari nama, NIK, atau nomor surat" className="input h-full pl-9" />
+            </div>
+            <button type="button" onClick={load} aria-label="Muat ulang" title="Muat ulang" className="btn btn-secondary w-11 shrink-0 px-0 sm:w-10">
+              <RefreshCw className="h-4 w-4" aria-hidden />
+            </button>
+          </>
+        }
+        title="Kedisiplinan & SP"
+        subtitle={outlets.find((o) => o.id === outletId)?.name ?? (role === 'STORE_MANAGER' ? 'Cabang Anda' : 'Semua outlet')}
+        total={['Surat masih berlaku', rows ? active.length : '–']}
+        figures={ORDER.map((t) => [TYPE_LABEL[t], rows ? active.filter((s) => s.type === t).length : '–'])}
+        actions={
+          canIssue && (
+            <button type="button" onClick={() => setIssuing({})} className="btn bg-white text-ink hover:bg-slate-100">
+              <Plus className="h-4 w-4" aria-hidden /> Terbitkan surat
+            </button>
+          )
+        }
+      >
+        {pendingHere.length > 0 && (
+          <section aria-labelledby="perlu-teguran">
+            <div className="bg-yellow-300 px-4 py-3 text-ink sm:px-8">
+              <h3 id="perlu-teguran" className="font-semibold">Perlu teguran: {pendingHere.length}</h3>
+              <p>Masuk lewat batas jam cabang dalam 60 hari terakhir dan belum diberi surat untuk tanggal itu.</p>
+            </div>
+            <ul className="divide-y divide-yellow-200 border-b-2 border-ink bg-yellow-50">
+              {(allPending ? pendingHere : pendingHere.slice(0, PENDING_SHOWN)).map((p) => (
+                <li key={`${p.employeeId}-${p.date}`} className="flex items-center justify-between gap-3 px-4 py-2.5 sm:px-8">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-900">{p.fullName}</p>
+                    <p className="text-xs text-slate-700">
+                      {p.outletName}, {fmtDate(p.date)}: masuk {jamWib(p.clockIn)}, batas {p.cutoff}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Buat teguran: ${p.fullName}, ${fmtDate(p.date)}`}
+                    className="btn btn-sm btn-secondary shrink-0"
+                    onClick={() =>
+                      setIssuing({
+                        employeeId: p.employeeId,
+                        type: 'TEGURAN_LISAN',
+                        category: 'Kedisiplinan & Presensi',
+                        incidentDate: p.date,
+                        violationDesc: `Terlambat masuk kerja pada ${fmtDate(p.date)}: absen masuk pukul ${jamWib(p.clockIn)}, melewati batas ${p.cutoff}. Tidak mendapat jatah istirahat hari itu.`,
+                      })
+                    }
+                  >
+                    Buat teguran
+                  </button>
+                </li>
+              ))}
+              {pendingHere.length > PENDING_SHOWN && (
+                <li className="px-4 py-1.5 sm:px-8">
+                  <button type="button" aria-expanded={allPending} onClick={() => setAllPending(!allPending)} className="btn btn-sm btn-ghost -ml-3">
+                    {allPending ? 'Ringkas' : `Tampilkan ${pendingHere.length - PENDING_SHOWN} lainnya`}
+                  </button>
+                </li>
+              )}
+            </ul>
+          </section>
         )}
-      </div>
+
+        {loadError && <p role="alert" className="alert-error mx-4 mt-4 sm:mx-8">Gagal memuat surat: {loadError}</p>}
+        {rows === null ? (
+          !loadError && (
+            <p className="flex items-center justify-center gap-2 p-10 text-slate-600">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat…
+            </p>
+          )
+        ) : visible.length === 0 ? (
+          <p className="p-10 text-center text-slate-600">
+            {rows.length === 0 ? 'Belum ada SP atau teguran yang diterbitkan.' : view === 'active' && !type && !q ? 'Tidak ada SP atau teguran yang masih berlaku.' : 'Tidak ada surat yang cocok.'}
+          </p>
+        ) : (
+          <table className="w-full text-left">
+            <thead>
+              <tr className="border-b-2 border-ink text-xs text-slate-700">
+                <th scope="col" className="py-3 pl-4 pr-2 font-medium sm:pl-8">Karyawan</th>
+                <th scope="col" className={`${WIDE} font-medium`}>Surat</th>
+                <th scope="col" className={`${WIDE} font-medium`}>Pelanggaran</th>
+                <th scope="col" className={`${WIDE} font-medium`}>Berlaku sampai</th>
+                <th scope="col" className="py-3 pl-2 pr-4 text-right font-medium sm:pr-8">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {visible.map((s) => (
+                <tr key={s.id} className={`align-top ${peekApi.peek?.id === s.id ? 'bg-slate-100' : 'hover:bg-slate-50'}`}>
+                  <td className="py-3 pl-4 pr-2 sm:pl-8">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        peekApi.close();
+                        setViewing(s);
+                      }}
+                      onPointerEnter={(e) => peekApi.enter(e, s.id)}
+                      onPointerLeave={peekApi.leave}
+                      className="text-left font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900"
+                    >
+                      {s.employee.fullName}
+                    </button>
+                    <span className="mt-0.5 block text-xs text-slate-600">{s.employee.position.title}, {s.employee.outlet.name}</span>
+                    <div className="mt-2 space-y-1.5 md:hidden">
+                      <p>{typeTag(s)} <span className="text-xs text-slate-600">{s.letterNumber}</span></p>
+                      <p className="line-clamp-2 text-slate-700">{s.violationDesc}</p>
+                      <div>{validity(s)}</div>
+                    </div>
+                  </td>
+                  <td className={WIDE}>
+                    {typeTag(s)}
+                    <span className="mt-1 block text-xs tabular-nums text-slate-600">{s.letterNumber}</span>
+                  </td>
+                  <td className={`${WIDE} max-w-[18rem] text-slate-700`}>
+                    <span className="line-clamp-2">{s.violationDesc}</span>
+                    <span className="mt-0.5 block text-xs text-slate-600">Kejadian {fmtDate(s.incidentDate)}</span>
+                  </td>
+                  <td className={`${WIDE} whitespace-nowrap`}>{validity(s)}</td>
+                  <td data-actions className="whitespace-nowrap py-1.5 pl-2 pr-1 text-right sm:pr-6">{actions(s)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </ModulePage>
+
+      {peeked && !viewing && (
+        <PeekCard api={peekApi}>
+          <div className="space-y-2 p-4 leading-relaxed text-slate-800">
+            {peeked.category && <p className="text-xs font-medium text-slate-600">{peeked.category}</p>}
+            <p className="whitespace-pre-line">{peeked.violationDesc}</p>
+            {peeked.actionTaken && <p className="whitespace-pre-line"><b>Pembinaan:</b> {peeked.actionTaken}</p>}
+            <p className="text-xs text-slate-600">
+              Diterbitkan {fmtDate(peeked.createdAt)} oleh {issuer(peeked)}{peeked.witness ? `, saksi ${peeked.witness}` : ''}
+            </p>
+          </div>
+        </PeekCard>
+      )}
 
       {issuing && (
         <IssueDialog
@@ -295,7 +361,7 @@ export default function SanctionsModule({ showToast }: { showToast: (msg: string
       {viewing && <LetterDialog sanction={viewing} onClose={() => setViewing(null)} />}
 
       {cancelling && (
-        <Dialog title={`Batalkan ${cancelling.letterNumber}?`} onClose={() => !busy && setCancelling(null)}>
+        <Dialog title={`Hapus ${cancelling.letterNumber}?`} onClose={() => !busy && setCancelling(null)}>
           <p className="text-slate-700">
             Surat untuk {cancelling.employee.fullName} dihapus permanen. Gunakan hanya untuk surat yang salah terbit.
           </p>
@@ -311,12 +377,12 @@ export default function SanctionsModule({ showToast }: { showToast: (msg: string
               className="btn btn-danger px-4"
             >
               {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-              Batalkan surat
+              Hapus permanen
             </button>
           </div>
         </Dialog>
       )}
-    </div>
+    </>
   );
 }
 
@@ -386,7 +452,7 @@ function IssueDialog({
   const field = 'input';
 
   return (
-    <Dialog wide title="Terbitkan surat peringatan" onClose={onClose}>
+    <Dialog wide title="Terbitkan teguran atau SP" onClose={onClose}>
       {employees === null ? (
         <p className="flex items-center gap-2 py-6 text-slate-500">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat karyawan…
@@ -415,7 +481,7 @@ function IssueDialog({
           </div>
           {activeForEmployee.length > 0 && (
             <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
-              Masih berlaku: {activeForEmployee.map((s) => `${TYPE_LABEL[s.type]} (s.d. ${s.validUntil.slice(0, 10)})`).join(', ')}.
+              Masih berlaku: {activeForEmployee.map((s) => `${TYPE_LABEL[s.type]} (s.d. ${fmtDate(s.validUntil)})`).join(', ')}.
               {suggested && suggested !== form.type && ` Tingkat berikutnya biasanya ${TYPE_LABEL[suggested]}.`}
             </p>
           )}
