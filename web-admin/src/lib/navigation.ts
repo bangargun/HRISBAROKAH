@@ -1,6 +1,5 @@
 import {
   BadgeCheck,
-  Briefcase,
   ClipboardCheck,
   FileCheck2,
   GraduationCap,
@@ -57,7 +56,6 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'performance', label: 'Penilaian Kinerja', icon: TrendingUp },
       { id: 'development', label: 'Pelatihan', icon: GraduationCap },
-      { id: 'career', label: 'Jenjang Karier', icon: Briefcase },
       { id: 'coaching', label: 'Pendampingan', icon: BadgeCheck },
     ],
   },

@@ -56,14 +56,10 @@ import {
   LayoutGrid,
   Award,
   Star,
-  Briefcase,
   FileDown,
 } from 'lucide-react';
 import SopModule from '@/components/sop/SopModule';
 import SopDocument, { type SopDocId } from '@/components/sop/SopDocument';
-import {
-  CareerPathView,
-} from '@/components/BerlianModules';
 
 type MainMenuId =
   | 'hub'
@@ -71,7 +67,6 @@ type MainMenuId =
   | 'payroll'
   | 'performance'
   | 'development'
-  | 'career'
   | 'coaching'
   | 'sops'
   | 'requests'
@@ -1102,13 +1097,6 @@ export default function AdminDashboard() {
         { id: 'survey-360', label: 'Evaluasi 360°' },
       ],
     },
-    career: {
-      title: 'Jenjang Karier',
-      icon: Briefcase,
-      subTabs: [
-        { id: 'career-ladder', label: 'Jenjang Karier' },
-      ],
-    },
     coaching: {
       title: 'Pendampingan',
       icon: Sparkles,
@@ -1551,11 +1539,6 @@ export default function AdminDashboard() {
               )}
             </div>
           )}
-
-          {/* ========================================================= */}
-          {/* BERLIAN MODULE 3: CAREER                                 */}
-          {/* ========================================================= */}
-          {activeMenu === 'career' && <CareerPathView showToast={showToast} />}
 
           {/* ========================================================= */}
           {/* BERLIAN MODULE 4: PENDAMPINGAN (SHARING EXCELLENT COACH) */}
