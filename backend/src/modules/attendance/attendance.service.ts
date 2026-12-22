@@ -5,6 +5,7 @@ import { BreakRosterService } from '../breaks/break-roster.service';
 import type { OutletFilter } from '../../common/utils/outlet-scope.util';
 import { AttendanceSource, AttendanceStatus, FaceCheckKind, OutletKind, Prisma, RequestStatus, RequestType } from '@prisma/client';
 import { classifyDays, withManualDays } from '../payroll/payroll.calculator';
+import { periodDays } from './period-days.util';
 import { manualDaysFor } from '../../common/utils/manual-attendance.util';
 import { FaceEnrollmentService } from '../face/face-enrollment.service';
 import { OfficeClockDto } from './attendance.dto';
@@ -361,16 +362,21 @@ export class AttendanceService {
   }
 
   /**
-   * Rekap Kehadiran sebulan (YYYY-MM) satu cabang: status tiap hari per karyawan aktif (aturan gaji),
+   * Rekap Kehadiran sebulan (YYYY-MM) satu cabang, atau satu periode gaji bila byPeriod: status tiap hari per karyawan aktif (aturan gaji),
    * absen hari itu dengan rincian istirahat, dan koreksi terakhir yang tidak ditolak.
    */
-  async getMonthlyRecap(outletId: OutletFilter, month?: string) {
+  async getMonthlyRecap(outletId: OutletFilter, month?: string, byPeriod = false) {
     if (typeof outletId !== 'string') throw new BadRequestException('Pilih cabang');
-    const [year, mon] = (month ?? '').split('-').map(Number);
-    if (!/^\d{4}-\d{2}$/.test(month ?? '') || mon < 1 || mon > 12) throw new BadRequestException('Bulan harus berformat YYYY-MM');
-    const { first, last } = monthDateRange(year, mon);
-    const days: string[] = [];
-    for (let d = first.toISOString().slice(0, 10); d <= last.toISOString().slice(0, 10); d = addDays(d, 1)) days.push(d);
+    let days: string[] = [];
+    if (byPeriod) ({ month, days } = await periodDays(this.prisma, outletId, month));
+    else {
+      const [year, mon] = (month ?? '').split('-').map(Number);
+      if (!/^\d{4}-\d{2}$/.test(month ?? '') || mon < 1 || mon > 12) throw new BadRequestException('Bulan harus berformat YYYY-MM');
+      const range = monthDateRange(year, mon);
+      for (let d = range.first.toISOString().slice(0, 10); d <= range.last.toISOString().slice(0, 10); d = addDays(d, 1)) days.push(d);
+    }
+    const first = toDateOnly(days[0]);
+    const last = toDateOnly(days[days.length - 1]);
 
     const employees = await this.prisma.employeeProfile.findMany({
       where: { outletId, user: { isActive: true }, joinDate: { lte: businessDateTime(days[days.length - 1], '23:59') } },

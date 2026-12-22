@@ -39,8 +39,8 @@ export class ManualAttendanceController {
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER)
   @Get()
-  grid(@CurrentUser() user, @Query('outletId') outletId: string, @Query('month') month?: string) {
-    return this.service.grid(user, outletId, month);
+  grid(@CurrentUser() user, @Query('outletId') outletId: string, @Query('month') month?: string, @Query('by') by?: string) {
+    return this.service.grid(user, outletId, month, by === 'period');
   }
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN)

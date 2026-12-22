@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { BACKEND_API, getSessionUser, getToken } from '@/lib/auth';
-import { LIMITED_MENUS, TAB_MODULES } from '@/lib/navigation';
+import { LIMITED_MENUS, MOVED_TABS, TAB_MODULES } from '@/lib/navigation';
+import type { PayFilter } from '@/lib/payFilter';
 import { apiFetch } from '@/lib/api';
 import AccessRightsModule from '@/components/AccessRightsModule';
 import CoachingModule from '@/components/CoachingModule';
@@ -15,7 +16,6 @@ import EmployeeDialog from '@/components/EmployeeDialog';
 import EmployeeListModule from '@/components/EmployeeListModule';
 import MonthlyAttendanceModule from '@/components/MonthlyAttendanceModule';
 import TabletMonitorModule from '@/components/TabletMonitorModule';
-import ManualAttendanceModule from '@/components/ManualAttendanceModule';
 import DailyAttendanceModule from '@/components/DailyAttendanceModule';
 import BreakRecapModule from '@/components/BreakRecapModule';
 import CrewAppPreview from '@/components/CrewAppPreview';
@@ -30,7 +30,6 @@ import Survey360Module from '@/components/Survey360Module';
 import SanctionsModule from '@/components/SanctionsModule';
 import RequestsApprovalModule from '@/components/RequestsApprovalModule';
 import OutletMasterModule from '@/components/OutletMasterModule';
-import WorkScheduleModule from '@/components/WorkScheduleModule';
 import PayrollModule from '@/components/PayrollModule';
 import PayrollSettingsModule from '@/components/PayrollSettingsModule';
 import {
@@ -1069,19 +1068,17 @@ export default function AdminDashboard() {
       icon: Users,
       subTabs: [
         { id: 'employee-list', label: 'Daftar Karyawan' },
-        { id: 'daily-timesheet', label: 'Presensi Harian' },
-        { id: 'attendance-month', label: 'Kehadiran' },
-        { id: 'work-schedule', label: 'Jadwal Kerja' },
         { id: 'break-recap', label: 'Rekap Istirahat' },
         { id: 'tablet-monitor', label: 'Pantau Tablet' },
-        { id: 'manual-attendance', label: 'Isian Manual' },
       ],
     },
     payroll: {
       title: 'Penggajian',
       icon: Wallet,
       subTabs: [
-        { id: 'payroll-calc', label: 'Hitung Gaji' },
+        { id: 'payroll-calc', label: 'Gaji' },
+        { id: 'daily-timesheet', label: 'Presensi Harian' },
+        { id: 'attendance-month', label: 'Kehadiran & Jadwal' },
       ],
     },
     performance: {
@@ -1194,9 +1191,19 @@ export default function AdminDashboard() {
   useEffect(() => {
     const role = getSessionUser()?.role;
     if (!role || role === 'SUPER_ADMIN') return;
-    apiFetch<{ hidden: string[] }>('/access/me').then((r) => setHiddenModules(r.hidden)).catch(() => setHiddenModules([]));
+    apiFetch<{ hidden: string[]; denied: string[] }>('/access/me').then((r) => setHiddenModules([...r.hidden, ...r.denied])).catch(() => setHiddenModules([]));
   }, []);
   const tabAllowed = (tab: { id: string }) => !hiddenModules.includes(TAB_MODULES[tab.id]);
+  // Hak akses datang setelah halaman terbuka: pindah dari tab yang ternyata tidak boleh dilihat
+  useEffect(() => {
+    if (tabAllowed({ id: activeSubTab })) return;
+    const first = menuConfig[activeMenu].subTabs.find(tabAllowed);
+    if (first) setActiveSubTab(first.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hiddenModules, activeMenu, activeSubTab]);
+  // Outlet dan bulan yang dipilih di Penggajian, dipakai bersama ketiga tabnya
+  const [payFilter, setPayFilter] = useState<PayFilter>({ outletId: '', month: null });
+  const patchPayFilter = (patch: Partial<PayFilter>) => setPayFilter((f) => ({ ...f, ...patch }));
   const handleMenuChange = (menuId: MainMenuId) => {
     if (limited && menuId !== limited.menu) return;
     setActiveMenu(menuId);
@@ -1211,10 +1218,11 @@ export default function AdminDashboard() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     // Menu Presensi & Shift sudah menyatu; tautan notifikasi lama tetap terbuka
-    const menu = params.get('menu') === 'attendance' ? 'employees' : params.get('menu');
+    const moved = MOVED_TABS[params.get('tab') ?? ''];
+    const menu = moved ? 'payroll' : params.get('menu') === 'attendance' ? 'employees' : params.get('menu');
     if (menu && menu in menuConfig) {
       handleMenuChange(menu as MainMenuId);
-      const tab = params.get('tab');
+      const tab = moved ?? params.get('tab');
       if (tab && menuConfig[menu as MainMenuId].subTabs.some((t) => t.id === tab) && (!limited || limited.subTabs.includes(tab))) setActiveSubTab(tab);
       window.history.replaceState(null, '', '/');
     }
@@ -1496,8 +1504,7 @@ export default function AdminDashboard() {
       </div>
 
 
-        {/* Penggajian hanya punya satu bagian, jadi tanpa baris tab */}
-        {activeMenu !== 'hub' && activeMenu !== 'payroll' && (
+        {activeMenu !== 'hub' && (activeMenu !== 'payroll' || menuConfig.payroll.subTabs.filter(tabAllowed).length > 1) && (
           <div className="shrink-0 border-b border-slate-200 bg-white px-4 sm:px-6">
             {moduleActions && <div className="flex flex-wrap items-center justify-end gap-2 pt-3">{moduleActions}</div>}
             <nav className="-mb-px flex gap-1 overflow-x-auto" aria-label={`Bagian ${menuConfig[activeMenu].title}`}>
@@ -1596,7 +1603,14 @@ export default function AdminDashboard() {
           {/* ========================================================= */}
           {/* TAB 2: PAYROLL & KASBON                                   */}
           {/* ========================================================= */}
-          {activeMenu === 'payroll' && <PayrollModule />}
+          {activeMenu === 'payroll' &&
+            (activeSubTab === 'daily-timesheet' ? (
+              <DailyAttendanceModule requests={adminRequests.requests} filter={payFilter} onFilter={patchPayFilter} />
+            ) : activeSubTab === 'attendance-month' ? (
+              <MonthlyAttendanceModule filter={payFilter} onFilter={patchPayFilter} />
+            ) : tabAllowed({ id: 'payroll-calc' }) ? (
+              <PayrollModule filter={payFilter} onFilter={patchPayFilter} />
+            ) : null)}
 
           {/* ========================================================= */}
           {/* TAB 3: STANDAR SOP RESTO                                  */}
@@ -1662,18 +1676,10 @@ export default function AdminDashboard() {
           {/* TAB: DATA KARYAWAN RESTO (MASTER SDM BAROKAH GRUP)        */}
           {/* ========================================================= */}
           {activeMenu === 'employees' && (
-            activeSubTab === 'daily-timesheet' ? (
-              <DailyAttendanceModule requests={adminRequests.requests} />
-            ) : activeSubTab === 'attendance-month' ? (
-              <MonthlyAttendanceModule />
-            ) : activeSubTab === 'work-schedule' ? (
-              <WorkScheduleModule />
-            ) : activeSubTab === 'break-recap' ? (
+            activeSubTab === 'break-recap' ? (
               <BreakRecapModule />
             ) : activeSubTab === 'tablet-monitor' ? (
               <TabletMonitorModule />
-            ) : activeSubTab === 'manual-attendance' ? (
-              <ManualAttendanceModule />
             ) : (
               <EmployeeListModule
                 reloadKey={employeeListKey}

@@ -5,6 +5,7 @@ import { AuthUser, OutletFilter, assertOutletAccess } from '../../common/utils/o
 import { attendanceAutoStart } from '../../common/utils/manual-attendance.util';
 import { businessDateString, monthDateRange, toDateOnly } from '../../common/utils/business-date.util';
 import { payrollPeriod } from '../payroll/payroll.calculator';
+import { periodDays } from './period-days.util';
 import { SaveManualDaysDto } from './manual-attendance.dto';
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
@@ -23,12 +24,12 @@ export class ManualAttendanceService {
     return { autoStart: date };
   }
 
-  /** Tabel satu cabang satu bulan: tanggal sebelum tanggal mulai, karyawan, isian, dan tanggal terkunci (gaji final). */
-  async grid(actor: AuthUser, outletId: string, month?: string) {
+  /** Tabel satu cabang satu bulan (atau satu periode gaji bila byPeriod): tanggal sebelum tanggal mulai, karyawan, isian, dan tanggal terkunci (gaji final). */
+  async grid(actor: AuthUser, outletId: string, month?: string, byPeriod = false) {
     if (!outletId) throw new BadRequestException('Pilih cabang');
     assertOutletAccess(actor, outletId, 'Anda tidak punya izin untuk cabang ini');
     const autoStart = await attendanceAutoStart(this.prisma);
-    const { days: monthDays } = this.monthDays(month);
+    const { days: monthDays } = byPeriod ? await periodDays(this.prisma, outletId, month) : this.monthDays(month);
     const days = autoStart ? monthDays.filter((d) => d < autoStart) : [];
     const employees = await this.prisma.employeeProfile.findMany({
       where: {

@@ -44,6 +44,17 @@ checks.push(['kehadiran bulanan: status per hari, koreksi kepala cabang menunggu
   assert.ok(bCell.attendance?.clockInTime);
   assert.equal((await month('2026-13')).status, 400);
 
+  // Per periode gaji: tutup buku kemarin, jadi hari ini masuk periode berikutnya; tanpa bulan = periode berjalan
+  sql(`update "Outlet" set "payrollCutoffDay"=${Math.min(28, Number(yesterday.slice(8)))} where id='${outlet.id}'`);
+  const period = (path, m = '') => http('GET', `${path}?outletId=${outlet.id}&by=period${m}`, { token: admin });
+  const running = (await period('/attendance/admin/monthly')).body;
+  assert.ok(running.days.includes(today), 'periode berjalan memuat hari ini');
+  assert.ok(running.days.length >= 28 && running.days.length <= 31);
+  const same = (await period('/attendance/admin/monthly', `&month=${running.month}`)).body;
+  assert.deepEqual(same.days, running.days);
+  assert.equal((await period('/attendance/admin/monthly', '&month=2026-13')).status, 400);
+  assert.equal((await period('/attendance-manual')).status, 200);
+
   // Kepala cabang: menunggu HR, sel tetap alpa dengan koreksi menunggu
   const smFix = await http('POST', '/attendance-corrections', { token: sm.token, body: { employeeId: a.id, date: yesterday, type: 'BOTH', clockIn: '08:00', clockOut: '16:00', reason: 'lupa absen' } });
   assert.equal(smFix.status, 201, JSON.stringify(smFix.body));

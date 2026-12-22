@@ -34,7 +34,7 @@ export class AccessController {
   @Roles()
   @Get('me')
   me(@CurrentUser('role') role: UserRole) {
-    return { hidden: this.matrixService.hiddenFor(role) };
+    return { hidden: this.matrixService.hiddenFor(role), denied: this.matrixService.deniedFor(role) };
   }
 
   @Get('role-holders')

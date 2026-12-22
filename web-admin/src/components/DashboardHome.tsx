@@ -175,7 +175,7 @@ export default function DashboardHome({ requests, onOpen }: Props) {
               )}
               <button
                 type="button"
-                onClick={() => onOpen('employees', 'daily-timesheet')}
+                onClick={() => onOpen('payroll', 'daily-timesheet')}
                 className="btn border border-ink-600 text-slate-100 hover:border-slate-400 hover:bg-ink-800 active:bg-ink-700"
               >
                 Presensi hari ini

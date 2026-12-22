@@ -1,7 +1,7 @@
 // Uji aturan gaji (docs/payroll-rules.md). Jalankan: npm test (build lalu node --test).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { calculatePayroll, classifyDays, withManualDays, payrollPeriod, completedMonths, tenureAllowance, breakLateCharges } = require('../dist/modules/payroll/payroll.calculator');
+const { calculatePayroll, classifyDays, withManualDays, payrollPeriod, payrollMonthOf, completedMonths, tenureAllowance, breakLateCharges } = require('../dist/modules/payroll/payroll.calculator');
 
 const rules = {
   basicSalaryProbation: 1_000_000,
@@ -42,6 +42,9 @@ const days = (from, n) => Array.from({ length: n }, (_, i) => new Date(Date.UTC(
 
 test('periode mengikuti tanggal tutup buku', () => {
   assert.deepEqual(payrollPeriod(2026, 11, 31), { start: '2026-11-01', end: '2026-11-30' });
+  assert.deepEqual(payrollMonthOf('2026-12-08', 8), { year: 2026, month: 12 });
+  assert.deepEqual(payrollMonthOf('2026-12-09', 8), { year: 2027, month: 1 });
+  assert.deepEqual(payrollMonthOf('2026-11-30', 31), { year: 2026, month: 11 });
   assert.deepEqual(payrollPeriod(2026, 11, 25), { start: '2026-10-26', end: '2026-11-25' });
   assert.deepEqual(payrollPeriod(2027, 2, 31), { start: '2027-02-01', end: '2027-02-28' });
   assert.deepEqual(payrollPeriod(2027, 3, 30), { start: '2027-03-01', end: '2027-03-30' }); // Feb hanya 28 hari

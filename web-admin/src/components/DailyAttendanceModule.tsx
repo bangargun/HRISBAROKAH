@@ -1,12 +1,15 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, Loader2, RefreshCw } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Download, Loader2, RefreshCw } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
-import ActivityPhotos, { WithActivityPhotos } from '@/components/ActivityPhotos';
+import ActivityPhotos, { WithActivityPhotos, activityPhotos, photoSrc, photoTime } from '@/components/ActivityPhotos';
 import { AdminRequest, REQUEST_TYPE_LABEL, RequestType } from '@/lib/requests';
 import type { EmployeeRecord } from '@/components/EmployeeDialog';
-import { flagClass, flagLabel, flagsOf } from '@/lib/attendanceFlags';
+import Dialog from '@/components/Dialog';
+import { PeekCard, usePeek } from '@/components/Peek';
+import { flagLabel, flagsOf } from '@/lib/attendanceFlags';
+import type { PayFilterProps } from '@/lib/payFilter';
 
 interface AttendanceRow extends WithActivityPhotos {
   employeeId: string;
@@ -71,16 +74,19 @@ interface Row {
 // Cuti, izin dan sakit yang disetujui menutup kewajiban hadir hari itu
 const ABSENCE_TYPES: RequestType[] = ['CUTI_TAHUNAN', 'CUTI_KHUSUS', 'IZIN', 'SAKIT'];
 const STATUS_ORDER: Status[] = ['ABSENT', 'LATE', 'NOT_YET', 'UNFILLED', 'PRESENT', 'LEAVE', 'AWAY', 'OFF'];
-const STATUS_STYLE: Record<Status, string> = {
-  ABSENT: 'bg-rose-50 text-rose-800 border-rose-200',
-  LATE: 'bg-amber-50 text-amber-800 border-amber-200',
-  NOT_YET: 'bg-slate-50 text-slate-700 border-slate-200',
-  PRESENT: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  LEAVE: 'bg-sky-50 text-sky-800 border-sky-200',
-  AWAY: 'bg-indigo-50 text-indigo-800 border-indigo-200',
-  OFF: 'bg-slate-50 text-slate-500 border-slate-200',
-  UNFILLED: 'bg-white text-slate-500 border-dashed border-slate-300',
+// Warna status, sama dengan kalender slip gaji
+const TONE: Record<Status, string> = {
+  ABSENT: 'bg-rose-700 text-white',
+  LATE: 'bg-yellow-300 text-ink',
+  NOT_YET: 'bg-slate-200 text-ink',
+  PRESENT: 'bg-emerald-200 text-emerald-950',
+  LEAVE: 'bg-blue-800 text-white',
+  AWAY: 'bg-slate-700 text-white',
+  OFF: 'bg-violet-800 text-white',
+  UNFILLED: 'border border-dashed border-slate-400 bg-white text-slate-600',
 };
+const REST = 'bg-slate-100 text-slate-600';
+const BREAK = 'bg-orange-300 text-ink';
 
 function localYmd(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -118,7 +124,7 @@ function statusLabel(r: Row) {
  * Presensi satu hari per cabang, dari data asli: jadwal kerja, absen masuk/pulang,
  * istirahat, dan cuti/izin/sakit yang sudah disetujui.
  */
-export default function DailyAttendanceModule({ requests }: { requests: AdminRequest[] }) {
+export default function DailyAttendanceModule({ requests, filter, onFilter }: PayFilterProps & { requests: AdminRequest[] }) {
   const today = localYmd();
   // Dashboard mengirim tanggal yang diklik di grafik tren lewat sessionStorage (sekali pakai)
   const [date, setDate] = useState(() => {
@@ -126,10 +132,21 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
     const picked = sessionStorage.getItem('hris.dailyDate');
     return picked && /^\d{4}-\d{2}-\d{2}$/.test(picked) ? picked : today;
   });
-  const [outletId, setOutletId] = useState(() => (typeof window === 'undefined' ? '' : sessionStorage.getItem('hris.dailyOutlet') ?? ''));
+  const outletId = filter.outletId;
+  const setOutletId = (id: string) => onFilter({ outletId: id });
   useEffect(() => {
+    // Datang dari grafik dasbor: pakai outlet yang dibuka di sana (tidak ada = semua)
+    if (sessionStorage.getItem('hris.dailyDate')) setOutletId(sessionStorage.getItem('hris.dailyOutlet') ?? '');
     sessionStorage.removeItem('hris.dailyDate');
     sessionStorage.removeItem('hris.dailyOutlet');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const peekApi = usePeek({ width: 430, min: 380, below: true });
+  const [viewing, setViewing] = useState<Row | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
   }, []);
   const [outlets, setOutlets] = useState<OutletOption[]>([]);
   const [data, setData] = useState<{
@@ -257,7 +274,6 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
   const expected =
     rows?.filter((r) => (beforeAuto ? r.manual && r.manual.kind !== 'OFF' : r.schedule && r.status !== 'LEAVE' && r.status !== 'AWAY')) ?? [];
   const attended = expected.filter((r) => r.status === 'PRESENT' || r.status === 'LATE').length;
-  const rate = expected.length ? Math.round((attended / expected.length) * 1000) / 10 : null;
   const unscheduledIn = rows?.filter((r) => !r.schedule && !r.attendance?.scheduleId && (r.status === 'PRESENT' || r.status === 'LATE')).length ?? 0;
 
   function exportCsv() {
@@ -291,203 +307,359 @@ export default function DailyAttendanceModule({ requests }: { requests: AdminReq
     URL.revokeObjectURL(url);
   }
 
-  const stats: [string, string, string?][] = [
-    ['Tingkat kehadiran', rate === null ? '–' :`${rate}%`, `${attended} dari ${expected.length} yang wajib hadir`],
-    ['Terlambat', String(count('LATE'))],
+  const timeline = rows && buildTimeline(rows, date, (now - Date.parse(`${date}T00:00:00+07:00`)) / 60_000);
+  const penalty = beforeAuto ? 0 : rows?.reduce((n, r) => n + (r.attendance?.breakDay?.penalty ?? 0), 0) ?? 0;
+  const onBreak = rows?.filter((r) => r.attendance?.breakDay?.breaks.some((b) => !b.end)).length ?? 0;
+  const stats: [string, string][] = [
+    ['Hadir', `${attended} dari ${expected.length}`],
+    ['Telat', String(count('LATE'))],
     [date < today ? 'Tidak hadir' : 'Belum absen', String(count('ABSENT', 'NOT_YET'))],
-    ['Cuti / izin / sakit', String(count('LEAVE'))],
+    ...(date === today ? [['Sedang istirahat', String(onBreak)] as [string, string]] : []),
+    ['Off, cuti, izin, sakit', String(count('LEAVE', 'OFF'))],
+    ['Denda istirahat', penalty ? rupiah(penalty) : '-'],
   ];
+  const step = (n: number) => {
+    const d = new Date(`${date}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + n);
+    setDate(d.toISOString().slice(0, 10));
+  };
+  const peekRow = peekApi.peek && rows?.find((r) => r.employee.id === peekApi.peek!.id);
 
   return (
-    <div className="space-y-4 text-sm">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2">
-            <span className="text-slate-600">Tanggal</span>
-            <input
-              type="date"
-              value={date}
-              max={today}
-              onChange={(e) => e.target.value && setDate(e.target.value)}
-              className="input w-auto py-1.5"
-            />
-          </label>
-          {outlets.length > 1 && (
-            <>
-              <label className="sr-only" htmlFor="att-outlet">Cabang</label>
-              <select
-                id="att-outlet"
-                value={outletId}
-                onChange={(e) => setOutletId(e.target.value)}
-                className="input w-auto"
-              >
-                <option value="">Semua cabang</option>
-                {outlets.map((o) => (
-                  <option key={o.id} value={o.id}>{o.name}</option>
-                ))}
-              </select>
-            </>
-          )}
+    <div className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
+      <div className="flex shrink-0 flex-wrap gap-2 border-b border-slate-200 bg-white px-4 py-4 sm:px-8">
+        <div className="flex w-full gap-1 sm:w-auto">
+          <button type="button" onClick={() => step(-1)} className="btn btn-secondary px-2.5" aria-label="Hari sebelumnya">
+            <ChevronLeft className="h-4 w-4" aria-hidden />
+          </button>
+          <input aria-label="Tanggal" type="date" value={date} max={today} onChange={(e) => e.target.value && setDate(e.target.value)} className="input flex-1 font-medium sm:w-auto" />
+          <button type="button" onClick={() => step(1)} disabled={date >= today} className="btn btn-secondary px-2.5" aria-label="Hari berikutnya">
+            <ChevronRight className="h-4 w-4" aria-hidden />
+          </button>
         </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={load}
-            disabled={loading}
-            className="btn btn-secondary"
-          >
+        {outlets.length > 1 && (
+          <select aria-label="Outlet" value={outletId} onChange={(e) => setOutletId(e.target.value)} className="input font-medium sm:w-auto sm:min-w-[20rem]">
+            <option value="">Semua outlet</option>
+            {outlets.map((o) => (
+              <option key={o.id} value={o.id}>{o.name}</option>
+            ))}
+          </select>
+        )}
+        <div className="flex gap-2 sm:ml-auto">
+          <button type="button" onClick={load} disabled={loading} className="btn btn-secondary">
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden /> Muat ulang
           </button>
-          <button
-            type="button"
-            onClick={exportCsv}
-            disabled={!rows?.length}
-            className="btn btn-secondary"
-          >
+          <button type="button" onClick={exportCsv} disabled={!rows?.length} className="btn btn-secondary">
             <Download className="h-4 w-4" aria-hidden /> Unduh CSV
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {stats.map(([label, value, hint]) => (
-          <div key={label} className="rounded-lg border border-slate-200 bg-white p-3">
-            <p className="text-xs text-slate-500">{label}</p>
-            <p className="mt-0.5 text-xl font-semibold text-slate-900">{rows ? value : '…'}</p>
-            {hint && rows && <p className="text-xs text-slate-500">{hint}</p>}
+      <article aria-label="Presensi harian" onScroll={peekApi.close} className="min-w-0 bg-white lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+        <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 bg-emerald-800 px-4 py-5 text-white sm:px-8">
+          <div>
+            <h2 className="text-2xl font-bold tracking-tight">{longDate.format(new Date(`${date}T00:00:00Z`))}</h2>
+            <p className="mt-1">
+              {outlets.find((o) => o.id === outletId)?.name ?? (outlets.length === 1 ? outlets[0].name : 'Semua outlet')}
+              {date === today && `, sekarang ${hhmm(new Date(now).toISOString())}`}
+            </p>
           </div>
-        ))}
-      </div>
-      {beforeAuto && autoStart && (
-        <p className="rounded-md border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-600">
-          Tanggal ini sebelum absensi dihitung otomatis (mulai{' '}
-          {new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${autoStart}T00:00:00Z`))}): status
-          diambil dari tab Isian Manual.
-        </p>
-      )}
-      {!beforeAuto && unscheduledIn > 0 && (
-        <p className="text-xs text-slate-500">
-          {unscheduledIn} karyawan absen di luar jadwal (tidak dijadwalkan masuk hari ini); tidak dihitung dalam tingkat kehadiran.
-        </p>
-      )}
+          <dl className="flex flex-wrap gap-x-6 gap-y-3">
+            {stats.map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-xs">{label}</dt>
+                <dd className="text-lg font-bold tabular-nums">{rows ? value : '…'}</dd>
+              </div>
+            ))}
+          </dl>
+        </header>
+        {beforeAuto && autoStart && (
+          <p className="bg-yellow-300 px-4 py-2 text-ink sm:px-8">
+            Tanggal ini sebelum absen dihitung otomatis (mulai {longDate.format(new Date(`${autoStart}T00:00:00Z`))}). Statusnya dari isian manual di tab Kehadiran &amp; Jadwal.
+          </p>
+        )}
+        {!beforeAuto && unscheduledIn > 0 && (
+          <p className="px-4 pt-3 text-xs text-slate-600 sm:px-8">
+            {unscheduledIn} karyawan absen di luar jadwal, tidak dihitung dalam angka hadir.
+          </p>
+        )}
 
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
         {error ? (
-          <p role="alert" className="p-10 text-center text-rose-700">Gagal memuat presensi: {error}</p>
-        ) : rows === null ? (
-          <p className="flex items-center justify-center gap-2 p-10 text-slate-500">
+          <p role="alert" className="alert-error m-4 sm:mx-8">Gagal memuat presensi: {error}</p>
+        ) : !rows || !timeline ? (
+          <p className="flex items-center justify-center gap-2 p-10 text-slate-600">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat presensi…
           </p>
         ) : rows.length === 0 ? (
-          <p className="p-10 text-center text-slate-600">Belum ada karyawan aktif di cabang ini.</p>
+          <p className="p-10 text-center text-slate-600">Belum ada karyawan aktif di outlet ini.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
-              <thead>
-                <tr className="table-head">
-                  <th scope="col" className="px-4 py-3">Karyawan</th>
-                  <th scope="col" className="px-4 py-3">Jadwal</th>
-                  <th scope="col" className="px-4 py-3">Masuk</th>
-                  <th scope="col" className="px-4 py-3">Pulang</th>
-                  <th scope="col" className="px-4 py-3">Mulai istirahat</th>
-                  <th scope="col" className="px-4 py-3">Selesai</th>
-                  <th scope="col" className="px-4 py-3">Durasi</th>
-                  <th scope="col" className="px-4 py-3">Denda istirahat</th>
-                  <th scope="col" className="px-4 py-3">Foto</th>
-                  <th scope="col" className="px-4 py-3">Sumber</th>
-                  <th scope="col" className="px-4 py-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {rows.map((r) => {
-                  const a = r.attendance;
-                  const far = (d: number | null) => d !== null && a && d > a.outlet.geofenceRadius;
-                  return (
-                    <tr key={r.employee.id} className="align-top hover:bg-slate-50">
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-slate-900">{r.employee.fullName}</p>
-                        <p className="text-xs text-slate-500">{r.employee.position.title} · {r.employee.outlet.name}</p>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-700">
-                        {r.schedule ? scheduleText(r.schedule) : <span className="font-sans text-slate-400">Libur</span>}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3">
-                        <p className="font-mono text-slate-800">{hhmm(a?.clockInTime ?? null) || '–'}</p>
-                        {a?.clockInDistanceM != null && (
-                          <p className={`text-xs ${far(a.clockInDistanceM) ? 'font-medium text-rose-700' : 'text-slate-500'}`}>
-                            {Math.round(a.clockInDistanceM)} m dari cabang
-                          </p>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3">
-                        <p className="font-mono text-slate-800">{hhmm(a?.clockOutTime ?? null) || '–'}</p>
-                        {a?.clockOutDistanceM != null && (
-                          <p className={`text-xs ${far(a.clockOutDistanceM) ? 'font-medium text-rose-700' : 'text-slate-500'}`}>
-                            {Math.round(a.clockOutDistanceM)} m dari cabang
-                          </p>
-                        )}
-                      </td>
-                      {a?.breakDay ? (
-                        <>
-                          <td className="whitespace-nowrap px-4 py-3 font-mono text-slate-800">
-                            {a.breakDay.breaks.map((b, i) => <p key={i}>{b.start}</p>)}
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3 font-mono text-slate-800">
-                            {a.breakDay.breaks.map((b, i) => <p key={i}>{b.end ?? <span className="font-sans text-amber-700">sedang</span>}</p>)}
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3">
-                            {a.breakDay.breaks.map((b, i) => (
-                              <p key={i} className={b.minutes > a.outlet.breakLimitMins ? 'font-medium text-rose-700' : 'text-slate-800'}>{b.minutes} mnt</p>
-                            ))}
-                            <p className="text-xs text-slate-500">batas {a.outlet.breakLimitMins} mnt</p>
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3">
-                            {beforeAuto ? (
-                              <span className="text-xs text-slate-500">tidak dihitung (sebelum hitung otomatis)</span>
-                            ) : a.breakDay.penalty > 0 ? (
-                              <>
-                                <p className="font-medium text-rose-700">{rupiah(a.breakDay.penalty)}</p>
-                                <p className="text-xs text-slate-500">{a.breakDay.charged} dari {a.breakDay.lateMinutes} mnt telat</p>
-                              </>
-                            ) : a.breakDay.lateMinutes > 0 ? (
-                              <p className="text-xs text-slate-500">{a.breakDay.lateMinutes} mnt telat, masuk toleransi</p>
-                            ) : (
-                              <span className="text-slate-400">–</span>
-                            )}
-                          </td>
-                        </>
-                      ) : (
-                        <td colSpan={4} className="px-4 py-3 text-slate-400">–</td>
-                      )}
-                      <td className="min-w-[8rem] px-4 py-3">
-                        {a ? <ActivityPhotos row={a} name={r.employee.fullName} /> : <span className="text-slate-400">–</span>}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-800">
-                        {a ? sourceLabel(a) : <span className="text-slate-400">–</span>}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className={`inline-block rounded border px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[r.status]}`}>
-                          {statusLabel(r)}
-                        </span>
-                        {r.manual && <p className="mt-1 text-xs text-slate-500">isian manual</p>}
-                        {!beforeAuto && a?.clockInTime && !r.schedule && !a.scheduleId && <p className="mt-1 text-xs text-slate-500">di luar jadwal</p>}
-                        {a && flagsOf(a.flags, a.isGuest).length > 0 && (
-                          <div className="mt-1 flex max-w-[16rem] flex-wrap gap-1">
-                            {flagsOf(a.flags, a.isGuest).map((f) => (
-                              <span key={f} className={flagClass(f)}>{flagLabel(f)}</span>
-                            ))}
-                          </div>
-                        )}
-                        {a?.notes?.includes('Koreksi presensi') && <p className="mt-1 text-xs text-slate-500">hasil koreksi</p>}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div aria-hidden className={`${ROW} sticky top-0 z-20 hidden border-b-2 border-ink bg-white text-xs text-slate-600 sm:grid`}>
+              <span className="py-2.5">Karyawan</span>
+              <span className="relative">
+                {timeline.ticks.map((t) => (
+                  <span key={t} className="absolute bottom-2.5 -translate-x-1/2 tabular-nums" style={{ left: `${timeline.x(t)}%` }}>{clock(t)}</span>
+                ))}
+              </span>
+              <span className="py-2.5 text-right">Denda</span>
+            </div>
+            <ul>
+              {rows.map((r, i) => {
+                const active = peekApi.peek?.id === r.employee.id;
+                const flags = flagsOf(r.attendance?.flags, r.attendance?.isGuest);
+                const fine = beforeAuto ? 0 : r.attendance?.breakDay?.penalty ?? 0;
+                return (
+                  <li
+                    key={r.employee.id}
+                    onClick={() => {
+                      peekApi.close();
+                      setViewing(r);
+                    }}
+                    className={`${ROW} cursor-pointer items-center border-b border-slate-200 py-2 ${active ? 'bg-slate-100' : 'hover:bg-slate-50'}`}
+                  >
+                    <div className="min-w-0">
+                      <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        onPointerEnter={(e) => peekApi.enter(e, r.employee.id)}
+                        onPointerLeave={peekApi.leave}
+                        className="group block max-w-full text-left"
+                      >
+                        <span className={`block truncate font-semibold leading-6 text-slate-900 underline underline-offset-4 group-hover:decoration-slate-900 ${active ? 'decoration-slate-900' : 'decoration-slate-300'}`}>{r.employee.fullName}</span>
+                        <span className="sr-only">, {statusLabel(r)}</span>
+                      </button>
+                      <p className="truncate text-xs text-slate-600">
+                        {[r.employee.position?.title, !outletId && outlets.length > 1 && r.employee.outlet.name].filter(Boolean).join(', ')}
+                      </p>
+                      {flags.length > 0 && <p className="truncate text-xs font-medium text-amber-800">{flags.map(flagLabel).join(', ')}</p>}
+                    </div>
+                    <TimeBar segs={timeline.rows[i]} x={timeline.x} now={timeline.now} />
+                    <span className={`text-right font-semibold tabular-nums ${fine ? 'text-rose-700' : 'hidden text-slate-400 sm:block'}`}>
+                      {fine ? <><span className="font-normal sm:hidden">Denda istirahat </span>{rupiah(fine)}</> : '-'}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="flex flex-wrap gap-x-5 gap-y-2 px-4 py-4 text-xs text-slate-700 sm:px-8">
+              {(
+                [
+                  [TONE.PRESENT, 'Bekerja'],
+                  [TONE.LATE, 'Telat masuk'],
+                  [BREAK, 'Istirahat'],
+                  [TONE.ABSENT, 'Istirahat lewat batas, belum absen, atau tidak hadir'],
+                  [TONE.OFF, 'Off'],
+                  [TONE.LEAVE, 'Cuti, izin, sakit'],
+                  [TONE.AWAY, 'Bertugas di outlet lain'],
+                ] as const
+              ).map(([tone, label]) => (
+                <span key={label} className="flex items-center gap-1.5">
+                  <span className={`h-3 w-3 rounded-sm ${tone}`} aria-hidden /> {label}
+                </span>
+              ))}
+            </div>
+          </>
         )}
-      </div>
+      </article>
+
+      {peekRow && (
+        <PeekCard api={peekApi}>
+          <DayDetail r={peekRow} beforeAuto={beforeAuto} />
+        </PeekCard>
+      )}
+      {viewing && (
+        <Dialog title={longDate.format(new Date(`${date}T00:00:00Z`))} onClose={() => setViewing(null)}>
+          <div className="-mx-5 border-t border-slate-200">
+            <DayDetail r={viewing} beforeAuto={beforeAuto} zoomable />
+          </div>
+          <div className="flex justify-end">
+            <button type="button" onClick={() => setViewing(null)} className="btn btn-secondary px-4">Tutup</button>
+          </div>
+        </Dialog>
+      )}
     </div>
+  );
+}
+
+const longDate = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const ROW = 'grid grid-cols-1 gap-x-4 gap-y-1.5 px-4 sm:grid-cols-[13rem_1fr_6rem] sm:px-8';
+
+/** Menit sejak 00.00 tanggal itu; lewat tengah malam menjadi lebih dari 1440. */
+const minutesOf = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const clock = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}.${String(Math.round(min) % 60).padStart(2, '0')}`;
+const duration = (min: number) => (min < 60 ? `${Math.round(min)} mnt` : `${Math.floor(min / 60)} jam${Math.round(min) % 60 ? ` ${Math.round(min) % 60} mnt` : ''}`);
+
+interface Seg {
+  from: number;
+  to: number;
+  tone: string;
+  text: string;
+}
+
+/** Potongan garis waktu tiap karyawan dan sumbu jam bersama. `nowMin` = menit sekarang dihitung dari tanggal itu. */
+function buildTimeline(rows: Row[], date: string, nowMin: number) {
+  const midnight = Date.parse(`${date}T00:00:00+07:00`);
+  const at = (iso: string) => (Date.parse(iso) - midnight) / 60_000;
+  const spanOf = (r: Row): [number, number] | null => {
+    if (!r.schedule?.startTime || !r.schedule.endTime) return null;
+    const from = minutesOf(r.schedule.startTime);
+    const to = minutesOf(r.schedule.endTime);
+    return [from, to <= from ? to + 1440 : to];
+  };
+  const spans = rows.map(spanOf).filter((s): s is [number, number] => !!s);
+  const usual: [number, number] = spans.length ? [Math.min(...spans.map((s) => s[0])), Math.max(...spans.map((s) => s[1]))] : [540, 1320];
+
+  const segments = (r: Row): Seg[] => {
+    const [from, to] = spanOf(r) ?? usual;
+    const a = r.attendance;
+    // Status seharian tanpa jam absen: satu batang penuh
+    if (r.manual || !a?.clockInTime || !(r.status === 'PRESENT' || r.status === 'LATE')) {
+      if (r.status !== 'NOT_YET') return [{ from, to, tone: TONE[r.status], text: statusLabel(r) }];
+      if (nowMin <= from) return [{ from, to, tone: REST, text: `Mulai ${clock(from)}` }];
+      const until = Math.min(nowMin, to);
+      return [
+        { from, to: until, tone: TONE.ABSENT, text: `Belum absen, lewat ${duration(nowMin - from)}` },
+        { from: until, to, tone: REST, text: '' },
+      ];
+    }
+    const start = at(a.clockInTime);
+    const out: Seg[] = [];
+    if (a.lateMinutes > 0) out.push({ from: start - a.lateMinutes, to: start, tone: TONE.LATE, text: `Telat ${a.lateMinutes} mnt` });
+    let cur = start;
+    let first = true;
+    const work = (until: number) => {
+      if (until > cur) out.push({ from: cur, to: until, tone: TONE.PRESENT, text: first ? `Masuk ${clock(start)}` : '' });
+      first = false;
+    };
+    for (const b of a.breakDay?.breaks ?? []) {
+      let s = minutesOf(b.start);
+      if (s < start) s += 1440;
+      const end = s + b.minutes;
+      const limit = Math.min(end, s + a.outlet.breakLimitMins);
+      work(s);
+      out.push({ from: s, to: limit, tone: BREAK, text: `${b.end ? 'Istirahat' : 'Sedang istirahat'} ${b.minutes} mnt` });
+      if (end > limit) out.push({ from: limit, to: end, tone: TONE.ABSENT, text: `+${Math.round(end - limit)}` });
+      cur = Math.max(cur, end);
+    }
+    if (a.clockOutTime) {
+      work(at(a.clockOutTime));
+      return out;
+    }
+    // Belum absen pulang: bekerja sampai sekarang bila shift masih berjalan, selebihnya tidak diketahui
+    const live = nowMin < Math.max(to, cur) + 120;
+    if (live) {
+      work(nowMin);
+      cur = Math.max(cur, nowMin);
+    } else if (cur === start) {
+      work(Math.min(start + 30, to));
+      cur = Math.min(start + 30, to);
+    }
+    if (to > cur) out.push({ from: cur, to, tone: REST, text: live ? '' : 'Tidak absen pulang' });
+    return out;
+  };
+
+  const all = rows.map(segments);
+  const flat = all.flat();
+  const lo = Math.floor(Math.min(usual[0], ...flat.map((s) => s.from)) / 60) * 60;
+  const hi = Math.ceil(Math.max(usual[1], ...flat.map((s) => s.to)) / 60) * 60;
+  const every = hi - lo > 600 ? 120 : 60;
+  const ticks: number[] = [];
+  for (let t = lo; t <= hi; t += every) ticks.push(t);
+  const x = (m: number) => ((m - lo) / (hi - lo)) * 100;
+  return { rows: all, x, ticks, now: nowMin >= lo && nowMin <= hi ? nowMin : null };
+}
+
+/** Batang jam satu karyawan; tulisan hanya tampil bila muat di potongannya. */
+function TimeBar({ segs, x, now }: { segs: Seg[]; x: (m: number) => number; now: number | null }) {
+  const [width, setWidth] = useState(0);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!ref.current) return;
+    const seen = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
+    seen.observe(ref.current);
+    return () => seen.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className="relative h-7">
+      {segs.map((s, i) => {
+        const w = x(s.to) - x(s.from);
+        return (
+          <span key={i} title={s.text || undefined} className={`absolute inset-y-0 flex items-center overflow-hidden whitespace-nowrap px-1.5 text-xs font-semibold tabular-nums ${s.tone}`} style={{ left: `${x(s.from)}%`, width: `${w}%`, minWidth: 3, paddingInline: w * width < 1200 ? 0 : undefined }}>
+            {(w * width) / 100 >= s.text.length * 6.6 + 12 ? s.text : ''}
+          </span>
+        );
+      })}
+      {now !== null && <span aria-hidden className="absolute -inset-y-2 z-10 w-0.5 bg-ink" style={{ left: `${x(now)}%` }} />}
+    </div>
+  );
+}
+
+// Tetap dapat uang makan walau telat (docs/payroll-rules.md)
+const MEAL_ALWAYS = ['AREA_MANAGER', 'ASST_SPV_PRODUCTION', 'ASST_SPV_SERVICE'];
+
+/** Rincian satu karyawan satu hari: dipakai kartu sorot dan dialog. */
+function DayDetail({ r, beforeAuto, zoomable = false }: { r: Row; beforeAuto: boolean; zoomable?: boolean }) {
+  const a = r.attendance;
+  const brk = a?.breakDay;
+  const fine = beforeAuto ? 0 : brk?.penalty ?? 0;
+  const photos = a ? activityPhotos(a) : [];
+  const far = (d: number | null | undefined) => (d == null || !a ? '' : `, ${Math.round(d)} m dari outlet${d > a.outlet.geofenceRadius ? ' (di luar batas)' : ''}`);
+  const lostMeal = r.status === 'LATE' && !!r.employee.user && !MEAL_ALWAYS.includes(r.employee.user.role) && !r.employee.officeWorkStart;
+  const lines: [string, string][] = [
+    ['Jadwal', r.schedule ? scheduleText(r.schedule).replace(/:/g, '.').replace('–', ' sampai ') : 'Tidak dijadwalkan'],
+    ...(a?.clockInTime ? [['Masuk', `${hhmm(a.clockInTime)}${far(a.clockInDistanceM)}`] as [string, string]] : []),
+    ...(brk?.breaks.map((b): [string, string] => ['Istirahat', `${b.start.replace(':', '.')} sampai ${b.end?.replace(':', '.') ?? 'sekarang'}, ${b.minutes} dari ${a!.outlet.breakLimitMins} mnt`]) ?? []),
+    ...(a?.clockOutTime ? [['Pulang', `${hhmm(a.clockOutTime)}${far(a.clockOutDistanceM)}`] as [string, string]] : []),
+    ...(brk && brk.lateMinutes > 0 && !beforeAuto
+      ? [['Lewat batas istirahat', brk.penalty > 0 ? `${brk.lateMinutes} mnt, ${brk.charged} mnt didenda` : `${brk.lateMinutes} mnt, masuk toleransi`] as [string, string]]
+      : []),
+    ...(lostMeal ? [['Akibat ke gaji', 'Tanpa uang makan'] as [string, string]] : []),
+    ...(r.manual ? [['Sumber', 'Isian manual'] as [string, string]] : a ? [['Absen lewat', sourceLabel(a)] as [string, string]] : []),
+  ];
+  const notes = [
+    ...(a ? flagsOf(a.flags, a.isGuest).map(flagLabel) : []),
+    ...(!beforeAuto && a?.clockInTime && !r.schedule && !a.scheduleId ? ['Di luar jadwal'] : []),
+    ...(a?.notes?.includes('Koreksi presensi') ? ['Hasil koreksi'] : []),
+  ];
+  if (notes.length) lines.push(['Catatan', notes.join(', ')]);
+  return (
+    <>
+      <div className="flex bg-ink text-white">
+        <div className="min-w-0 flex-1 px-4 py-3">
+          <p className="text-lg font-bold leading-6">{r.employee.fullName}</p>
+          <p className="text-slate-200">{r.employee.position?.title}, {r.employee.outlet.name}</p>
+        </div>
+        <div className={`flex w-40 shrink-0 flex-col justify-end px-4 py-3 ${TONE[r.status]}`}>
+          <p className={fine ? 'text-xs' : 'font-bold leading-5'}>{statusLabel(r)}</p>
+          {fine > 0 && <p className="whitespace-nowrap font-bold">Denda {rupiah(fine)}</p>}
+        </div>
+      </div>
+      {photos.length > 0 && (
+        <div className="px-4 pt-3">
+          {zoomable ? (
+            <ActivityPhotos row={a!} name={r.employee.fullName} size="lg" />
+          ) : (
+            <ul className="grid grid-cols-4 gap-2">
+              {photos.slice(0, 4).map((p, i) => (
+                <li key={i}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={photoSrc(p.url)} alt="" className="h-24 w-full rounded bg-slate-200 object-cover" />
+                  <p className="mt-1 text-xs leading-4 text-slate-600">{p.label}</p>
+                  <p className="font-bold tabular-nums text-slate-900">{photoTime(p.at)}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <dl className="px-4 py-2">
+        {lines.map(([k, v], i) => (
+          <div key={i} className="flex justify-between gap-4 border-b border-slate-200 py-1.5 last:border-0">
+            <dt className="shrink-0 text-slate-600">{k}</dt>
+            <dd className="text-right font-medium text-slate-900">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
   );
 }

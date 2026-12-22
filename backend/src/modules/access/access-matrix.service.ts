@@ -118,6 +118,16 @@ export class AccessMatrixService implements OnModuleInit {
   hiddenFor(role: UserRole) {
     return this.overrides.filter((o) => o.role === role && !o.write && !o.allowed).map((o) => o.module);
   }
+
+  /** Fitur yang datanya tidak bisa dibaca peran ini menurut aturan bawaan dan belum dibuka Super Admin. */
+  deniedFor(role: UserRole) {
+    return this.modules
+      .filter((m) => {
+        const reads = m.actions.filter((a) => !a.write).flatMap((a) => (a.rule.kind === 'ROLES' ? [a.rule.roles] : []));
+        return reads.length > 0 && !reads.some((r) => r.includes(role)) && !roleAccess.get(role, m.key, false);
+      })
+      .map((m) => m.key);
+  }
 }
 
 function ruleFor(guards: unknown[], roles: UserRole[] | undefined): AccessRule {

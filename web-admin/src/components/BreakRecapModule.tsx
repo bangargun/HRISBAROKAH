@@ -13,7 +13,7 @@ interface OutletOption {
 }
 
 interface RecapRow {
-  // null = dari Isian Manual (diubah di tab Isian Manual)
+  // null = dari Isian Manual (diubah di Penggajian → Kehadiran & Jadwal)
   breakId: string | null;
   attendanceId: string | null;
   manual?: boolean;

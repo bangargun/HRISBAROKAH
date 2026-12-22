@@ -52,7 +52,7 @@ export default function TrendChart({ data, onOpen }: { data: DashboardData; onOp
     } catch {
       // Penyimpanan sesi tidak tersedia; modul presensi tetap terbuka di tanggal bawaannya
     }
-    onOpen('employees', 'daily-timesheet');
+    onOpen('payroll', 'daily-timesheet');
   };
   const hasData = days.some((d) => d.state !== 'future' && d.total > 0);
   const a = active !== null ? days[active] : null;

@@ -39,6 +39,7 @@ checks.push(['Super Admin mencabut Lihat dan menambah Ubah satu fitur; server da
   const me = await http('GET', '/access/me', { token: finance.token });
   assert.equal(me.status, 200, JSON.stringify(me.body));
   assert.ok(me.body.hidden.includes('holidays'));
+  assert.ok(me.body.denied.includes('attendance') && !me.body.denied.includes('payroll'), 'Keuangan: gaji ya, presensi tidak');
 
   { const z = await setRole(admin, 'FINANCE_ADMIN', []); assert.equal(z.status, 200, JSON.stringify(z.body)); }
   assert.equal((await http('GET', '/holidays?year=2031', { token: finance.token })).status, 200);

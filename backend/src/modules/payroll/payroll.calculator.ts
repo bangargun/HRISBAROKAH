@@ -341,6 +341,13 @@ export function payrollPeriod(year: number, month: number, cutoffDay: number): P
   return { start, end };
 }
 
+/** Periode gaji yang memuat tanggal `ymd`. */
+export function payrollMonthOf(ymd: string, cutoffDay: number) {
+  const [year, month] = ymd.split('-').map(Number);
+  if (ymd <= payrollPeriod(year, month, cutoffDay).end) return { year, month };
+  return month === 12 ? { year: year + 1, month: 1 } : { year, month: month + 1 };
+}
+
 /** Tanggal `ymd` ditambah n bulan; tanggal dipotong ke akhir bulan bila tidak ada (31 Jan + 1 = 28/29 Feb). */
 export function addMonths(ymd: string, n: number) {
   const [y, m, d] = ymd.split('-').map(Number);

@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Calculator, CheckCircle2, Download, Loader2, Pencil, RefreshCw, RotateCcw, Trash2, Wallet } from 'lucide-react';
 import { apiBlob, apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
+import { PeekCard, usePeek } from '@/components/Peek';
+import { MONTHS, type PayFilterProps } from '@/lib/payFilter';
 import { AdjustDialog, OfficeAdjustDialog, PayrollRow, PayslipDialog, SlipBody, hasAdjustment, rowTotals, saveBlob } from '@/components/PayrollRowDialogs';
 
 interface PayrollList {
@@ -19,7 +21,6 @@ interface PayrollList {
 const MARK_PAID_ROLES = ['SUPER_ADMIN', 'FINANCE_ADMIN'];
 // Supervisor hanya melihat
 const EDIT_ROLES = ['SUPER_ADMIN', 'HR_ADMIN', 'FINANCE_ADMIN'];
-const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
 const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 const dateFmt = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -71,23 +72,23 @@ function summarize(data: PayrollList): Branch {
   return { outlet: data.outlet, period: data.period, status, ...sum };
 }
 
-export default function PayrollModule() {
+export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
   const role = getSessionUser()?.role ?? '';
   const canMarkPaid = MARK_PAID_ROLES.includes(role);
   const canEdit = EDIT_ROLES.includes(role);
   const now = new Date();
 
   const [branches, setBranches] = useState<Branch[] | null>(null);
-  // Kosong = semua outlet
-  const [selectedId, setSelectedId] = useState('');
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth() + 1);
+  // Kosong = semua outlet; bulan yang belum dipilih = bulan ini
+  const selectedId = filter.outletId;
+  const [year, month] = filter.month ? filter.month.split('-').map(Number) : [now.getFullYear(), now.getMonth() + 1];
+  const setPeriod = (y: number, m: number) => onFilter({ month: `${y}-${String(m).padStart(2, '0')}` });
   const [data, setData] = useState<PayrollList | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   // Pratinjau slip di samping nama yang disorot
-  const [peek, setPeek] = useState<{ id: string; left: number; top: number; width: number } | null>(null);
-  const peekTimer = useRef<ReturnType<typeof setTimeout>>();
+  const peekApi = usePeek({ width: 680, min: 420 });
+  const { peek, enter: enterName, leave: leavePeek, close: closePeek } = peekApi;
   const [reloading, setReloading] = useState<string | null>(null);
   const [busy, setBusy] = useState<'generate' | 'finalize' | 'paid' | 'pdf' | null>(null);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -134,40 +135,11 @@ export default function PayrollModule() {
   }, [outletId, query]);
 
   const openBranch = (id: string) => {
-    setSelectedId(id);
+    onFilter({ outletId: id });
     setNotice(null);
     closePeek();
   };
 
-  const closePeek = () => {
-    clearTimeout(peekTimer.current);
-    setPeek(null);
-  };
-  /** Jeda singkat: kursor yang hanya lewat tidak memunculkan slip, dan kursor sempat pindah ke slipnya. */
-  const leavePeek = () => {
-    clearTimeout(peekTimer.current);
-    peekTimer.current = setTimeout(() => setPeek(null), 200);
-  };
-  const enterName = (e: React.PointerEvent<HTMLElement>, id: string) => {
-    if (e.pointerType !== 'mouse') return;
-    const name = e.currentTarget.getBoundingClientRect();
-    // Berhenti sebelum kolom aksi supaya tombolnya tetap bisa ditekan
-    const row = e.currentTarget.closest('tr')!;
-    const edge = row.querySelector('[data-actions]')?.getBoundingClientRect().left ?? row.getBoundingClientRect().right;
-    const left = name.right + 12;
-    const width = Math.min(680, edge - left - 8);
-    clearTimeout(peekTimer.current);
-    if (width < 420) return;
-    peekTimer.current = setTimeout(() => setPeek({ id, left, top: name.top, width }), peek ? 80 : 250);
-  };
-
-  useEffect(() => {
-    if (!peek) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPeek(null);
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [peek]);
-  useEffect(() => () => clearTimeout(peekTimer.current), []);
   // Kabar berhasil menutup sebagian daftar saat digeser, jadi hilang sendiri; pesan gagal tetap tampil
   useEffect(() => {
     if (notice?.kind !== 'ok') return;
@@ -292,12 +264,12 @@ export default function PayrollModule() {
       <div className="shrink-0 border-b border-slate-200 bg-white">
         <div className="flex flex-wrap gap-2 px-4 py-4 sm:px-8">
           <div className="flex w-full gap-2 sm:w-auto">
-            <select aria-label="Bulan" value={month} onChange={(e) => setMonth(Number(e.target.value))} disabled={busy !== null} className="input flex-1 font-medium sm:w-40">
+            <select aria-label="Bulan" value={month} onChange={(e) => setPeriod(year, Number(e.target.value))} disabled={busy !== null} className="input flex-1 font-medium sm:w-40">
               {MONTHS.map((m, i) => (
                 <option key={m} value={i + 1}>{m}</option>
               ))}
             </select>
-            <select aria-label="Tahun" value={year} onChange={(e) => setYear(Number(e.target.value))} disabled={busy !== null} className="input w-auto font-medium">
+            <select aria-label="Tahun" value={year} onChange={(e) => setPeriod(Number(e.target.value), month)} disabled={busy !== null} className="input w-auto font-medium">
               {years.map((y) => (
                 <option key={y} value={y}>{y}</option>
               ))}
@@ -523,22 +495,10 @@ export default function PayrollModule() {
         </article>
       )}
 
-      {/* Hanya untuk tetikus; isi yang sama terbuka lewat klik atau Enter, jadi disembunyikan dari pembaca layar */}
-      {peek && peekRow && data && (
-        <div
-          key={peek.id}
-          aria-hidden
-          ref={(el) => {
-            // Sejajar dengan nama, digeser naik bila melewati tepi bawah layar
-            if (el) el.style.top = `${Math.max(8, Math.min(peek.top, window.innerHeight - el.offsetHeight - 8))}px`;
-          }}
-          onPointerEnter={() => clearTimeout(peekTimer.current)}
-          onPointerLeave={leavePeek}
-          style={{ left: peek.left, width: peek.width }}
-          className="fixed z-40 max-h-[calc(100vh-1rem)] space-y-3 overflow-y-auto overscroll-contain rounded-lg border border-slate-300 bg-white px-5 pb-5 text-sm shadow-xl"
-        >
+      {peekRow && data && (
+        <PeekCard api={peekApi} className="space-y-3 px-5 pb-5">
           <SlipBody row={peekRow} outletName={data.outlet.name} />
-        </div>
+        </PeekCard>
       )}
 
       {viewing && data && <PayslipDialog row={viewing} outletName={data.outlet.name} onClose={() => setViewing(null)} />}
@@ -593,7 +553,7 @@ export default function PayrollModule() {
           </p>
           {confirm === 'finalize' && rows.some((x) => !x.isOffice && x.daysPresent === 0) && (
             <p className="alert-error">
-              {rows.filter((x) => !x.isOffice && x.daysPresent === 0).length} karyawan tercatat 0 hari hadir. Periksa dulu absen atau Isian Manual periode ini.
+              {rows.filter((x) => !x.isOffice && x.daysPresent === 0).length} karyawan tercatat 0 hari hadir. Periksa dulu periode ini di tab Kehadiran & Jadwal.
             </p>
           )}
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">

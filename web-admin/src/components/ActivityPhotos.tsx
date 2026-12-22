@@ -5,6 +5,7 @@ import { BACKEND_API } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
 
 const BACKEND_ORIGIN = BACKEND_API.replace(/\/api\/v1\/?$/, '');
+export const photoSrc = (url: string) => `${BACKEND_ORIGIN}${url}`;
 
 export interface ActivityEvent {
   type: 'CLOCK_IN' | 'CLOCK_OUT' | 'BREAK_START' | 'BREAK_END';
@@ -28,7 +29,7 @@ const LABEL: Record<ActivityEvent['type'], string> = {
   BREAK_END: 'Selesai istirahat',
   CLOCK_OUT: 'Pulang',
 };
-const time = (iso: string) =>
+export const photoTime = (iso: string) =>
   new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso)).replace('.', ':');
 
 /** Foto per aktivitas, urut waktu. Staf kantor (tanpa kejadian) memakai foto selfie masuk/pulang. */
@@ -55,27 +56,27 @@ export default function ActivityPhotos({ row, name, size = 'sm' }: { row: WithAc
               type="button"
               onClick={() => setOpen(i)}
               className="group block text-left"
-              aria-label={`Lihat foto ${p.label} ${name} jam ${time(p.at)}`}
-              title={`${p.label} · ${time(p.at)}`}
+              aria-label={`Lihat foto ${p.label} ${name} jam ${photoTime(p.at)}`}
+              title={`${p.label} · ${photoTime(p.at)}`}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={`${BACKEND_ORIGIN}${p.url}`}
+                src={photoSrc(p.url)}
                 alt=""
                 loading="lazy"
                 className={`${box} rounded-md border object-cover ${p.review ? 'border-amber-500' : 'border-slate-200'} group-hover:ring-2 group-hover:ring-brand-400`}
               />
               <span className="mt-0.5 block text-[10px] leading-tight text-slate-500">
-                {size === 'lg' ? `${p.label} ${time(p.at)}` : time(p.at)}
+                {size === 'lg' ? `${p.label} ${photoTime(p.at)}` : photoTime(p.at)}
               </span>
             </button>
           </li>
         ))}
       </ul>
       {shown && (
-        <Dialog wide title={`${name} · ${shown.label} ${time(shown.at)}`} onClose={() => setOpen(null)}>
+        <Dialog wide title={`${name} · ${shown.label} ${photoTime(shown.at)}`} onClose={() => setOpen(null)}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`${BACKEND_ORIGIN}${shown.url}`} alt={`Foto ${shown.label} ${name}`} className="max-h-[65vh] w-full rounded-md object-contain" />
+          <img src={photoSrc(shown.url)} alt={`Foto ${shown.label} ${name}`} className="max-h-[65vh] w-full rounded-md object-contain" />
           {shown.review && <p className="alert-warning">Wajah belum cocok saat absen, menunggu dicek.</p>}
           <div className="flex justify-between gap-2">
             <button type="button" disabled={open === 0} onClick={() => setOpen((open ?? 0) - 1)} className="btn btn-ghost px-4">

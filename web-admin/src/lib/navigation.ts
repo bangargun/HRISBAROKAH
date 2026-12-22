@@ -100,25 +100,32 @@ export const LIMITED_MENUS: Record<string, { menu: string; subTabs: string[] }> 
  */
 export const MENU_MODULES: Record<string, string[]> = {
   requests: ['requests'],
-  employees: ['employees', 'attendance', 'schedules'],
+  employees: ['employees', 'break-recap', 'kiosk-monitor'],
   outlets: ['outlets'],
   'legal-docs': ['legal-docs'],
   sanctions: ['sanctions'],
   sops: ['sop'],
-  payroll: ['payroll'],
+  payroll: ['payroll', 'attendance'],
   performance: ['kpi', 'kpi-scorecards', 'inspections', 'survey360'],
   development: ['training'],
   coaching: ['coaching'],
   'kru-portal': ['announcements', 'knowledge'],
 };
 
-/** Fitur server di balik tab Data Karyawan: tab disembunyikan bila aksesnya dicabut dari peran. */
+/** Fitur server di balik tab Data Karyawan dan Penggajian: tab disembunyikan bila aksesnya dicabut dari peran. */
 export const TAB_MODULES: Record<string, string> = {
   'employee-list': 'employees',
+  'payroll-calc': 'payroll',
   'daily-timesheet': 'attendance',
   'attendance-month': 'attendance',
-  'work-schedule': 'schedules',
   'break-recap': 'break-recap',
   'tablet-monitor': 'kiosk-monitor',
-  'manual-attendance': 'attendance-manual',
+};
+
+/** Tab yang pindah ke Penggajian; tautan lama (notifikasi Telegram) tetap terbuka. */
+export const MOVED_TABS: Record<string, string> = {
+  'daily-timesheet': 'daily-timesheet',
+  'attendance-month': 'attendance-month',
+  'work-schedule': 'attendance-month',
+  'manual-attendance': 'attendance-month',
 };

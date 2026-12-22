@@ -62,7 +62,7 @@ Semua nominal dibulatkan ke rupiah terdekat.
 6. **Lembur**: Rp 7.000 × hari masuk, paling banyak Rp 200.000 per periode. Diatur per cabang (Aturan Gaji); cabang
    tanpa lembur (Ayam Bakar Surabaya) diisi 0. Dihitung otomatis, bukan isian HR.
 
-**Off** = hari dalam periode yang tidak dijadwalkan masuk (Data Karyawan → Jadwal Kerja), tanpa absen masuk dan tanpa
+**Off** = hari dalam periode yang tidak dijadwalkan masuk (Penggajian → Kehadiran & Jadwal), tanpa absen masuk dan tanpa
 pengajuan. Bila karyawan tidak punya jadwal sama sekali di periode itu, semua aturan off dilewati.
 
 ### Slip gaji
@@ -89,7 +89,7 @@ jam bawaan = jatah istirahat cabang dibulatkan ke atas.
   tidak bisa diubah atau dibatalkan.
 - **Tidak masuk gaji** maupun slip. Rekapnya ada di Data Karyawan → Rekap Istirahat (status bayar per kru)
   dan di Slip Gaji aplikasi kru.
-- Tanggal sebelum absensi otomatis diisi di **Isian Manual** dengan kuas "Tanpa istirahat" (jam lembur); hari itu
+- Tanggal sebelum absensi otomatis diisi di **Penggajian → Kehadiran & Jadwal** (baris Isi manual) dengan kuas "Tanpa istirahat" (jam lembur); hari itu
   tidak boleh punya jam istirahat. Nominalnya memakai tarif cabang saat ini.
 
 ### Potongan
