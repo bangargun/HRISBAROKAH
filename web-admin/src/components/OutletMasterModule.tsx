@@ -5,7 +5,7 @@ import { Coffee, ExternalLink, Loader2, Pencil, Plus, Power, RefreshCw, RotateCc
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
-import OutletCard, { CardFact, OutletCards } from '@/components/OutletCard';
+import OutletCard, { CardFact, OutletCards, outletTint } from '@/components/OutletCard';
 import { PeekCard, usePeek } from '@/components/Peek';
 import HolidayList from '@/components/HolidayList';
 import OutletDevicesPanel from '@/components/OutletDevicesPanel';
@@ -256,6 +256,17 @@ export const PAY_CARDS: { title: string; sections: string[]; office: boolean; bo
     ],
   },
   {
+    title: 'Lembur',
+    sections: ['lembur'],
+    office: false,
+    rows: [
+      ['Per hari masuk', (v) => (v.overtimePerDay > 0 ? rp(v.overtimePerDay) : 'Tidak ada lembur')],
+      ['Batas per periode', (v) => (v.overtimePerDay > 0 ? rp(v.overtimeMaxPerPeriod) : '-')],
+      ['Tercapai setelah', (v) => (v.overtimePerDay > 0 ? `${Math.ceil(v.overtimeMaxPerPeriod / v.overtimePerDay)} hari masuk` : '-')],
+      ['Kerja tanpa istirahat', (v) => (v.skipBreakPerHour > 0 ? `${rp(v.skipBreakPerHour)}/jam, tunai dari kasir` : 'Tidak berlaku')],
+    ],
+  },
+  {
     title: 'Gaji pokok & tunjangan',
     sections: ['pokok', 'tunjangan'],
     office: false,
@@ -338,7 +349,7 @@ function todo(o: Outlet): { label: string; section: OpsSection }[] {
     ...(!o.prayerCityId ? [{ label: 'Wilayah sholat belum dipilih', section: 'lokasi' as const }] : []),
   ];
 }
-const tint = (o: Outlet) => (!o.isActive ? 'bg-slate-700' : o.kind === 'KANTOR' ? 'bg-violet-800' : 'bg-blue-800');
+const tint = (o: Outlet) => outletTint(`${o.name} ${o.brand ?? ''} ${o.kind}`, o.isActive);
 const hours = (o: Outlet, d: DayKey) => `${o[`${d}WorkStart`]}–${o[`${d}WorkEnd`]}`;
 
 function Figure({ label, children }: { label: string; children: React.ReactNode }) {
@@ -612,12 +623,12 @@ export default function OutletMasterModule() {
   const people = outlets.reduce((n, o) => n + (o.isActive ? o._count.employees : 0), 0);
   const activeCount = outlets.filter((o) => o.isActive).length;
   const items = selected ? todo(selected) : [];
-  const outline = 'btn border border-white/50 text-white hover:bg-white hover:text-ink';
+  const outline = 'btn btn-head';
   const hasActions = canEdit || canRoster || canChangeStatus;
 
   return (
     <div ref={rootRef} className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
-      <div className="flex shrink-0 flex-wrap gap-2 border-b border-slate-200 bg-white px-4 py-4 sm:px-8">
+      <div className="flex shrink-0 flex-wrap gap-2 border-b border-slate-200 bg-canvas px-4 py-4 sm:px-8">
         {outlets.length > 1 && (
           <select aria-label="Outlet" value={selected?.id ?? ''} onChange={(e) => open(e.target.value || null)} className="input font-medium sm:w-auto sm:min-w-[20rem]">
             <option value="">Semua outlet</option>
@@ -641,7 +652,7 @@ export default function OutletMasterModule() {
         )}
       </div>
 
-      <article key={selected?.id ?? 'all'} aria-label={selected ? titleCase(selected.name) : 'Semua outlet'} onScroll={closePeek} className="min-w-0 bg-white lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+      <article key={selected?.id ?? 'all'} aria-label={selected ? titleCase(selected.name) : 'Semua outlet'} onScroll={closePeek} className="min-w-0 bg-canvas lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
         {loadError && outlets.length === 0 ? (
           <div role="alert" className="alert-error m-4 sm:mx-8">
             <p>{loadError}</p>
@@ -653,7 +664,7 @@ export default function OutletMasterModule() {
           </p>
         ) : (
           <>
-            <header className={`${selected ? tint(selected) : 'bg-ink'} px-4 py-5 text-white sm:px-8 sm:py-6`}>
+            <header className={`${selected ? tint(selected) : 'bg-ink text-white'} px-4 py-5 sm:px-8 sm:py-6`}>
               <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
                 <div className="min-w-0 flex-1 basis-64">
                   <h2 className="text-balance text-2xl font-bold tracking-tight">{selected ? titleCase(selected.name) : 'Semua outlet'}</h2>
@@ -722,7 +733,7 @@ export default function OutletMasterModule() {
             </header>
 
             {items.length > 0 && selected && (
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-yellow-300 px-4 py-3 text-ink sm:px-8">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t-2 border-ink bg-yellow-300 px-4 py-3 text-ink sm:px-8">
                 <p className="min-w-0 flex-1 font-medium">{items.map((t) => t.label).join('. ')}.</p>
                 {canEdit && (
                   <button type="button" onClick={() => editOps(selected, items.map((t) => t.section))} className="btn btn-dark">Lengkapi</button>
@@ -862,7 +873,7 @@ export default function OutletMasterModule() {
                   return (
                     <OutletCard
                       key={o.id}
-                      tint={`${tint(o)} text-white`}
+                      tint={tint(o)}
                       name={titleCase(o.name)}
                       nameHover={{ onPointerEnter: (e) => enterName(e, o.id), onPointerLeave: leavePeek }}
                       sub={[o.code, o.city, o.kind === 'KANTOR' && 'Kantor', !o.isActive && 'Nonaktif'].filter(Boolean).join(', ')}
@@ -898,7 +909,7 @@ export default function OutletMasterModule() {
 
       {peekOutlet && (
         <PeekCard api={peekApi}>
-          <div className={`${tint(peekOutlet)} px-5 py-4 text-white`}>
+          <div className={`${tint(peekOutlet)} px-5 py-4`}>
             <p className="text-balance text-xl font-bold">{titleCase(peekOutlet.name)}</p>
             <p className="mt-0.5">{[peekOutlet.address, peekOutlet.city].filter(Boolean).join(', ')}</p>
           </div>

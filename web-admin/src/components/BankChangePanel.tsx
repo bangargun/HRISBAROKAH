@@ -57,7 +57,7 @@ export default function BankChangePanel({ change, onDone }: { change: BankChange
   }
 
   return (
-    <section aria-label="Pengajuan ganti rekening" className="space-y-3 border-b border-yellow-500 bg-yellow-300 px-4 py-4 text-ink sm:px-8">
+    <section aria-label="Pengajuan ganti rekening" className="space-y-3 border-t-2 border-ink bg-yellow-300 px-4 py-4 text-ink sm:px-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h3 className="text-base font-semibold">Mengajukan ganti rekening gaji</h3>
         <div className="flex gap-2">

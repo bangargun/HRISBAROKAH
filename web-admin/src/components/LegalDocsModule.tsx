@@ -260,7 +260,7 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
 
   return (
     <div className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
-      <div className="flex shrink-0 flex-wrap gap-2 border-b border-slate-200 bg-white px-4 py-4 sm:px-8">
+      <div className="flex shrink-0 flex-wrap gap-2 border-b border-slate-200 bg-canvas px-4 py-4 sm:px-8">
         {outlets.length > 1 && (
           <select aria-label="Outlet" value={outletId} onChange={(e) => setOutletId(e.target.value)} className="input font-medium sm:w-auto">
             <option value="">Semua outlet</option>
@@ -291,7 +291,7 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
         </button>
       </div>
 
-      <article aria-label="Surat dan kontrak" className="min-w-0 bg-white lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+      <article aria-label="Surat dan kontrak" className="min-w-0 bg-canvas lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
         <header className="bg-ink px-4 py-5 text-white sm:px-8 sm:py-6">
           <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
             <div className="min-w-0 flex-1 basis-64">

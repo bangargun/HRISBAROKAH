@@ -41,6 +41,10 @@
   .btn-secondary {
     @apply border border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50 active:bg-slate-100 disabled:hover:bg-white;
   }
+  /* Tombol garis di kepala berwarna: ikut warna teks kepala (putih atau ink) */
+  .btn-head {
+    @apply border border-current hover:bg-white hover:text-ink;
+  }
   .btn-ghost {
     @apply text-slate-700 hover:bg-slate-100 active:bg-slate-200 disabled:hover:bg-transparent;
   }

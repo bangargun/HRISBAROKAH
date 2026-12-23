@@ -37,14 +37,25 @@ module.exports = {
           800: '#5e4114',
           900: '#45300f',
         },
-        // Latar halaman: sedikit lebih redup dari putih agar kartu putih terbaca tanpa bayangan
-        canvas: '#f4f6f8',
+        // Latar seluruh halaman: hijau sage lembut, bukan putih; netral terhadap empat warna merek
+        canvas: '#e2e9e0',
         slate: {
           // Sedikit lebih gelap dari bawaan (#64748b) agar teks sekunder tetap >= 4,5:1
           // juga di atas slate-100/200, bukan hanya di atas putih
           500: '#5a6779',
           850: '#172033',
         },
+      },
+      // Permukaan di atas canvas (kartu, isian, dialog) dan garisnya ikut bernada sage, tidak ada putih polos
+      backgroundColor: {
+        white: '#f8faf6',
+        slate: { 50: '#eef3ec', 100: '#d5dfd2', 200: '#c5d0c2', 300: '#b0bdac' },
+      },
+      borderColor: {
+        slate: { 100: '#dbe3d8', 200: '#c9d3c6', 300: '#aebaab', 400: '#8b9888' },
+      },
+      textColor: {
+        slate: { 500: '#4f5c52', 600: '#445048' },
       },
       boxShadow: {
         xs: '0 1px 2px 0 rgb(15 23 42 / 0.05)',

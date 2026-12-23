@@ -1,5 +1,15 @@
 import React from 'react';
 
+const BRAND_TINT: [RegExp, string][] = [
+  [/surabaya/i, 'bg-red-700 text-white'],
+  [/pecel\s*lele/i, 'bg-yellow-300 text-ink'],
+  [/pecak/i, 'bg-sky-300 text-ink'],
+  [/barokah|kantor/i, 'bg-emerald-700 text-white'],
+];
+/** Warna satu outlet mengikuti mereknya, dibaca dari nama (dan merek bila ada). */
+export const outletTint = (name: string, active = true) =>
+  !active ? 'bg-slate-700 text-white' : (BRAND_TINT.find(([re]) => re.test(name))?.[1] ?? 'bg-violet-800 text-white');
+
 export const OutletCards = ({ children }: { children: React.ReactNode }) => (
   <ul className="grid gap-4 bg-canvas p-4 text-sm sm:grid-cols-2 sm:px-8 sm:py-6 xl:grid-cols-3">{children}</ul>
 );
@@ -12,7 +22,7 @@ export const CardFact = ({ label, tone = 'text-slate-900', children }: { label: 
   </span>
 );
 
-/** Kartu satu outlet di layar "Semua outlet"; warna kepalanya sama dengan kepala halaman outlet yang dibukanya. */
+/** Kartu satu outlet (atau satu materi/kuis/sesi di Pelatihan); warna kepalanya sama dengan kepala halaman yang dibukanya. */
 export default function OutletCard({
   tint,
   name,
@@ -34,18 +44,19 @@ export default function OutletCard({
   /** Angka panjang (rupiah) ditaruh di bawah nama, bukan di sampingnya */
   stacked?: boolean;
   footer?: React.ReactNode;
-  /** Kaki kartu kuning: ada yang harus dikerjakan */
+  /** Kaki kartu hitam: ada yang harus dikerjakan. Bukan kuning, karena kuning warna merek Pecel Lele */
   due?: boolean;
   actions?: React.ReactNode;
-  onOpen: () => void;
+  /** Kosong = kartu tidak membuka apa pun */
+  onOpen?: () => void;
   children: React.ReactNode;
 }) {
   return (
     <li className="flex flex-col overflow-hidden rounded-lg border border-slate-300 bg-white hover:border-ink">
-      <button type="button" onClick={onOpen} className="group flex w-full flex-1 flex-col text-left focus-visible:!-outline-offset-2">
+      <button type="button" disabled={!onOpen} onClick={onOpen} className="group flex w-full flex-1 flex-col text-left focus-visible:!-outline-offset-2">
         <span className={`flex min-h-[6.25rem] w-full justify-between gap-x-4 gap-y-3 p-4 ${stacked ? 'flex-col' : 'items-start'} ${tint}`}>
           <span className="min-w-0">
-            <span {...nameHover} className="block text-balance text-base font-bold leading-snug underline-offset-4 group-hover:underline">{name}</span>
+            <span {...nameHover} className="block text-balance text-base font-bold leading-snug underline-offset-4 group-enabled:group-hover:underline">{name}</span>
             {sub && <span className="mt-0.5 block text-xs">{sub}</span>}
           </span>
           <span className={stacked ? 'block' : 'shrink-0 text-right'}>
@@ -54,7 +65,7 @@ export default function OutletCard({
           </span>
         </span>
         <span className="block w-full flex-1 p-4">{children}</span>
-        {footer && <span className={`block w-full px-4 py-2.5 ${due ? 'bg-yellow-300 font-semibold text-ink' : 'border-t border-slate-200 text-slate-600'}`}>{footer}</span>}
+        {footer && <span className={`block w-full px-4 py-2.5 ${due ? 'bg-ink font-semibold text-white' : 'border-t border-slate-200 text-slate-600'}`}>{footer}</span>}
       </button>
       {actions}
     </li>

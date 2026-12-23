@@ -160,7 +160,7 @@ export default function SopLibrary({
         actions={
           canManage && (
             <>
-              <button type="button" onClick={onTemplate} className="btn border border-white/50 text-white hover:bg-white hover:text-ink">Buat dari template</button>
+              <button type="button" onClick={onTemplate} className="btn btn-head">Buat dari template</button>
               <button type="button" onClick={() => setUploading(true)} className="btn bg-white text-ink hover:bg-slate-100">
                 <Upload className="h-4 w-4" aria-hidden /> Unggah SOP
               </button>

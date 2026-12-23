@@ -6,6 +6,7 @@ import { apiFetch } from '@/lib/api';
 import { runningMonth } from '@/lib/payFilter';
 import { todayYmd } from '@/lib/ymd';
 import ModulePage from '@/components/ModulePage';
+import { outletTint } from '@/components/OutletCard';
 import PeriodPicker, { monthName } from '@/components/PeriodPicker';
 import { CELL, GradeBadge, HEAD_ROW, type Grade } from '@/components/kpi/shared';
 
@@ -112,6 +113,7 @@ export default function KpiModule() {
           </button>
         </>
       }
+      tint={outlet && outletTint(outlet.name)}
       title="KPI kru"
       subtitle={outlet && `${outlet.name}, gaji ${monthName(month)}`}
       total={['Insentif prestasi', data ? rupiah.format(rows.reduce((n, r) => n + r.incentive, 0)) : '–']}

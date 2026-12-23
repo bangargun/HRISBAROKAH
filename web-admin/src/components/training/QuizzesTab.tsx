@@ -4,7 +4,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import Dialog from '@/components/Dialog';
-import { Department, PositionPicker, QuestionInput, QuestionsEditor, longDate, targetLabel, todayYmd } from './shared';
+import ModulePage from '@/components/ModulePage';
+import OutletCard, { CardFact, OutletCards } from '@/components/OutletCard';
+import { CARD_ACTIONS, Department, LIVE, ListBody, PositionPicker, Progress, QUIET, Reload, QuestionInput, QuestionsEditor, longDate, targetLabel, todayYmd } from './shared';
 
 interface QuizRow {
   id: string;
@@ -42,6 +44,8 @@ export default function QuizzesTab({ canManage, departments }: { canManage: bool
   const [confirmPublish, setConfirmPublish] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const [state, setState] = useState('');
+
   const load = useCallback(() => {
     apiFetch<QuizRow[]>('/training/quizzes').then(setRows).catch((e) => setError((e as Error).message));
   }, []);
@@ -69,79 +73,81 @@ export default function QuizzesTab({ canManage, departments }: { canManage: bool
     }
   }
 
+  const today = todayYmd();
+  const stateOf = (q: QuizRow) => (!q.isPublished ? 'DRAFT' : q.deadline.slice(0, 10) < today ? 'CLOSED' : 'OPEN');
+  const count = (s: string) => (rows ? rows.filter((q) => stateOf(q) === s).length : '–');
+  const shown = (rows ?? []).filter((q) => !state || stateOf(q) === state);
+  const publishing = rows?.find((q) => q.id === confirmPublish);
+
   return (
-    <div className="space-y-4">
-      <div className="card flex flex-col justify-between gap-3 p-4 md:flex-row md:items-start">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900">Kuis mingguan</h2>
-          <p className="max-w-2xl text-sm text-slate-600">
-            Kuis singkat yang dikerjakan kru sekali di aplikasi HP sampai tenggat. Setelah diterbitkan, kuis tidak bisa diubah.
-          </p>
-        </div>
-        {canManage && (
-          <button type="button" onClick={() => setEditing('new')} className="btn btn-primary shrink-0">
+    <>
+      <ModulePage
+        bar={
+          <>
+            <select aria-label="Status kuis" value={state} onChange={(e) => setState(e.target.value)} className="input min-w-0 flex-1 font-medium sm:w-auto sm:min-w-[16rem] sm:flex-none">
+              <option value="">Semua kuis</option>
+              <option value="OPEN">Masih dibuka</option>
+              <option value="CLOSED">Lewat tenggat</option>
+              <option value="DRAFT">Draf</option>
+            </select>
+            <Reload onClick={load} />
+          </>
+        }
+        title="Kuis mingguan"
+        subtitle="Dikerjakan kru sekali di aplikasi HP sampai tenggat. Setelah terbit, kuis tidak bisa diubah."
+        total={['Masih dibuka', count('OPEN')]}
+        figures={[['Lewat tenggat', count('CLOSED')], ['Draf', count('DRAFT')]]}
+        actions={canManage && (
+          <button type="button" onClick={() => setEditing('new')} className="btn bg-white text-ink hover:bg-slate-100">
             <Plus className="h-4 w-4" aria-hidden /> Kuis baru
           </button>
         )}
-      </div>
-      {error && <p role="alert" className="alert-error">{error}</p>}
-      <div className="card overflow-x-auto">
-        <table className="w-full min-w-[760px] text-left text-sm">
-          <thead className="table-head">
-            <tr>
-              <th scope="col" className="px-4 py-3">Kuis</th>
-              <th scope="col" className="px-4 py-3">Tenggat</th>
-              <th scope="col" className="px-4 py-3">Sasaran</th>
-              <th scope="col" className="px-4 py-3">Mengerjakan</th>
-              <th scope="col" className="px-4 py-3">Rata-rata</th>
-              <th scope="col" className="px-4 py-3 text-right">Aksi</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {rows === null ? (
-              <tr><td colSpan={6} className="px-4 py-6 text-slate-500">Memuat…</td></tr>
-            ) : rows.length === 0 ? (
-              <tr><td colSpan={6} className="empty-state">Belum ada kuis.</td></tr>
-            ) : (
-              rows.map((q) => (
-                <tr key={q.id} className="align-top">
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-slate-900">{q.title}</div>
-                    <div className="text-xs text-slate-500">
-                      {q.questionCount} soal · lulus {q.passingScore}% · {q.isPublished ? 'terbit' : 'draf'}
+      >
+        <ListBody error={error} rows={rows} shown={shown.length} empty="Belum ada kuis.">
+          <OutletCards>
+            {shown.map((q) => (
+              <OutletCard
+                key={q.id}
+                tint={stateOf(q) === 'OPEN' ? LIVE : QUIET}
+                name={q.title}
+                sub={`Tenggat ${longDate(q.deadline)}`}
+                total={[q.attemptCount, `dari ${q.targetCount} kru`]}
+                footer={{ DRAFT: 'Draf, belum terlihat kru', OPEN: 'Masih dibuka', CLOSED: 'Lewat tenggat' }[stateOf(q)]}
+                onOpen={q.isPublished ? () => setResults(q) : canManage ? () => open(q.id) : undefined}
+                actions={
+                  (q.isPublished || canManage) && (
+                    <div className={CARD_ACTIONS}>
+                      {q.isPublished ? (
+                        <button type="button" onClick={() => setResults(q)} className="btn btn-sm btn-ghost">Hasil</button>
+                      ) : (
+                        <>
+                          <button type="button" onClick={() => open(q.id)} className="btn btn-sm btn-ghost">Ubah</button>
+                          <button type="button" onClick={() => setConfirmPublish(q.id)} className="btn btn-sm btn-ghost">Terbitkan</button>
+                        </>
+                      )}
                     </div>
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3">{longDate(q.deadline)}</td>
-                  <td className="px-4 py-3 text-slate-700">{targetLabel(q.targetPositionIds, departments)}</td>
-                  <td className="px-4 py-3 tabular-nums">{q.attemptCount} / {q.targetCount}</td>
-                  <td className="px-4 py-3 tabular-nums">{q.averageScore ?? '–'}</td>
-                  <td className="px-4 py-3">
-                    {confirmPublish === q.id ? (
-                      <span className="flex flex-col items-end gap-1">
-                        <span className="text-xs text-slate-600">Setelah terbit kuis terkunci.</span>
-                        <span className="flex gap-1.5">
-                          <button type="button" disabled={busy} onClick={() => publish(q.id)} className="btn btn-sm btn-primary">Terbitkan</button>
-                          <button type="button" disabled={busy} onClick={() => setConfirmPublish(null)} className="btn btn-sm btn-ghost">Batal</button>
-                        </span>
-                      </span>
-                    ) : (
-                      <span className="flex flex-wrap justify-end gap-1.5">
-                        {q.isPublished && <button type="button" onClick={() => setResults(q)} className="btn btn-sm btn-secondary">Hasil</button>}
-                        {canManage && !q.isPublished && (
-                          <>
-                            <button type="button" onClick={() => open(q.id)} className="btn btn-sm btn-ghost">Ubah</button>
-                            <button type="button" onClick={() => setConfirmPublish(q.id)} className="btn btn-sm btn-primary">Terbitkan</button>
-                          </>
-                        )}
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+                  )
+                }
+              >
+                <Progress done={q.attemptCount} total={q.targetCount} />
+                <CardFact label="Sasaran">{targetLabel(q.targetPositionIds, departments)}</CardFact>
+                <CardFact label="Soal">{q.questionCount}, lulus {q.passingScore}%</CardFact>
+                <CardFact label="Rata-rata nilai">{q.averageScore ?? '-'}</CardFact>
+              </OutletCard>
+            ))}
+          </OutletCards>
+        </ListBody>
+      </ModulePage>
+      {publishing && (
+        <Dialog title={`Terbitkan ${publishing.title}?`} onClose={() => !busy && setConfirmPublish(null)}>
+          <p className="text-slate-700">Kuis langsung terlihat oleh kru sasaran dan tidak bisa diubah lagi.</p>
+          {error && <p role="alert" className="alert-error">{error}</p>}
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+            <button type="button" disabled={busy} onClick={() => setConfirmPublish(null)} className="btn btn-ghost px-4">Batal</button>
+            <button type="button" disabled={busy} onClick={() => publish(publishing.id)} className="btn btn-primary px-4">Terbitkan</button>
+          </div>
+        </Dialog>
+      )}
       {editing && (
         <QuizEditor
           quiz={editing === 'new' ? null : editing}
@@ -154,7 +160,7 @@ export default function QuizzesTab({ canManage, departments }: { canManage: bool
         />
       )}
       {results && <QuizResults quiz={results} onClose={() => setResults(null)} />}
-    </div>
+    </>
   );
 }
 

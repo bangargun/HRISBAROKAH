@@ -75,13 +75,19 @@ export const PAY_SECTIONS: { id: string; title: string; fields: { key: Key; labe
     ],
   },
   {
+    id: 'lembur',
+    title: 'Lembur',
+    fields: [
+      { key: 'overtimePerDay', label: 'Lembur per hari masuk', unit: 'rp', hint: 'Isi 0 untuk cabang tanpa lembur (mis. Ayam Bakar Surabaya)' },
+      { key: 'overtimeMaxPerPeriod', label: 'Batas lembur per periode', unit: 'rp', hint: 'Lembur satu karyawan tidak lebih dari angka ini, berapa pun hari masuknya' },
+      { key: 'skipBreakPerHour', label: 'Lembur tanpa istirahat per jam', unit: 'rp', hint: 'Dibayar tunai oleh kasir, tidak masuk gaji; isi 0 bila tidak berlaku' },
+    ],
+  },
+  {
     id: 'tunjangan',
     title: 'Tunjangan',
     fields: [
       { key: 'mealAllowancePerDay', label: 'Uang makan per hari masuk tepat waktu', unit: 'rp', hint: 'Hari telat tidak dapat uang makan (Supervisor dan Asisten Supervisor tetap dapat)' },
-      { key: 'overtimePerDay', label: 'Lembur per hari masuk', unit: 'rp', hint: 'Isi 0 untuk cabang tanpa lembur (mis. Ayam Bakar Surabaya)' },
-      { key: 'overtimeMaxPerPeriod', label: 'Batas lembur per periode', unit: 'rp' },
-      { key: 'skipBreakPerHour', label: 'Lembur tanpa istirahat per jam', unit: 'rp', hint: 'Dibayar tunai oleh kasir, tidak masuk gaji; isi 0 bila tidak berlaku' },
       { key: 'familyAllowance', label: 'Tunjangan keluarga per bulan', unit: 'rp', hint: 'Untuk status Menikah, mulai gajian kedua; isi 0 untuk menonaktifkan' },
       { key: 'kpiIncentiveGradeA', label: 'Tunjangan prestasi: KPI nilai A (skor ≥ 90)', unit: 'rp', hint: 'Masuk gaji otomatis bila KPI lengkap; isi 0 untuk menonaktifkan' },
     ],

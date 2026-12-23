@@ -5,8 +5,10 @@ import { Loader2, Plus } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
+import ModulePage from '@/components/ModulePage';
+import OutletCard, { CardFact, OutletCards } from '@/components/OutletCard';
 import type { EmployeeRecord } from '@/components/EmployeeDialog';
-import { OutletOption, longDate, todayYmd } from './shared';
+import { CARD_ACTIONS, LIVE, ListBody, OutletOption, QUIET, Reload, longDate, todayYmd } from './shared';
 
 interface Participant {
   id: string;
@@ -31,11 +33,7 @@ interface Session {
 }
 interface ModuleOption { id: string; code: string; title: string }
 
-const STATUS: Record<Session['status'], [string, string]> = {
-  PLANNED: ['Terjadwal', 'badge-neutral'],
-  DONE: ['Selesai', 'badge-success'],
-  CANCELLED: ['Dibatalkan', 'badge-neutral'],
-};
+const STATUS: Record<Session['status'], string> = { PLANNED: 'Terjadwal', DONE: 'Selesai', CANCELLED: 'Dibatalkan' };
 
 /** Jadwal pelatihan tatap muka / online: peserta dan daftar hadir. */
 export default function SessionsTab({ canManage, outlets }: { canManage: boolean; outlets: OutletOption[] }) {
@@ -44,6 +42,8 @@ export default function SessionsTab({ canManage, outlets }: { canManage: boolean
   const [editing, setEditing] = useState<Session | 'new' | null>(null);
   const [attending, setAttending] = useState<Session | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+
+  const [filter, setFilter] = useState('');
 
   const load = useCallback(() => {
     apiFetch<Session[]>('/training/sessions').then(setRows).catch((e) => setError((e as Error).message));
@@ -63,86 +63,70 @@ export default function SessionsTab({ canManage, outlets }: { canManage: boolean
     }
   }
 
+  const today = todayYmd();
+  const overdue = (s: Session) => s.status === 'PLANNED' && s.date.slice(0, 10) < today;
+  const count = (st: Session['status']) => (rows ? rows.filter((s) => s.status === st).length : '–');
+  const shown = (rows ?? []).filter((s) => !filter || s.status === filter);
+
   return (
-    <div className="space-y-4">
-      <div className="card flex flex-col justify-between gap-3 p-4 md:flex-row md:items-start">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900">Jadwal pelatihan</h2>
-          <p className="max-w-2xl text-sm text-slate-600">Sesi tatap muka atau online. Peserta melihat jadwalnya di aplikasi HP; kehadiran dicatat di sini.</p>
-        </div>
-        {canManage && (
-          <button type="button" onClick={() => setEditing('new')} className="btn btn-primary shrink-0">
+    <>
+      <ModulePage
+        bar={
+          <>
+            <select aria-label="Status sesi" value={filter} onChange={(e) => setFilter(e.target.value)} className="input min-w-0 flex-1 font-medium sm:w-auto sm:min-w-[16rem] sm:flex-none">
+              <option value="">Semua sesi</option>
+              {Object.entries(STATUS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+            <Reload onClick={load} />
+          </>
+        }
+        title="Jadwal pelatihan"
+        subtitle="Tatap muka atau online. Peserta melihat jadwalnya di aplikasi HP, kehadirannya dicatat di sini."
+        total={['Terjadwal', count('PLANNED')]}
+        figures={[['Selesai', count('DONE')], ['Dibatalkan', count('CANCELLED')]]}
+        actions={canManage && (
+          <button type="button" onClick={() => setEditing('new')} className="btn bg-white text-ink hover:bg-slate-100">
             <Plus className="h-4 w-4" aria-hidden /> Sesi baru
           </button>
         )}
-      </div>
-      {error && <p role="alert" className="alert-error">{error}</p>}
-      <div className="card overflow-x-auto">
-        <table className="w-full min-w-[760px] text-left text-sm">
-          <thead className="table-head">
-            <tr>
-              <th scope="col" className="px-4 py-3">Sesi</th>
-              <th scope="col" className="px-4 py-3">Waktu</th>
-              <th scope="col" className="px-4 py-3">Tempat</th>
-              <th scope="col" className="px-4 py-3">Peserta</th>
-              <th scope="col" className="px-4 py-3">Status</th>
-              <th scope="col" className="px-4 py-3 text-right">Aksi</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {rows === null ? (
-              <tr><td colSpan={6} className="px-4 py-6 text-slate-500">Memuat…</td></tr>
-            ) : rows.length === 0 ? (
-              <tr><td colSpan={6} className="empty-state">Belum ada sesi pelatihan.</td></tr>
-            ) : (
-              rows.map((s) => {
-                const present = s.participants.filter((p) => p.attended === true).length;
-                return (
-                  <tr key={s.id} className="align-top">
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-slate-900">{s.title}</div>
-                      <div className="text-xs text-slate-500">
-                        Pelatih: {s.trainerName}
-                        {s.module && ` · ${s.module.code}`}
-                      </div>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3">
-                      {longDate(s.date)}
-                      <div className="text-xs text-slate-500">{s.startTime}–{s.endTime}</div>
-                    </td>
-                    <td className="px-4 py-3 text-slate-700">
-                      {s.mode === 'ONLINE' ? (
-                        <a href={s.meetingUrl ?? '#'} target="_blank" rel="noreferrer" className="underline">Online</a>
-                      ) : (
-                        s.location
+      >
+        <ListBody error={error} rows={rows} shown={shown.length} empty="Belum ada sesi pelatihan.">
+          <OutletCards>
+            {shown.map((s) => (
+              <OutletCard
+                key={s.id}
+                tint={s.status === 'PLANNED' ? LIVE : QUIET}
+                name={s.title}
+                sub={`${longDate(s.date)}, ${s.startTime}–${s.endTime}`}
+                total={[s.participants.length, 'peserta']}
+                footer={overdue(s) ? 'Tanggalnya sudah lewat. Isi daftar hadir, lalu tandai selesai' : STATUS[s.status]}
+                due={overdue(s)}
+                onOpen={s.status !== 'CANCELLED' ? () => setAttending(s) : undefined}
+                actions={
+                  s.status !== 'CANCELLED' && (
+                    <div className={CARD_ACTIONS}>
+                      {s.mode === 'ONLINE' && s.meetingUrl && <a href={s.meetingUrl} target="_blank" rel="noreferrer" className="btn btn-sm btn-ghost">Buka tautan</a>}
+                      <button type="button" onClick={() => setAttending(s)} className="btn btn-sm btn-ghost">Daftar hadir</button>
+                      {canManage && s.status === 'PLANNED' && (
+                        <>
+                          <button type="button" onClick={() => setEditing(s)} className="btn btn-sm btn-ghost">Ubah</button>
+                          <button type="button" disabled={busy === s.id} onClick={() => setStatus(s, 'DONE')} className="btn btn-sm btn-ghost">Selesai</button>
+                          <button type="button" disabled={busy === s.id} onClick={() => setStatus(s, 'CANCELLED')} className="btn btn-sm btn-ghost">Batalkan</button>
+                        </>
                       )}
-                    </td>
-                    <td className="px-4 py-3 tabular-nums">
-                      {s.participants.length}
-                      {s.status !== 'PLANNED' || s.participants.some((p) => p.attended !== null) ? <span className="text-xs text-slate-500"> · hadir {present}</span> : null}
-                    </td>
-                    <td className="px-4 py-3"><span className={`badge ${STATUS[s.status][1]}`}>{STATUS[s.status][0]}</span></td>
-                    <td className="px-4 py-3">
-                      <span className="flex flex-wrap justify-end gap-1.5">
-                        {s.status !== 'CANCELLED' && (
-                          <button type="button" onClick={() => setAttending(s)} className="btn btn-sm btn-secondary">Daftar hadir</button>
-                        )}
-                        {canManage && s.status === 'PLANNED' && (
-                          <>
-                            <button type="button" onClick={() => setEditing(s)} className="btn btn-sm btn-ghost">Ubah</button>
-                            <button type="button" disabled={busy === s.id} onClick={() => setStatus(s, 'DONE')} className="btn btn-sm btn-primary">Selesai</button>
-                            <button type="button" disabled={busy === s.id} onClick={() => setStatus(s, 'CANCELLED')} className="btn btn-sm btn-ghost">Batalkan</button>
-                          </>
-                        )}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+                    </div>
+                  )
+                }
+              >
+                <CardFact label="Pelatih">{s.trainerName}</CardFact>
+                <CardFact label="Tempat">{s.mode === 'ONLINE' ? 'Online' : s.location}</CardFact>
+                {s.module && <CardFact label="Modul">{s.module.code}</CardFact>}
+                <CardFact label="Hadir">{s.participants.some((p) => p.attended !== null) ? s.participants.filter((p) => p.attended).length : 'Belum dicatat'}</CardFact>
+              </OutletCard>
+            ))}
+          </OutletCards>
+        </ListBody>
+      </ModulePage>
       {editing && (
         <SessionEditor
           session={editing === 'new' ? null : editing}
@@ -164,7 +148,7 @@ export default function SessionsTab({ canManage, outlets }: { canManage: boolean
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 

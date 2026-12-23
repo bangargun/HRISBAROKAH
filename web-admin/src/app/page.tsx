@@ -1468,7 +1468,7 @@ export default function AdminDashboard() {
 
 
         {activeMenu !== 'hub' && (activeMenu !== 'payroll' || menuConfig.payroll.subTabs.filter(tabAllowed).length > 1) && (
-          <div className="shrink-0 border-b border-slate-200 bg-white px-4 sm:px-6">
+          <div className="shrink-0 border-b border-slate-200 bg-canvas px-4 sm:px-6">
             {moduleActions && <div className="flex flex-wrap items-center justify-end gap-2 pt-3">{moduleActions}</div>}
             <nav className="-mb-px flex gap-1 overflow-x-auto" aria-label={`Bagian ${menuConfig[activeMenu].title}`}>
               {menuConfig[activeMenu].subTabs.filter((sub) => tabAllowed(sub) && (!limited || limited.subTabs.includes(sub.id))).map((sub) => {

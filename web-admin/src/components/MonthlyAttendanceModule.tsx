@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, Loader2, RefreshCw } from 'lucide-react';
+import { outletTint } from '@/components/OutletCard';
 import { apiFetch } from '@/lib/api';
 import ActivityPhotos, { WithActivityPhotos } from '@/components/ActivityPhotos';
 import BreakRecapModule from '@/components/BreakRecapModule';
@@ -337,7 +338,7 @@ export default function MonthlyAttendanceModule({ filter, onFilter }: PayFilterP
 
   return (
     <div className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
-      <div className="flex shrink-0 flex-wrap gap-2 border-b border-slate-200 bg-white px-4 py-4 sm:px-8">
+      <div className="flex shrink-0 flex-wrap gap-2 border-b border-slate-200 bg-canvas px-4 py-4 sm:px-8">
         <div className="flex w-full gap-1 sm:w-auto">
           <button type="button" onClick={() => setMonth(shiftMonth(month, -1))} className="btn btn-secondary px-2.5" aria-label="Periode sebelumnya">
             <ChevronLeft className="h-4 w-4" aria-hidden />
@@ -369,7 +370,7 @@ export default function MonthlyAttendanceModule({ filter, onFilter }: PayFilterP
       </div>
 
       {data && outlet && (
-        <header className="flex shrink-0 flex-wrap items-end justify-between gap-x-8 gap-y-3 bg-blue-800 px-4 py-4 text-white sm:px-8">
+        <header className={`flex shrink-0 flex-wrap items-end justify-between gap-x-8 gap-y-3 px-4 py-4 sm:px-8 ${outletTint(outlet.name)}`}>
           <div>
             <h2 className="text-balance text-2xl font-bold tracking-tight">{outlet.name}</h2>
             <p className="mt-1">{people.length} karyawan{days.includes(today) && `, hari ini ${shortDay(today)}`}</p>
@@ -388,7 +389,7 @@ export default function MonthlyAttendanceModule({ filter, onFilter }: PayFilterP
       {error && <p role="alert" className="alert-error mx-4 mt-3 shrink-0 sm:mx-8">{error}</p>}
       {notice && <p role="status" className="alert-success mx-4 mt-3 shrink-0 sm:mx-8">{notice}</p>}
 
-      <div className="min-w-0 overflow-x-auto bg-white lg:min-h-0 lg:flex-1 lg:overflow-auto">
+      <div className="min-w-0 overflow-x-auto bg-canvas lg:min-h-0 lg:flex-1 lg:overflow-auto">
         {!data ? (
           !error && (
             <p className="flex items-center justify-center gap-2 p-10 text-slate-600">
@@ -410,9 +411,9 @@ export default function MonthlyAttendanceModule({ filter, onFilter }: PayFilterP
                 ))}
                 {breaks && <col className="w-20" />}
               </colgroup>
-              <thead className="sticky top-0 z-20 bg-white">
+              <thead className="sticky top-0 z-20 bg-canvas">
                 <tr className="text-xs text-slate-700">
-                  <th scope="col" className="sticky left-0 z-10 border-b-2 border-ink bg-white py-1.5 pl-4 text-left font-medium sm:pl-8">Karyawan</th>
+                  <th scope="col" className="sticky left-0 z-10 border-b-2 border-ink bg-canvas py-1.5 pl-4 text-left font-medium sm:pl-8">Karyawan</th>
                   {days.map((d) => (
                     <th key={d} scope="col" className="border-b-2 border-ink p-0 font-medium">
                       <button
@@ -438,7 +439,7 @@ export default function MonthlyAttendanceModule({ filter, onFilter }: PayFilterP
                   const crewFine = fineOf.get(emp.id);
                   return (
                     <tr key={emp.id} className="group">
-                      <th scope="row" className="sticky left-0 z-10 border-b border-slate-200 bg-white py-1.5 pl-4 pr-2 text-left font-normal group-hover:bg-slate-100 sm:pl-8">
+                      <th scope="row" className="sticky left-0 z-10 border-b border-slate-200 bg-canvas py-1.5 pl-4 pr-2 text-left font-normal group-hover:bg-slate-100 sm:pl-8">
                         {blanks.length ? (
                           <button
                             type="button"

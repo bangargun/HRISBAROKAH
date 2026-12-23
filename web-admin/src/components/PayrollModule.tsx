@@ -5,7 +5,7 @@ import { Calculator, CheckCircle2, Download, Loader2, Pencil, RefreshCw, RotateC
 import { apiBlob, apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
-import OutletCard, { CardFact, OutletCards } from '@/components/OutletCard';
+import OutletCard, { CardFact, OutletCards, outletTint } from '@/components/OutletCard';
 import { PeekCard, usePeek } from '@/components/Peek';
 import PeriodPicker, { monthName } from '@/components/PeriodPicker';
 import { MONTHS, runningMonth, shiftMonth, type PayFilterProps } from '@/lib/payFilter';
@@ -47,7 +47,7 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-/** Satu warna penuh per tahap; kuning terang hanya untuk yang harus dikerjakan. Urutannya juga urutan di rekap semua outlet. */
+/** Warna label tahap (kepala kartu memakai warna merek). Urutannya juga urutan di rekap semua outlet. */
 const STAGES = {
   CLOSE: { label: 'Perlu difinalkan', solid: 'bg-yellow-300 text-ink', note: 'sudah tutup buku' },
   FINALIZED: { label: 'Siap ditransfer', solid: 'bg-violet-800 text-white', note: 'sudah final' },
@@ -280,14 +280,13 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
   for (const b of list) for (const k of Object.keys(total) as (keyof typeof total)[]) total[k] += b[k];
   const stage = branch ? stageOf(branch) : 'NONE';
   const noAttendance = stage === 'CLOSE' && rows.length > 0 && rows.every((r) => !r.isOffice && r.daysPresent === 0);
-  const onYellow = stage === 'CLOSE';
-  const outline = onYellow ? 'btn border border-ink/40 text-ink hover:bg-ink hover:text-white' : 'btn border border-white/50 text-white hover:bg-white hover:text-ink';
-  const solid = onYellow ? 'btn btn-dark' : 'btn bg-white text-ink hover:bg-slate-100';
+  const outline = 'btn btn-head';
+  const solid = 'btn bg-white text-ink hover:bg-slate-100';
   const spin = <Loader2 className="h-4 w-4 animate-spin" aria-hidden />;
 
   return (
     <div className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
-      <div className="shrink-0 border-b border-slate-200 bg-white">
+      <div className="shrink-0 border-b border-slate-200 bg-canvas">
         <div className="flex flex-wrap gap-2 px-4 py-4 sm:px-8">
           <PeriodPicker value={period} running={ready ? running : null} cutoff={!filter.outletId && cutoffs?.some((o) => o.payrollCutoffDay !== cutoff) ? null : cutoff} disabled={busy !== null} onChange={setPeriod} />
           {list.length > 1 && (
@@ -306,7 +305,7 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
         ) : list.length === 0 ? (
           <p className="p-8 text-center text-slate-600">Belum ada cabang aktif.</p>
         ) : waiting > 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-yellow-300 px-4 py-3 font-medium text-ink sm:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b-2 border-ink bg-yellow-300 px-4 py-3 font-medium text-ink sm:px-8">
             <p>Gaji {monthName(previous)} belum difinalkan{outletId ? '' : `: ${waiting} outlet`}.</p>
             <button type="button" onClick={() => setPeriod(previous)} className="btn btn-sm btn-dark">Buka gaji {monthName(previous)}</button>
           </div>
@@ -335,12 +334,12 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
             {[...list].sort((a, b) => STAGE_ORDER.indexOf(stageOf(a)) - STAGE_ORDER.indexOf(stageOf(b))).map((b) => (
               <OutletCard
                 key={b.outlet.id}
-                tint={STAGES[stageOf(b)].solid}
+                tint={outletTint(b.outlet.name)}
                 name={b.outlet.name}
                 sub={`${fmtDate(b.period.start)} sampai ${fmtDate(b.period.end)}`}
                 total={[b.employees ? rp(b.net) : '-', 'gaji bersih']}
                 stacked
-                footer={STAGES[stageOf(b)].label}
+                footer={<><span className={`mr-2 rounded px-1.5 py-0.5 text-xs font-medium ${STAGES[stageOf(b)].solid}`}>{STAGES[stageOf(b)].label}</span>{STAGES[stageOf(b)].note}</>}
                 due={stageOf(b) === 'CLOSE'}
                 onOpen={() => openBranch(b.outlet.id)}
               >
@@ -355,13 +354,14 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
       )}
 
       {branch && (
-        <article key={outletId} aria-label={`Gaji ${branch.outlet.name}`} onScroll={closePeek} className="min-w-0 bg-white lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-          <header className={`${STAGES[stage].solid} px-4 py-5 sm:px-8 sm:py-6`}>
+        <article key={outletId} aria-label={`Gaji ${branch.outlet.name}`} onScroll={closePeek} className="min-w-0 bg-canvas lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+          <header className={`${outletTint(branch.outlet.name)} px-4 py-5 sm:px-8 sm:py-6`}>
             <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
               <div className="min-w-0 flex-1 basis-64">
                 <h2 className="text-balance text-2xl font-bold tracking-tight">{branch.outlet.name}</h2>
                 <p className="mt-1">
-                  Periode {fmtDate(branch.period.start)} sampai {fmtDate(branch.period.end)} {branch.period.end.slice(0, 4)}, {STAGES[stage].note}
+                  Periode {fmtDate(branch.period.start)} sampai {fmtDate(branch.period.end)} {branch.period.end.slice(0, 4)}
+                  <span className="ml-2 whitespace-nowrap rounded bg-ink px-1.5 py-0.5 text-xs font-medium text-white">{STAGES[stage].label}</span>
                 </p>
               </div>
               <div className="sm:text-right">
@@ -389,7 +389,7 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
                       onClick={() => setConfirm('finalize')}
                       disabled={busy !== null || ownDraft}
                       title={ownDraft ? 'Periode ini berisi gaji Anda sendiri; minta admin lain memfinalkannya' : undefined}
-                      className={onYellow ? solid : outline}
+                      className={stage === 'CLOSE' ? solid : outline}
                     >
                       {busy === 'finalize' ? spin : <CheckCircle2 className="h-4 w-4" aria-hidden />} Finalkan
                     </button>

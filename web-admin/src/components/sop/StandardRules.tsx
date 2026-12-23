@@ -32,7 +32,7 @@ export default function StandardRules() {
         total={['Cabang memakai Standar', data ? data.outlets.length - custom : '–']}
         figures={data ? [['Punya aturan sendiri', custom], ['Terakhir diubah', stampFmt.format(new Date(data.standard.updatedAt))]] : []}
         actions={
-          <button type="button" onClick={load} className="btn border border-white/50 text-white hover:bg-white hover:text-ink">
+          <button type="button" onClick={load} className="btn btn-head">
             <RefreshCw className="h-4 w-4" aria-hidden /> Muat ulang
           </button>
         }

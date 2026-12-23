@@ -5,7 +5,7 @@ import { ArrowLeftRight, ChevronDown, Loader2, LogOut, Pencil, Printer, RotateCc
 import { apiBlob, apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
-import OutletCard, { OutletCards } from '@/components/OutletCard';
+import OutletCard, { OutletCards, outletTint } from '@/components/OutletCard';
 import { PeekCard, usePeek } from '@/components/Peek';
 import EmployeeDialog, { EmployeeRecord } from '@/components/EmployeeDialog';
 import ImportEmployeesDialog from '@/components/ImportEmployeesDialog';
@@ -142,7 +142,7 @@ function EmployeePhoto({ emp }: { emp: EmployeeRecord }) {
   const box = 'h-36 w-28 shrink-0 rounded-md sm:h-48 sm:w-36';
   if (photo === 'loading' || photo === 'none') {
     return (
-      <div className={`${box} flex items-center justify-center border border-white/50 p-2 text-center text-xs`}>
+      <div className={`${box} flex items-center justify-center border border-current p-2 text-center text-xs`}>
         {photo === 'loading' ? 'Memuat foto…' : emp.photoRequestedAt ? 'Menunggu foto baru dari kru' : 'Belum ada foto'}
       </div>
     );
@@ -311,15 +311,7 @@ export default function EmployeeListModule({
           : insight === 'LEAVING'
             ? 'Sedang proses keluar'
             : INSIGHTS[insight as keyof typeof INSIGHTS].label;
-  const header = insight?.startsWith('STATUS:')
-    ? `${STATUS_COLOR[insight.slice(7)].solid} text-white`
-    : insight
-      ? 'bg-yellow-300 text-ink'
-      : view === 'inactive'
-        ? 'bg-slate-700 text-white'
-        : outletName === 'ALL'
-          ? 'bg-ink text-white'
-          : 'bg-blue-800 text-white';
+  const header = outletName === 'ALL' && view === 'active' ? 'bg-ink text-white' : outletTint(outletName, view === 'active');
   const openOutlet = (name: string) => {
     closePeek();
     setOutletFilter(name);
@@ -448,11 +440,11 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
     // Server mengurutkan yang terbuka lebih dulu, lalu yang terbaru
     const exit = exits.find((x) => x.employee.id === emp.id);
     const leaving = exit?.status === 'OPEN';
-    const action = 'btn border border-white/50 text-white hover:bg-white hover:text-ink';
+    const action = 'btn btn-head';
     return (
       <>
-        <header className={`${colorOf(emp).solid} relative px-4 py-5 pr-14 text-white sm:px-8 sm:py-7`}>
-          <button type="button" onClick={() => setSelectedId(null)} aria-label="Tutup profil" className="absolute right-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-md text-white hover:bg-white/15 sm:h-9 sm:w-9">
+        <header className={`${outletTint(emp.outlet.name, emp.user.isActive)} relative px-4 py-5 pr-14 sm:px-8 sm:py-7`}>
+          <button type="button" onClick={() => setSelectedId(null)} aria-label="Tutup profil" className="absolute right-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-md hover:bg-black/15 sm:h-9 sm:w-9">
             <X className="h-5 w-5" aria-hidden />
           </button>
           <div className="flex flex-wrap gap-x-8 gap-y-5">
@@ -506,7 +498,7 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
         )}
 
         {isActive && (probationDue || missing.length > 0) && (
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-yellow-300 px-4 py-3 text-ink sm:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t-2 border-ink bg-yellow-300 px-4 py-3 text-ink sm:px-8">
             <div className="min-w-0 flex-1 space-y-0.5 font-medium">
               {probationDue && <p>Masa percobaan sudah lewat {PROBATION_MONTHS} bulan. Tetapkan status kontrak atau tetap.</p>}
               {missing.length > 0 && <p>Belum diisi: {missing.join(', ')}.</p>}
@@ -606,7 +598,7 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
     const items = todo(emp);
     return (
       <>
-        <div className={`${colorOf(emp).solid} flex gap-5 p-5 text-white`}>
+        <div className={`${outletTint(emp.outlet.name, emp.user.isActive)} flex gap-5 p-5`}>
           {canEdit && <EmployeePhoto key={`${emp.id}${emp.photoPath}`} emp={emp} />}
           <div className="min-w-0">
             <p className="text-balance text-xl font-bold">{emp.fullName}</p>
@@ -626,7 +618,7 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
             </dl>
           </div>
         </div>
-        {items.length > 0 && <p className="bg-yellow-300 px-5 py-2.5 font-medium text-ink">{items.join(', ')}</p>}
+        {items.length > 0 && <p className="border-t-2 border-ink bg-yellow-300 px-5 py-2.5 font-medium text-ink">{items.join(', ')}</p>}
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 p-5">
           {[
             ['Nomor HP', emp.phone],
@@ -823,7 +815,7 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
 
   return (
     <div ref={rootRef} className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
-      <div className="flex shrink-0 flex-wrap gap-2 border-b border-slate-200 bg-white px-4 py-4 sm:px-8">
+      <div className="flex shrink-0 flex-wrap gap-2 border-b border-slate-200 bg-canvas px-4 py-4 sm:px-8">
         {outletOptions.length > 1 && (
           <select aria-label="Cabang" value={outletName} onChange={(e) => openOutlet(e.target.value)} className="input font-medium sm:w-auto sm:min-w-[16rem]">
             <option value="ALL">Semua outlet</option>
@@ -892,7 +884,7 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
         </div>
       </div>
 
-      <article aria-label="Data karyawan" onScroll={closePeek} className={`min-w-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto ${overview ? 'bg-canvas' : 'bg-white'}`}>
+      <article aria-label="Data karyawan" onScroll={closePeek} className={`min-w-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto bg-canvas`}>
         {loadError ? (
           <p role="alert" className="alert-error m-4 sm:mx-8">Gagal memuat karyawan: {loadError}</p>
         ) : employees === null ? (
@@ -924,7 +916,7 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
                   {view === 'active' && inOutlet.length > 0 && figure('ACTION', 'Perlu ditindak', inOutlet.filter((e) => matches('ACTION', e)).length)}
                 </div>
                 {canEdit && view === 'active' && (
-                  <button type="button" onClick={onAdd} className={`btn ${header.includes('yellow') ? 'btn-dark' : 'bg-white text-ink hover:bg-slate-100'}`}>
+                  <button type="button" onClick={onAdd} className="btn bg-white text-ink hover:bg-slate-100">
                     <UserPlus className="h-4 w-4" aria-hidden /> Tambah karyawan
                   </button>
                 )}
@@ -933,7 +925,7 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
 
             {sideErrors.length > 0 && <p role="alert" className="alert-error m-4 sm:mx-8">Sebagian data tidak termuat. {sideErrors.join('. ')}</p>}
             {visibleForms.length > 0 && (
-              <section aria-label="Formulir masuk" className="max-h-60 overflow-y-auto bg-yellow-300 text-ink">
+              <section aria-label="Formulir masuk" className="max-h-60 overflow-y-auto border-t-2 border-ink bg-yellow-300 text-ink">
                 <h3 className="px-4 pt-3 font-semibold sm:px-8">Formulir masuk, belum diperiksa ({visibleForms.length})</h3>
                 <ul className="divide-y divide-yellow-500/60">
                   {visibleForms.map((r) => (
@@ -968,7 +960,7 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
                   return (
                     <OutletCard
                       key={name}
-                      tint={view === 'inactive' ? 'bg-slate-700 text-white' : 'bg-blue-800 text-white'}
+                      tint={outletTint(name, view === 'active')}
                       name={name}
                       total={[list.length, 'karyawan']}
                       footer={view === 'active' && (due ? `${due} perlu ditindak` : 'Data lengkap')}

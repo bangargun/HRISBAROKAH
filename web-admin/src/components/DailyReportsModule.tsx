@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, Check, Loader2, RefreshCw } from 'lucide-react';
+import { outletTint } from '@/components/OutletCard';
 import { apiFetch } from '@/lib/api';
 import { BACKEND_API, getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
@@ -137,7 +138,7 @@ export default function DailyReportsModule() {
             {current && outlets.length > 1 && <button type="button" onClick={() => setOutletId('')} className="btn btn-dark shrink-0">Selesai</button>}
           </>
         }
-        tint={current ? 'bg-blue-800' : undefined}
+        tint={current && outletTint(current.outlet.name)}
         title={current ? current.outlet.name : 'Laporan harian cabang'}
         subtitle={dayLabel}
         total={['Foto masuk', report ? `${current ? current.photos.length : sent} / ${current ? total : total * outlets.length}` : '–']}

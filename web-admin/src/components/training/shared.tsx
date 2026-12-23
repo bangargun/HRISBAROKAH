@@ -2,7 +2,7 @@
 
 import { todayYmd } from '@/lib/ymd';
 import React, { useEffect, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 
 export interface Department { id: string; name: string; positions: { id: string; title: string }[] }
@@ -20,6 +20,41 @@ export const CATEGORY_LABEL: Record<string, string> = {
 export { todayYmd };
 export const longDate = (ymd: string) =>
   new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(ymd.slice(0, 10)));
+
+/** Tombol muat ulang di ujung baris saringan, sama dengan layar Cabang. */
+export const Reload = ({ onClick }: { onClick: () => void }) => (
+  <button type="button" onClick={onClick} aria-label="Muat ulang" title="Muat ulang" className="btn btn-secondary ml-auto w-11 shrink-0 px-0 sm:w-10">
+    <RefreshCw className="h-4 w-4" aria-hidden />
+  </button>
+);
+
+/** Isi layar saat memuat, kosong, atau gagal; anaknya tampil hanya bila ada data. */
+export function ListBody({ error, rows, shown, empty, children }: { error: string | null; rows: unknown[] | null; shown: number; empty: string; children: React.ReactNode }) {
+  return (
+    <>
+      {error && <p role="alert" className="alert-error m-4 sm:mx-8">{error}</p>}
+      {rows === null ? (
+        !error && <p className="flex items-center justify-center gap-2 p-10 text-slate-600"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat…</p>
+      ) : shown === 0 ? (
+        <p className="p-10 text-center text-slate-600">{rows.length === 0 ? empty : 'Tidak ada yang cocok dengan saringan ini.'}</p>
+      ) : (
+        children
+      )}
+    </>
+  );
+}
+
+/** Batang kemajuan di kartu: berapa dari sasaran yang sudah selesai. */
+export const Progress = ({ done, total }: { done: number; total: number }) => (
+  <span aria-hidden className="mb-2 block h-2.5 overflow-hidden rounded-sm bg-slate-200">
+    <span className="block h-full bg-emerald-700" style={{ width: `${total ? Math.min(100, (done / total) * 100) : 0}%` }} />
+  </span>
+);
+
+export const CARD_ACTIONS = 'flex flex-wrap justify-end gap-1 border-t border-slate-200 px-2 py-1.5';
+/** Kepala kartu: gelap = sudah jalan, abu-abu = draf atau selesai. Warna terang disimpan untuk merek outlet. */
+export const LIVE = 'bg-ink-700 text-white';
+export const QUIET = 'bg-slate-300 text-ink';
 
 /** Data master yang dipakai beberapa tab: departemen + jabatan, dan cabang. */
 export function useMasterData() {

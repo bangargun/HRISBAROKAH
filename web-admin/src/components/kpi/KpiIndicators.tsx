@@ -99,7 +99,7 @@ export default function KpiIndicators({ canEdit, showToast }: { canEdit: boolean
       ]}
       actions={data && !ro && (
         <>
-          <button type="button" className="btn border border-white/50 text-white hover:bg-white hover:text-ink" onClick={() => {
+          <button type="button" className="btn btn-head" onClick={() => {
             setRows((rs) => [...rs, toEdit({ scorecard, code: null, area: rs[rs.length - 1]?.area ?? '', name: '', definition: '', pic: '', unit: 'PERCENT', direction: 'HIGHER', weight: 0, source: 'MANUAL', autoKey: null, defaultTarget: null, tolerance: null }, Date.now())]);
             setDirty(true);
           }}><Plus className="h-4 w-4" aria-hidden /> Tambah indikator</button>

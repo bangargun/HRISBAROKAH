@@ -4,7 +4,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import Dialog from '@/components/Dialog';
-import { CATEGORY_LABEL, Department, PositionPicker, QuestionInput, QuestionsEditor, longDate, targetLabel } from './shared';
+import ModulePage from '@/components/ModulePage';
+import OutletCard, { CardFact, OutletCards } from '@/components/OutletCard';
+import { CARD_ACTIONS, CATEGORY_LABEL, Department, LIVE, ListBody, PositionPicker, Progress, QUIET, Reload, QuestionInput, QuestionsEditor, longDate, targetLabel } from './shared';
 
 interface ModuleRow {
   id: string;
@@ -43,6 +45,8 @@ export default function ModulesTab({ canManage, departments }: { canManage: bool
   const [results, setResults] = useState<ModuleRow | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
+  const [category, setCategory] = useState('');
+
   const load = useCallback(() => {
     apiFetch<ModuleRow[]>('/training/modules').then(setRows).catch((e) => setError((e as Error).message));
   }, []);
@@ -70,76 +74,69 @@ export default function ModulesTab({ canManage, departments }: { canManage: bool
     }
   }
 
+  const shown = (rows ?? []).filter((m) => !category || m.category === category);
+  const live = (rows ?? []).filter((m) => m.isPublished);
+
   return (
-    <div className="space-y-4">
-      <div className="card flex flex-col justify-between gap-3 p-4 md:flex-row md:items-start">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900">Materi pelatihan</h2>
-          <p className="max-w-2xl text-sm text-slate-600">
-            Modul dibaca dan kuisnya dikerjakan kru di aplikasi HP. Kru boleh mengulang sampai lulus; yang lulus mendapat sertifikat.
-          </p>
-        </div>
-        {canManage && (
-          <button type="button" onClick={() => setEditing('new')} className="btn btn-primary shrink-0">
+    <>
+      <ModulePage
+        bar={
+          <>
+            <select aria-label="Kategori" value={category} onChange={(e) => setCategory(e.target.value)} className="input min-w-0 flex-1 font-medium sm:w-auto sm:min-w-[16rem] sm:flex-none">
+              <option value="">Semua kategori</option>
+              {Object.entries(CATEGORY_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+            <Reload onClick={load} />
+          </>
+        }
+        title="Materi pelatihan"
+        subtitle="Dibaca dan dikerjakan kru di aplikasi HP. Boleh diulang sampai lulus, lalu dapat sertifikat."
+        total={['Modul terbit', rows ? live.length : '–']}
+        figures={[
+          ['Draf atau arsip', rows ? rows.length - live.length : '–'],
+          ['Wajib kru baru', rows ? live.filter((m) => m.isOnboarding).length : '–'],
+        ]}
+        actions={canManage && (
+          <button type="button" onClick={() => setEditing('new')} className="btn bg-white text-ink hover:bg-slate-100">
             <Plus className="h-4 w-4" aria-hidden /> Modul baru
           </button>
         )}
-      </div>
-      {error && <p role="alert" className="alert-error">{error}</p>}
-      <div className="card overflow-x-auto">
-        <table className="w-full min-w-[760px] text-left text-sm">
-          <thead className="table-head">
-            <tr>
-              <th scope="col" className="px-4 py-3">Modul</th>
-              <th scope="col" className="px-4 py-3">Sasaran</th>
-              <th scope="col" className="px-4 py-3">Soal</th>
-              <th scope="col" className="px-4 py-3">Lulus</th>
-              <th scope="col" className="px-4 py-3">Status</th>
-              <th scope="col" className="px-4 py-3 text-right">Aksi</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {rows === null ? (
-              <tr><td colSpan={6} className="px-4 py-6 text-slate-500">Memuat…</td></tr>
-            ) : rows.length === 0 ? (
-              <tr><td colSpan={6} className="empty-state">Belum ada modul.</td></tr>
-            ) : (
-              rows.map((m) => (
-                <tr key={m.id} className="align-top">
-                  <td className="px-4 py-3">
-                    <div className="font-mono text-xs text-slate-500">{m.code}</div>
-                    <div className="font-medium text-slate-900">{m.title}</div>
-                    <div className="text-xs text-slate-500">
-                      {CATEGORY_LABEL[m.category] ?? m.category}
-                      {m.isOnboarding && ' · wajib kru baru'}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-slate-700">{targetLabel(m.targetPositionIds, departments)}</td>
-                  <td className="px-4 py-3 tabular-nums">{m.questionCount}</td>
-                  <td className="px-4 py-3 tabular-nums">{m.passedCount} / {m.targetCount}</td>
-                  <td className="px-4 py-3">
-                    <span className={`badge ${m.isPublished ? 'badge-success' : 'badge-neutral'}`}>{m.isPublished ? 'Terbit' : 'Draf / arsip'}</span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="flex flex-wrap justify-end gap-1.5">
-                      <button type="button" onClick={() => setResults(m)} className="btn btn-sm btn-secondary">Hasil</button>
-                      {canManage && (
-                        <>
-                          <button type="button" onClick={() => open(m.id)} className="btn btn-sm btn-ghost">Ubah</button>
-                          <button type="button" disabled={busy === m.id} onClick={() => publish(m, !m.isPublished)} className="btn btn-sm btn-ghost">
-                            {busy === m.id && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-                            {m.isPublished ? 'Arsipkan' : 'Terbitkan'}
-                          </button>
-                        </>
-                      )}
-                    </span>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+      >
+        <ListBody error={error} rows={rows} shown={shown.length} empty="Belum ada modul.">
+          <OutletCards>
+            {shown.map((m) => (
+              <OutletCard
+                key={m.id}
+                tint={m.isPublished ? LIVE : QUIET}
+                name={m.title}
+                sub={[m.code, CATEGORY_LABEL[m.category] ?? m.category, m.isOnboarding && 'wajib kru baru'].filter(Boolean).join(', ')}
+                total={[m.passedCount, `lulus dari ${m.targetCount}`]}
+                footer={m.isPublished ? 'Terbit' : 'Draf atau arsip, tidak terlihat kru'}
+                onOpen={() => setResults(m)}
+                actions={
+                  <div className={CARD_ACTIONS}>
+                    <button type="button" onClick={() => setResults(m)} className="btn btn-sm btn-ghost">Hasil</button>
+                    {canManage && (
+                      <>
+                        <button type="button" onClick={() => open(m.id)} className="btn btn-sm btn-ghost">Ubah</button>
+                        <button type="button" disabled={busy === m.id} onClick={() => publish(m, !m.isPublished)} className="btn btn-sm btn-ghost">
+                          {busy === m.id && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+                          {m.isPublished ? 'Arsipkan' : 'Terbitkan'}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                }
+              >
+                <Progress done={m.passedCount} total={m.targetCount} />
+                <CardFact label="Sasaran">{targetLabel(m.targetPositionIds, departments)}</CardFact>
+                <CardFact label="Soal">{m.questionCount}</CardFact>
+                <CardFact label="Nilai lulus">{m.passingScore}%</CardFact>
+              </OutletCard>
+            ))}
+          </OutletCards>
+        </ListBody>
+      </ModulePage>
       {editing && (
         <ModuleEditor
           module={editing === 'new' ? null : editing}
@@ -152,7 +149,7 @@ export default function ModulesTab({ canManage, departments }: { canManage: bool
         />
       )}
       {results && <ModuleResults module={results} onClose={() => setResults(null)} />}
-    </div>
+    </>
   );
 }
 

@@ -4,7 +4,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Printer, Search } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
-import { CATEGORY_LABEL, OutletOption, longDate } from './shared';
+import ModulePage from '@/components/ModulePage';
+import { outletTint } from '@/components/OutletCard';
+import { CELL, HEAD_ROW } from '@/components/kpi/shared';
+import { CATEGORY_LABEL, ListBody, OutletOption, longDate } from './shared';
 
 interface Certificate {
   id: string;
@@ -68,68 +71,64 @@ export default function CertificatesTab({ outlets }: { outlets: OutletOption[] }
     );
   }, [rows, query]);
 
+  const outlet = outlets.find((o) => o.id === outletId);
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
-          <label htmlFor="cert-search" className="sr-only">Cari sertifikat</label>
-          <input id="cert-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari nama, NIK, modul, nomor" className="input pl-9" />
-        </div>
-        {!isStoreManager && (
-          <>
-            <label htmlFor="cert-outlet" className="sr-only">Cabang</label>
-            <select id="cert-outlet" value={outletId} onChange={(e) => setOutletId(e.target.value)} className="input w-auto">
-              <option value="">Semua cabang</option>
-              {outlets.map((o) => (
-                <option key={o.id} value={o.id}>{o.name}</option>
-              ))}
+    <ModulePage
+      bar={
+        <>
+          {!isStoreManager && (
+            <select aria-label="Outlet" value={outletId} onChange={(e) => setOutletId(e.target.value)} className="input font-medium sm:w-auto sm:min-w-[20rem]">
+              <option value="">Semua outlet</option>
+              {outlets.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
             </select>
-          </>
-        )}
-      </div>
-      {error && <p role="alert" className="alert-error">{error}</p>}
-      <div className="card overflow-x-auto">
-        <table className="w-full min-w-[720px] text-left text-sm">
-          <thead className="table-head">
-            <tr>
-              <th scope="col" className="px-4 py-3">Kru</th>
-              <th scope="col" className="px-4 py-3">Modul</th>
-              <th scope="col" className="px-4 py-3">Nilai</th>
-              <th scope="col" className="px-4 py-3">Lulus</th>
-              <th scope="col" className="px-4 py-3 text-right">Sertifikat</th>
+          )}
+          <div className="relative min-w-0 flex-1 basis-56">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden />
+            <input type="search" aria-label="Cari sertifikat" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari nama, NIK, modul, atau nomor" className="input pl-9" />
+          </div>
+        </>
+      }
+      tint={outlet && outletTint(outlet.name)}
+      title="Sertifikasi"
+      subtitle={outlet?.name ?? (isStoreManager ? 'Cabang Anda' : 'Semua outlet')}
+      total={['Sertifikat', rows ? shown.length : '–']}
+      figures={[['Kru bersertifikat', rows ? new Set(shown.map((c) => c.employee.id)).size : '–'], ['Modul', rows ? new Set(shown.map((c) => c.module.id)).size : '–']]}
+    >
+      <ListBody error={error} rows={rows} shown={shown.length} empty="Belum ada kru yang lulus modul.">
+        <table className="w-full text-left">
+          <thead>
+            <tr className={HEAD_ROW}>
+              <th scope="col" className="py-3 pl-4 pr-2 font-medium sm:pl-8">Kru</th>
+              <th scope="col" className={`${CELL} font-medium`}>Modul</th>
+              <th scope="col" className={`${CELL} font-medium`}>Nomor</th>
+              <th scope="col" className={`${CELL} font-medium`}>Lulus</th>
+              <th scope="col" className="px-2 py-3 text-right font-medium">Nilai</th>
+              <th scope="col" className="py-3 pl-2 pr-4 text-right font-medium sm:pr-8">Cetak</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
-            {rows === null ? (
-              <tr><td colSpan={5} className="px-4 py-6 text-slate-500">Memuat…</td></tr>
-            ) : shown.length === 0 ? (
-              <tr><td colSpan={5} className="empty-state">{rows.length === 0 ? 'Belum ada kru yang lulus modul.' : 'Tidak ada yang cocok.'}</td></tr>
-            ) : (
-              shown.map((c) => (
-                <tr key={c.id}>
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-slate-900">{c.employee.fullName}</div>
-                    <div className="text-xs text-slate-500">{c.employee.position.title} · {c.employee.outlet.name}</div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="text-slate-900">{c.module.code} · {c.module.title}</div>
-                    <div className="text-xs text-slate-500">{CATEGORY_LABEL[c.module.category] ?? c.module.category}</div>
-                  </td>
-                  <td className="px-4 py-3 tabular-nums">{c.bestScore}</td>
-                  <td className="whitespace-nowrap px-4 py-3">{longDate(c.passedAt)}</td>
-                  <td className="px-4 py-3 text-right">
-                    <span className="mr-2 font-mono text-xs text-slate-500">{c.certificateNo}</span>
-                    <button type="button" onClick={() => printCertificate(c)} className="btn btn-sm btn-secondary">
-                      <Printer className="h-4 w-4" aria-hidden /> Cetak
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
+          <tbody className="divide-y divide-slate-200">
+            {shown.map((c) => (
+              <tr key={c.id} className="align-top hover:bg-slate-50">
+                <td className="py-3 pl-4 pr-2 sm:pl-8">
+                  <span className="font-semibold text-slate-900">{c.employee.fullName}</span>
+                  <span className="block text-xs text-slate-600">{c.employee.position.title}, {c.employee.outlet.name}</span>
+                  <span className="mt-1 block text-slate-700 md:hidden">{c.module.title}, lulus {longDate(c.passedAt)}</span>
+                </td>
+                <td className={CELL}>{c.module.title}<span className="block text-xs text-slate-600">{c.module.code}, {CATEGORY_LABEL[c.module.category] ?? c.module.category}</span></td>
+                <td className={`${CELL} whitespace-nowrap`}>{c.certificateNo}</td>
+                <td className={`${CELL} whitespace-nowrap`}>{longDate(c.passedAt)}</td>
+                <td className="px-2 py-3 text-right font-semibold tabular-nums">{c.bestScore}</td>
+                <td className="py-1.5 pl-2 pr-2 text-right sm:pr-6">
+                  <button type="button" title="Cetak sertifikat" aria-label={`Cetak sertifikat ${c.employee.fullName}, ${c.module.title}`} onClick={() => printCertificate(c)} className="inline-flex h-11 w-11 items-center justify-center rounded-md text-slate-600 hover:bg-slate-200 hover:text-slate-900 sm:h-9 sm:w-9">
+                    <Printer className="h-4 w-4" aria-hidden />
+                  </button>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
-      </div>
-    </div>
+      </ListBody>
+    </ModulePage>
   );
 }
