@@ -5,6 +5,7 @@ import {
   GraduationCap,
   LayoutGrid,
   MapPin,
+  Settings,
   ShieldCheck,
   SlidersHorizontal,
   Smartphone,
@@ -14,6 +15,15 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
+export interface NavTab {
+  id: string;
+  label: string;
+  /** Hanya untuk peran ini (sama dengan @Roles di backend). */
+  only?: string[];
+  /** Tidak untuk peran ini. */
+  except?: string[];
+}
+
 export interface NavItem {
   /** Id menu di halaman utama (activeMenu), atau penanda untuk halaman terpisah. */
   id: string;
@@ -21,53 +31,122 @@ export interface NavItem {
   icon: LucideIcon;
   /** Diisi bila menu ini halaman tersendiri, bukan bagian dari halaman utama. */
   href?: string;
+  /** Isi menu; lebih dari satu berarti menu dibuka-tutup di sidebar. */
+  tabs: NavTab[];
 }
 
-export interface NavGroup {
-  label: string;
-  items: NavItem[];
-}
+/** Daftar menu samping, dipakai semua halaman admin. */
+export const NAV_ITEMS: NavItem[] = [
+  { id: 'hub', label: 'Dasbor', icon: LayoutGrid, tabs: [{ id: 'bento-cards', label: 'Ringkasan' }] },
+  { id: 'requests', label: 'Persetujuan', icon: ClipboardCheck, tabs: [{ id: 'leave-requests', label: 'Pengajuan Kru' }] },
+  {
+    id: 'employees',
+    label: 'Data Karyawan',
+    icon: Users,
+    tabs: [
+      { id: 'employee-list', label: 'Daftar Karyawan' },
+      { id: 'discipline', label: 'Kedisiplinan & SP' },
+      { id: 'tablet-monitor', label: 'Pantau Tablet' },
+    ],
+  },
+  {
+    id: 'outlets',
+    label: 'Cabang',
+    icon: MapPin,
+    tabs: [
+      { id: 'outlet-master', label: 'Daftar Cabang' },
+      { id: 'letters', label: 'Surat & Kontrak' },
+    ],
+  },
+  {
+    id: 'sops',
+    label: 'SOP',
+    icon: FileCheck2,
+    tabs: [
+      { id: 'sop-library', label: 'Pustaka SOP' },
+      { id: 'ai-sop-generator', label: 'Template SOP' },
+      { id: 'daily-store-reports', label: 'Laporan Harian Cabang', only: ['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'] },
+      { id: 'clause-library', label: 'Klausul Baku' },
+      { id: 'outlet-standard', label: 'Aturan Standar', only: ['SUPER_ADMIN', 'HR_ADMIN', 'FINANCE_ADMIN'] },
+    ],
+  },
+  {
+    id: 'payroll',
+    label: 'Penggajian',
+    icon: Wallet,
+    tabs: [
+      { id: 'payroll-calc', label: 'Gaji' },
+      { id: 'daily-timesheet', label: 'Presensi Harian' },
+      { id: 'attendance-month', label: 'Kehadiran' },
+      { id: 'break-recap', label: 'Rekap Istirahat' },
+    ],
+  },
+  {
+    id: 'performance',
+    label: 'Penilaian Kinerja',
+    icon: TrendingUp,
+    // Kepala Cabang hanya melihat scorecard cabangnya sendiri, tanpa ringkasan grup
+    tabs: [
+      { id: 'kpi-summary', label: 'Ringkasan KPI', except: ['STORE_MANAGER'] },
+      { id: 'kpi-outlet', label: 'Scorecard Outlet' },
+      { id: 'kpi-org', label: 'Perusahaan & Departemen', except: ['STORE_MANAGER'] },
+      { id: 'kpi-matrix', label: 'KPI Kru' },
+      { id: 'kpi-indicators', label: 'Indikator & Bobot', except: ['STORE_MANAGER'] },
+      // Server menolak Admin Keuangan membuka sidak
+      { id: 'spv-inspections', label: 'Sidak SPV', except: ['FINANCE_ADMIN'] },
+    ],
+  },
+  {
+    id: 'development',
+    label: 'Pelatihan',
+    icon: GraduationCap,
+    tabs: [
+      { id: 'training-lms', label: 'Materi' },
+      { id: 'weekly-quizzes', label: 'Kuis Mingguan' },
+      { id: 'certification-tracker', label: 'Sertifikasi' },
+      { id: 'training-schedules', label: 'Jadwal Pelatihan' },
+      { id: 'survey-360', label: 'Evaluasi 360°' },
+    ],
+  },
+  { id: 'coaching', label: 'Pendampingan', icon: BadgeCheck, tabs: [{ id: 'coaching-list', label: 'Sesi Pendampingan' }] },
+];
 
-/** Satu-satunya daftar menu samping, dipakai semua halaman admin. */
-export const NAV_GROUPS: NavGroup[] = [
+/** Menu yang dikumpulkan di bawah satu menu Pengaturan. */
+export const SETTINGS_ITEMS: NavItem[] = [
   {
-    label: 'Utama',
-    items: [
-      { id: 'hub', label: 'Dasbor', icon: LayoutGrid },
-      { id: 'requests', label: 'Persetujuan', icon: ClipboardCheck },
+    id: 'kru-portal',
+    label: 'Aplikasi Kru',
+    icon: Smartphone,
+    tabs: [
+      { id: 'kru-app', label: 'Aplikasi HP' },
+      { id: 'announcements', label: 'Pengumuman', only: ['SUPER_ADMIN', 'HR_ADMIN'] },
+      { id: 'knowledge', label: 'Knowledge', only: ['SUPER_ADMIN', 'HR_ADMIN'] },
     ],
   },
   {
-    label: 'Karyawan',
-    items: [
-      { id: 'employees', label: 'Data Karyawan', icon: Users },
-      { id: 'outlets', label: 'Cabang', icon: MapPin },
+    id: 'master-data',
+    label: 'Master Data',
+    icon: SlidersHorizontal,
+    href: '/master-data',
+    tabs: [
+      { id: 'departments', label: 'Departemen & Jabatan' },
+      { id: 'payroll', label: 'Komponen Gaji' },
+      { id: 'leaves', label: 'Jenis Cuti' },
     ],
   },
   {
-    label: 'Operasional',
-    items: [
-      { id: 'sops', label: 'SOP', icon: FileCheck2 },
-      { id: 'payroll', label: 'Penggajian', icon: Wallet },
-    ],
-  },
-  {
-    label: 'Pengembangan',
-    items: [
-      { id: 'performance', label: 'Penilaian Kinerja', icon: TrendingUp },
-      { id: 'development', label: 'Pelatihan', icon: GraduationCap },
-      { id: 'coaching', label: 'Pendampingan', icon: BadgeCheck },
-    ],
-  },
-  {
-    label: 'Pengaturan',
-    items: [
-      { id: 'kru-portal', label: 'Aplikasi Kru', icon: Smartphone },
-      { id: 'master-data', label: 'Master Data', icon: SlidersHorizontal, href: '/master-data' },
-      { id: 'permissions', label: 'Hak Akses', icon: ShieldCheck },
+    id: 'permissions',
+    label: 'Hak Akses',
+    icon: ShieldCheck,
+    tabs: [
+      { id: 'matrix-roles', label: 'Matriks Peran' },
+      { id: 'user-assignment', label: 'Penugasan Peran' },
     ],
   },
 ];
+export const SETTINGS = { id: 'settings', label: 'Pengaturan', icon: Settings };
+
+export const findMenu = (id: string | null) => [...NAV_ITEMS, ...SETTINGS_ITEMS].find((i) => i.id === id);
 
 export const ROLE_LABEL: Record<string, string> = {
   SUPER_ADMIN: 'Super Admin',
@@ -127,3 +206,17 @@ export const MOVED_TABS: Record<string, string> = {
   'manual-attendance': 'attendance-month',
   'break-recap': 'attendance-month',
 };
+
+/** Tab sebuah menu yang boleh dibuka peran ini; `blocked` = fitur yang dicabut (GET /access/me). */
+export function visibleTabs(menuId: string, role: string | undefined, blocked: string[]): NavTab[] {
+  const limited = LIMITED_MENUS[role ?? ''];
+  return (findMenu(menuId)?.tabs ?? []).filter(
+    (t) =>
+      (!limited || (limited.menu === menuId && limited.subTabs.includes(t.id))) &&
+      (!t.only || t.only.includes(role ?? '')) &&
+      !t.except?.includes(role ?? '') &&
+      !blocked.includes(TAB_MODULES[t.id]) &&
+      // Rekap istirahat sudah menyatu di Kehadiran; hanya untuk peran yang tidak membuka Kehadiran (Keuangan)
+      (t.id !== 'break-recap' || blocked.includes('attendance')),
+  );
+}

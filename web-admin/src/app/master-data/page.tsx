@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import AppShell from '@/components/AppShell';
+import { findMenu } from '@/lib/navigation';
 import PositionMasterModule from '@/components/PositionMasterModule';
 import { getSessionUser } from '@/lib/auth';
 import { actionFor, useAdminRequests } from '@/lib/requests';
@@ -38,6 +39,11 @@ type MasterSubTab = 'departments' | 'payroll' | 'leaves';
 
 export default function MasterDataPage() {
   const [activeTab, setActiveTab] = useState<MasterSubTab>('departments');
+  // Sidebar di halaman lain membuka /master-data?tab=<id>
+  useEffect(() => {
+    const tab = new URLSearchParams(window.location.search).get('tab');
+    if (findMenu('master-data')?.tabs.some((t) => t.id === tab)) setActiveTab(tab as MasterSubTab);
+  }, []);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Modal States
@@ -257,7 +263,7 @@ export default function MasterDataPage() {
   };
 
   return (
-    <AppShell activeId="master-data" title="Master Data" counts={{ requests: requestsAwaitingMe }}>
+    <AppShell activeId="master-data" activeTab={activeTab} onSelect={(_, tab) => setActiveTab(tab as MasterSubTab)} counts={{ requests: requestsAwaitingMe }}>
       {/* Toast Notification */}
       <div role="status" aria-live="polite" className="pointer-events-none fixed right-4 top-4 z-50 max-w-sm">
         {toastMessage && (
@@ -267,32 +273,6 @@ export default function MasterDataPage() {
           </div>
         )}
       </div>
-
-        <div className="shrink-0 border-b border-slate-200 bg-white px-4 sm:px-6">
-          <nav className="-mb-px flex gap-1 overflow-x-auto" aria-label="Bagian master data">
-            {(
-              [
-                { id: 'departments', label: 'Departemen & Jabatan' },
-                { id: 'payroll', label: 'Komponen Gaji' },
-                { id: 'leaves', label: 'Jenis Cuti' },
-              ] as { id: MasterSubTab; label: string }[]
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                aria-current={activeTab === tab.id ? 'page' : undefined}
-                className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-3 text-sm transition-colors ${
-                  activeTab === tab.id
-                    ? 'border-brand-500 font-medium text-slate-900'
-                    : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </nav>
-        </div>
 
         {/* Content Body */}
         <main className="flex-1 overflow-y-auto p-6 space-y-6">

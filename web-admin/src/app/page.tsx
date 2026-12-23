@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { BACKEND_API, getSessionUser, getToken } from '@/lib/auth';
-import { LIMITED_MENUS, MOVED_TABS, TAB_MODULES } from '@/lib/navigation';
+import { findMenu, LIMITED_MENUS, MOVED_TABS, visibleTabs } from '@/lib/navigation';
 import type { PayFilter } from '@/lib/payFilter';
 import { apiFetch } from '@/lib/api';
 import AccessRightsModule from '@/components/AccessRightsModule';
@@ -37,11 +37,9 @@ import {
   Users,
   Clock,
   Wallet,
-  CalendarDays,
   FileText,
   GraduationCap,
   CheckCircle2,
-  FileCheck2,
   Plus,
   TrendingUp,
   Calendar,
@@ -49,11 +47,9 @@ import {
   Edit2,
   X,
   Sparkles,
-  Smartphone,
   Activity,
   ShieldCheck,
   Printer,
-  LayoutGrid,
   Award,
   Star,
   FileDown,
@@ -1037,125 +1033,6 @@ export default function AdminDashboard() {
     }
   }, [outletsConfigList]);
 
-  // Definisi Menu Sidebar & Sub-Tab Masing-Masing
-  const menuConfig: Record<
-    MainMenuId,
-    {
-      title: string;
-      icon: React.ElementType;
-      badge?: string;
-      subTabs: { id: string; label: string; badge?: number }[];
-    }
-  > = {
-    hub: {
-      title: 'Dasbor',
-      icon: LayoutGrid,
-      subTabs: [
-        { id: 'bento-cards', label: 'Ringkasan' },
-      ],
-    },
-    employees: {
-      title: 'Data Karyawan',
-      icon: Users,
-      subTabs: [
-        { id: 'employee-list', label: 'Daftar Karyawan' },
-        { id: 'discipline', label: 'Kedisiplinan & SP' },
-        { id: 'tablet-monitor', label: 'Pantau Tablet' },
-      ],
-    },
-    payroll: {
-      title: 'Penggajian',
-      icon: Wallet,
-      subTabs: [
-        { id: 'payroll-calc', label: 'Gaji' },
-        { id: 'daily-timesheet', label: 'Presensi Harian' },
-        { id: 'attendance-month', label: 'Kehadiran' },
-        { id: 'break-recap', label: 'Rekap Istirahat' },
-      ],
-    },
-    performance: {
-      title: 'Penilaian Kinerja',
-      icon: TrendingUp,
-      // Kepala Cabang hanya melihat scorecard cabangnya sendiri, tanpa ringkasan grup
-      subTabs: [
-        { id: 'kpi-summary', label: 'Ringkasan KPI' },
-        { id: 'kpi-outlet', label: 'Scorecard Outlet' },
-        { id: 'kpi-org', label: 'Perusahaan & Departemen' },
-        { id: 'kpi-matrix', label: 'KPI Kru' },
-        { id: 'kpi-indicators', label: 'Indikator & Bobot' },
-        { id: 'spv-inspections', label: 'Sidak SPV' },
-      ].filter((t) => getSessionUser()?.role !== 'STORE_MANAGER' || !['kpi-summary', 'kpi-org', 'kpi-indicators'].includes(t.id))
-        // Server menolak Admin Keuangan membuka sidak
-        .filter((t) => getSessionUser()?.role !== 'FINANCE_ADMIN' || t.id !== 'spv-inspections'),
-    },
-    development: {
-      title: 'Pelatihan',
-      icon: GraduationCap,
-      subTabs: [
-        { id: 'training-lms', label: 'Materi' },
-        { id: 'weekly-quizzes', label: 'Kuis Mingguan' },
-        { id: 'certification-tracker', label: 'Sertifikasi' },
-        { id: 'training-schedules', label: 'Jadwal Pelatihan' },
-        { id: 'survey-360', label: 'Evaluasi 360°' },
-      ],
-    },
-    coaching: {
-      title: 'Pendampingan',
-      icon: Sparkles,
-      subTabs: [
-        { id: 'coaching-list', label: 'Sesi Pendampingan' },
-      ],
-    },
-    sops: {
-      title: 'SOP',
-      icon: FileCheck2,
-      subTabs: [
-        { id: 'sop-library', label: 'Pustaka SOP' },
-        { id: 'ai-sop-generator', label: 'Template SOP' },
-        // Sama dengan @Roles DailyReportsController
-        ...(['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'].includes(getSessionUser()?.role ?? '') ? [{ id: 'daily-store-reports', label: 'Laporan Harian Cabang' }] : []),
-        { id: 'clause-library', label: 'Klausul Baku' },
-        ...(canSetPayrollRules ? [{ id: 'outlet-standard', label: 'Aturan Standar' }] : []),
-      ],
-    },
-    requests: {
-      title: 'Persetujuan',
-      icon: CalendarDays,
-      subTabs: [
-        { id: 'leave-requests', label: 'Pengajuan Kru' },
-      ],
-    },
-    'kru-portal': {
-      title: 'Aplikasi Kru',
-      icon: Smartphone,
-      subTabs: [
-        { id: 'kru-app', label: 'Aplikasi HP' },
-        ...(canReviewBank
-          ? [
-              { id: 'announcements', label: 'Pengumuman' },
-              { id: 'knowledge', label: 'Knowledge' },
-            ]
-          : []),
-      ],
-    },
-    permissions: {
-      title: 'Hak Akses',
-      icon: ShieldCheck,
-      subTabs: [
-        { id: 'matrix-roles', label: 'Matriks Peran' },
-        { id: 'user-assignment', label: 'Penugasan Peran' },
-      ],
-    },
-    outlets: {
-      title: 'Cabang',
-      icon: Building2,
-      subTabs: [
-        { id: 'outlet-master', label: 'Daftar Cabang' },
-        { id: 'letters', label: 'Surat & Kontrak' },
-      ],
-    },
-  };
-
   // Peran dengan menu terbatas (mis. Asisten SPV: hanya Sidak) tidak bisa membuka menu lain
   const limited = typeof window === 'undefined' ? undefined : LIMITED_MENUS[getSessionUser()?.role ?? ''];
   // Tab yang aksesnya dicabut Super Admin untuk peran ini (Hak Akses → Matriks Peran)
@@ -1165,23 +1042,22 @@ export default function AdminDashboard() {
     if (!role || role === 'SUPER_ADMIN') return;
     apiFetch<{ hidden: string[]; denied: string[] }>('/access/me').then((r) => setHiddenModules([...r.hidden, ...r.denied])).catch(() => setHiddenModules([]));
   }, []);
-  // Rekap istirahat sudah menyatu di Kehadiran; tabnya hanya untuk peran yang tidak membuka Kehadiran (Keuangan)
-  const tabAllowed = (tab: { id: string }) =>
-    !hiddenModules.includes(TAB_MODULES[tab.id]) && (tab.id !== 'break-recap' || hiddenModules.includes('attendance'));
+  const tabsOf = (menu: string) => visibleTabs(menu, getSessionUser()?.role, hiddenModules);
   // Hak akses datang setelah halaman terbuka: pindah dari tab yang ternyata tidak boleh dilihat
   useEffect(() => {
-    if (tabAllowed({ id: activeSubTab })) return;
-    const first = menuConfig[activeMenu].subTabs.find(tabAllowed);
-    if (first) setActiveSubTab(first.id);
+    const tabs = tabsOf(activeMenu);
+    if (tabs.length && !tabs.some((t) => t.id === activeSubTab)) setActiveSubTab(tabs[0].id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hiddenModules, activeMenu, activeSubTab]);
   // Outlet dan bulan yang dipilih di Penggajian, dipakai bersama ketiga tabnya
   const [payFilter, setPayFilter] = useState<PayFilter>({ outletId: '', month: null });
   const patchPayFilter = (patch: Partial<PayFilter>) => setPayFilter((f) => ({ ...f, ...patch }));
-  const handleMenuChange = (menuId: MainMenuId) => {
+  const handleMenuChange = (menuId: MainMenuId, tab?: string | null) => {
     if (limited && menuId !== limited.menu) return;
+    const tabs = tabsOf(menuId);
+    const target = tabs.find((t) => t.id === tab) ?? tabs[0];
     setActiveMenu(menuId);
-    setActiveSubTab(limited ? limited.subTabs[0] : (menuConfig[menuId].subTabs.find(tabAllowed) ?? menuConfig[menuId].subTabs[0]).id);
+    if (target) setActiveSubTab(target.id);
   };
   useEffect(() => {
     if (limited) handleMenuChange(limited.menu as MainMenuId);
@@ -1194,10 +1070,9 @@ export default function AdminDashboard() {
     // Menu Presensi & Shift sudah menyatu; tautan notifikasi lama tetap terbuka
     const moved = MOVED_TABS[params.get('tab') ?? ''];
     const menu = moved ? 'payroll' : params.get('menu') === 'attendance' ? 'employees' : params.get('menu');
-    if (menu && menu in menuConfig) {
-      handleMenuChange(menu as MainMenuId);
-      const tab = moved ?? params.get('tab');
-      if (tab && menuConfig[menu as MainMenuId].subTabs.some((t) => t.id === tab) && (!limited || limited.subTabs.includes(tab))) setActiveSubTab(tab);
+    const item = findMenu(menu);
+    if (item && !item.href) {
+      handleMenuChange(item.id as MainMenuId, moved ?? params.get('tab'));
       window.history.replaceState(null, '', '/');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1452,8 +1327,9 @@ export default function AdminDashboard() {
   return (
     <AppShell
       activeId={activeMenu}
-      onSelect={(id) => handleMenuChange(id as MainMenuId)}
-      title={menuConfig[activeMenu].title}
+      activeTab={activeSubTab}
+      onSelect={(menu, tab) => handleMenuChange(menu as MainMenuId, tab)}
+      headerActions={moduleActions}
       counts={{ requests: requestsAwaitingMe, employees: registrationCount + bankChangeCount }}
     >
       {/* Notifikasi singkat; satu-satunya elemen melayang, jadi satu-satunya yang berbayang */}
@@ -1467,37 +1343,6 @@ export default function AdminDashboard() {
       </div>
 
 
-        {activeMenu !== 'hub' && (activeMenu !== 'payroll' || menuConfig.payroll.subTabs.filter(tabAllowed).length > 1) && (
-          <div className="shrink-0 border-b border-slate-200 bg-canvas px-4 sm:px-6">
-            {moduleActions && <div className="flex flex-wrap items-center justify-end gap-2 pt-3">{moduleActions}</div>}
-            <nav className="-mb-px flex gap-1 overflow-x-auto" aria-label={`Bagian ${menuConfig[activeMenu].title}`}>
-              {menuConfig[activeMenu].subTabs.filter((sub) => tabAllowed(sub) && (!limited || limited.subTabs.includes(sub.id))).map((sub) => {
-                const isSubActive = activeSubTab === sub.id;
-                return (
-                  <button
-                    key={sub.id}
-                    type="button"
-                    onClick={() => setActiveSubTab(sub.id)}
-                    aria-current={isSubActive ? 'page' : undefined}
-                    className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-3 text-sm transition-colors ${
-                      isSubActive
-                        ? 'border-brand-500 font-medium text-slate-900'
-                        : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900'
-                    }`}
-                  >
-                    {sub.label}
-                    {sub.badge ? (
-                      <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-brand-100 px-1.5 text-xs font-medium tabular-nums text-slate-900">
-                        <span className="sr-only">, </span>{sub.badge}
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-        )}
-
         {/* Content Body */}
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
           {/* ========================================================= */}
@@ -1507,8 +1352,7 @@ export default function AdminDashboard() {
             <DashboardHome
               requests={adminRequests}
               onOpen={(menu, subTab) => {
-                handleMenuChange(menu as MainMenuId);
-                if (subTab) setActiveSubTab(subTab);
+                handleMenuChange(menu as MainMenuId, subTab);
               }}
             />
           )}
@@ -1566,7 +1410,7 @@ export default function AdminDashboard() {
               <MonthlyAttendanceModule filter={payFilter} onFilter={patchPayFilter} />
             ) : activeSubTab === 'break-recap' ? (
               <BreakRecapModule />
-            ) : tabAllowed({ id: 'payroll-calc' }) ? (
+            ) : tabsOf('payroll').some((t) => t.id === 'payroll-calc') ? (
               <PayrollModule filter={payFilter} onFilter={patchPayFilter} />
             ) : null)}
 

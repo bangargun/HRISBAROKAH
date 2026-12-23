@@ -1,23 +1,20 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { LogOut, Menu, X } from 'lucide-react';
+import { ChevronRight, LogOut, Menu, X } from 'lucide-react';
 import { clearSession, getSessionUser, type SessionUser } from '@/lib/auth';
-import { LIMITED_MENUS, MENU_MODULES, NAV_GROUPS, ROLE_LABEL, type NavItem } from '@/lib/navigation';
+import { findMenu, LIMITED_MENUS, MENU_MODULES, NAV_ITEMS, ROLE_LABEL, SETTINGS, SETTINGS_ITEMS, visibleTabs, type NavItem } from '@/lib/navigation';
 import AccountDialog from '@/components/AccountDialog';
 import { apiFetch } from '@/lib/api';
 
 interface Props {
-  /** Id menu yang sedang aktif (lihat NAV_GROUPS). */
+  /** Id menu dan tab yang sedang aktif (lihat NAV_ITEMS). */
   activeId: string;
-  /**
-   * Dipanggil saat menu halaman utama dipilih. Tanpa fungsi ini (halaman lain),
-   * menu tersebut membuka halaman utama di menu yang dipilih.
-   */
-  onSelect?: (id: string) => void;
-  title: string;
+  activeTab: string;
+  /** Dipanggil saat tab di halaman ini dipilih; menu milik halaman lain dibuka lewat tautan. */
+  onSelect: (menu: string, tab: string) => void;
   /** Angka kecil di samping menu, misalnya jumlah pengajuan yang menunggu. */
   counts?: Partial<Record<string, number>>;
   headerActions?: React.ReactNode;
@@ -35,7 +32,7 @@ function initials(name: string) {
     .toUpperCase();
 }
 
-export default function AppShell({ activeId, onSelect, title, counts, headerActions, children }: Props) {
+export default function AppShell({ activeId, activeTab, onSelect, counts, headerActions, children }: Props) {
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
   // Sesi dibaca setelah mount agar render server dan klien sama
@@ -46,9 +43,12 @@ export default function AppShell({ activeId, onSelect, title, counts, headerActi
   useEffect(() => setUser(getSessionUser()), []);
   // Fitur yang dicabut Super Admin untuk peran ini (Hak Akses → Matriks Peran)
   const [hidden, setHidden] = useState<string[]>([]);
+  const [denied, setDenied] = useState<string[]>([]);
   useEffect(() => {
     if (!user || user.role === 'SUPER_ADMIN') return;
-    apiFetch<{ hidden: string[] }>('/access/me').then((r) => setHidden(r.hidden)).catch(() => setHidden([]));
+    apiFetch<{ hidden: string[]; denied: string[] }>('/access/me')
+      .then((r) => { setHidden(r.hidden); setDenied(r.denied); })
+      .catch(() => { setHidden([]); setDenied([]); });
   }, [user]);
 
   useEffect(() => {
@@ -65,19 +65,51 @@ export default function AppShell({ activeId, onSelect, title, counts, headerActi
 
   const displayName = user?.fullName || user?.username || '';
 
-  const itemClass = (active: boolean) =>
-    `flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors lg:min-h-9 ${
-      active ? 'bg-brand-400 font-semibold text-ink' : 'font-medium text-white hover:bg-ink-700 active:bg-ink-600'
+  // Hanya satu menu terbuka; berpindah halaman membuka menu tempat halaman itu berada
+  const activeParent = SETTINGS_ITEMS.some((i) => i.id === activeId) ? SETTINGS.id : activeId;
+  const [open, setOpen] = useState<string | null>(activeParent);
+  useEffect(() => setOpen(activeParent), [activeParent]);
+  // Isi menu di bagian bawah (Pengaturan) langsung terlihat begitu dibuka
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    navRef.current?.querySelector('[aria-expanded=true]')?.parentElement?.scrollIntoView({ block: 'nearest' });
+  }, [open]);
+
+  const tabsOf = (item: NavItem) => visibleTabs(item.id, user?.role, [...hidden, ...denied]);
+  const only = user ? LIMITED_MENUS[user.role] : undefined;
+  const allowed = (item: NavItem) =>
+    (!only || item.id === only.menu) && !MENU_MODULES[item.id]?.every((m) => hidden.includes(m)) && tabsOf(item).length > 0;
+  const settings = SETTINGS_ITEMS.filter(allowed);
+
+  const rowClass = (state: 'active' | 'parent' | 'idle') =>
+    `flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors lg:min-h-9 ${
+      state === 'active'
+        ? 'bg-brand-400 font-semibold text-ink'
+        : `text-white hover:bg-ink-700 active:bg-ink-600 ${state === 'parent' ? 'bg-ink-700 font-semibold' : 'font-medium'}`
     }`;
 
-  function renderItem(item: NavItem) {
-    const active = item.id === activeId;
-    const Icon = item.icon;
+  /** Satu tujuan: tab di dalam menu, atau menu yang isinya hanya satu. */
+  function renderLink(item: NavItem, tabId: string, content: React.ReactNode) {
+    const active = item.id === activeId && tabId === activeTab;
+    const key = `${item.id}/${tabId}`;
+    const props = { 'aria-current': active ? ('page' as const) : undefined, className: rowClass(active ? 'active' : 'idle') };
+    // Halaman Master Data terpisah dari halaman utama; di luar halamannya sendiri menu jadi tautan
+    if (!!item.href !== !!findMenu(activeId)?.href) {
+      return <Link key={key} {...props} href={item.href ? `${item.href}?tab=${tabId}` : `/?menu=${item.id}&tab=${tabId}`}>{content}</Link>;
+    }
+    return (
+      <button key={key} {...props} type="button" onClick={() => { onSelect(item.id, tabId); setDrawerOpen(false); }}>
+        {content}
+      </button>
+    );
+  }
+
+  const renderLabel = (item: Pick<NavItem, 'id' | 'label' | 'icon'>, active: boolean) => {
     const count = counts?.[item.id];
-    const content = (
+    return (
       <>
-        <Icon className="h-4 w-4 shrink-0" aria-hidden />
-        <span className="flex-1 text-left">{item.label}</span>
+        <item.icon className="h-4 w-4 shrink-0" aria-hidden />
+        <span className="flex-1">{item.label}</span>
         {count ? (
           <span className={`rounded px-1.5 text-xs font-semibold leading-5 ${active ? 'bg-ink text-white' : 'bg-brand-400 text-ink'}`} aria-label={`${count} menunggu`}>
             {count}
@@ -85,39 +117,38 @@ export default function AppShell({ activeId, onSelect, title, counts, headerActi
         ) : null}
       </>
     );
+  };
 
-    if (item.href || !onSelect) {
-      return (
-        <Link
-          key={item.id}
-          href={item.href ?? `/?menu=${item.id}`}
-          onClick={() => setDrawerOpen(false)}
-          aria-current={active ? 'page' : undefined}
-          className={itemClass(active)}
-        >
-          {content}
-        </Link>
-      );
-    }
-
+  function renderFolder(item: Pick<NavItem, 'id' | 'label' | 'icon'>, children: React.ReactNode) {
+    const isOpen = open === item.id;
     return (
-      <button
-        key={item.id}
-        type="button"
-        onClick={() => {
-          onSelect(item.id);
-          setDrawerOpen(false);
-        }}
-        aria-current={active ? 'page' : undefined}
-        className={itemClass(active)}
-      >
-        {content}
-      </button>
+      <div key={item.id}>
+        <button
+          type="button"
+          onClick={() => setOpen(isOpen ? null : item.id)}
+          aria-expanded={isOpen}
+          className={rowClass(!isOpen && item.id === activeParent ? 'parent' : 'idle')}
+        >
+          {renderLabel(item, false)}
+          <ChevronRight className={`h-4 w-4 shrink-0 text-slate-300 transition-transform ${isOpen ? 'rotate-90' : ''}`} aria-hidden />
+        </button>
+        {isOpen && <div className="mb-1 ml-5 mt-0.5 space-y-0.5 border-l border-ink-600 pl-2">{children}</div>}
+      </div>
     );
   }
 
+  function renderItem(item: NavItem) {
+    const tabs = tabsOf(item);
+    if (tabs.length === 1) return renderLink(item, tabs[0].id, renderLabel(item, item.id === activeId));
+    return renderFolder(item, tabs.map((t) => renderLink(item, t.id, t.label)));
+  }
+
+  const activeItem = findMenu(activeId);
+  const activeTabs = activeItem ? tabsOf(activeItem) : [];
+  const tabLabel = activeTabs.length > 1 ? activeTabs.find((t) => t.id === activeTab)?.label : undefined;
+
   return (
-    <div className="flex h-screen overflow-hidden bg-canvas">
+    <div className="relative flex h-screen overflow-hidden bg-canvas">
       {drawerOpen && (
         <div className="fixed inset-0 z-40 bg-slate-950/50 lg:hidden" onClick={() => setDrawerOpen(false)} aria-hidden />
       )}
@@ -143,20 +174,18 @@ export default function AppShell({ activeId, onSelect, title, counts, headerActi
           </button>
         </div>
 
-        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-          {NAV_GROUPS.map((group) => {
-            const only = user ? LIMITED_MENUS[user.role] : undefined;
-            const items = (only ? group.items.filter((i) => i.id === only.menu) : group.items).filter(
-              (i) => !MENU_MODULES[i.id]?.every((m) => hidden.includes(m)),
-            );
-            if (!items.length) return null;
-            return (
-              <div key={group.label}>
-                <p className="mb-1 px-3 text-xs font-semibold text-slate-300">{group.label}</p>
-                <div className="space-y-0.5">{items.map(renderItem)}</div>
-              </div>
-            );
-          })}
+        <nav ref={navRef} aria-label="Menu utama" className="flex-1 space-y-0.5 overflow-y-auto [color-scheme:dark] px-3 py-3">
+          {NAV_ITEMS.filter(allowed).map(renderItem)}
+          {settings.length > 0 &&
+            renderFolder(
+              SETTINGS,
+              settings.map((item) => (
+                <div key={item.id} className="space-y-0.5 pb-1">
+                  <p className="px-3 pt-1 text-xs font-semibold text-slate-300">{item.label}</p>
+                  {tabsOf(item).map((t) => renderLink(item, t.id, t.label))}
+                </div>
+              )),
+            )}
         </nav>
 
         <div className="flex shrink-0 items-center gap-3 border-t border-white/15 px-4 py-3">
@@ -194,7 +223,9 @@ export default function AppShell({ activeId, onSelect, title, counts, headerActi
           >
             <Menu className="h-5 w-5" aria-hidden />
           </button>
-          <h1 className="min-w-0 flex-1 truncate text-base font-semibold text-slate-900">{title}</h1>
+          <h1 className="min-w-0 flex-1 truncate text-base font-semibold text-slate-900">
+            {tabLabel ? <><span className="hidden font-medium text-slate-600 sm:inline">{activeItem?.label} · </span>{tabLabel}</> : activeItem?.label}
+          </h1>
           {headerActions && <div className="flex shrink-0 items-center gap-2">{headerActions}</div>}
         </header>
         <div className="flex min-h-0 flex-1 flex-col">{children}</div>
