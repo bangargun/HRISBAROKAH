@@ -10,7 +10,7 @@ import { LEAVE_TYPES } from '../requests/requests.service';
 import { BreakRosterService } from '../breaks/break-roster.service';
 
 // Sama dengan employees.service: peran admin bukan kru lapangan
-const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN];
+const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.OWNER];
 
 const GUEST_WINDOW_DAYS = 3; // tamu terjadwal: hari ini .. hari ini + 3
 const HOLIDAY_WINDOW_DAYS = 7;

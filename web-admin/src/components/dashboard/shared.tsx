@@ -74,7 +74,8 @@ export interface DashboardData {
   };
 }
 
-export type OnOpen = (menu: string, subTab?: string) => void;
+/** Kosong untuk peran yang hanya melihat Dasbor (Owner): tautan ke menu lain tidak ditampilkan. */
+export type OnOpen = ((menu: string, subTab?: string) => void) | undefined;
 
 // Tautan teks: setinggi 44px di layar sentuh
 export const LINK = 'link inline-flex min-h-11 items-center text-sm sm:min-h-0';

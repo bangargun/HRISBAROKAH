@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, RefreshCw, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
+import { LIMITED_MENUS } from '@/lib/navigation';
 import type { Inbox } from '@/lib/inbox';
 import type { AdminRequestsStore } from '@/lib/requests';
 import { DashboardData, FlashContext, prefersReducedMotion, rangeLabel, ymd } from './dashboard/shared';
@@ -16,9 +17,10 @@ import CalendarPanel from './dashboard/CalendarPanel';
 import CrewPanel from './dashboard/CrewPanel';
 import InboxPanel from './dashboard/InboxPanel';
 import KpiCharts from './dashboard/KpiCharts';
+import SalesCard from './dashboard/sales/SalesCard';
 
 // Sama dengan @Roles di dashboard.controller.ts
-const DASHBOARD_VIEWERS = ['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'];
+const DASHBOARD_VIEWERS = ['SUPER_ADMIN', 'OWNER', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'];
 
 const PRESETS: { id: string; label: string; range: () => [string, string] }[] = [
   {
@@ -60,17 +62,23 @@ function greeting() {
 interface Props {
   requests: AdminRequestsStore;
   inbox: Inbox;
+  /** Peran ini boleh melihat penjualan outlet (Hak Akses, fitur outlet-sales). */
+  showSales: boolean;
   /** Membuka Persetujuan, opsional menyorot satu pengajuan. */
   onOpenRequest: (id: string | null) => void;
   /** Membuka modul lain di halaman admin, opsional langsung ke sub-tab tertentu. */
   onOpen: (menu: string, subTab?: string) => void;
 }
 
-export default function DashboardHome({ requests, inbox, onOpenRequest, onOpen }: Props) {
+export default function DashboardHome({ requests, inbox, showSales, onOpenRequest, onOpen: openMenu }: Props) {
   const user = getSessionUser();
   const role = user?.role;
   const canSeeDashboard = !!role && DASHBOARD_VIEWERS.includes(role);
-  const inboxPanel = <InboxPanel store={requests} inbox={inbox} role={role} onOpen={onOpenRequest} />;
+  // Owner dan Asisten SPV tidak memutuskan pengajuan dan tidak punya menu tujuan tautannya
+  const limited = !!LIMITED_MENUS[role ?? ''];
+  const onOpen = limited ? undefined : openMenu;
+  const salesCard = showSales && <SalesCard />;
+  const inboxPanel = !limited && <InboxPanel store={requests} inbox={inbox} role={role} onOpen={onOpenRequest} />;
 
   const [from, setFrom] = useState(() => PRESETS[0].range()[0]);
   const [to, setTo] = useState(() => PRESETS[0].range()[1]);
@@ -145,7 +153,8 @@ export default function DashboardHome({ requests, inbox, onOpenRequest, onOpen }
 
   if (!canSeeDashboard) {
     return (
-      <div className="mx-auto max-w-6xl">
+      <div className="mx-auto max-w-6xl space-y-5">
+        {salesCard}
         {inboxPanel}
       </div>
     );
@@ -154,6 +163,7 @@ export default function DashboardHome({ requests, inbox, onOpenRequest, onOpen }
   return (
     <FlashContext.Provider value={flash}>
       <div className="mx-auto max-w-6xl space-y-5">
+        {salesCard}
         {/* Pita ink: satu-satunya bidang gelap di halaman, memisahkan angka utama dari panel rincian di bawahnya */}
         <section aria-labelledby="dash-hello" className="rounded-xl bg-ink p-4 text-white sm:p-6">
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
@@ -173,13 +183,15 @@ export default function DashboardHome({ requests, inbox, onOpenRequest, onOpen }
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memperbarui
                 </span>
               )}
-              <button
-                type="button"
-                onClick={() => onOpen('payroll', 'daily-timesheet')}
-                className="btn border border-ink-600 text-slate-100 hover:border-slate-400 hover:bg-ink-800 active:bg-ink-700"
-              >
-                Presensi hari ini
-              </button>
+              {onOpen && (
+                <button
+                  type="button"
+                  onClick={() => onOpen('payroll', 'daily-timesheet')}
+                  className="btn border border-ink-600 text-slate-100 hover:border-slate-400 hover:bg-ink-800 active:bg-ink-700"
+                >
+                  Presensi hari ini
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {

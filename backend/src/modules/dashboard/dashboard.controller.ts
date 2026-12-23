@@ -11,13 +11,13 @@ import { DashboardService } from './dashboard.service';
 export class DashboardController {
   constructor(private dashboard: DashboardService) {}
 
-  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.OWNER, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER)
   @Get()
   async summary(@CurrentUser() user, @Query('from') from?: string, @Query('to') to?: string, @Query('outletId') outletId?: string) {
     return this.dashboard.summary(user, from, to, outletId);
   }
 
-  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.OWNER, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER)
   @Get('calendar')
   async calendar(@CurrentUser() user, @Query('from') from?: string, @Query('to') to?: string, @Query('outletId') outletId?: string) {
     return this.dashboard.calendar(user, from, to, outletId);

@@ -15,6 +15,7 @@ import { KpiMonthDto, KpiSheetActionDto, KpiSheetQueryDto, SaveKpiEntriesDto, Sa
 export class KpiScorecardsController {
   constructor(private service: KpiService) {}
 
+  @Roles(UserRole.SUPER_ADMIN, UserRole.OWNER, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER)
   @Get('summary')
   summary(@CurrentUser() user: AuthUser, @Query() q: KpiMonthDto) {
     return this.service.summary(user, q.year, q.month);

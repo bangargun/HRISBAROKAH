@@ -94,8 +94,8 @@ export class AccessMatrixService implements OnModuleInit {
 
   /** Ganti seluruh pengaturan akses satu peran. Hanya fitur dan jenis aksi yang memakai aturan peran. */
   async setRoleAccess(role: UserRole, items: { module: string; write: boolean; allowed: boolean }[], actorId: string) {
-    if (role === UserRole.SUPER_ADMIN || role === UserRole.EMPLOYEE) {
-      throw new BadRequestException('Akses Super Admin dan Kru (HP) tidak bisa diatur');
+    if (role === UserRole.SUPER_ADMIN || role === UserRole.OWNER || role === UserRole.EMPLOYEE) {
+      throw new BadRequestException('Akses Super Admin, Owner, dan Kru (HP) tidak bisa diatur');
     }
     for (const i of items) {
       const mod = this.modules.find((m) => m.key === i.module);

@@ -38,7 +38,7 @@ psql "$ADMIN_URL" -qc "drop database if exists $E2E_DB with (force)" -c "create 
 (cd backend && DATABASE_URL="$E2E_URL" npx prisma db push --skip-generate > /dev/null \
   && DATABASE_URL="$E2E_URL" ADMIN_INITIAL_PASSWORD=e2e-admin-pass-123 npx prisma db seed > /dev/null)
 (cd backend && PORT=$E2E_PORT JWT_SECRET=e2e-check-secret DATABASE_URL="$E2E_URL" \
-  TELEGRAM_BOT_TOKEN=e2e-token TELEGRAM_API_BASE=http://127.0.0.1:3199 TELEGRAM_WEBHOOK_SECRET=e2e-webhook-secret \
+  MRIS_API_URL=http://127.0.0.1:3197 MRIS_READ_TOKEN=e2e-mris-key TELEGRAM_BOT_TOKEN=e2e-token TELEGRAM_API_BASE=http://127.0.0.1:3199 TELEGRAM_WEBHOOK_SECRET=e2e-webhook-secret \
   QURAN_API_BASE=http://127.0.0.1:3198 PRAYER_API_BASE=http://127.0.0.1:3198 \
   APP_PUBLIC_URL=https://hris.test exec node dist/main > /tmp/hris-e2e-api.log 2>&1) &
 SERVER_PID=$!

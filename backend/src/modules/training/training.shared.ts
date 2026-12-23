@@ -4,7 +4,7 @@ import { Prisma, UserRole } from '@prisma/client';
 import { QuestionDto } from './training.dto';
 
 /** Peran yang bukan kru lapangan: tidak dihitung sebagai peserta sasaran pelatihan. */
-export const NON_CREW_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN];
+export const NON_CREW_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.OWNER];
 
 /** Kru aktif yang menjadi sasaran (daftar jabatan kosong = semua jabatan), opsional dibatasi satu cabang. */
 export function targetEmployeesWhere(positionIds: string[], outletId?: OutletFilter): Prisma.EmployeeProfileWhereInput {

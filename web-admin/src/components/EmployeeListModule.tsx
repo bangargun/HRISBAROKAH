@@ -34,7 +34,7 @@ const STATUS_COLOR: Record<string, { solid: string; tag: string }> = {
 };
 const NEUTRAL_COLOR = { solid: 'bg-slate-700', tag: 'bg-slate-200 text-slate-800' };
 const colorOf = (e: EmployeeRecord) => (e.user.isActive && STATUS_COLOR[e.status]) || NEUTRAL_COLOR;
-const ADMIN_ROLES = ['SUPER_ADMIN', 'HR_ADMIN', 'FINANCE_ADMIN'];
+const ADMIN_ROLES = ['SUPER_ADMIN', 'OWNER', 'HR_ADMIN', 'FINANCE_ADMIN'];
 const DEFAULT_PASSWORD = '123456';
 
 interface LoginRow {

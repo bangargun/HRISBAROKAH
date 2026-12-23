@@ -151,6 +151,7 @@ export const findMenu = (id: string | null) => [...NAV_ITEMS, ...SETTINGS_ITEMS]
 
 export const ROLE_LABEL: Record<string, string> = {
   SUPER_ADMIN: 'Super Admin',
+  OWNER: 'Owner',
   HR_ADMIN: 'Admin HR',
   FINANCE_ADMIN: 'Admin Keuangan',
   AREA_MANAGER: 'Supervisor',
@@ -163,9 +164,11 @@ export const ROLE_LABEL: Record<string, string> = {
  * Peran yang hanya memakai sebagian web admin: menu dan sub-menu yang boleh dibuka (sama dengan
  * @Roles di backend). Peran lain melihat semua menu.
  */
-export const LIMITED_MENUS: Record<string, { menu: string; subTabs: string[] }> = {
-  ASST_SPV_PRODUCTION: { menu: 'performance', subTabs: ['spv-inspections'] },
-  ASST_SPV_SERVICE: { menu: 'performance', subTabs: ['spv-inspections'] },
+const ASST_SPV_MENUS = { hub: ['bento-cards'], performance: ['spv-inspections'] };
+export const LIMITED_MENUS: Record<string, Record<string, string[]>> = {
+  OWNER: { hub: ['bento-cards'] },
+  ASST_SPV_PRODUCTION: ASST_SPV_MENUS,
+  ASST_SPV_SERVICE: ASST_SPV_MENUS,
 };
 
 /**
@@ -214,7 +217,7 @@ export function visibleTabs(menuId: string, role: string | undefined, blocked: s
   const limited = LIMITED_MENUS[role ?? ''];
   return (findMenu(menuId)?.tabs ?? []).filter(
     (t) =>
-      (!limited || (limited.menu === menuId && limited.subTabs.includes(t.id))) &&
+      (!limited || !!limited[menuId]?.includes(t.id)) &&
       (!t.only || t.only.includes(role ?? '')) &&
       !t.except?.includes(role ?? '') &&
       !blocked.includes(TAB_MODULES[t.id]) &&

@@ -38,7 +38,7 @@ export default function CrewPanel({ data, onOpen }: { data: DashboardData; onOpe
               {data.outlets.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
             </select>
           )}
-          <button type="button" onClick={() => onOpen('performance', 'kpi-matrix')} className={LINK}>Buka KPI Kru</button>
+          {onOpen && <button type="button" onClick={() => onOpen('performance', 'kpi-matrix')} className={LINK}>Buka KPI Kru</button>}
         </div>
       }
     >

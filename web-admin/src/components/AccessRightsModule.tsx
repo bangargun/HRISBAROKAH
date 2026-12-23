@@ -7,7 +7,7 @@ import { ROLE_LABEL } from '@/lib/navigation';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
 
-type Role = 'SUPER_ADMIN' | 'AREA_MANAGER' | 'ASST_SPV_PRODUCTION' | 'ASST_SPV_SERVICE' | 'STORE_MANAGER' | 'HR_ADMIN' | 'FINANCE_ADMIN' | 'EMPLOYEE';
+type Role = 'SUPER_ADMIN' | 'OWNER' | 'AREA_MANAGER' | 'ASST_SPV_PRODUCTION' | 'ASST_SPV_SERVICE' | 'STORE_MANAGER' | 'HR_ADMIN' | 'FINANCE_ADMIN' | 'EMPLOYEE';
 type Rule = { kind: 'TABLET' } | { kind: 'PUBLIC' } | { kind: 'LOGGED_IN' } | { kind: 'ROLES'; roles: Role[] };
 interface Action { method: string; path: string; write: boolean; rule: Rule }
 interface Override { role: Role; module: string; write: boolean; allowed: boolean }
@@ -17,6 +17,7 @@ interface RoleHolders { role: Role; users: { id: string; username: string; emplo
 /** Kolom matriks: peran web admin, kru (aplikasi HP) dan tablet cabang. */
 const COLUMNS: { key: Role | 'TABLET'; label: string }[] = [
   { key: 'SUPER_ADMIN', label: 'Super Admin' },
+  { key: 'OWNER', label: 'Owner' },
   { key: 'HR_ADMIN', label: 'HR' },
   { key: 'FINANCE_ADMIN', label: 'Keuangan' },
   { key: 'AREA_MANAGER', label: 'Supervisor' },
@@ -49,6 +50,7 @@ const MODULE_LABEL: Record<string, string> = {
   kiosk: 'Tablet absen',
   kpi: 'KPI kru',
   'kpi-scorecards': 'KPI 2027 (scorecard)',
+  'outlet-sales': 'Penjualan outlet (MRIS)',
   'legal-docs': 'Surat & kontrak',
   me: 'PIN absen (akun sendiri)',
   outlets: 'Cabang',
@@ -105,7 +107,7 @@ function cellText(actions: Action[], col: Role | 'TABLET', module: string, ov: L
 
 /** Peran yang bisa diatur aksesnya oleh Super Admin (bukan Super Admin, Kru, atau Tablet). */
 const EDITABLE_ROLES: Role[] = ['HR_ADMIN', 'FINANCE_ADMIN', 'AREA_MANAGER', 'ASST_SPV_PRODUCTION', 'ASST_SPV_SERVICE', 'STORE_MANAGER'];
-const ADMIN_ROLES: Role[] = ['SUPER_ADMIN', 'HR_ADMIN', 'FINANCE_ADMIN'];
+const ADMIN_ROLES: Role[] = ['SUPER_ADMIN', 'OWNER', 'HR_ADMIN', 'FINANCE_ADMIN'];
 /** Peran yang bisa dibatasi ke beberapa cabang (Kepala Cabang selalu cabangnya sendiri). */
 const SCOPABLE = (r: Role) => r !== 'SUPER_ADMIN' && r !== 'STORE_MANAGER' && r !== 'EMPLOYEE';
 const roleName = (r: Role) => ROLE_LABEL[r] ?? (r === 'EMPLOYEE' ? 'Kru' : r);

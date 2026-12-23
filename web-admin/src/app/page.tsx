@@ -1040,10 +1040,11 @@ export default function AdminDashboard() {
   const limited = typeof window === 'undefined' ? undefined : LIMITED_MENUS[getSessionUser()?.role ?? ''];
   // Tab yang aksesnya dicabut Super Admin untuk peran ini (Hak Akses → Matriks Peran)
   const [hiddenModules, setHiddenModules] = useState<string[]>([]);
+  const [accessReady, setAccessReady] = useState(false);
   useEffect(() => {
     const role = getSessionUser()?.role;
     if (!role || role === 'SUPER_ADMIN') return;
-    apiFetch<{ hidden: string[]; denied: string[] }>('/access/me').then((r) => setHiddenModules([...r.hidden, ...r.denied])).catch(() => setHiddenModules([]));
+    apiFetch<{ hidden: string[]; denied: string[] }>('/access/me').then((r) => { setHiddenModules([...r.hidden, ...r.denied]); setAccessReady(true); }).catch(() => setHiddenModules([]));
   }, []);
   const tabsOf = (menu: string) => visibleTabs(menu, getSessionUser()?.role, hiddenModules);
   // Hak akses datang setelah halaman terbuka: pindah dari tab yang ternyata tidak boleh dilihat
@@ -1056,18 +1057,13 @@ export default function AdminDashboard() {
   const [payFilter, setPayFilter] = useState<PayFilter>({ outletId: '', month: null });
   const patchPayFilter = (patch: Partial<PayFilter>) => setPayFilter((f) => ({ ...f, ...patch }));
   const handleMenuChange = (menuId: MainMenuId, tab?: string | null) => {
-    if (limited && menuId !== limited.menu) return;
+    if (limited && !limited[menuId]) return;
     const tabs = tabsOf(menuId);
     const target = tabs.find((t) => t.id === tab) ?? tabs[0];
     setActiveMenu(menuId);
     setFocusRequest(null);
     if (target) setActiveSubTab(target.id);
   };
-  useEffect(() => {
-    if (limited) handleMenuChange(limited.menu as MainMenuId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   // Menu samping di halaman lain dan tautan notifikasi membuka /?menu=<id>[&tab=<sub-tab>]
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -1362,6 +1358,7 @@ export default function AdminDashboard() {
             <DashboardHome
               requests={adminRequests}
               inbox={inbox}
+              showSales={sessionRole === 'SUPER_ADMIN' || (accessReady && !hiddenModules.includes('outlet-sales'))}
               onOpenRequest={openRequest}
               onOpen={(menu, subTab) => {
                 handleMenuChange(menu as MainMenuId, subTab);

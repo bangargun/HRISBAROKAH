@@ -20,6 +20,8 @@ enum UserRole {
   HR_ADMIN
   FINANCE_ADMIN
   EMPLOYEE
+  // Pemilik: melihat Dasbor semua cabang, tidak bisa mengubah apa pun
+  OWNER
 }
 
 enum EmploymentStatus {

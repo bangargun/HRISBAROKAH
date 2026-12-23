@@ -15,7 +15,7 @@ import { FaceRecognitionService } from './face-recognition.service';
 import { EnrollFaceDto } from './face.dto';
 
 // Peran admin bukan kru lapangan (sama dengan roster tablet)
-const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN];
+const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.OWNER];
 
 export interface FaceVerification {
   photoUrl: string;

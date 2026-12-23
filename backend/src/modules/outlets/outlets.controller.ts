@@ -15,6 +15,7 @@ export class OutletsController {
   // Daftar cabang untuk admin & manajer; Asisten SPV memakainya untuk memilih cabang yang disidak
   @Roles(
     UserRole.SUPER_ADMIN,
+    UserRole.OWNER,
     UserRole.HR_ADMIN,
     UserRole.FINANCE_ADMIN,
     UserRole.AREA_MANAGER,

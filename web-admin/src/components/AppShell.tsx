@@ -78,7 +78,7 @@ export default function AppShell({ activeId, activeTab, onSelect, counts, header
   const tabsOf = (item: NavItem) => visibleTabs(item.id, user?.role, [...hidden, ...denied]);
   const only = user ? LIMITED_MENUS[user.role] : undefined;
   const allowed = (item: NavItem) =>
-    (!only || item.id === only.menu) && !MENU_MODULES[item.id]?.every((m) => hidden.includes(m)) && tabsOf(item).length > 0;
+    (!only || !!only[item.id]) && !MENU_MODULES[item.id]?.every((m) => hidden.includes(m)) && tabsOf(item).length > 0;
   const settings = SETTINGS_ITEMS.filter(allowed);
 
   const rowClass = (state: 'active' | 'parent' | 'idle') =>

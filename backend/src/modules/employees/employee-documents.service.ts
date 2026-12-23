@@ -8,7 +8,7 @@ import { AuthUser } from '../../common/utils/outlet-scope.util';
 import { PRIVATE_STORAGE_ROOT } from '../../common/utils/attendance-photo.util';
 
 export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
-const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN];
+const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.OWNER];
 
 /** Berkas yang diterima, dikenali dari isi (bukan dari nama/tipe kiriman browser). */
 function detectType(buffer: Buffer): { mime: string; ext: string } | null {

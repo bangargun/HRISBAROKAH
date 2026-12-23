@@ -6,7 +6,7 @@ import { MONTHS, fmtScore } from '@/components/kpi/shared';
 import type { KpiSummaryData } from '@/components/kpi/KpiSummary';
 import { GRADE_COLOR, LINK, OnOpen, TARGET, num, useMounted } from './shared';
 
-const VIEWERS = ['SUPER_ADMIN', 'HR_ADMIN', 'FINANCE_ADMIN', 'AREA_MANAGER'];
+const VIEWERS = ['SUPER_ADMIN', 'OWNER', 'HR_ADMIN', 'FINANCE_ADMIN', 'AREA_MANAGER'];
 const HEAD = 'text-sm font-semibold text-slate-900';
 
 /** Penilaian kinerja bulan berjalan: perusahaan, tren setahun, tiap outlet, dan tiap departemen. */
@@ -38,12 +38,12 @@ export default function KpiCharts({ role, onOpen }: { role?: string; onOpen: OnO
     <section className="card overflow-hidden" aria-labelledby="dash-kpi-title">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-4 sm:px-5">
         <h2 id="dash-kpi-title" className="text-base font-semibold text-slate-900">Penilaian kinerja {MONTHS[data.month - 1]} {data.year}</h2>
-        <button type="button" onClick={() => onOpen('performance', 'kpi-summary')} className={LINK}>Buka Penilaian Kinerja</button>
+        {onOpen && <button type="button" onClick={() => onOpen('performance', 'kpi-summary')} className={LINK}>Buka Penilaian Kinerja</button>}
       </div>
       {tasks.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-amber-50 px-4 py-2 text-sm text-amber-900 sm:px-5">
           <span>{tasks.join('. ')}.</span>
-          <button type="button" onClick={() => onOpen('performance', 'kpi-outlet')} className={LINK}>Isi scorecard</button>
+          {onOpen && <button type="button" onClick={() => onOpen('performance', 'kpi-outlet')} className={LINK}>Isi scorecard</button>}
         </div>
       )}
       <div className="grid border-t border-slate-100 lg:grid-cols-[19rem_minmax(0,1fr)]">
@@ -54,7 +54,7 @@ export default function KpiCharts({ role, onOpen }: { role?: string; onOpen: OnO
           <YearColumns trend={data.trend} current={data.month} year={data.year} />
         </div>
         <div className="border-b border-slate-100 p-4 sm:p-5 lg:col-span-2">
-          <OutletBars outlets={data.outlets} onOpen={() => onOpen('performance', 'kpi-outlet')} />
+          <OutletBars outlets={data.outlets} onOpen={onOpen && (() => onOpen('performance', 'kpi-outlet'))} />
         </div>
         <div className="p-4 sm:p-5 lg:col-span-2">
           <h3 className={HEAD}>Departemen</h3>
@@ -135,7 +135,7 @@ function YearColumns({ trend, current, year }: { trend: KpiSummaryData['trend'];
   );
 }
 
-function OutletBars({ outlets, onOpen }: { outlets: KpiSummaryData['outlets']; onOpen: () => void }) {
+function OutletBars({ outlets, onOpen }: { outlets: KpiSummaryData['outlets']; onOpen?: () => void }) {
   const grown = useMounted();
   return (
     <>
@@ -153,7 +153,7 @@ function OutletBars({ outlets, onOpen }: { outlets: KpiSummaryData['outlets']; o
         <ol className="mt-3">
           {outlets.map((o) => (
             <li key={o.scopeId}>
-              <button type="button" onClick={onOpen} className="grid min-h-11 w-full grid-cols-[minmax(0,1fr)_4.5rem] items-center gap-x-4 gap-y-1 rounded py-1.5 text-left text-sm hover:bg-slate-50 sm:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_4.5rem]">
+              <button type="button" onClick={onOpen} disabled={!onOpen} className="grid min-h-11 w-full grid-cols-[minmax(0,1fr)_4.5rem] items-center gap-x-4 gap-y-1 rounded py-1.5 text-left text-sm enabled:hover:bg-slate-50 sm:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_4.5rem]">
                 <span className="truncate font-medium text-slate-900">{o.name}</span>
                 <span className="relative order-last col-span-2 h-3 rounded-r bg-slate-100 sm:order-none sm:col-span-1" aria-hidden>
                   <span className="absolute inset-y-0 left-0 rounded-r transition-[width] duration-700 ease-out motion-reduce:transition-none" style={{ width: grown ? `${o.score ?? 0}%` : '0%', background: color(o.grade) }} />

@@ -5,7 +5,7 @@ import { AuthUser, assertOutletAccess, scopedOutletId, type OutletFilter } from 
 import { businessToday, parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
 import { CreateExitDto, UpdateExitDto } from './exits.dto';
 
-const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN];
+const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.OWNER];
 const HR_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN];
 
 const RESIGN_REASONS: ExitReason[] = [

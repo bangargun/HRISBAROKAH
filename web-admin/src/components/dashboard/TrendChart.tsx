@@ -52,7 +52,7 @@ export default function TrendChart({ data, onOpen }: { data: DashboardData; onOp
     } catch {
       // Penyimpanan sesi tidak tersedia; modul presensi tetap terbuka di tanggal bawaannya
     }
-    onOpen('payroll', 'daily-timesheet');
+    onOpen?.('payroll', 'daily-timesheet');
   };
   const hasData = days.some((d) => d.state !== 'future' && d.total > 0);
   const a = active !== null ? days[active] : null;
@@ -61,7 +61,7 @@ export default function TrendChart({ data, onOpen }: { data: DashboardData; onOp
     <Panel
       id="dash-trend"
       title="Kehadiran per hari"
-      note="Jumlah kru per hari menurut status. Klik satu hari untuk membuka presensi hariannya."
+      note={`Jumlah kru per hari menurut status.${onOpen ? ' Klik satu hari untuk membuka presensi hariannya.' : ''}`}
       className="lg:col-span-2"
     >
       {!hasData ? (
@@ -125,8 +125,8 @@ export default function TrendChart({ data, onOpen }: { data: DashboardData; onOp
                         onMouseEnter={(e) => show(i, e.currentTarget)}
                         onFocus={(e) => show(i, e.currentTarget)}
                         onBlur={() => setTip(null)}
-                        aria-label={`${label}${d.state === 'today' ? ' (hari ini, belum selesai)' : ''}: ${num.format(d.present)} hadir, ${num.format(d.late)} telat, ${num.format(d.absent)} alpa, ${num.format(d.leave)} cuti izin sakit, ${num.format(d.off)} off. Buka presensi harian.`}
-                        className={`group block w-full rounded-sm transition-opacity duration-150 ${
+                        aria-label={`${label}${d.state === 'today' ? ' (hari ini, belum selesai)' : ''}: ${num.format(d.present)} hadir, ${num.format(d.late)} telat, ${num.format(d.absent)} alpa, ${num.format(d.leave)} cuti izin sakit, ${num.format(d.off)} off.${onOpen ? ' Buka presensi harian.' : ''}`}
+                        className={`group block w-full rounded-sm transition-opacity duration-150 ${onOpen ? '' : 'cursor-default'} ${
                           d.state === 'today' ? 'opacity-50 hover:opacity-70' : active !== null && active !== i ? 'opacity-60' : ''
                         }`}
                       >

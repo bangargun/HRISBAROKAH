@@ -14,7 +14,7 @@ import { payrollPeriod } from '../payroll/payroll.calculator';
 import { PayrollService } from '../payroll/payroll.service';
 import { BreakRecapService } from '../breaks/break-recap.service';
 
-const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN];
+const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.OWNER];
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const hhmm = (d: Date) =>
   new Intl.DateTimeFormat('en-GB', { timeZone: BUSINESS_TIMEZONE, hour: '2-digit', minute: '2-digit', hour12: false }).format(d);

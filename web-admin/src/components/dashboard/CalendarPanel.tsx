@@ -128,7 +128,7 @@ export default function CalendarPanel({ outletId, onOpen, className }: { outletI
             ) : listed.length === 0 ? (
               <p className="mt-2 text-sm text-slate-600">
                 Tidak ada jadwal.{' '}
-                <button type="button" onClick={() => onOpen('development', 'training-schedules')} className="link">Buat jadwal pelatihan</button>
+                {onOpen && <button type="button" onClick={() => onOpen('development', 'training-schedules')} className="link">Buat jadwal pelatihan</button>}
               </p>
             ) : (
               <ul className="mt-2 max-h-[26rem] space-y-1 overflow-y-auto">
@@ -147,7 +147,7 @@ export default function CalendarPanel({ outletId, onOpen, className }: { outletI
                     </>
                   );
                   const cls = 'flex w-full gap-2.5 rounded-md p-2 text-left text-sm';
-                  return <li key={e.id}>{k.menu ? <button type="button" onClick={() => onOpen(...k.menu!)} className={`${cls} hover:bg-slate-100`}>{body}</button> : <div className={cls}>{body}</div>}</li>;
+                  return <li key={e.id}>{k.menu && onOpen ? <button type="button" onClick={() => onOpen(...k.menu!)} className={`${cls} hover:bg-slate-100`}>{body}</button> : <div className={cls}>{body}</div>}</li>;
                 })}
               </ul>
             )}

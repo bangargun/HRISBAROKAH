@@ -10,7 +10,7 @@ import { EmploymentStatus, Prisma, UserRole } from '@prisma/client';
 import { AuthUser, assertOutletAccess, scopedOutletId, type OutletFilter } from '../../common/utils/outlet-scope.util';
 import { parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
 
-const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN];
+const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.OWNER];
 
 // Isian Excel boleh memakai label Indonesia atau kode sistem
 const ROLE_ALIASES: Record<string, UserRole> = {
@@ -30,6 +30,7 @@ const ROLE_ALIASES: Record<string, UserRole> = {
   hr_admin: UserRole.HR_ADMIN,
   'admin keuangan': UserRole.FINANCE_ADMIN,
   finance_admin: UserRole.FINANCE_ADMIN,
+  owner: UserRole.OWNER,
   'super admin': UserRole.SUPER_ADMIN,
   super_admin: UserRole.SUPER_ADMIN,
 };

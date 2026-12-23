@@ -7,5 +7,6 @@ import { KpiService } from './kpi.service';
   imports: [PayrollModule],
   controllers: [KpiScorecardsController],
   providers: [KpiService],
+  exports: [KpiService],
 })
 export class KpiModule {}

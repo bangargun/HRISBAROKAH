@@ -80,7 +80,7 @@ const BASE_ROLE_LABELS = ['Kru', 'Kepala Cabang', 'Asisten SPV Produksi', 'Asist
 const ROLE_LABELS = [...BASE_ROLE_LABELS, 'Admin HR', 'Admin Keuangan', 'Super Admin'];
 const ROLE_OF: Record<string, string> = {
   EMPLOYEE: 'Kru', STORE_MANAGER: 'Kepala Cabang', AREA_MANAGER: 'Supervisor', ASST_SPV_PRODUCTION: 'Asisten SPV Produksi', ASST_SPV_SERVICE: 'Asisten SPV Pelayanan',
-  HR_ADMIN: 'Admin HR', FINANCE_ADMIN: 'Admin Keuangan', SUPER_ADMIN: 'Super Admin',
+  HR_ADMIN: 'Admin HR', FINANCE_ADMIN: 'Admin Keuangan', SUPER_ADMIN: 'Super Admin', OWNER: 'Owner',
 };
 const STATUS_LABELS = ['Masa percobaan', 'Kontrak', 'Tetap', 'Harian', 'Magang'];
 const STATUS_OF: Record<string, string> = {

@@ -12,21 +12,21 @@ export default function StaffingPanel({ data, onOpen }: { data: DashboardData; o
   // Satu resto saja: langsung terbuka, tidak perlu diklik
   const [open, setOpen] = useState<string | null>(rows.length === 1 ? rows[0].outletId : null);
   const t = data.turnover;
-  const setIdeal = () => onOpen('outlets', 'outlet-master');
+  const setIdeal = onOpen && (() => onOpen('outlets', 'outlet-master'));
 
   return (
     <Panel
       id="dash-staffing"
       title="Kekurangan per resto"
       note="Karyawan aktif saat ini dibanding jumlah ideal per jabatan."
-      action={anyIdeal ? <button type="button" onClick={setIdeal} className={LINK}>Atur jumlah ideal</button> : undefined}
+      action={anyIdeal && setIdeal ? <button type="button" onClick={setIdeal} className={LINK}>Atur jumlah ideal</button> : undefined}
     >
       {rows.length === 0 ? (
         <Empty>Belum ada resto aktif.</Empty>
       ) : !anyIdeal ? (
         <Empty>
           Jumlah ideal per jabatan belum diisi, jadi kekurangan karyawan belum bisa dihitung.{' '}
-          <button type="button" onClick={setIdeal} className="link">Isi di menu Cabang</button>
+          {setIdeal && <button type="button" onClick={setIdeal} className="link">Isi di menu Cabang</button>}
         </Empty>
       ) : (
         <ul className="divide-y divide-slate-100 border-t border-slate-100">
