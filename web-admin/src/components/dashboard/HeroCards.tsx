@@ -157,8 +157,8 @@ function Sparkline({ values }: { values: (number | null)[] }) {
   const lastIdx = values.length - 1 - [...values].reverse().findIndex((v) => v !== null);
   return (
     <svg viewBox="0 0 100 32" preserveAspectRatio="none" className="h-8 w-full overflow-visible" aria-hidden>
-      <path d={line} fill="none" stroke="#ee9a66" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-      <circle cx={x(lastIdx)} cy={y(values[lastIdx]!)} r="2.5" fill="#ee9a66" vectorEffect="non-scaling-stroke" />
+      <path d={line} fill="none" stroke="#e8a772" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      <circle cx={x(lastIdx)} cy={y(values[lastIdx]!)} r="2.5" fill="#e8a772" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }

@@ -118,7 +118,7 @@ export default function CoachingModule() {
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden />
           <label htmlFor="coaching-search" className="sr-only">Cari pendampingan</label>
           <input
             id="coaching-search"

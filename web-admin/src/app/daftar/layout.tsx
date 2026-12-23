@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export const viewport: Viewport = { themeColor: '#15181e', width: 'device-width', initialScale: 1 };
+export const viewport: Viewport = { themeColor: '#1f3242', width: 'device-width', initialScale: 1 };
 
 export default function DaftarLayout({ children }: { children: React.ReactNode }) {
   return <div className="min-h-screen bg-slate-50 text-slate-900">{children}</div>;

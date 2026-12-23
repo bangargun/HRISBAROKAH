@@ -203,7 +203,7 @@ export default function EmployeeTransferDialog({ employee, onClose, onDone }: { 
                 <li key={t.id} className="flex flex-wrap items-start justify-between gap-2 py-2">
                   <div>
                     <p className="flex flex-wrap items-center gap-1.5 font-medium text-slate-900">
-                      {t.fromOutlet.name} <ArrowRight className="h-3.5 w-3.5 text-slate-400" aria-label="ke" /> {t.toOutlet.name}
+                      {t.fromOutlet.name} <ArrowRight className="h-3.5 w-3.5 text-slate-500" aria-label="ke" /> {t.toOutlet.name}
                       {t.fromPosition.id !== t.toPosition.id && (
                         <span className="font-normal text-slate-600">· {t.fromPosition.title} → {t.toPosition.title}</span>
                       )}

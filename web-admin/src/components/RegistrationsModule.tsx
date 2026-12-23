@@ -372,7 +372,7 @@ export function ReviewDialog({
   return (
     <Dialog title={d ? `Formulir ${d.fullName}` : 'Formulir data karyawan'} onClose={() => !busy && onClose()} wide>
       {!d ? (
-        error ? <p role="alert" className="alert-error">{error}</p> : <Loader2 className="mx-auto h-6 w-6 animate-spin text-slate-400" aria-label="Memuat" />
+        error ? <p role="alert" className="alert-error">{error}</p> : <Loader2 className="mx-auto h-6 w-6 animate-spin text-slate-500" aria-label="Memuat" />
       ) : (
         <div className="space-y-5 text-sm">
           <div className="flex flex-col gap-4 sm:flex-row">
@@ -433,7 +433,7 @@ export function ReviewDialog({
                       <span className="text-slate-500">{c.label}</span>
                       <span className="flex flex-wrap items-center gap-1.5">
                         <span className="text-slate-500 line-through">{c.from ?? 'kosong'}</span>
-                        <ArrowRight className="h-3.5 w-3.5 text-slate-400" aria-label="menjadi" />
+                        <ArrowRight className="h-3.5 w-3.5 text-slate-500" aria-label="menjadi" />
                         <span className="font-medium text-slate-900">{c.to}</span>
                       </span>
                     </li>

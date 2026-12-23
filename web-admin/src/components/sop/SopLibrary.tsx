@@ -323,7 +323,7 @@ function ReadersDialog({ sop, onClose }: { sop: SopRow; onClose: () => void }) {
         </div>
         {error && <p role="alert" className="alert-error">{error}</p>}
         {rows === null ? (
-          <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-label="Memuat" />
+          <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-label="Memuat" />
         ) : shown.length === 0 ? (
           <p className="empty-state">{view === 'read' ? 'Belum ada kru yang membaca.' : 'Semua kru sudah membaca.'}</p>
         ) : (

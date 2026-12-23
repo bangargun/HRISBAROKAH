@@ -128,7 +128,7 @@ export default function TabletMonitorModule() {
       {error && <p role="alert" className="alert-error">{error}</p>}
 
       {!data ? (
-        <Loader2 className="h-6 w-6 animate-spin text-slate-400" aria-label="Memuat" />
+        <Loader2 className="h-6 w-6 animate-spin text-slate-500" aria-label="Memuat" />
       ) : (
         <>
           <section className="card p-4" aria-labelledby="tablet-status">

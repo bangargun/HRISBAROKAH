@@ -8,8 +8,8 @@
   "display": "fullscreen",
   "display_override": ["fullscreen", "standalone"],
   "orientation": "any",
-  "background_color": "#15181e",
-  "theme_color": "#15181e",
+  "background_color": "#1f3242",
+  "theme_color": "#1f3242",
   "lang": "id",
   "icons": [
     { "src": "/icons/absen-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

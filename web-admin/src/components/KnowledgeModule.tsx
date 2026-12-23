@@ -77,7 +77,7 @@ export default function KnowledgeModule({ showToast }: { showToast: (msg: string
       {error && <p role="alert" className="alert-error">{error}</p>}
 
       {rows === null ? (
-        <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-label="Memuat" />
+        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-label="Memuat" />
       ) : rows.length === 0 ? (
         <p className="card empty-state">Belum ada artikel. Kartu Knowledge di aplikasi kru masih kosong.</p>
       ) : (

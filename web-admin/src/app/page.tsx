@@ -1680,7 +1680,7 @@ export default function AdminDashboard() {
               </div>
               <button
                 onClick={() => setReviewModalData(null)}
-                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg"
+                className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1807,7 +1807,7 @@ export default function AdminDashboard() {
               <button
                 type="button"
                 onClick={() => setIsExportPdfModalOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition"
+                className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition"
               >
                 <X className="h-5 w-5" />
               </button>

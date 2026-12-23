@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#15181e',
+  themeColor: '#1f3242',
   width: 'device-width',
   initialScale: 1,
   // Tablet kios: cegah zoom cubit yang membuat tata letak bergeser

@@ -128,14 +128,14 @@
 
 /*
  * Satu cincin fokus untuk navigasi keyboard: oranye brand-500, >= 3:1 di atas putih,
- * kanvas, dan ink; putih di sidebar oranye. Ditaruh setelah utilities dan diberi !important karena
+ * kanvas, dan ink; putih di sidebar. Ditaruh setelah utilities dan diberi !important karena
  * banyak elemen lama memakai focus:outline-none.
  */
 :is(a, button, input, select, textarea, summary, [role='button'], [tabindex]):focus-visible {
   outline: 2px solid theme('colors.brand.500') !important;
   outline-offset: 2px;
 }
-aside.bg-brand-600 :is(a, button):focus-visible {
+aside :is(a, button):focus-visible {
   outline-color: white !important;
 }
 
