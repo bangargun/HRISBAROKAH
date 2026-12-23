@@ -166,7 +166,7 @@ function Facts({ title, rows }: { title: string; rows: [string, string | null | 
   );
 }
 
-/** Data karyawan dengan susunan layar Gaji: rekap semua cabang, tabel per cabang, profil saat nama disorot atau ditekan. */
+/** Data karyawan dengan susunan layar Gaji: kartu per cabang, tabel karyawan cabang, profil saat nama disorot atau ditekan. */
 export default function EmployeeListModule({
   reloadKey,
   onChanged,
@@ -299,7 +299,6 @@ export default function EmployeeListModule({
   const overview = outletName === 'ALL' && !q && !insight && inView.length > 0;
   const statusCounts = (list: EmployeeRecord[]) =>
     Object.keys(STATUS_LABEL).map((k) => [k, list.filter((e) => e.status === k).length] as const);
-  const shownStatus = statusCounts(inView).filter(([, n]) => n > 0).map(([k]) => k);
   const insightLabel = !insight
     ? null
     : insight.startsWith('STATUS:')
@@ -892,7 +891,7 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
         </div>
       </div>
 
-      <article aria-label="Data karyawan" onScroll={closePeek} className="min-w-0 bg-white lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+      <article aria-label="Data karyawan" onScroll={closePeek} className={`min-w-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto ${overview ? 'bg-canvas' : 'bg-white'}`}>
         {loadError ? (
           <p role="alert" className="alert-error m-4 sm:mx-8">Gagal memuat karyawan: {loadError}</p>
         ) : employees === null ? (
@@ -960,41 +959,45 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
                     : 'Belum ada karyawan yang keluar.'}
               </p>
             ) : overview ? (
-              <table className="w-full border-collapse text-left">
-                <thead>
-                  <tr className="border-b-2 border-ink text-xs text-slate-600">
-                    <th scope="col" className="py-3 pl-4 pr-2 font-medium sm:pl-8">Outlet</th>
-                    {shownStatus.map((k) => (
-                      <th key={k} scope="col" className={`${WIDE} py-3 text-right font-medium`}>{STATUS_LABEL[k]}</th>
-                    ))}
-                    <th scope="col" className="py-3 pl-2 pr-4 text-right font-medium sm:pr-8">Karyawan</th>
-                  </tr>
-                </thead>
-                <tbody className="tabular-nums">
-                  {outletOptions.map((name) => {
-                    const list = inView.filter((e) => e.outlet.name === name);
-                    const due = view === 'active' ? list.filter((e) => todo(e).length > 0).length : 0;
-                    return (
-                      <tr key={name} onClick={() => openOutlet(name)} className="cursor-pointer border-t border-slate-200 hover:bg-slate-50">
-                        <td className="w-full py-3 pl-4 pr-2 sm:pl-8">
-                          <button type="button" className="text-left">
-                            <span className="block font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4">{name}</span>
-                            {view === 'active' && (
-                              <span className="mt-1.5 block text-xs text-slate-600">
-                                {due ? todoTag(`${due} perlu ditindak`) : 'Data lengkap'}
+              <ul className="grid gap-4 p-4 sm:grid-cols-2 sm:px-8 sm:py-6 xl:grid-cols-3">
+                {outletOptions.map((name) => {
+                  const list = inView.filter((e) => e.outlet.name === name);
+                  const due = view === 'active' ? list.filter((e) => todo(e).length > 0).length : 0;
+                  const counts = statusCounts(list).filter(([, n]) => n > 0);
+                  return (
+                    <li key={name}>
+                      {/* Warna kepala kartu sama dengan kepala halaman cabang yang dibukanya */}
+                      <button type="button" onClick={() => openOutlet(name)} className="group flex h-full w-full flex-col overflow-hidden rounded-lg border border-slate-300 bg-white text-left hover:border-ink">
+                        <span className={`flex min-h-[6.25rem] w-full items-start justify-between gap-4 p-4 text-white ${view === 'inactive' ? 'bg-slate-700 group-hover:bg-slate-800' : 'bg-blue-800 group-hover:bg-blue-900'}`}>
+                          <span className="min-w-0 text-balance text-base font-bold leading-snug">{name}</span>
+                          <span className="shrink-0 text-right">
+                            <span className="block text-4xl font-bold leading-none tabular-nums">{list.length}</span>
+                            <span className="mt-1 block text-xs">karyawan</span>
+                          </span>
+                        </span>
+                        <span className="block w-full flex-1 p-4">
+                          <span aria-hidden className="flex h-2.5 gap-0.5 overflow-hidden rounded-sm">
+                            {counts.map(([k, n]) => <span key={k} className={STATUS_COLOR[k].solid} style={{ flexGrow: n }} />)}
+                          </span>
+                          <span className="mt-3 flex flex-wrap gap-x-5 gap-y-1">
+                            {counts.map(([k, n]) => (
+                              <span key={k} className="inline-flex items-center gap-1.5 text-slate-700">
+                                <span aria-hidden className={`h-2.5 w-2.5 rounded-sm ${STATUS_COLOR[k].solid}`} />
+                                {STATUS_LABEL[k]} <b className="tabular-nums text-slate-900">{n}</b>
                               </span>
-                            )}
-                          </button>
-                        </td>
-                        {statusCounts(list).filter(([k]) => shownStatus.includes(k)).map(([k, n]) => (
-                          <td key={k} className={`${WIDE} text-right ${n ? '' : 'text-slate-500'}`}>{n || '-'}</td>
-                        ))}
-                        <td className="whitespace-nowrap py-3 pl-2 pr-4 text-right text-base font-bold text-slate-900 sm:pr-8">{list.length}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                            ))}
+                          </span>
+                        </span>
+                        {view === 'active' && (
+                          <span className={`block w-full px-4 py-2.5 ${due ? 'bg-yellow-300 font-semibold text-ink' : 'border-t border-slate-200 text-slate-600'}`}>
+                            {due ? `${due} perlu ditindak` : 'Data lengkap'}
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             ) : (
               <table className="w-full border-collapse text-left">
                 <thead>
