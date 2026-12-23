@@ -147,7 +147,8 @@ export function buildSlip(row: SlipRow): SlipView {
     row.kpiScore == null ? null : list([`KPI ${row.kpiScore}`, grade]),
     row.kpiScore == null ? null : grade ? `KPI ${row.kpiScore}, ${grade}. Diberikan untuk nilai A` : 'Penilaian KPI periode ini belum lengkap',
   );
-  earn('Lembur', 'overtimePay', times(n('daysPresent'), 'hari masuk', n('overtimePay')));
+  // Ada hari masuk tetapi nol = tarif atau batas lembur cabang diisi 0
+  earn('Lembur', 'overtimePay', times(n('daysPresent'), 'hari masuk', n('overtimePay')), n('daysPresent') ? 'Tarif lembur cabang ini Rp 0' : 'Belum ada hari masuk');
   earn('Service charge', 'serviceCharge', null);
   earn('Bonus lain', 'otherEarning', null);
 

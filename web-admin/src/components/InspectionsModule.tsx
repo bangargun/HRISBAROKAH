@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Loader2, Plus, Printer, X } from 'lucide-react';
+import { Ban, Check, ClipboardCheck, Eye, Loader2, Plus, Printer, RefreshCw, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
+import ModulePage from '@/components/ModulePage';
+import { CELL, GradeBadge, HEAD_ROW, type Grade } from '@/components/kpi/shared';
 
 interface ChecklistItem {
   key: string;
@@ -42,12 +44,7 @@ interface OutletOption {
 }
 
 const TYPE_LABEL = { ROUTINE: 'Audit rutin', SURPRISE: 'Sidak mendadak' };
-const GRADE_STYLE: Record<string, string> = {
-  A: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  B: 'bg-sky-50 text-sky-800 border-sky-200',
-  C: 'bg-amber-50 text-amber-800 border-amber-200',
-  D: 'bg-rose-50 text-rose-800 border-rose-200',
-};
+const ICON = 'inline-flex h-11 w-11 items-center justify-center rounded-md text-slate-600 sm:h-9 sm:w-9';
 const who = (u: Who) => u?.profile?.fullName ?? u?.username ?? '-';
 const fmtDate = (ymd: string) => new Date(`${ymd.slice(0, 10)}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
 function localYmd(d = new Date()) {
@@ -65,7 +62,9 @@ export default function InspectionsModule({ showToast }: { showToast: (msg: stri
   const [checklist, setChecklist] = useState<Checklist | null>(null);
   const [rows, setRows] = useState<Inspection[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<'SCHEDULED' | 'DONE'>(isAuditor ? 'SCHEDULED' : 'DONE');
+  const [status, setStatus] = useState<'' | Inspection['status']>('');
+  const [outletId, setOutletId] = useState('');
+  const [cancelling, setCancelling] = useState<Inspection | null>(null);
   const [scheduling, setScheduling] = useState(false);
   const [conducting, setConducting] = useState<Inspection | null>(null);
   const [viewing, setViewing] = useState<Inspection | null>(null);
@@ -82,11 +81,24 @@ export default function InspectionsModule({ showToast }: { showToast: (msg: stri
 
   useEffect(load, [load]);
 
+  const today = localYmd();
+  const inOutlet = useMemo(() => (rows ?? []).filter((r) => !outletId || r.outlet.id === outletId), [rows, outletId]);
+  // Terjadwal di atas, paling dekat dulu; sisanya terbaru dulu
   const visible = useMemo(
-    () => (rows ?? []).filter((r) => (view === 'SCHEDULED' ? r.status === 'SCHEDULED' : r.status !== 'SCHEDULED')),
-    [rows, view],
+    () =>
+      inOutlet
+        .filter((r) => !status || r.status === status)
+        .sort((a, b) => {
+          const open = Number(b.status === 'SCHEDULED') - Number(a.status === 'SCHEDULED');
+          return open || (a.status === 'SCHEDULED' ? a.scheduledDate.localeCompare(b.scheduledDate) : b.scheduledDate.localeCompare(a.scheduledDate));
+        }),
+    [inOutlet, status],
   );
-  const scheduledCount = rows?.filter((r) => r.status === 'SCHEDULED').length ?? 0;
+  const outlets = useMemo(() => Array.from(new Map((rows ?? []).map((r) => [r.outlet.id, r.outlet.name]))).sort((a, b) => a[1].localeCompare(b[1])), [rows]);
+  const done = inOutlet.filter((r) => r.status === 'DONE');
+  const count = (s: Inspection['status']) => (rows ? inOutlet.filter((r) => r.status === s).length : '–');
+  const overdue = (r: Inspection) => r.status === 'SCHEDULED' && r.scheduledDate.slice(0, 10) < today;
+  const late = inOutlet.filter(overdue).length;
 
   async function cancel(r: Inspection) {
     try {
@@ -98,120 +110,129 @@ export default function InspectionsModule({ showToast }: { showToast: (msg: stri
     }
   }
 
+  const result = (r: Inspection) =>
+    r.status === 'DONE' ? (
+      <>
+        <span className="whitespace-nowrap font-semibold tabular-nums text-slate-900">{r.score} / 100 <GradeBadge grade={r.grade as Grade | null} /></span>
+        <span className="mt-0.5 block text-xs text-slate-600">oleh {who(r.conductedBy)}</span>
+      </>
+    ) : (
+      <>
+        <span className={`whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium ${overdue(r) ? 'bg-yellow-300 text-ink' : r.status === 'CANCELLED' ? 'bg-slate-200 text-slate-800' : 'bg-blue-100 text-blue-900'}`}>
+          {overdue(r) ? 'Hasil belum diisi' : r.status === 'CANCELLED' ? 'Dibatalkan' : 'Terjadwal'}
+        </span>
+        <span className="mt-1 block text-xs text-slate-600">dijadwalkan {who(r.createdBy)}</span>
+      </>
+    );
+  const actions = (r: Inspection) => (
+    <>
+      {r.status === 'SCHEDULED' && isAuditor && (
+        <>
+          <button type="button" title="Isi hasil sidak" aria-label={`Isi hasil sidak: ${r.outlet.name}, ${fmtDate(r.scheduledDate)}`} onClick={() => setConducting(r)} className={`${ICON} hover:bg-slate-200 hover:text-slate-900`}>
+            <ClipboardCheck className="h-4 w-4" aria-hidden />
+          </button>
+          <button type="button" title="Batalkan sidak" aria-label={`Batalkan sidak: ${r.outlet.name}, ${fmtDate(r.scheduledDate)}`} onClick={() => setCancelling(r)} className={`${ICON} hover:bg-rose-100 hover:text-rose-700`}>
+            <Ban className="h-4 w-4" aria-hidden />
+          </button>
+        </>
+      )}
+      {r.status === 'DONE' && (
+        <button type="button" title="Berita acara" aria-label={`Berita acara: ${r.outlet.name}, ${fmtDate(r.scheduledDate)}`} onClick={() => setViewing(r)} className={`${ICON} hover:bg-slate-200 hover:text-slate-900`}>
+          <Eye className="h-4 w-4" aria-hidden />
+        </button>
+      )}
+    </>
+  );
+  const canOpen = (r: Inspection) => r.status === 'DONE' || (r.status === 'SCHEDULED' && isAuditor);
+
   return (
-    <div className="space-y-4 text-sm">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="segmented" role="group" aria-label="Status sidak">
-          {(['SCHEDULED', 'DONE'] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={view === v}
-              onClick={() => setView(v)}
-              className="segmented-item"
-            >
-              {v === 'SCHEDULED' ? `Terjadwal${scheduledCount ? ` (${scheduledCount})` : ''}` : 'Hasil sidak'}
+    <>
+      <ModulePage
+        bar={
+          <>
+            {outlets.length > 1 && (
+              <select aria-label="Outlet" value={outletId} onChange={(e) => setOutletId(e.target.value)} className="input font-medium sm:w-auto sm:min-w-[20rem]">
+                <option value="">Semua outlet</option>
+                {outlets.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            )}
+            <select aria-label="Status sidak" value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="input w-auto flex-1 sm:flex-none">
+              <option value="">Semua status</option>
+              <option value="SCHEDULED">Terjadwal</option>
+              <option value="DONE">Selesai</option>
+              <option value="CANCELLED">Dibatalkan</option>
+            </select>
+            <button type="button" onClick={load} aria-label="Muat ulang" title="Muat ulang" className="btn btn-secondary w-11 shrink-0 px-0 sm:ml-auto sm:w-10">
+              <RefreshCw className="h-4 w-4" aria-hidden />
             </button>
-          ))}
-        </div>
-        {isAuditor && (
-          <button
-            type="button"
-            onClick={() => setScheduling(true)}
-            className="btn btn-primary shrink-0"
-          >
+          </>
+        }
+        title="Sidak SPV"
+        subtitle={outlets.find(([id]) => id === outletId)?.[1] ?? (role === 'STORE_MANAGER' ? 'Cabang Anda' : 'Semua outlet')}
+        total={['Rata-rata skor', done.length ? Math.round(done.reduce((n, r) => n + (r.score ?? 0), 0) / done.length) : '–']}
+        figures={[['Terjadwal', count('SCHEDULED')], ['Selesai', count('DONE')], ['Dibatalkan', count('CANCELLED')]]}
+        actions={isAuditor && (
+          <button type="button" onClick={() => setScheduling(true)} className="btn bg-white text-ink hover:bg-slate-100">
             <Plus className="h-4 w-4" aria-hidden /> Jadwalkan sidak
           </button>
         )}
-      </div>
-
-      <div className="card overflow-hidden">
+      >
+        {late > 0 && <p className="bg-yellow-300 px-4 py-3 font-medium text-ink sm:px-8">{late} sidak sudah lewat tanggalnya tetapi hasilnya belum diisi.</p>}
         {error ? (
-          <p role="alert" className="p-10 text-center text-rose-700">Gagal memuat sidak: {error}</p>
+          <p role="alert" className="alert-error m-4 sm:mx-8">Gagal memuat sidak: {error}</p>
         ) : rows === null ? (
-          <p className="flex items-center justify-center gap-2 p-10 text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat…
-          </p>
+          <p className="flex items-center justify-center gap-2 p-10 text-slate-600"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat…</p>
         ) : visible.length === 0 ? (
-          <p className="p-10 text-center text-slate-600">
-            {view === 'SCHEDULED' ? 'Tidak ada sidak terjadwal.' : 'Belum ada hasil sidak.'}
-          </p>
+          <p className="p-10 text-center text-slate-600">{rows.length === 0 ? 'Belum ada sidak.' : 'Tidak ada sidak yang cocok.'}</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
-              <thead>
-                <tr className="table-head">
-                  <th scope="col" className="px-4 py-3">Tanggal</th>
-                  <th scope="col" className="px-4 py-3">Cabang</th>
-                  <th scope="col" className="px-4 py-3">Jenis & fokus</th>
-                  <th scope="col" className="px-4 py-3">{view === 'SCHEDULED' ? 'Dijadwalkan oleh' : 'Hasil'}</th>
-                  <th scope="col" className="px-4 py-3 text-right">Aksi</th>
+          <table className="w-full text-left">
+            <thead>
+              <tr className={HEAD_ROW}>
+                <th scope="col" className="py-3 pl-4 pr-2 font-medium sm:pl-8">Outlet</th>
+                <th scope="col" className={`${CELL} font-medium`}>Tanggal</th>
+                <th scope="col" className={`${CELL} font-medium`}>Jenis dan fokus</th>
+                <th scope="col" className={`${CELL} font-medium`}>Hasil</th>
+                <th scope="col" className="py-3 pl-2 pr-4 text-right font-medium sm:pr-8">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {visible.map((r) => (
+                <tr key={r.id} className="align-top hover:bg-slate-50">
+                  <td className="py-3 pl-4 pr-2 sm:pl-8">
+                    {canOpen(r) ? (
+                      <button type="button" onClick={() => (r.status === 'DONE' ? setViewing(r) : setConducting(r))} className="text-left font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900">{r.outlet.name}</button>
+                    ) : <span className="font-semibold text-slate-900">{r.outlet.name}</span>}
+                    <div className="mt-1.5 space-y-1.5 md:hidden">
+                      <p className="text-slate-700">{fmtDate(r.scheduledDate)}, {TYPE_LABEL[r.type].toLowerCase()}</p>
+                      <div>{result(r)}</div>
+                    </div>
+                  </td>
+                  <td className={`${CELL} whitespace-nowrap`}>{fmtDate(r.scheduledDate)}</td>
+                  <td className={CELL}>{TYPE_LABEL[r.type]}{r.focusArea && <span className="block text-xs text-slate-600">{r.focusArea}</span>}</td>
+                  <td className={CELL}>{result(r)}</td>
+                  <td data-actions className="whitespace-nowrap py-1.5 pl-2 pr-1 text-right sm:pr-6">{actions(r)}</td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {visible.map((r) => (
-                  <tr key={r.id} className="align-top hover:bg-slate-50">
-                    <td className="whitespace-nowrap px-4 py-3 text-slate-800">{fmtDate(r.scheduledDate)}</td>
-                    <td className="px-4 py-3 font-medium text-slate-900">{r.outlet.name}</td>
-                    <td className="px-4 py-3">
-                      <p className="text-slate-800">{TYPE_LABEL[r.type]}</p>
-                      {r.focusArea && <p className="text-xs text-slate-500">{r.focusArea}</p>}
-                    </td>
-                    <td className="px-4 py-3">
-                      {r.status === 'SCHEDULED' ? (
-                        <span className="text-slate-700">{who(r.createdBy)}</span>
-                      ) : r.status === 'CANCELLED' ? (
-                        <span className="text-slate-500">Dibatalkan</span>
-                      ) : (
-                        <>
-                          <span className={`inline-block rounded border px-2 py-0.5 text-xs font-medium ${GRADE_STYLE[r.grade ?? 'D']}`}>
-                            {r.score} / 100 · {r.grade}
-                          </span>
-                          <p className="mt-1 text-xs text-slate-500">oleh {who(r.conductedBy)}</p>
-                        </>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-1.5">
-                        {r.status === 'SCHEDULED' && isAuditor && (
-                          <>
-                            <button type="button" onClick={() => cancel(r)} className="btn btn-sm btn-ghost text-rose-700 hover:bg-rose-50">
-                              Batalkan
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConducting(r)}
-                              className="btn btn-sm btn-dark"
-                            >
-                              Isi hasil sidak
-                            </button>
-                          </>
-                        )}
-                        {r.status === 'DONE' && (
-                          <button
-                            type="button"
-                            onClick={() => setViewing(r)}
-                            className="rounded-md border border-slate-300 px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-50"
-                          >
-                            Berita acara
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </table>
         )}
-      </div>
+      </ModulePage>
 
+      {cancelling && (
+        <Dialog title={`Batalkan sidak ${cancelling.outlet.name}?`} onClose={() => setCancelling(null)}>
+          <p className="text-slate-700">Jadwal {fmtDate(cancelling.scheduledDate)} ditandai batal dan hasilnya tidak bisa diisi lagi.</p>
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+            <button type="button" onClick={() => setCancelling(null)} className="btn btn-ghost px-4">Kembali</button>
+            <button type="button" onClick={() => { cancel(cancelling); setCancelling(null); }} className="btn btn-danger px-4">Batalkan sidak</button>
+          </div>
+        </Dialog>
+      )}
       {scheduling && (
         <ScheduleDialog
           onClose={() => setScheduling(false)}
           onSaved={(name) => {
             setScheduling(false);
-            setView('SCHEDULED');
+            setStatus('');
             showToast(`Sidak ${name} dijadwalkan.`);
             load();
           }}
@@ -224,7 +245,7 @@ export default function InspectionsModule({ showToast }: { showToast: (msg: stri
           onClose={() => setConducting(null)}
           onSaved={(saved) => {
             setConducting(null);
-            setView('DONE');
+            setStatus('');
             showToast(`Hasil sidak ${saved.outlet.name} tersimpan (${saved.score}/100).`);
             load();
             setViewing(saved);
@@ -232,7 +253,7 @@ export default function InspectionsModule({ showToast }: { showToast: (msg: stri
         />
       )}
       {viewing && checklist && <ReportDialog inspection={viewing} checklist={checklist} onClose={() => setViewing(null)} />}
-    </div>
+    </>
   );
 }
 
@@ -435,7 +456,7 @@ ${r.actionItems ? `<p>Tindak lanjut:</p><p class="pre">${escapeHtml(r.actionItem
     <Dialog wide title={`Berita acara · ${r.outlet.name}`} onClose={onClose}>
       <p className="font-mono text-xs text-slate-500">{r.reportNumber} · {fmtDate(r.conductedAt ?? r.scheduledDate)} · oleh {who(r.conductedBy)}</p>
       <p className="text-lg font-semibold text-slate-900">
-        {r.score} / 100 <span className={`ml-2 rounded border px-2 py-0.5 text-sm ${GRADE_STYLE[r.grade ?? 'D']}`}>{r.grade}</span>
+        {r.score} / 100 <GradeBadge grade={r.grade as Grade | null} />
       </p>
       <ul className="divide-y divide-slate-100 rounded-md border border-slate-200">
         {checklist.items.map((i) => (

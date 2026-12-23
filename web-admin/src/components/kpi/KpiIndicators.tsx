@@ -3,7 +3,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Loader2, Plus, Save, Trash2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
-import { AUTO_LABEL, parseValue } from './shared';
+import ModulePage from '@/components/ModulePage';
+import { AUTO_LABEL, CELL, CellLabel, FORM_CELL, FORM_ROW, HEAD_ROW, parseValue } from './shared';
+
+const ICON = 'inline-flex h-11 w-11 items-center justify-center rounded-md text-slate-600 hover:bg-slate-200 hover:text-slate-900 disabled:opacity-40 sm:h-9 sm:w-9';
 
 interface Indicator {
   id?: string; scorecard: string; code: string | null; area: string; name: string; definition: string; pic: string;
@@ -75,127 +78,131 @@ export default function KpiIndicators({ canEdit, showToast }: { canEdit: boolean
     }
   }
 
-  if (error) return <p role="alert" className="card p-10 text-center text-rose-700">Gagal memuat indikator: {error}</p>;
-  if (!data) return <p className="card flex items-center justify-center gap-2 p-10 text-slate-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat…</p>;
-  const label = data.scorecards.find((s) => s.id === scorecard)?.label;
+  const label = data?.scorecards.find((s) => s.id === scorecard)?.label;
   const ro = !canEdit;
+  const small = 'input text-xs';
 
   return (
-    <div className="grid gap-4 text-sm lg:grid-cols-[220px_1fr]">
-      <nav aria-label="Scorecard" className="card self-start py-1">
-        <p className="border-b border-slate-200 px-4 py-2.5 text-xs font-medium text-slate-500">Scorecard</p>
-        {data.scorecards.map((s) => (
-          <button key={s.id} type="button" onClick={() => setScorecard(s.id)} aria-current={s.id === scorecard}
-            className={`flex w-full items-center justify-between px-4 py-2.5 text-left ${s.id === scorecard ? 'bg-brand-50 font-semibold text-slate-900' : 'text-slate-700 hover:bg-slate-50'}`}>
-            {s.label}
-            <span className={`text-xs tabular-nums ${Math.abs(s.totalWeight - 100) < 0.05 ? 'text-slate-400' : 'font-semibold text-rose-600'}`}>{s.totalWeight}%</span>
-          </button>
-        ))}
-      </nav>
-
-      <div className="space-y-3">
-        <section className="card overflow-x-auto">
-          <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 px-4 py-3">
-            <h2 className="font-semibold text-slate-900">{label}</h2>
-            <div className="ml-auto flex items-center gap-2 text-xs">
-              <span className="text-slate-500">Total bobot</span>
-              <div className="h-2 w-40 rounded-full bg-slate-100">
-                <div className={`h-2 rounded-full ${complete ? 'bg-emerald-500' : 'bg-rose-500'}`} style={{ width: `${Math.min(100, total)}%` }} />
-              </div>
-              <b className={`tabular-nums ${complete ? 'text-emerald-700' : 'text-rose-700'}`}>{total.toLocaleString('id-ID')}%</b>
-            </div>
-          </div>
-          <table className="w-full border-collapse text-left">
-            <thead>
-              <tr className="table-head">
-                <th scope="col" className="w-16 px-2 py-2.5"><span className="sr-only">Urutan</span></th>
-                <th scope="col" className="px-2 py-2.5">Indikator</th>
-                <th scope="col" className="px-2 py-2.5">Arah &amp; satuan</th>
-                <th scope="col" className="px-2 py-2.5">Sumber data</th>
-                <th scope="col" className="px-2 py-2.5 text-right">Target awal</th>
-                <th scope="col" className="w-24 px-2 py-2.5 text-right">Bobot %</th>
-                <th scope="col" className="w-10 px-2 py-2.5"><span className="sr-only">Hapus</span></th>
+    <ModulePage
+      bar={
+        <select aria-label="Scorecard" value={scorecard} onChange={(e) => setScorecard(e.target.value)} disabled={!data} className="input font-medium sm:w-auto sm:min-w-[20rem]">
+          {data?.scorecards.map((s) => <option key={s.id} value={s.id}>{s.label} ({s.totalWeight.toLocaleString('id-ID')}%)</option>)}
+        </select>
+      }
+      title="Indikator & bobot"
+      subtitle={label}
+      total={['Total bobot', data ? `${total.toLocaleString('id-ID')}%` : '–']}
+      figures={[
+        ['Indikator', data ? rows.length : '–'],
+        ['Otomatis HRIS', data ? rows.filter((r) => r.source === 'AUTO').length : '–'],
+        ['Diisi manual', data ? rows.filter((r) => r.source !== 'AUTO').length : '–'],
+      ]}
+      actions={data && !ro && (
+        <>
+          <button type="button" className="btn border border-white/50 text-white hover:bg-white hover:text-ink" onClick={() => {
+            setRows((rs) => [...rs, toEdit({ scorecard, code: null, area: rs[rs.length - 1]?.area ?? '', name: '', definition: '', pic: '', unit: 'PERCENT', direction: 'HIGHER', weight: 0, source: 'MANUAL', autoKey: null, defaultTarget: null, tolerance: null }, Date.now())]);
+            setDirty(true);
+          }}><Plus className="h-4 w-4" aria-hidden /> Tambah indikator</button>
+          <button type="button" disabled={busy || !dirty || !complete} onClick={save} className="btn bg-white text-ink hover:bg-slate-100"><Save className="h-4 w-4" aria-hidden /> Simpan bobot</button>
+        </>
+      )}
+    >
+      {error ? (
+        <p role="alert" className="alert-error m-4 sm:mx-8">Gagal memuat indikator: {error}</p>
+      ) : !data ? (
+        <p className="flex items-center justify-center gap-2 p-10 text-slate-600"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat…</p>
+      ) : (
+        <>
+          {!complete && (
+            <p role="alert" className="bg-yellow-300 px-4 py-3 font-medium text-ink sm:px-8">
+              Total bobot {total.toLocaleString('id-ID')}%. Baru bisa disimpan setelah tepat 100%.
+            </p>
+          )}
+          <table className="block w-full text-left md:table">
+            <thead className="hidden md:table-header-group">
+              <tr className={HEAD_ROW}>
+                <th scope="col" className="py-3 pl-8 pr-2 font-medium">Indikator</th>
+                <th scope="col" className={`${CELL} font-medium`}>Arah dan satuan</th>
+                <th scope="col" className={`${CELL} font-medium`}>Sumber data</th>
+                <th scope="col" className={`${CELL} text-right font-medium`}>Target awal</th>
+                <th scope="col" className={`${CELL} text-right font-medium`}>Bobot %</th>
+                {!ro && <th scope="col" className="py-3 pl-2 pr-8 text-right font-medium">Aksi</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 align-top">
+            <tbody className="block divide-y divide-slate-200 md:table-row-group">
               {rows.map((r, i) => (
-                <tr key={r.key}>
-                  <td className="px-2 py-2">
-                    {!ro && (
-                      <div className="flex">
-                        <button type="button" aria-label={`Naikkan ${r.name}`} disabled={i === 0} onClick={() => move(i, -1)} className="rounded p-1 text-slate-400 hover:bg-slate-100 disabled:opacity-30"><ArrowUp className="h-3.5 w-3.5" /></button>
-                        <button type="button" aria-label={`Turunkan ${r.name}`} disabled={i === rows.length - 1} onClick={() => move(i, 1)} className="rounded p-1 text-slate-400 hover:bg-slate-100 disabled:opacity-30"><ArrowDown className="h-3.5 w-3.5" /></button>
-                      </div>
-                    )}
-                  </td>
-                  <td className="min-w-64 px-2 py-2">
-                    <input aria-label="Nama indikator" disabled={ro} value={r.name} onChange={(e) => update(r.key, { name: e.target.value })} className="input w-full font-medium" />
-                    <div className="mt-1 flex gap-1">
-                      <input aria-label="Area" disabled={ro} value={r.area} onChange={(e) => update(r.key, { area: e.target.value })} className="input w-28 text-xs" placeholder="Area" />
-                      <input aria-label="PIC" disabled={ro} value={r.pic} onChange={(e) => update(r.key, { pic: e.target.value })} className="input w-28 text-xs" placeholder="PIC" />
+                <tr key={r.key} className={FORM_ROW}>
+                  <td className="block space-y-1 px-4 pb-1 md:table-cell md:py-3 md:pl-8 md:pr-2">
+                    <input aria-label="Nama indikator" disabled={ro} value={r.name} onChange={(e) => update(r.key, { name: e.target.value })} className="input font-semibold" />
+                    <div className="flex gap-1">
+                      <input aria-label="Area" disabled={ro} value={r.area} onChange={(e) => update(r.key, { area: e.target.value })} className={small} placeholder="Area" />
+                      <input aria-label="PIC" disabled={ro} value={r.pic} onChange={(e) => update(r.key, { pic: e.target.value })} className={small} placeholder="PIC" />
                     </div>
-                    <input aria-label="Definisi" disabled={ro} value={r.definition} onChange={(e) => update(r.key, { definition: e.target.value })} className="input mt-1 w-full text-xs" placeholder="Definisi / rumus" />
+                    <input aria-label="Definisi" disabled={ro} value={r.definition} onChange={(e) => update(r.key, { definition: e.target.value })} className={small} placeholder="Definisi atau rumus" />
                   </td>
-                  <td className="min-w-48 px-2 py-2">
-                    <select aria-label="Arah" disabled={ro} value={r.direction} onChange={(e) => update(r.key, { direction: e.target.value as Edit['direction'] })} className="input w-full text-xs">
-                      <option value="HIGHER">Makin tinggi makin baik</option>
-                      <option value="LOWER">Makin rendah makin baik</option>
-                    </select>
-                    <select aria-label="Satuan" disabled={ro} value={r.unit} onChange={(e) => update(r.key, { unit: e.target.value as Edit['unit'] })} className="input mt-1 w-full text-xs">
-                      <option value="PERCENT">Persen (%)</option>
-                      <option value="RP">Rupiah</option>
-                      <option value="NUMBER">Angka</option>
-                    </select>
+                  <td className={FORM_CELL}>
+                    <CellLabel>Arah dan satuan</CellLabel>
+                    <div className="w-48 space-y-1">
+                      <select aria-label="Arah" disabled={ro} value={r.direction} onChange={(e) => update(r.key, { direction: e.target.value as Edit['direction'] })} className={small}>
+                        <option value="HIGHER">Makin tinggi makin baik</option>
+                        <option value="LOWER">Makin rendah makin baik</option>
+                      </select>
+                      <select aria-label="Satuan" disabled={ro} value={r.unit} onChange={(e) => update(r.key, { unit: e.target.value as Edit['unit'] })} className={small}>
+                        <option value="PERCENT">Persen (%)</option>
+                        <option value="RP">Rupiah</option>
+                        <option value="NUMBER">Angka</option>
+                      </select>
+                    </div>
                   </td>
-                  <td className="min-w-56 px-2 py-2">
+                  <td className={FORM_CELL}>
+                    <CellLabel>Sumber data</CellLabel>
                     <select aria-label="Sumber data" disabled={ro} value={r.source === 'AUTO' ? `AUTO:${r.autoKey}` : r.source}
                       onChange={(e) => {
                         const v = e.target.value;
                         update(r.key, v.startsWith('AUTO:') ? { source: 'AUTO', autoKey: v.slice(5) } : { source: v as Edit['source'], autoKey: null });
-                      }} className="input w-full text-xs">
+                      }} className="input w-48 text-xs">
                       <option value="MANUAL">Manual</option>
-                      <option value="MRIS">Manual · nanti dari MRIS</option>
+                      <option value="MRIS">Manual, nanti dari MRIS</option>
                       {Object.entries(AUTO_LABEL).map(([k, l]) => <option key={k} value={`AUTO:${k}`}>Otomatis: {l}</option>)}
                     </select>
                   </td>
-                  <td className="px-2 py-2">
-                    <input aria-label="Target awal" disabled={ro} inputMode="decimal" value={r.targetText} onChange={(e) => update(r.key, { targetText: e.target.value })} className="input w-28 text-right tabular-nums" placeholder="–" />
-                    {r.direction === 'LOWER' && (
-                      <input aria-label="Toleransi" disabled={ro} inputMode="decimal" value={r.toleranceText} onChange={(e) => update(r.key, { toleranceText: e.target.value })}
-                        className="input mt-1 w-28 text-right text-xs tabular-nums" placeholder="toleransi" title="Untuk target 0: capaian sebesar toleransi atau lebih bernilai 0" />
-                    )}
+                  <td className={FORM_CELL}>
+                    <CellLabel>Target awal</CellLabel>
+                    <div className="w-28 space-y-1 md:ml-auto">
+                      <input aria-label={`Target awal ${r.name}`} disabled={ro} inputMode="decimal" value={r.targetText} onChange={(e) => update(r.key, { targetText: e.target.value })} className="input text-right tabular-nums" placeholder="–" />
+                      {r.direction === 'LOWER' && (
+                        <input aria-label={`Toleransi ${r.name}`} disabled={ro} inputMode="decimal" value={r.toleranceText} onChange={(e) => update(r.key, { toleranceText: e.target.value })}
+                          className="input text-right text-xs tabular-nums" placeholder="toleransi" title="Untuk target 0: capaian sebesar toleransi atau lebih bernilai 0" />
+                      )}
+                    </div>
                   </td>
-                  <td className="px-2 py-2">
-                    <input aria-label={`Bobot ${r.name}`} disabled={ro} inputMode="decimal" value={r.weightText} onChange={(e) => update(r.key, { weightText: e.target.value })} className="input w-20 text-right tabular-nums" />
+                  <td className={FORM_CELL}>
+                    <CellLabel>Bobot %</CellLabel>
+                    <input aria-label={`Bobot ${r.name}`} disabled={ro} inputMode="decimal" value={r.weightText} onChange={(e) => update(r.key, { weightText: e.target.value })} className="input w-20 text-right font-semibold tabular-nums md:ml-auto" />
                   </td>
-                  <td className="px-2 py-2">
-                    {!ro && (
-                      <button type="button" aria-label={`Hapus ${r.name}`} onClick={() => { setRows((rs) => rs.filter((x) => x.key !== r.key)); setDirty(true); }}
-                        className="rounded p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"><Trash2 className="h-4 w-4" /></button>
-                    )}
-                  </td>
+                  {!ro && (
+                    <td data-actions className="block px-1 md:table-cell md:whitespace-nowrap md:py-3 md:pl-2 md:pr-6 md:text-right">
+                      <button type="button" title="Naikkan" aria-label={`Naikkan ${r.name}`} disabled={i === 0} onClick={() => move(i, -1)} className={ICON}><ArrowUp className="h-4 w-4" aria-hidden /></button>
+                      <button type="button" title="Turunkan" aria-label={`Turunkan ${r.name}`} disabled={i === rows.length - 1} onClick={() => move(i, 1)} className={ICON}><ArrowDown className="h-4 w-4" aria-hidden /></button>
+                      <button type="button" title="Hapus" aria-label={`Hapus ${r.name}`} onClick={() => { setRows((rs) => rs.filter((x) => x.key !== r.key)); setDirty(true); }}
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-md text-slate-600 hover:bg-rose-100 hover:text-rose-700 sm:h-9 sm:w-9"><Trash2 className="h-4 w-4" aria-hidden /></button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
-          {!ro && (
-            <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 px-4 py-3">
-              <button type="button" className="btn btn-secondary" onClick={() => {
-                setRows((rs) => [...rs, toEdit({ scorecard, code: null, area: rs[rs.length - 1]?.area ?? '', name: '', definition: '', pic: '', unit: 'PERCENT', direction: 'HIGHER', weight: 0, source: 'MANUAL', autoKey: null, defaultTarget: null, tolerance: null }, Date.now())]);
-                setDirty(true);
-              }}><Plus className="h-4 w-4" aria-hidden /> Tambah indikator</button>
-              <span className="ml-auto text-xs text-slate-500">Perubahan berlaku untuk bulan yang belum final; bulan yang sudah final tidak berubah.</span>
-              <button type="button" disabled={busy || !dirty || !complete} onClick={save} className="btn btn-primary"><Save className="h-4 w-4" aria-hidden /> Simpan bobot</button>
+          <p className="border-t border-slate-200 px-4 py-4 text-xs text-slate-600 sm:px-8">
+            {ro ? 'Hanya Super Admin dan HR yang bisa mengubah indikator dan bobot.' : 'Perubahan berlaku untuk bulan yang belum final; bulan yang sudah final tidak berubah.'}
+          </p>
+          {dirty && (
+            <div role="status" className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 bg-yellow-300 px-4 py-3 font-medium text-ink sm:px-8">
+              Ada perubahan yang belum disimpan. Total bobot {total.toLocaleString('id-ID')}%.
+              <button type="button" disabled={busy || !complete} onClick={save} className="btn btn-dark"><Save className="h-4 w-4" aria-hidden /> Simpan bobot</button>
             </div>
           )}
-        </section>
-        {!complete && (
-          <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-rose-800">
-            Total bobot <b>{label}</b> {total.toLocaleString('id-ID')}%. Simpan ditolak sampai tepat 100%.
-          </p>
-        )}
-        {ro && <p className="text-xs text-slate-500">Hanya Super Admin dan HR yang bisa mengubah indikator dan bobot.</p>}
-      </div>
-    </div>
+        </>
+      )}
+    </ModulePage>
   );
 }

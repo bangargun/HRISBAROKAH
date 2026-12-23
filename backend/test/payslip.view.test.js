@@ -45,6 +45,9 @@ test('jumlah slip cocok dengan gaji bersih, tarif hanya ditulis bila hasil kalin
   const note = (l) => plain([...s.earnings, ...s.deductions].find((x) => x.label === l)?.note);
   assert.equal(note('Uang makan'), '26 hari masuk tepat waktu × Rp 20.000');
   assert.equal(note('Lembur'), '27 hari masuk', '200.000 adalah batas, bukan 27 × tarif');
+  const lembur = (p) => buildSlip({ ...row, overtimePay: 0, ...p }).earnings.find((x) => x.label === 'Lembur');
+  assert.equal(lembur({}).note, 'Tarif lembur cabang ini Rp 0');
+  assert.equal(lembur({ daysPresent: 0 }).note, 'Belum ada hari masuk');
   assert.equal(note('Hari tanpa gaji'), '1 hari × Rp 40.000 (1 izin/sakit tidak dibayar)');
   assert.equal(note('Tunjangan full hadir'), 'Jatah 2 hari sudah terpakai: 1 off, 1 sakit');
   assert.equal(note('Tunjangan prestasi (KPI)'), 'KPI 85, nilai B. Diberikan untuk nilai A');

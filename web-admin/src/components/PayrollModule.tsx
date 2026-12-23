@@ -6,7 +6,8 @@ import { apiBlob, apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
 import { PeekCard, usePeek } from '@/components/Peek';
-import { MONTHS, type PayFilterProps } from '@/lib/payFilter';
+import PeriodPicker, { monthName } from '@/components/PeriodPicker';
+import { MONTHS, runningMonth, shiftMonth, type PayFilterProps } from '@/lib/payFilter';
 import { AdjustDialog, OfficeAdjustDialog, PayrollRow, PayslipDialog, SlipBody, hasAdjustment, rowTotals, saveBlob } from '@/components/PayrollRowDialogs';
 
 interface PayrollList {
@@ -76,13 +77,27 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
   const role = getSessionUser()?.role ?? '';
   const canMarkPaid = MARK_PAID_ROLES.includes(role);
   const canEdit = EDIT_ROLES.includes(role);
-  const now = new Date();
 
   const [branches, setBranches] = useState<Branch[] | null>(null);
-  // Kosong = semua outlet; bulan yang belum dipilih = bulan ini
+  // Bulan yang belum dipilih = periode berjalan, sama dengan tab Kehadiran
+  const [cutoffs, setCutoffs] = useState<{ id: string; payrollCutoffDay: number }[] | null>(null);
+  useEffect(() => {
+    apiFetch<{ id: string; payrollCutoffDay: number }[]>('/outlets').then(setCutoffs).catch(() => setCutoffs([]));
+  }, []);
+  const cutoff = (cutoffs?.find((o) => o.id === filter.outletId) ?? cutoffs?.[0])?.payrollCutoffDay ?? 31;
+  const running = runningMonth(today(), cutoff);
+  const period = filter.month ?? running;
+  const ready = filter.month !== null || cutoffs !== null;
+  // Kosong = semua outlet
   const selectedId = filter.outletId;
-  const [year, month] = filter.month ? filter.month.split('-').map(Number) : [now.getFullYear(), now.getMonth() + 1];
-  const setPeriod = (y: number, m: number) => onFilter({ month: `${y}-${String(m).padStart(2, '0')}` });
+  const [year, month] = period.split('-').map(Number);
+  const setPeriod = (m: string) => {
+    onFilter({ month: m });
+    setNotice(null);
+  };
+  // Outlet yang gaji periode sebelumnya sudah tutup buku tetapi belum difinalkan
+  const previous = shiftMonth(running, -1);
+  const [unclosed, setUnclosed] = useState<string[]>([]);
   const [data, setData] = useState<PayrollList | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -98,6 +113,7 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
   const [removing, setRemoving] = useState<PayrollRow | null>(null);
 
   useEffect(() => {
+    if (!ready) return;
     let stale = false;
     setBranches(null);
     setData(null);
@@ -108,7 +124,15 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
     return () => {
       stale = true;
     };
-  }, [year, month]);
+  }, [year, month, ready]);
+
+  useEffect(() => {
+    if (!ready || period !== running) return;
+    const [y, m] = previous.split('-');
+    apiFetch<{ outlets: Branch[] }>(`/payroll/overview?year=${y}&month=${Number(m)}`)
+      .then((o) => setUnclosed(o.outlets.filter((b) => stageOf(b) === 'CLOSE').map((b) => b.outlet.id)))
+      .catch(() => setUnclosed([]));
+  }, [ready, period, running, previous]);
 
   /** Simpan rincian cabang sekaligus angkanya di rekap, jadi keduanya selalu sama. */
   const applyData = (d: PayrollList) => {
@@ -250,10 +274,11 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
       </button>
     ));
 
-  const years = [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1];
+  const waiting = period === running ? unclosed.filter((id) => !outletId || id === outletId).length : 0;
   const total = { employees: 0, gross: 0, deductions: 0, kasbon: 0, net: 0, outside: 0 };
   for (const b of list) for (const k of Object.keys(total) as (keyof typeof total)[]) total[k] += b[k];
   const stage = branch ? stageOf(branch) : 'NONE';
+  const noAttendance = stage === 'CLOSE' && rows.length > 0 && rows.every((r) => !r.isOffice && r.daysPresent === 0);
   const onYellow = stage === 'CLOSE';
   const outline = onYellow ? 'btn border border-ink/40 text-ink hover:bg-ink hover:text-white' : 'btn border border-white/50 text-white hover:bg-white hover:text-ink';
   const solid = onYellow ? 'btn btn-dark' : 'btn bg-white text-ink hover:bg-slate-100';
@@ -263,18 +288,7 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
     <div className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
       <div className="shrink-0 border-b border-slate-200 bg-white">
         <div className="flex flex-wrap gap-2 px-4 py-4 sm:px-8">
-          <div className="flex w-full gap-2 sm:w-auto">
-            <select aria-label="Bulan" value={month} onChange={(e) => setPeriod(year, Number(e.target.value))} disabled={busy !== null} className="input flex-1 font-medium sm:w-40">
-              {MONTHS.map((m, i) => (
-                <option key={m} value={i + 1}>{m}</option>
-              ))}
-            </select>
-            <select aria-label="Tahun" value={year} onChange={(e) => setPeriod(Number(e.target.value), month)} disabled={busy !== null} className="input w-auto font-medium">
-              {years.map((y) => (
-                <option key={y} value={y}>{y}</option>
-              ))}
-            </select>
-          </div>
+          <PeriodPicker value={period} running={ready ? running : null} cutoff={!filter.outletId && cutoffs?.some((o) => o.payrollCutoffDay !== cutoff) ? null : cutoff} disabled={busy !== null} onChange={setPeriod} />
           {list.length > 1 && (
             <select aria-label="Outlet" value={selectedId} onChange={(e) => openBranch(e.target.value)} disabled={busy !== null} className="input font-medium sm:w-auto sm:min-w-[20rem]">
               <option value="">Semua outlet</option>
@@ -290,6 +304,11 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
           <p className="flex items-center justify-center gap-2 p-8 text-slate-600">{spin} Memuat…</p>
         ) : list.length === 0 ? (
           <p className="p-8 text-center text-slate-600">Belum ada cabang aktif.</p>
+        ) : waiting > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-yellow-300 px-4 py-3 font-medium text-ink sm:px-8">
+            <p>Gaji {monthName(previous)} belum difinalkan{outletId ? '' : `: ${waiting} outlet`}.</p>
+            <button type="button" onClick={() => setPeriod(previous)} className="btn btn-sm btn-dark">Buka gaji {monthName(previous)}</button>
+          </div>
         ) : null}
       </div>
 
@@ -399,6 +418,15 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
             <p role={notice.kind === 'error' ? 'alert' : 'status'} className={`sticky top-2 z-10 mx-4 mt-4 sm:mx-8 ${notice.kind === 'error' ? 'alert-error' : 'alert-success'}`}>
               {notice.text}
             </p>
+          )}
+
+          {noAttendance && (
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-slate-200 bg-yellow-50 px-4 py-3 text-ink sm:px-8">
+              <p className="max-w-3xl">
+                <b>Belum ada kehadiran tercatat di periode ini</b>, jadi uang makan dan lembur masih Rp 0. Isi hari hadirnya di tab Kehadiran. Kehadiran setelah {fmtDate(branch.period.end)} dihitung di gaji {monthName(shiftMonth(period, 1))}.
+              </p>
+              <button type="button" onClick={() => setPeriod(shiftMonth(period, 1))} className="btn btn-sm btn-secondary">Lihat gaji {monthName(shiftMonth(period, 1))}</button>
+            </div>
           )}
 
           {detailError ? (

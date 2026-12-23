@@ -2,7 +2,7 @@
 export interface PayFilter {
   /** Kosong = semua outlet */
   outletId: string;
-  /** YYYY-MM; null = belum dipilih (Gaji: bulan ini, Kehadiran: periode yang sedang berjalan) */
+  /** YYYY-MM; null = belum dipilih (periode yang sedang berjalan) */
   month: string | null;
 }
 export interface PayFilterProps {

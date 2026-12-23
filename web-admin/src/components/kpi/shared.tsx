@@ -30,21 +30,28 @@ export const AUTO_LABEL: Record<string, string> = {
 };
 
 const GRADE_CLS: Record<Grade, string> = {
-  A: 'border-emerald-200 bg-emerald-50 text-emerald-800', B: 'border-sky-200 bg-sky-50 text-sky-800',
-  C: 'border-amber-200 bg-amber-50 text-amber-800', D: 'border-rose-200 bg-rose-50 text-rose-800',
+  A: 'bg-emerald-100 text-emerald-900', B: 'bg-blue-100 text-blue-900', C: 'bg-orange-100 text-orange-900', D: 'bg-rose-700 text-white',
 };
 
 export function GradeBadge({ grade }: { grade: Grade | null }) {
   if (!grade) return null;
-  return <span className={`inline-flex min-w-7 justify-center rounded border px-1.5 text-xs font-semibold leading-5 ${GRADE_CLS[grade]}`}>{grade}</span>;
+  return <span className={`inline-flex min-w-7 justify-center rounded px-1.5 py-0.5 text-xs font-semibold ${GRADE_CLS[grade]}`}>{grade}</span>;
 }
+
+/** Kepala tabel dan sel lebar bersusunan Gaji/Cabang; di HP sel lebar disembunyikan. */
+export const HEAD_ROW = 'border-b-2 border-ink text-xs text-slate-700';
+export const CELL = 'hidden px-2 py-3 md:table-cell xl:px-3';
+/** Tabel isian: di HP tiap sel jadi baris sendiri dengan labelnya, jadi isian tidak ditulis dua kali. */
+export const FORM_ROW = 'block py-3 align-top md:table-row md:py-0';
+export const FORM_CELL = 'flex items-center justify-between gap-4 px-4 py-1 md:table-cell md:px-2 md:py-3 xl:px-3';
+export const CellLabel = ({ children }: { children: React.ReactNode }) => <span className="shrink-0 text-xs text-slate-600 md:hidden">{children}</span>;
 
 const dec1 = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 export const fmtScore = (v: number | null) => (v === null ? '–' : dec1.format(v));
 
 export function ScoreText({ v, className = '' }: { v: number | null; className?: string }) {
-  if (v === null) return <span className={`text-slate-400 ${className}`}>–</span>;
-  const tone = v >= 90 ? 'text-slate-900' : v >= 70 ? 'text-amber-700' : 'text-rose-700';
+  if (v === null) return <span className={`text-slate-500 ${className}`}>–</span>;
+  const tone = v >= 90 ? 'text-slate-900' : v >= 70 ? 'text-amber-800' : 'text-rose-700';
   return <span className={`font-semibold tabular-nums ${tone} ${className}`}>{fmtScore(v)}</span>;
 }
 
@@ -64,26 +71,26 @@ export function parseValue(text: string): number | null {
 }
 
 export function SourceBadge({ row }: { row: Pick<KpiRow, 'source' | 'autoKey'> }) {
-  if (row.source === 'AUTO') return <span className="whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600" title={AUTO_LABEL[row.autoKey ?? ''] ?? ''}>Otomatis HRIS</span>;
-  if (row.source === 'MRIS') return <span className="whitespace-nowrap rounded bg-violet-50 px-1.5 py-0.5 text-[11px] font-medium text-violet-700">Manual · nanti dari MRIS</span>;
-  return <span className="whitespace-nowrap rounded bg-brand-50 px-1.5 py-0.5 text-[11px] font-medium text-brand-700">Manual</span>;
+  if (row.source === 'AUTO') return <span className="whitespace-nowrap rounded bg-slate-200 px-1.5 py-0.5 text-xs font-medium text-slate-800" title={AUTO_LABEL[row.autoKey ?? ''] ?? ''}>Otomatis HRIS</span>;
+  if (row.source === 'MRIS') return <span className="whitespace-nowrap rounded bg-violet-100 px-1.5 py-0.5 text-xs font-medium text-violet-900">Manual · nanti dari MRIS</span>;
+  return <span className="whitespace-nowrap rounded bg-blue-100 px-1.5 py-0.5 text-xs font-medium text-blue-900">Manual</span>;
 }
 
 export function MonthPicker({ year, month, onChange }: { year: number; month: number; onChange: (y: number, m: number) => void }) {
   const now = new Date().getFullYear();
   return (
-    <div className="flex items-center gap-2">
-      <select aria-label="Bulan" value={month} onChange={(e) => onChange(year, Number(e.target.value))} className="input w-auto">
+    <div className="flex w-full gap-2 sm:w-auto">
+      <select aria-label="Bulan" value={month} onChange={(e) => onChange(year, Number(e.target.value))} className="input flex-1 font-medium sm:w-40">
         {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
       </select>
-      <select aria-label="Tahun" value={year} onChange={(e) => onChange(Number(e.target.value), month)} className="input w-auto">
+      <select aria-label="Tahun" value={year} onChange={(e) => onChange(Number(e.target.value), month)} className="input w-auto font-medium">
         {[now - 1, now, now + 1].map((y) => <option key={y} value={y}>{y}</option>)}
       </select>
     </div>
   );
 }
 
-export const SCALE_NOTE = 'Skala 0–100 · A ≥90 · B ≥80 · C ≥70 · D di bawahnya';
+export const SCALE_NOTE = 'Skala 0–100. A mulai 90, B mulai 80, C mulai 70, D di bawahnya.';
 
 export function useMonth() {
   const d = new Date();

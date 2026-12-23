@@ -278,10 +278,15 @@ export class PayrollService {
   /** Rekap gaji semua cabang aktif (dan cabang nonaktif yang punya gaji) untuk satu bulan. */
   async overview(actor: AuthUser, dto: PayrollYearMonthDto) {
     const allowed = allowedOutlets(actor);
-    const [outlets, rows] = await Promise.all([
-      this.prisma.outlet.findMany({ where: allowed ? { id: { in: allowed } } : {}, select: { id: true, name: true, isActive: true, payrollCutoffDay: true }, orderBy: { name: 'asc' } }),
-      this.prisma.payroll.findMany({ where: { periodYear: dto.year, periodMonth: dto.month } }),
-    ]);
+    const outlets = await this.prisma.outlet.findMany({ where: allowed ? { id: { in: allowed } } : {}, select: { id: true, name: true, isActive: true, payrollCutoffDay: true }, orderBy: { name: 'asc' } });
+    // Angka rekap ikut absen terbaru: periode berjalan, dan periode lama yang masih draf
+    const drafts = await this.prisma.payroll.groupBy({ by: ['outletId'], where: { periodYear: dto.year, periodMonth: dto.month, status: PayrollStatus.DRAFT } });
+    const hasDraft = new Set(drafts.map((d) => d.outletId));
+    for (const o of outlets) {
+      const running = o.isActive && payrollPeriod(dto.year, dto.month, o.payrollCutoffDay).end >= businessDateString();
+      if (running || hasDraft.has(o.id)) await this.refreshDraft({ outletId: o.id, year: dto.year, month: dto.month });
+    }
+    const rows = await this.prisma.payroll.findMany({ where: { periodYear: dto.year, periodMonth: dto.month } });
     const zero = () => ({ employees: 0, gross: 0, deductions: 0, kasbon: 0, net: 0, outside: 0 });
     const total = zero();
     const result = [];

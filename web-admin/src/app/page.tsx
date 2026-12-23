@@ -1084,7 +1084,9 @@ export default function AdminDashboard() {
         { id: 'kpi-matrix', label: 'KPI Kru' },
         { id: 'kpi-indicators', label: 'Indikator & Bobot' },
         { id: 'spv-inspections', label: 'Sidak SPV' },
-      ].filter((t) => getSessionUser()?.role !== 'STORE_MANAGER' || !['kpi-summary', 'kpi-org', 'kpi-indicators'].includes(t.id)),
+      ].filter((t) => getSessionUser()?.role !== 'STORE_MANAGER' || !['kpi-summary', 'kpi-org', 'kpi-indicators'].includes(t.id))
+        // Server menolak Admin Keuangan membuka sidak
+        .filter((t) => getSessionUser()?.role !== 'FINANCE_ADMIN' || t.id !== 'spv-inspections'),
     },
     development: {
       title: 'Pelatihan',
@@ -1441,11 +1443,7 @@ export default function AdminDashboard() {
   const btnSecondary = 'btn btn-secondary';
 
   const moduleActions =
-    activeMenu === 'performance' ? (
-      <button type="button" onClick={() => setActiveSubTab('spv-inspections')} className={btnSecondary}>
-        <Calendar className="h-4 w-4" aria-hidden /> Jadwal Sidak
-      </button>
-    ) : activeMenu === 'requests' ? (
+    activeMenu === 'requests' ? (
       <button type="button" onClick={() => setOpenSopDoc('SOP-HR-001')} className={btnSecondary}>
         <FileText className="h-4 w-4" aria-hidden /> Naskah SK Libur
       </button>
@@ -1523,8 +1521,7 @@ export default function AdminDashboard() {
           {/* BERLIAN MODULE 2: PERFORMANCE & SPV MONITORING            */}
           {/* ========================================================= */}
           {activeMenu === 'performance' && (
-            <div className="space-y-6">
-              {activeSubTab === 'spv-inspections' ? (
+            activeSubTab === 'spv-inspections' ? (
                 <InspectionsModule showToast={showToast} />
               ) : activeSubTab === 'kpi-summary' ? (
                 <KpiSummary onCoaching={() => handleMenuChange('coaching')} />
@@ -1536,8 +1533,7 @@ export default function AdminDashboard() {
                 <KpiIndicators canEdit={['SUPER_ADMIN', 'HR_ADMIN'].includes(sessionRole ?? '')} showToast={showToast} />
               ) : (
                 <KpiModule />
-              )}
-            </div>
+              )
           )}
 
           {/* ========================================================= */}
