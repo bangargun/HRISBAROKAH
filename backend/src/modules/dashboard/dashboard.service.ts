@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { ExitStatus, OutletKind, TrainingSessionStatus } from '@prisma/client';
+import { CoachingStatus, ExitStatus, OutletKind, TrainingSessionStatus } from '@prisma/client';
+import { roleAccess } from '../../common/guards/role-access.store';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, scopedOutletId } from '../../common/utils/outlet-scope.util';
 import { addDays, businessDateString, parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
@@ -11,6 +12,19 @@ import { payrollPeriod } from '../payroll/payroll.calculator';
 const MAX_RANGE_DAYS = 93;
 const daysInclusive = (from: string, to: string) => Math.round((toDateOnly(to).getTime() - toDateOnly(from).getTime()) / 86_400_000) + 1;
 
+export type CalendarKind = 'TRAINING' | 'QUIZ' | 'COACHING' | 'HOLIDAY';
+export interface CalendarEvent {
+  id: string;
+  kind: CalendarKind;
+  title: string;
+  /** Kuis berlangsung dari start sampai end (batas kerjakan); jenis lain satu hari */
+  start: string;
+  end: string;
+  detail: string;
+  done: boolean;
+}
+
+const NO_DAYS: DayCounts = { present: 0, late: 0, absent: 0, leave: 0, off: 0 };
 const totals = (list: DayCounts[]): DayCounts =>
   list.reduce((t, c) => ({ present: t.present + c.present, late: t.late + c.late, absent: t.absent + c.absent, leave: t.leave + c.leave, off: t.off + c.off }), { present: 0, late: 0, absent: 0, leave: 0, off: 0 });
 /** Persen hadir dari hari wajib masuk (hadir + alpa); null bila tidak ada hari wajib masuk. */
@@ -44,7 +58,7 @@ export class DashboardService {
     const prevTo = addDays(from, -1);
     const prevFrom = addDays(from, -length);
 
-    const [headcount, daysNow, daysPrev, turnoverNow, turnoverPrev, turnoverByOutlet, breaksNow, breaksPrev, trainings, kpi] = await Promise.all([
+    const [headcount, daysNow, daysPrev, turnoverNow, turnoverPrev, turnoverByOutlet, breaksNow, breaksPrev, kpi] = await Promise.all([
       this.headcount(outlets),
       this.attendance.dayKindCounts(ids, from, to),
       this.attendance.dayKindCounts(ids, prevFrom, prevTo),
@@ -53,7 +67,6 @@ export class DashboardService {
       Promise.all(ids.map((id) => this.turnover([id], from, to))),
       this.breaksOver(ids, from, to),
       this.breaksOver(ids, prevFrom, prevTo),
-      this.trainings(scope ? ids : null),
       this.kpi(outlets, from, to),
     ]);
     const now = totals(Object.values(daysNow).flatMap((d) => Object.values(d)));
@@ -64,6 +77,9 @@ export class DashboardService {
     for (let d = from; d <= to; d = addDays(d, 1)) {
       daily.push({ date: d, ...totals(ids.map((id) => daysNow[id]?.[d]).filter((c): c is DayCounts => !!c)), breaksLate: byDay.get(d) ?? 0 });
     }
+    // Hari terakhir rentang yang sudah terjadi: biasanya hari ini
+    const today = businessDateString();
+    const lastDay = from > today ? null : to < today ? to : today;
     const byOutlet = outlets.map((o, i) => {
       const c = totals(Object.values(daysNow[o.id] ?? {}));
       const hc = headcount.find((h) => h.outletId === o.id)!;
@@ -72,6 +88,7 @@ export class DashboardService {
         outletId: o.id,
         name: o.name,
         attendanceRate: rate(c),
+        lastDay: (lastDay && daysNow[o.id]?.[lastDay]) || NO_DAYS,
         present: c.present,
         late: c.late,
         absent: c.absent,
@@ -87,6 +104,7 @@ export class DashboardService {
     });
     return {
       range: { from, to },
+      lastDay,
       previous: { from: prevFrom, to: prevTo },
       outlets: outlets.map((o) => ({ id: o.id, name: o.name })),
       headcount,
@@ -96,7 +114,6 @@ export class DashboardService {
       breaksOver: { ...breaksOver, previousDays: breaksPrev.days },
       daily,
       byOutlet,
-      trainings,
       kpi,
     };
   }
@@ -176,41 +193,65 @@ export class DashboardService {
     return { days: all.reduce((n, v) => n + v.days, 0), penalty: all.reduce((n, v) => n + v.penalty, 0), top, byDay, byOutlet };
   }
 
-  /** Sesi training dari hari ini ke depan; dengan filter cabang hanya sesi yang diikuti kru cabang itu. */
-  private async trainings(outletIds: string[] | null) {
-    const sessions = await this.prisma.trainingSession.findMany({
-      where: { date: { gte: toDateOnly(businessDateString()) }, status: TrainingSessionStatus.PLANNED },
-      orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
-      take: 40,
-      select: {
-        id: true,
-        title: true,
-        date: true,
-        startTime: true,
-        endTime: true,
-        mode: true,
-        location: true,
-        trainerName: true,
-        participants: { select: { employee: { select: { outletId: true } } } },
-      },
-    });
-    return sessions
-      .map(({ participants, date, ...s }) => ({
-        ...s,
-        date: date.toISOString().slice(0, 10),
-        participants: participants.filter((p) => !outletIds || outletIds.includes(p.employee.outletId)).length,
-      }))
-      .filter((s) => !outletIds || s.participants > 0)
-      .slice(0, 8);
+  /** Isi kalender dasbor: sesi pelatihan, kuis yang sudah terbit, pendampingan, dan hari libur. */
+  async calendar(actor: AuthUser, from?: string, to?: string, outletId?: string): Promise<CalendarEvent[]> {
+    if (!from || !to) throw new BadRequestException('Isi rentang tanggal (from, to)');
+    parseDateParam(from);
+    parseDateParam(to);
+    if (from > to || daysInclusive(from, to) > MAX_RANGE_DAYS) throw new BadRequestException(`Rentang tanggal 1 sampai ${MAX_RANGE_DAYS} hari`);
+    const scope = scopedOutletId(actor, outletId || undefined);
+    const range = { gte: toDateOnly(from), lte: toDateOnly(to) };
+    // Akses Pendampingan bisa dicabut di Matriks Peran; Super Admin selalu boleh
+    const canCoach = actor.role === 'SUPER_ADMIN' || roleAccess.get(actor.role, 'coaching', false) !== false;
+    const [sessions, quizzes, coaching, holidays] = await Promise.all([
+      this.prisma.trainingSession.findMany({
+        where: { date: range, status: { not: TrainingSessionStatus.CANCELLED }, ...(scope && { participants: { some: { employee: { outletId: scope } } } }) },
+        orderBy: { startTime: 'asc' },
+        select: {
+          id: true, title: true, date: true, startTime: true, endTime: true, mode: true, location: true, trainerName: true, status: true,
+          _count: { select: { participants: scope ? { where: { employee: { outletId: scope } } } : true } },
+        },
+      }),
+      this.prisma.weeklyQuiz.findMany({
+        where: { isPublished: true, weekStart: { lte: range.lte }, deadline: { gte: range.gte } },
+        select: { id: true, title: true, weekStart: true, deadline: true, _count: { select: { questions: true, attempts: scope ? { where: { employee: { outletId: scope } } } : true } } },
+      }),
+      canCoach
+        ? this.prisma.coachingSession.findMany({
+            where: { scheduledDate: range, status: { not: CoachingStatus.CANCELLED }, ...(scope && { outletId: scope }) },
+            select: { id: true, topic: true, scheduledDate: true, status: true, employee: { select: { fullName: true } }, outlet: { select: { name: true } } },
+          })
+        : [],
+      this.prisma.publicHoliday.findMany({ where: { date: range } }),
+    ]);
+    const ymd = (d: Date) => d.toISOString().slice(0, 10);
+    const today = businessDateString();
+    const oneDay = (d: Date) => ({ start: ymd(d), end: ymd(d) });
+    const events: CalendarEvent[] = [
+      ...holidays.map((h) => ({ id: h.id, kind: 'HOLIDAY' as const, title: h.name, ...oneDay(h.date), detail: 'Hari libur', done: false })),
+      ...sessions.map((s) => ({
+        id: s.id, kind: 'TRAINING' as const, title: s.title, ...oneDay(s.date), done: s.status === TrainingSessionStatus.DONE,
+        detail: `${s.startTime} s.d. ${s.endTime} · ${s.trainerName} · ${s._count.participants} peserta · ${s.mode === 'ONLINE' ? 'Online' : s.location || 'Lokasi belum diisi'}`,
+      })),
+      ...quizzes.map((q) => ({
+        id: q.id, kind: 'QUIZ' as const, title: q.title, start: ymd(q.weekStart), end: ymd(q.deadline), done: ymd(q.deadline) < today,
+        detail: `${q._count.questions} soal · ${q._count.attempts} kru sudah mengerjakan`,
+      })),
+      ...coaching.map((c) => ({
+        id: c.id, kind: 'COACHING' as const, title: c.topic, ...oneDay(c.scheduledDate), done: c.status === CoachingStatus.DONE,
+        detail: `${c.employee.fullName} · ${c.outlet.name}`,
+      })),
+    ];
+    return events.sort((a, b) => a.start.localeCompare(b.start));
   }
 
   /** KPI periode gaji yang bersinggungan dengan rentang (periode berjalan ikut, dihitung s.d. hari ini). */
   private async kpi(outlets: { id: string; name: string; payrollCutoffDay: number }[], from: string, to: string) {
-    const rows: { employeeId: string; fullName: string; outlet: string; score: number; grade: string | null; complete: boolean }[] = [];
+    const rows: { employeeId: string; fullName: string; outletId: string; outlet: string; score: number; grade: string | null; complete: boolean; attended: boolean }[] = [];
     const byOutlet: { outletId: string; name: string; average: number | null; crew: number }[] = [];
     const periods = new Set<string>();
     for (const o of outlets) {
-      const scores = new Map<string, { fullName: string; sum: number; n: number; grade: string | null; complete: boolean }>();
+      const scores = new Map<string, { fullName: string; sum: number; n: number; grade: string | null; complete: boolean; attended: boolean }>();
       let [y, m] = from.split('-').map(Number);
       for (;;) {
         const p = payrollPeriod(y, m, o.payrollCutoffDay);
@@ -218,26 +259,22 @@ export class DashboardService {
         if (p.end >= from) {
           periods.add(`${p.start}|${p.end}`);
           for (const k of await this.payroll.kpiFor(o, y, m)) {
-            const cur = scores.get(k.employeeId) ?? { fullName: k.fullName, sum: 0, n: 0, grade: null, complete: true };
-            scores.set(k.employeeId, { fullName: k.fullName, sum: cur.sum + k.score, n: cur.n + 1, grade: k.grade, complete: cur.complete && k.complete });
+            const cur = scores.get(k.employeeId) ?? { fullName: k.fullName, sum: 0, n: 0, grade: null, complete: true, attended: false };
+            scores.set(k.employeeId, { fullName: k.fullName, sum: cur.sum + k.score, n: cur.n + 1, grade: k.grade, complete: cur.complete && k.complete, attended: cur.attended || k.attended });
           }
         }
         [y, m] = m === 12 ? [y + 1, 1] : [y, m + 1];
       }
-      const list = [...scores].map(([employeeId, v]) => ({ employeeId, fullName: v.fullName, outlet: o.name, score: Math.round((v.sum / v.n) * 10) / 10, grade: v.grade, complete: v.complete }));
+      const list = [...scores].map(([employeeId, v]) => ({ employeeId, fullName: v.fullName, outletId: o.id, outlet: o.name, score: Math.round((v.sum / v.n) * 10) / 10, grade: v.grade, complete: v.complete, attended: v.attended }));
       rows.push(...list);
       const complete = list.filter((r) => r.complete);
       byOutlet.push({ outletId: o.id, name: o.name, average: complete.length ? Math.round((complete.reduce((n, r) => n + r.score, 0) / complete.length) * 10) / 10 : null, crew: list.length });
     }
-    // Nomor peringkat hanya untuk KPI lengkap
-    const ranked = rows.filter((r) => r.complete).sort((a, b) => b.score - a.score || a.fullName.localeCompare(b.fullName, 'id'));
-    const ranking = ranked.map((r, i) => ({ ...r, rank: i + 1 }));
     return {
       periods: [...periods].map((p) => ({ start: p.split('|')[0], end: p.split('|')[1] })),
       byOutlet: byOutlet.sort((a, b) => (b.average ?? -1) - (a.average ?? -1)),
-      ranking: ranking.slice(0, 10),
-      bottom: ranking.length > 10 ? ranking.slice(-5).reverse() : [],
-      incomplete: rows.length - ranked.length,
+      // Semua kru: dasbor menyusun peringkat dan sebaran nilainya, termasuk saringan per outlet
+      crew: rows.sort((a, b) => b.score - a.score || a.fullName.localeCompare(b.fullName, 'id')),
     };
   }
 }

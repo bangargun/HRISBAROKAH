@@ -9,7 +9,7 @@ import AccessRightsModule from '@/components/AccessRightsModule';
 import CoachingModule from '@/components/CoachingModule';
 import LegalDocsModule from '@/components/LegalDocsModule';
 import TrainingModule from '@/components/training/TrainingModule';
-import { actionFor, useAdminRequests } from '@/lib/requests';
+import { useAdminRequests } from '@/lib/requests';
 import AppShell from '@/components/AppShell';
 import DashboardHome from '@/components/DashboardHome';
 import EmployeeDialog from '@/components/EmployeeDialog';
@@ -28,6 +28,8 @@ import KpiIndicators from '@/components/kpi/KpiIndicators';
 import InspectionsModule from '@/components/InspectionsModule';
 import Survey360Module from '@/components/Survey360Module';
 import SanctionsModule from '@/components/SanctionsModule';
+import InboxNotice from '@/components/InboxNotice';
+import { useInbox } from '@/lib/inbox';
 import KasbonModule from '@/components/KasbonModule';
 import RequestsApprovalModule from '@/components/RequestsApprovalModule';
 import OutletMasterModule from '@/components/OutletMasterModule';
@@ -1058,6 +1060,7 @@ export default function AdminDashboard() {
     const tabs = tabsOf(menuId);
     const target = tabs.find((t) => t.id === tab) ?? tabs[0];
     setActiveMenu(menuId);
+    setFocusRequest(null);
     if (target) setActiveSubTab(target.id);
   };
   useEffect(() => {
@@ -1304,7 +1307,14 @@ export default function AdminDashboard() {
 
 
   // Pengajuan cuti/izin/kasbon kru: sumbernya backend, bukan penyimpanan browser
-  const adminRequests = useAdminRequests();
+  const approving = activeMenu === 'requests' || activeSubTab === 'kasbon';
+  const adminRequests = useAdminRequests(!approving);
+  const inbox = useInbox(adminRequests, activeMenu === 'requests');
+  const [focusRequest, setFocusRequest] = useState<string | null>(null);
+  const openRequest = (id: string | null) => {
+    handleMenuChange('requests');
+    setFocusRequest(id);
+  };
 
 
   // Modal State: Koreksi Presensi Admin
@@ -1314,7 +1324,6 @@ export default function AdminDashboard() {
 
   // Peran tampilan mengikuti akun yang login; hak akses sebenarnya tetap dicek backend
   const sessionRole = getSessionUser()?.role;
-  const requestsAwaitingMe = adminRequests.requests.filter((r) => actionFor(r, sessionRole)).length;
 
   const btnSecondary = 'btn btn-secondary';
 
@@ -1331,7 +1340,7 @@ export default function AdminDashboard() {
       activeTab={activeSubTab}
       onSelect={(menu, tab) => handleMenuChange(menu as MainMenuId, tab)}
       headerActions={moduleActions}
-      counts={{ requests: requestsAwaitingMe, employees: registrationCount + bankChangeCount }}
+      counts={{ requests: inbox.awaiting.length, employees: registrationCount + bankChangeCount }}
     >
       {/* Notifikasi singkat; satu-satunya elemen melayang, jadi satu-satunya yang berbayang */}
       <div role="status" aria-live="polite" className="pointer-events-none fixed right-4 top-4 z-50 max-w-sm">
@@ -1342,16 +1351,18 @@ export default function AdminDashboard() {
           </div>
         )}
       </div>
-
+      <InboxNotice arrivals={inbox.arrivals} onOpen={openRequest} onDismiss={inbox.dismiss} />
 
         {/* Content Body */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
+        <main className="relative flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
           {/* ========================================================= */}
           {/* TAB 0: EXECUTIVE BENTO CARD HUB (CARD-BASED NAVIGATION)   */}
           {/* ========================================================= */}
           {activeMenu === 'hub' && (
             <DashboardHome
               requests={adminRequests}
+              inbox={inbox}
+              onOpenRequest={openRequest}
               onOpen={(menu, subTab) => {
                 handleMenuChange(menu as MainMenuId, subTab);
               }}
@@ -1462,6 +1473,7 @@ export default function AdminDashboard() {
               {activeSubTab === 'leave-requests' && (
                 <RequestsApprovalModule
                     key="requests-all"
+                  focusId={focusRequest}
                   store={adminRequests}
                   title="Semua Pengajuan Kru"
                   description="Cuti, izin, sakit, lembur, tukar shift dan kasbon dari aplikasi HP kru. Kepala Cabang menyetujui lebih dulu, lalu HR atau Finance memberi keputusan akhir."

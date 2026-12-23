@@ -2,17 +2,32 @@
 
 import React from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
-import { DashboardData, Panel, num, oneDecimal } from './shared';
+import { DashboardData, Panel, dayMonth, num, oneDecimal, parseYmd, ymd } from './shared';
 
 type Row = DashboardData['byOutlet'][number];
-export type SortKey = 'name' | 'rate' | 'late' | 'absent' | 'breaks' | 'turnover' | 'kpi' | 'staff';
+export type SortKey = 'name' | 'here' | 'rate' | 'late' | 'absent' | 'breaks' | 'turnover' | 'kpi' | 'staff';
 export type Sort = { key: SortKey; dir: 'asc' | 'desc' };
 
 // Kelebihan orang tidak dianggap lebih baik dari pas: dibatasi 100%
 const staffPct = (r: Row) => (r.ideal > 0 ? Math.min(100, (r.actual / r.ideal) * 100) : null);
 
 // better: arah angka yang lebih baik, untuk warna sel
-const COLS: { key: SortKey; label: string; better?: 'high' | 'low'; get: (r: Row) => number | null; show: (r: Row) => string }[] = [
+type Col = { key: SortKey; label: string; better?: 'high' | 'low'; get: (r: Row) => number | null; show: (r: Row) => React.ReactNode };
+
+/** Orang yang sudah absen dari seluruh karyawan aktif, dengan batang isi. */
+function Present({ n, of }: { n: number; of: number }) {
+  return (
+    <span className="ml-auto block w-24">
+      <span className="text-lg font-semibold leading-none">{num.format(n)}</span>
+      <span className="text-slate-600"> / {num.format(of)}</span>
+      <span className="mt-1 block h-1.5 rounded-r bg-slate-200" aria-hidden>
+        <span className="block h-full rounded-r bg-emerald-600" style={{ width: `${of ? Math.min(100, (n / of) * 100) : 0}%` }} />
+      </span>
+    </span>
+  );
+}
+
+const COLS: Col[] = [
   { key: 'rate', label: 'Kehadiran', better: 'high', get: (r) => r.attendanceRate, show: (r) => (r.attendanceRate === null ? 'belum ada' : `${oneDecimal.format(r.attendanceRate)}%`) },
   { key: 'late', label: 'Telat', better: 'low', get: (r) => r.late, show: (r) => num.format(r.late) },
   { key: 'absent', label: 'Alpa', better: 'low', get: (r) => r.absent, show: (r) => num.format(r.absent) },
@@ -26,7 +41,8 @@ const COLS: { key: SortKey; label: string; better?: 'high' | 'low'; get: (r: Row
 const defaultDir = (key: SortKey): Sort['dir'] => (key === 'name' ? 'asc' : 'desc');
 
 /** 0 = terbaik, 1 = terburuk di antara resto. null bila tidak bisa dibandingkan. */
-function badness(col: (typeof COLS)[number], rows: Row[], r: Row) {
+function badness(col: Col, rows: Row[], r: Row) {
+  if (!col.better) return null;
   const v = col.get(r);
   const vals = rows.map(col.get).filter((x): x is number => x !== null);
   if (v === null || vals.length < 2) return null;
@@ -51,7 +67,18 @@ export default function OutletTable({
   onFocusOutlet: (id: string) => void;
 }) {
   const rows = data.byOutlet;
-  const col = COLS.find((c) => c.key === sort.key);
+  const cols: Col[] = data.lastDay
+    ? [
+        {
+          key: 'here',
+          label: data.lastDay === ymd(new Date()) ? 'Hadir hari ini' : `Hadir ${dayMonth.format(parseYmd(data.lastDay))}`,
+          get: (r) => r.lastDay.present,
+          show: (r) => <Present n={r.lastDay.present} of={r.actual} />,
+        },
+        ...COLS,
+      ]
+    : COLS;
+  const col = cols.find((c) => c.key === sort.key);
   const sorted = [...rows].sort((a, b) => {
     if (!col) return a.name.localeCompare(b.name, 'id') * (sort.dir === 'asc' ? 1 : -1);
     const va = col.get(a);
@@ -87,14 +114,14 @@ export default function OutletTable({
     <Panel
       id="dash-compare"
       title="Perbandingan resto"
-      note="Hijau lebih baik, merah lebih buruk dibanding resto lain. Klik judul kolom untuk mengurutkan, klik resto untuk fokus ke resto itu."
+      note="Hadir: orang yang sudah absen dari seluruh karyawan aktif, termasuk yang sedang off. Hijau lebih baik, merah lebih buruk. Klik judul kolom untuk mengurutkan, klik resto untuk fokus ke resto itu."
     >
       <div className="overflow-x-auto border-t border-slate-100">
-        <table className="w-full min-w-[46rem] text-sm">
+        <table className="w-full min-w-[54rem] text-sm">
           <thead className="table-head">
             <tr>
               {header('name', 'Resto', 'text-left')}
-              {COLS.map((c) => header(c.key, c.label))}
+              {cols.map((c) => header(c.key, c.label))}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -113,7 +140,7 @@ export default function OutletTable({
                     {r.name}
                   </button>
                 </th>
-                {COLS.map((c) => (
+                {cols.map((c) => (
                   <td key={c.key} className={`px-3 py-2 text-right tabular-nums text-slate-900 ${tint(badness(c, rows, r))}`}>
                     {c.show(r)}
                   </td>
@@ -124,6 +151,7 @@ export default function OutletTable({
           <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold text-slate-900">
             <tr>
               <th scope="row" className="px-3 py-2 text-left">Semua resto</th>
+              {data.lastDay && <td className="px-3 py-2 text-right tabular-nums"><Present n={rows.reduce((n, r) => n + r.lastDay.present, 0)} of={totalActual} /></td>}
               <td className="px-3 py-2 text-right tabular-nums">{att.rate === null ? 'belum ada' : `${oneDecimal.format(att.rate)}%`}</td>
               <td className="px-3 py-2 text-right tabular-nums">{num.format(att.late)}</td>
               <td className="px-3 py-2 text-right tabular-nums">{num.format(data.absence.current.absent)}</td>

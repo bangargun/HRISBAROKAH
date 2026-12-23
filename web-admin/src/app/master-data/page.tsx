@@ -52,7 +52,7 @@ export default function MasterDataPage() {
   const [deleteModalData, setDeleteModalData] = useState<{ type: string; id: string; name: string } | null>(null);
 
   // Angka di menu Persetujuan sama dengan di halaman utama
-  const adminRequests = useAdminRequests();
+  const adminRequests = useAdminRequests(false);
   const sessionRole = getSessionUser()?.role;
   const requestsAwaitingMe = adminRequests.requests.filter((r) => actionFor(r, sessionRole)).length;
 

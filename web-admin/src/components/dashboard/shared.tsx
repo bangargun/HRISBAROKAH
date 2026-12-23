@@ -3,13 +3,17 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 
 export type DayCounts = { present: number; late: number; absent: number; leave: number; off: number }; // present termasuk telat
-export interface Ranked {
-  rank: number;
+export interface CrewScore {
   employeeId: string;
   fullName: string;
+  outletId: string;
   outlet: string;
   score: number;
   grade: string | null;
+  /** Data disiplin dan evaluasi 360 sudah ada */
+  complete: boolean;
+  /** Sudah ada data kehadiran */
+  attended: boolean;
 }
 interface Turnover {
   exits: number;
@@ -24,6 +28,8 @@ interface Counts {
 
 export interface DashboardData {
   range: { from: string; to: string };
+  /** Hari terakhir rentang yang sudah terjadi; null bila seluruh rentang di masa depan */
+  lastDay: string | null;
   previous: { from: string; to: string };
   outlets: { id: string; name: string }[];
   headcount: {
@@ -47,6 +53,7 @@ export interface DashboardData {
     outletId: string;
     name: string;
     attendanceRate: number | null;
+    lastDay: DayCounts;
     present: number;
     late: number;
     absent: number;
@@ -59,23 +66,11 @@ export interface DashboardData {
     actual: number;
     ideal: number;
   }[];
-  trainings: {
-    id: string;
-    title: string;
-    date: string;
-    startTime: string;
-    endTime: string;
-    mode: string;
-    location: string | null;
-    trainerName: string;
-    participants: number;
-  }[];
   kpi: {
     periods: { start: string; end: string }[];
     byOutlet: { outletId: string; name: string; average: number | null; crew: number }[];
-    ranking: Ranked[];
-    bottom: Ranked[];
-    incomplete: number;
+    /** Semua kru, nilai tertinggi di atas */
+    crew: CrewScore[];
   };
 }
 
@@ -83,6 +78,11 @@ export type OnOpen = (menu: string, subTab?: string) => void;
 
 // Tautan teks: setinggi 44px di layar sentuh
 export const LINK = 'link inline-flex min-h-11 items-center text-sm sm:min-h-0';
+
+/** Target nilai KPI (batas nilai A). */
+export const TARGET = 90;
+// Warna nilai huruf pada grafik, sudah diuji beda untuk buta warna dan >= 3:1 di atas kartu
+export const GRADE_COLOR: Record<string, string> = { A: '#1f8a5b', B: '#3f74b5', C: '#c97b1f', D: '#b64a60', none: '#b0bdc8', track: '#dbe3ea' };
 
 export const num = new Intl.NumberFormat('id-ID');
 export const oneDecimal = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });

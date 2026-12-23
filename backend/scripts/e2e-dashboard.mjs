@@ -61,14 +61,38 @@ checks.push(['dashboard: ideal per jabatan, tidak hadir, turnover, istirahat lew
   assert.ok(d.turnover.current.percent > 0);
   assert.equal(d.breaksOver.days, 1);
   assert.equal(d.breaksOver.top[0].employeeId, b.id);
-  assert.ok(d.trainings.some((s) => s.id === sess && s.participants === 1));
-  assert.ok(Array.isArray(d.kpi.ranking) && Array.isArray(d.kpi.byOutlet));
+  assert.ok(d.kpi.crew.length >= 1 && d.kpi.crew.every((k) => k.outletId === outlet.id));
+  assert.ok(Array.isArray(d.kpi.byOutlet));
   // Per hari dan per resto: kemarin 1 alpa (a), 1 hadir (b), 1 istirahat telat; rate 50%
   const day = d.daily.find((x) => x.date === yesterday);
   assert.deepEqual([day.present, day.absent, day.breaksLate], [1, 1, 1]);
   const row = d.byOutlet.find((x) => x.outletId === outlet.id);
   assert.deepEqual([row.attendanceRate, row.absent, row.breakDays, row.exits, row.actual, row.ideal], [50, 1, 1, 1, 3, 5]);
   assert.equal(d.attendance.current.rate, 50);
+
+  // Hadir pada hari terakhir rentang, untuk kolom "Hadir hari ini"
+  assert.deepEqual([d.lastDay, row.lastDay.present, row.lastDay.absent], [yesterday, 1, 1]);
+
+  // Kalender: pelatihan milik cabang, kuis terbit saja, pendampingan cabang, hari libur
+  const quiz = (title, on) => sql(`insert into "WeeklyQuiz"(id,title,"weekStart",deadline,"isPublished","createdById") values (gen_random_uuid(),'${title}','${yesterday}','${tomorrow}',${on},'${adminUser}') returning id`).split('\n')[0];
+  const [live, draft] = [quiz('Kuis terbit', true), quiz('Kuis draf', false)];
+  const coach = sql(`insert into "CoachingSession"(id,"employeeId","outletId","coachId","createdById",topic,"scheduledDate","updatedAt") values (gen_random_uuid(),'${a.id}','${outlet.id}','${adminUser}','${adminUser}','Uji topik','${tomorrow}',now()) returning id`).split('\n')[0];
+  const cal = (token, extra = '', from = yesterday) => http('GET', `/dashboard/calendar?from=${from}&to=${tomorrow}${extra}`, { token });
+  const mine = await cal(admin, `&outletId=${outlet.id}`);
+  assert.equal(mine.status, 200, JSON.stringify(mine.body));
+  const ids = mine.body.map((e) => e.id);
+  assert.deepEqual([ids.includes(sess), ids.includes(live), ids.includes(draft), ids.includes(coach)], [true, true, false, true]);
+  assert.match(mine.body.find((e) => e.id === sess).detail, /1 peserta/);
+  assert.deepEqual([mine.body.find((e) => e.id === live).start, mine.body.find((e) => e.id === live).end], [yesterday, tomorrow]);
+  const elsewhere = (await cal(admin, `&outletId=${other.id}`)).body.map((e) => e.id);
+  assert.deepEqual([elsewhere.includes(sess), elsewhere.includes(live), elsewhere.includes(coach)], [false, true, false]);
+  const otherSm = await person(admin, other, 'STORE_MANAGER');
+  const smIds = (await cal(otherSm.token, `&outletId=${outlet.id}`)).body.map((e) => e.id);
+  assert.deepEqual([smIds.includes(sess), smIds.includes(coach)], [false, false], 'kepala cabang lain tidak melihat jadwal cabang ini');
+  // Kuis terbit berlaku untuk semua kru: jangan tertinggal untuk uji pelatihan
+  sql(`delete from "WeeklyQuiz" where id in ('${live}','${draft}')`);
+  assert.equal((await cal(a.token)).status, 403);
+  assert.equal((await cal(admin, '', '2026-01-01')).status, 400, 'rentang kalender dibatasi');
 
   // Kepala cabang hanya melihat cabangnya walau meminta cabang lain
   const smRes = await q(sm.token, `&outletId=${other.id}`);

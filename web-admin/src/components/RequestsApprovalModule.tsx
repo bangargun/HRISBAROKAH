@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Dialog from '@/components/Dialog';
 import LeaveDialog from '@/components/LeaveDialog';
 import { CheckCircle2, Loader2, Paperclip, Plus, RefreshCw, Wallet, XCircle } from 'lucide-react';
@@ -27,6 +27,8 @@ interface Props {
   /** Hanya tampilkan status ini (misalnya arsip yang sudah disetujui). */
   statuses?: RequestStatus[];
   initialFilter?: Filter;
+  /** Pengajuan yang dibuka dari kotak masuk: digulir ke tengah dan disorot. */
+  focusId?: string | null;
 }
 
 type Filter = 'mine' | 'pending' | 'done' | 'all';
@@ -54,7 +56,7 @@ function periodText(req: AdminRequest) {
   return `${start}${end}${req.totalDays ? ` (${req.totalDays} hari)` : ''}`;
 }
 
-export default function RequestsApprovalModule({ store, title, description, types, statuses, initialFilter }: Props) {
+export default function RequestsApprovalModule({ store, title, description, types, statuses, initialFilter, focusId }: Props) {
   const role = getSessionUser()?.role;
   const [filter, setFilter] = useState<Filter>(initialFilter ?? (statuses ? 'all' : 'mine'));
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -93,6 +95,10 @@ export default function RequestsApprovalModule({ store, title, description, type
         : filter === 'done'
           ? scoped.filter((r) => !isPending(r.status))
           : scoped;
+
+  useEffect(() => {
+    if (focusId) document.getElementById(`request-${focusId}`)?.scrollIntoView({ block: 'center' });
+  }, [focusId]);
 
   async function run(req: AdminRequest, task: () => Promise<void>, success: string) {
     setBusyId(req.id);
@@ -235,6 +241,7 @@ export default function RequestsApprovalModule({ store, title, description, type
                   <RequestRow
                     key={req.id}
                     req={req}
+                    focused={req.id === focusId}
                     action={actionFor(req, role)}
                     busy={busyId === req.id}
                     disabled={busyId !== null}
@@ -288,6 +295,7 @@ export default function RequestsApprovalModule({ store, title, description, type
 
 function RequestRow({
   req,
+  focused,
   action,
   busy,
   disabled,
@@ -296,6 +304,7 @@ function RequestRow({
   onCancel,
 }: {
   req: AdminRequest;
+  focused: boolean;
   action: ReturnType<typeof actionFor>;
   busy: boolean;
   disabled: boolean;
@@ -309,7 +318,7 @@ function RequestRow({
   );
 
   return (
-    <tr className="align-top hover:bg-slate-50">
+    <tr id={`request-${req.id}`} className={`align-top ${focused ? 'bg-brand-100' : 'hover:bg-slate-50'}`}>
       <td className="px-4 py-3">
         <div className="font-medium text-slate-900">{req.employee.fullName}</div>
         <div className="text-xs text-slate-500">

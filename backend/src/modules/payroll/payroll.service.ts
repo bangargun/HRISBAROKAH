@@ -708,6 +708,8 @@ export class PayrollService {
       score: result.kpi.score,
       grade: result.kpi.grade,
       complete: result.kpi.complete,
+      /** Sudah ada data disiplin masuk; tanpa ini nilainya belum berarti apa-apa */
+      attended: result.kpi.disciplineIn !== null,
     }));
   }
 

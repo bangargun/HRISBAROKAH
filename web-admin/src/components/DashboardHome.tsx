@@ -4,14 +4,18 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, RefreshCw, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
-import { AdminRequest, AdminRequestsStore, REQUEST_STATUS_LABEL, REQUEST_TYPE_LABEL, actionFor } from '@/lib/requests';
-import { DashboardData, FlashContext, dayMonth, prefersReducedMotion, rangeLabel, rupiah, ymd } from './dashboard/shared';
+import type { Inbox } from '@/lib/inbox';
+import type { AdminRequestsStore } from '@/lib/requests';
+import { DashboardData, FlashContext, prefersReducedMotion, rangeLabel, ymd } from './dashboard/shared';
 import HeroCards, { HeroCardId } from './dashboard/HeroCards';
 import TrendChart from './dashboard/TrendChart';
 import StaffingPanel from './dashboard/StaffingPanel';
 import OutletTable, { Sort } from './dashboard/OutletTable';
-import { BreaksPanel, KpiPanel, TrainingPanel } from './dashboard/BottomPanels';
-import KpiScorecardCard from './dashboard/KpiScorecardCard';
+import BreaksPanel from './dashboard/BreaksPanel';
+import CalendarPanel from './dashboard/CalendarPanel';
+import CrewPanel from './dashboard/CrewPanel';
+import InboxPanel from './dashboard/InboxPanel';
+import KpiCharts from './dashboard/KpiCharts';
 
 // Sama dengan @Roles di dashboard.controller.ts
 const DASHBOARD_VIEWERS = ['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'];
@@ -53,24 +57,20 @@ function greeting() {
   return h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : h < 18 ? 'Selamat sore' : 'Selamat malam';
 }
 
-function requestDetail(r: AdminRequest) {
-  if (r.kasbonLoan) return rupiah.format(Number(r.kasbonLoan.amount));
-  if (!r.startDate) return '-';
-  const start = dayMonth.format(new Date(r.startDate));
-  return r.totalDays && r.totalDays > 1 ? `${start}, ${r.totalDays} hari` : start;
-}
-
 interface Props {
   requests: AdminRequestsStore;
+  inbox: Inbox;
+  /** Membuka Persetujuan, opsional menyorot satu pengajuan. */
+  onOpenRequest: (id: string | null) => void;
   /** Membuka modul lain di halaman admin, opsional langsung ke sub-tab tertentu. */
   onOpen: (menu: string, subTab?: string) => void;
 }
 
-export default function DashboardHome({ requests, onOpen }: Props) {
+export default function DashboardHome({ requests, inbox, onOpenRequest, onOpen }: Props) {
   const user = getSessionUser();
   const role = user?.role;
   const canSeeDashboard = !!role && DASHBOARD_VIEWERS.includes(role);
-  const awaitingMe = requests.requests.filter((r) => actionFor(r, role));
+  const inboxPanel = <InboxPanel store={requests} inbox={inbox} role={role} onOpen={onOpenRequest} />;
 
   const [from, setFrom] = useState(() => PRESETS[0].range()[0]);
   const [to, setTo] = useState(() => PRESETS[0].range()[1]);
@@ -146,7 +146,7 @@ export default function DashboardHome({ requests, onOpen }: Props) {
   if (!canSeeDashboard) {
     return (
       <div className="mx-auto max-w-6xl">
-        <AwaitingPanel requests={requests} awaitingMe={awaitingMe} onOpen={onOpen} />
+        {inboxPanel}
       </div>
     );
   }
@@ -270,34 +270,35 @@ export default function DashboardHome({ requests, onOpen }: Props) {
           </div>
         </section>
 
-        <AwaitingPanel requests={requests} awaitingMe={awaitingMe} onOpen={onOpen} />
+        {data && !error && showTable && (
+          <OutletTable
+            data={data}
+            sort={sort}
+            onSort={setSort}
+            onFocusOutlet={(id) => {
+              setOutletId(id);
+              document.getElementById('dash-hello')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+            }}
+          />
+        )}
 
-        <KpiScorecardCard role={role} onOpen={onOpen} />
+        {inboxPanel}
+
+        <KpiCharts role={role} onOpen={onOpen} />
 
         {from && to && !error && (
           !data ? (
             <BodySkeleton />
           ) : (
             <div key={dataKey} className={`space-y-5 transition-opacity duration-200 ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
+              <CrewPanel data={data} onOpen={onOpen} />
+              <CalendarPanel outletId={outletId} onOpen={onOpen} />
               <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
                 <TrendChart data={data} onOpen={onOpen} />
-                <StaffingPanel data={data} onOpen={onOpen} />
-              </div>
-              {showTable && (
-                <OutletTable
-                  data={data}
-                  sort={sort}
-                  onSort={setSort}
-                  onFocusOutlet={(id) => {
-                    setOutletId(id);
-                    document.getElementById('dash-hello')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
-                  }}
-                />
-              )}
-              <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-                <KpiPanel data={data} onOpen={onOpen} />
-                <BreaksPanel data={data} onOpen={onOpen} />
-                <TrainingPanel data={data} onOpen={onOpen} />
+                <div className="space-y-5">
+                  <StaffingPanel data={data} onOpen={onOpen} />
+                  <BreaksPanel data={data} onOpen={onOpen} />
+                </div>
               </div>
             </div>
           )
@@ -347,63 +348,5 @@ function BodySkeleton() {
         <div className={`${bar} h-4 w-44`} />
       </div>
     </div>
-  );
-}
-
-function AwaitingPanel({
-  requests,
-  awaitingMe,
-  onOpen,
-}: {
-  requests: AdminRequestsStore;
-  awaitingMe: AdminRequest[];
-  onOpen: Props['onOpen'];
-}) {
-  const first = requests.loading && requests.requests.length === 0;
-  const SHOWN = 3;
-  return (
-    <section className="card" aria-labelledby="dash-awaiting">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
-        <h2 id="dash-awaiting" className="flex items-baseline gap-2 text-base font-semibold text-slate-900">
-          Menunggu tindakan Anda
-          {!first && (
-            <span className={`text-lg tabular-nums ${awaitingMe.length ? 'text-amber-800' : 'text-slate-600'}`}>
-              {awaitingMe.length}
-              <span className="sr-only"> pengajuan</span>
-            </span>
-          )}
-        </h2>
-        <button type="button" onClick={() => onOpen('requests')} className="btn btn-secondary btn-sm min-h-11 sm:min-h-8">
-          Buka Persetujuan
-        </button>
-      </div>
-      {first ? (
-        <p className="flex items-center gap-2 border-t border-slate-100 px-4 py-3 text-sm text-slate-600 sm:px-5">
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat pengajuan
-        </p>
-      ) : requests.error && requests.requests.length === 0 ? (
-        <p role="alert" className="border-t border-slate-100 px-4 py-3 text-sm text-rose-800 sm:px-5">{requests.error}</p>
-      ) : awaitingMe.length === 0 ? (
-        <p className="border-t border-slate-100 px-4 py-3 text-sm text-slate-600 sm:px-5">Tidak ada pengajuan yang menunggu keputusan Anda.</p>
-      ) : (
-        <ul className="divide-y divide-slate-100 border-t border-slate-100">
-          {awaitingMe.slice(0, SHOWN).map((r) => (
-            <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-4 py-2 text-sm sm:px-5">
-              <span className="min-w-0">
-                <span className="font-medium text-slate-900">{r.employee.fullName}</span>
-                <span className="text-slate-600"> · {r.employee.outlet.name}</span>
-              </span>
-              <span className="text-slate-700">
-                {REQUEST_TYPE_LABEL[r.type]}, {requestDetail(r)}
-                <span className="ml-2 text-xs text-slate-600">{REQUEST_STATUS_LABEL[r.status]}</span>
-              </span>
-            </li>
-          ))}
-          {awaitingMe.length > SHOWN && (
-            <li className="px-4 py-2 text-xs text-slate-600 sm:px-5">dan {awaitingMe.length - SHOWN} pengajuan lainnya</li>
-          )}
-        </ul>
-      )}
-    </section>
   );
 }

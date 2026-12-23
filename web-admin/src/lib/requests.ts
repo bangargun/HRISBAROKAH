@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from './api';
 
 export type RequestType = 'KASBON' | 'CUTI_TAHUNAN' | 'CUTI_KHUSUS' | 'IZIN' | 'SAKIT' | 'LEMBUR' | 'TUKAR_SHIFT' | 'OFF';
@@ -100,27 +100,54 @@ export interface AdminRequestsStore {
   cancelLeave: (id: string) => Promise<void>;
 }
 
-/** Satu sumber data pengajuan untuk seluruh halaman admin. */
-export function useAdminRequests(): AdminRequestsStore {
+const POLL_MS = 60_000;
+
+/**
+ * Satu sumber data pengajuan untuk seluruh halaman admin. `poll`: ambil pengajuan baru tiap menit;
+ * dimatikan saat daftar persetujuan terbuka supaya baris tidak bergeser ketika tombolnya akan ditekan.
+ */
+export function useAdminRequests(poll: boolean): AdminRequestsStore {
   const [requests, setRequests] = useState<AdminRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const latest = useRef(0);
+
   const reload = useCallback(async () => {
+    const id = ++latest.current;
     setLoading(true);
     try {
-      setRequests(await apiFetch<AdminRequest[]>('/requests/admin'));
+      const list = await apiFetch<AdminRequest[]>('/requests/admin');
+      // Jawaban lama tidak boleh menimpa yang lebih baru
+      if (id !== latest.current) return;
+      setRequests(list);
       setError(null);
     } catch (e) {
-      setError((e as Error).message);
+      if (id === latest.current) setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (id === latest.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     reload();
   }, [reload]);
+
+  useEffect(() => {
+    if (!poll) return;
+    const timer = setInterval(async () => {
+      const id = latest.current;
+      try {
+        const list = await apiFetch<AdminRequest[]>('/requests/admin');
+        if (id !== latest.current) return;
+        setRequests(list);
+        setError(null);
+      } catch {
+        // Gagal sesekali dibiarkan; dicoba lagi semenit kemudian
+      }
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [poll]);
 
   const review = useCallback(
     async (id: string, stage: 'sm-review' | 'hr-review', action: 'APPROVE' | 'REJECT', notes?: string) => {
