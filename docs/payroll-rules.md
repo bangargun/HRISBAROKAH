@@ -54,6 +54,7 @@ Semua nominal dibulatkan ke rupiah terdekat.
    berstatus perkawinan **Menikah**, mulai **gajian kedua**: gajian pertama (periode tempat tanggal masuk
    jatuh, termasuk masuk tepat di awal periode) belum dapat. Tidak dipotong karena tidak hadir; prorata
    hanya bila karyawan keluar di tengah periode. Memakai status perkawinan saat draf gaji dihitung.
+   Bila nol, slip menulis sebabnya (status belum diisi, bukan Menikah, gajian pertama, atau tarif Rp 0).
 
 5. **Tunjangan full hadir** (SOP Juknis Libur): Rp 75.000 × jatah off reguler (2 hari per periode) yang
    tidak diambil. Semua hari tidak masuk (off, sakit, izin, cuti, mangkir) memakai jatah. Hanya untuk

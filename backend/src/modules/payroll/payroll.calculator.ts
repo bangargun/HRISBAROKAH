@@ -99,6 +99,8 @@ export interface PayrollBreakdown {
   mealDays: number;
   /** Tanggal masuk, untuk kalender slip (tidak ada di gaji yang dihitung sebelum 22 Desember 2026) */
   presentDates?: string[];
+  /** Sebab tunjangan keluarga nol, untuk slip (tidak ada di gaji yang dihitung sebelum 24 Desember 2026) */
+  familyZeroNote?: string | null;
 }
 
 export interface PayrollPeriod {
@@ -496,6 +498,17 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
   // Tunjangan keluarga: berstatus Menikah dan bukan gajian pertama (sudah bekerja sebelum periode ini mulai)
   const fullFamily = input.maritalStatus === MARRIED && input.joinDate < period.start ? Math.round(rules.familyAllowance) : 0;
   const family = employedTo !== period.end ? prorate(fullFamily) : daysEmployed > 0 ? fullFamily : 0;
+  const familyZeroNote = family
+    ? null
+    : !input.maritalStatus
+      ? 'Status perkawinan belum diisi di data karyawan'
+      : input.maritalStatus !== MARRIED
+        ? `Untuk karyawan berstatus Menikah (tercatat: ${input.maritalStatus})`
+        : input.joinDate >= period.start
+          ? 'Mulai diberikan di gajian kedua'
+          : !rules.familyAllowance
+            ? 'Tarif tunjangan keluarga cabang ini Rp 0'
+            : null;
   const unpaidDeduction = Math.min(basicSalary, Math.round(dailyRate * (unpaidLeaveDays + absentDays + offExcessDays)));
   // Telat masuk cukup tidak dapat uang makan hari itu, tanpa denda lain (keputusan pemilik 16 Desember 2026,
   // agar tidak dua kali). latePenaltyPerMinute tidak dipakai lagi; field hasil tetap ada untuk slip lama.
@@ -570,6 +583,7 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
       basicDays,
       mealDays,
       presentDates: Array.from(present.keys()).sort(),
+      familyZeroNote,
     },
     latePenalty,
     kasbonDeduction,

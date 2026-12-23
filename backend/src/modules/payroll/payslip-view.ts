@@ -125,7 +125,7 @@ export function buildSlip(row: SlipRow): SlipView {
   earn('Uang makan', 'mealAllowance', b.mealDays == null ? null : times(b.mealDays, 'hari masuk tepat waktu', n('mealAllowance')), b.mealDays === 0 ? 'Belum ada hari masuk tepat waktu' : null);
   earn('Tunjangan masa kerja', 'tenureAllowance', `Bulan kerja ke-${tenureNth}`, tenureNth <= 6 ? `Bulan kerja ke-${tenureNth}, mulai diberikan di bulan ke-7` : null);
   earn('Tunjangan transportasi', 'transportAllowance', null);
-  earn('Tunjangan keluarga', 'familyAllowance', 'Status menikah');
+  earn('Tunjangan keluarga', 'familyAllowance', 'Status menikah', b.familyZeroNote);
   const used = new Map<string, number>();
   for (const d of b.days ?? []) used.set(KIND_LABEL[d.kind].toLowerCase(), (used.get(KIND_LABEL[d.kind].toLowerCase()) ?? 0) + 1);
   earn(

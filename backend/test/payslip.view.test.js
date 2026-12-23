@@ -53,6 +53,8 @@ test('jumlah slip cocok dengan gaji bersih, tarif hanya ditulis bila hasil kalin
   assert.equal(note('Tunjangan prestasi (KPI)'), 'KPI 85, nilai B. Diberikan untuk nilai A');
   assert.equal(note('Cicilan kasbon'), 'Kasbon Rp 600.000 tanggal 14 Okt 2026, sisa Rp 300.000');
   assert.equal(note('Tunjangan keluarga'), undefined, 'nol tanpa sebab yang diketahui tidak ditampilkan');
+  const keluarga = buildSlip({ ...row, breakdown: { ...row.breakdown, familyZeroNote: 'Sebab' } }).earnings.find((x) => x.label === 'Tunjangan keluarga');
+  assert.deepEqual([keluarga.amount, keluarga.note], [0, 'Sebab']);
 });
 
 test('slip lama tanpa tanggal hadir dan gaji kantor tetap bisa ditampilkan', () => {

@@ -286,6 +286,13 @@ test('tunjangan keluarga: berstatus Menikah, mulai gajian kedua', () => {
   assert.equal(calculatePayroll(rules, { ...married, endDate: '2026-11-15' }).familyAllowance, 100_000);
   // Nominal mengikuti pengaturan
   assert.equal(calculatePayroll({ ...rules, familyAllowance: 250_000 }, married).familyAllowance, 250_000);
+  // Sebab nol ditulis di slip
+  const why = (p, r = rules) => calculatePayroll(r, { ...married, ...p }).breakdown.familyZeroNote;
+  assert.equal(why({}), null);
+  assert.match(why({ maritalStatus: null }), /belum diisi/);
+  assert.match(why({ maritalStatus: 'Belum menikah' }), /tercatat: Belum menikah/);
+  assert.match(why({ joinDate: '2026-11-16' }), /gajian kedua/);
+  assert.match(why({}, { ...rules, familyAllowance: 0 }), /Rp 0/);
 });
 
 // November 2026: 1 Nov Minggu. Jadwal = semua hari kecuali tanggal off yang diberikan.
