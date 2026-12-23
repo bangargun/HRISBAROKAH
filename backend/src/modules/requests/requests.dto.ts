@@ -6,6 +6,7 @@ import {
   IsOptional,
   IsInt,
   IsPositive,
+  IsUUID,
   Matches,
   Max,
   IsString,
@@ -65,6 +66,12 @@ export class CreateGeneralRequestDto {
   @IsString()
   @IsOptional()
   targetEmployeeId?: string; // Khusus tukar shift
+}
+
+/** Libur yang dicatat admin atas nama karyawan (langsung disetujui). */
+export class AddLeaveDto extends CreateGeneralRequestDto {
+  @IsUUID('all', { message: 'Pilih karyawan' })
+  employeeId: string;
 }
 
 export class ApprovalActionDto {

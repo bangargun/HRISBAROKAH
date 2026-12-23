@@ -41,6 +41,7 @@ export interface AdminRequest {
     monthlyDeduction: string;
     neededDate: string | null;
     disbursedAt: string | null;
+    remainingAmount: string;
   } | null;
 }
 
@@ -64,12 +65,15 @@ export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
   CANCELLED: 'Dibatalkan',
 };
 
-export const LEAVE_TYPES: RequestType[] = ['OFF', 'CUTI_TAHUNAN', 'CUTI_KHUSUS', 'IZIN', 'SAKIT', 'LEMBUR', 'TUKAR_SHIFT'];
+/** Jenis yang berarti karyawan tidak bekerja; sama dengan LEAVE_TYPES di requests.service.ts */
+export const LEAVE_TYPES: RequestType[] = ['OFF', 'CUTI_TAHUNAN', 'CUTI_KHUSUS', 'IZIN', 'SAKIT'];
 
 // Peran yang boleh memproses tiap tahap; sama dengan @Roles di requests.controller.ts
 const SM_REVIEWERS = ['SUPER_ADMIN', 'STORE_MANAGER', 'AREA_MANAGER'];
 const HR_REVIEWERS = ['SUPER_ADMIN', 'HR_ADMIN', 'FINANCE_ADMIN'];
 const DISBURSERS = ['SUPER_ADMIN', 'FINANCE_ADMIN'];
+
+export const canManageLeave = (role: string | undefined) => HR_REVIEWERS.includes(role ?? '');
 
 export type RequestAction = 'sm-review' | 'hr-review' | 'disburse';
 
@@ -93,6 +97,7 @@ export interface AdminRequestsStore {
   reload: () => Promise<void>;
   review: (id: string, stage: 'sm-review' | 'hr-review', action: 'APPROVE' | 'REJECT', notes?: string) => Promise<void>;
   disburse: (id: string) => Promise<void>;
+  cancelLeave: (id: string) => Promise<void>;
 }
 
 /** Satu sumber data pengajuan untuk seluruh halaman admin. */
@@ -144,5 +149,16 @@ export function useAdminRequests(): AdminRequestsStore {
     [reload],
   );
 
-  return { requests, loading, error, reload, review, disburse };
+  const cancelLeave = useCallback(
+    async (id: string) => {
+      try {
+        await apiFetch(`/requests/${id}/cancel-leave`, { method: 'PATCH' });
+      } finally {
+        await reload();
+      }
+    },
+    [reload],
+  );
+
+  return { requests, loading, error, reload, review, disburse, cancelLeave };
 }

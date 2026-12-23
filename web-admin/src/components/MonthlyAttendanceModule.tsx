@@ -1,17 +1,18 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, Loader2, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Loader2, Plus, RefreshCw } from 'lucide-react';
 import { outletTint } from '@/components/OutletCard';
 import { apiFetch } from '@/lib/api';
 import ActivityPhotos, { WithActivityPhotos } from '@/components/ActivityPhotos';
 import BreakRecapModule from '@/components/BreakRecapModule';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
+import LeaveDialog from '@/components/LeaveDialog';
 import { flagClass, flagLabel, flagsOf } from '@/lib/attendanceFlags';
 import { MANUAL_REASONS, type ManualReason } from '@/lib/manualReasons';
 import { periodRange, runningMonth, shiftMonth, type PayFilterProps } from '@/lib/payFilter';
-import { REQUEST_TYPE_LABEL, type RequestType } from '@/lib/requests';
+import { REQUEST_TYPE_LABEL, canManageLeave, type RequestType } from '@/lib/requests';
 import { todayYmd } from '@/lib/ymd';
 
 type Kind = 'HADIR' | 'TELAT' | 'MANGKIR' | 'OFF' | 'BELUM' | 'CUTI_TAHUNAN' | 'CUTI_KHUSUS' | 'IZIN' | 'SAKIT';
@@ -155,7 +156,7 @@ type Target = [EmployeeMonth, string];
  * Satu periode gaji per cabang dalam satu tabel: absen, isian manual, dan jadwal hari mendatang, dengan
  * istirahat yang lewat batas. Klik kotak untuk rincian dan edit, tanggal untuk daftar hari itu.
  */
-export default function MonthlyAttendanceModule({ filter, onFilter }: PayFilterProps) {
+export default function MonthlyAttendanceModule({ filter, onFilter, onLeaveAdded }: PayFilterProps & { onLeaveAdded: () => void }) {
   const role = getSessionUser()?.role ?? '';
   const isHr = role === 'SUPER_ADMIN' || role === 'HR_ADMIN';
   const [outlets, setOutlets] = useState<Outlet[] | null>(null);
@@ -169,6 +170,7 @@ export default function MonthlyAttendanceModule({ filter, onFilter }: PayFilterP
   const [openDate, setOpenDate] = useState<string | null>(null);
   // Rincian istirahat: '' = semua karyawan
   const [breakOf, setBreakOf] = useState<string | null>(null);
+  const [addingLeave, setAddingLeave] = useState(false);
   const [settingStart, setSettingStart] = useState(false);
 
   useEffect(() => {
@@ -366,9 +368,26 @@ export default function MonthlyAttendanceModule({ filter, onFilter }: PayFilterP
           <button type="button" onClick={exportCsv} disabled={!people.length} className="btn btn-secondary">
             <Download className="h-4 w-4" aria-hidden /> Unduh rekap
           </button>
+          {canManageLeave(role) && (
+            <button type="button" onClick={() => setAddingLeave(true)} className="btn btn-primary">
+              <Plus className="h-4 w-4" aria-hidden /> Tambah libur
+            </button>
+          )}
         </div>
       </div>
 
+      {addingLeave && (
+        <LeaveDialog
+          outletId={outletId}
+          onClose={() => setAddingLeave(false)}
+          onSaved={(text) => {
+            setAddingLeave(false);
+            setNotice(text);
+            load();
+            onLeaveAdded();
+          }}
+        />
+      )}
       {data && outlet && (
         <header className={`flex shrink-0 flex-wrap items-end justify-between gap-x-8 gap-y-3 px-4 py-4 sm:px-8 ${outletTint(outlet.name)}`}>
           <div>

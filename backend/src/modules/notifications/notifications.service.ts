@@ -282,6 +282,10 @@ export class NotificationsService {
       await this.crewMessage(r.employee.userId, '❌ Pengajuan ditolak', `${summary}\nAlasan: ${note}`);
       return;
     }
+    if (r.status === RequestStatus.CANCELLED) {
+      await this.crewMessage(r.employee.userId, '↩️ Libur dibatalkan', summary);
+      return;
+    }
     if (r.status === RequestStatus.DISBURSED) {
       await this.crewMessage(r.employee.userId, '💸 Kasbon sudah dicairkan', summary);
     }

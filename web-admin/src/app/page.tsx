@@ -28,6 +28,7 @@ import KpiIndicators from '@/components/kpi/KpiIndicators';
 import InspectionsModule from '@/components/InspectionsModule';
 import Survey360Module from '@/components/Survey360Module';
 import SanctionsModule from '@/components/SanctionsModule';
+import KasbonModule from '@/components/KasbonModule';
 import RequestsApprovalModule from '@/components/RequestsApprovalModule';
 import OutletMasterModule from '@/components/OutletMasterModule';
 import PayrollModule from '@/components/PayrollModule';
@@ -1407,7 +1408,9 @@ export default function AdminDashboard() {
             (activeSubTab === 'daily-timesheet' ? (
               <DailyAttendanceModule requests={adminRequests.requests} filter={payFilter} onFilter={patchPayFilter} />
             ) : activeSubTab === 'attendance-month' ? (
-              <MonthlyAttendanceModule filter={payFilter} onFilter={patchPayFilter} />
+              <MonthlyAttendanceModule filter={payFilter} onFilter={patchPayFilter} onLeaveAdded={adminRequests.reload} />
+            ) : activeSubTab === 'kasbon' ? (
+              <KasbonModule store={adminRequests} filter={payFilter} onFilter={patchPayFilter} />
             ) : activeSubTab === 'break-recap' ? (
               <BreakRecapModule />
             ) : tabsOf('payroll').some((t) => t.id === 'payroll-calc') ? (

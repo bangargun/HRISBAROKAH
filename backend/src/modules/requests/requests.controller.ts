@@ -1,6 +1,6 @@
 import { Controller, Post, Get, Patch, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { RequestsService } from './requests.service';
-import { CreateKasbonDto, CreateGeneralRequestDto, ApprovalActionDto } from './requests.dto';
+import { CreateKasbonDto, CreateGeneralRequestDto, AddLeaveDto, ApprovalActionDto } from './requests.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -41,6 +41,18 @@ export class RequestsController {
     @Query('type') type?: RequestType,
   ) {
     return this.requestsService.getAdminRequests(user, outletId, status, type);
+  }
+
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN)
+  @Post('admin/leave')
+  async addLeave(@CurrentUser() user, @Body() dto: AddLeaveDto) {
+    return this.requestsService.addLeave(user, dto);
+  }
+
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN)
+  @Patch(':id/cancel-leave')
+  async cancelLeave(@Param('id') id: string, @CurrentUser() user) {
+    return this.requestsService.cancelLeave(id, user);
   }
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.STORE_MANAGER, UserRole.AREA_MANAGER)

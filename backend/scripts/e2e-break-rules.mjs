@@ -70,6 +70,39 @@ checks.push(['pengajuan off: H-1/H-2 ditolak, H-3 diterima; disetujui mengosongk
   assert.equal(sql(`select count(*) from "ShiftSchedule" where "employeeId"='${a.id}' and date='${d3}'`), '0', 'jadwal hari off dikosongkan');
 }]);
 
+checks.push(['libur dari admin: langsung disetujui, tolak bentrok/hadir/gaji final, bisa dibatalkan', async ({ admin }) => {
+  const outlet = await createOutlet(admin, `${Date.now().toString(36).toUpperCase()}LA`);
+  const a = await person(admin, outlet);
+  const add = (body, token = admin) => http('POST', '/requests/admin/leave', { token, body: { employeeId: a.id, reason: 'disepakati lewat telepon', ...body } });
+  const balance = () => Number(sql(`select "leaveBalance" from "EmployeeProfile" where id='${a.id}'`));
+  const scheduled = (d) => sql(`select count(*) from "ShiftSchedule" where "employeeId"='${a.id}' and date='${d}'`);
+  for (const d of [today, tomorrow]) schedule(a.id, d);
+  assert.equal((await add({ type: 'OFF', startDate: today }, a.token)).status, 403, 'kru ditolak');
+  assert.equal((await add({ type: 'LEMBUR', startDate: today })).status, 400);
+  assert.equal((await add({ type: 'SAKIT', startDate: today })).status, 400, 'jenis sakit wajib');
+  const off = await add({ type: 'OFF', startDate: today, endDate: tomorrow });
+  assert.equal(off.status, 201, JSON.stringify(off.body));
+  assert.deepEqual([off.body.status, off.body.totalDays, scheduled(today), scheduled(tomorrow)], ['APPROVED', 2, '0', '0']);
+  assert.equal((await add({ type: 'IZIN', startDate: tomorrow })).status, 409, 'bentrok dengan libur yang ada');
+
+  const cancel = (id) => http('PATCH', `/requests/${id}/cancel-leave`, { token: admin });
+  assert.equal((await cancel(off.body.id)).body.status, 'CANCELLED');
+  assert.equal(scheduled(today), '1', 'hari ini dijadwalkan masuk lagi');
+  assert.equal((await cancel(off.body.id)).status, 409, 'tidak bisa dibatalkan dua kali');
+
+  sql(`update "EmployeeProfile" set "leaveBalance"=5 where id='${a.id}'`);
+  assert.equal((await add({ type: 'CUTI_TAHUNAN', startDate: tomorrow, endDate: wib(9 * DAY) })).status, 400, 'kuota kurang');
+  const cuti = await add({ type: 'CUTI_TAHUNAN', startDate: tomorrow, endDate: wib(2 * DAY) });
+  assert.deepEqual([cuti.status, balance()], [201, 3]);
+  assert.deepEqual([(await cancel(cuti.body.id)).status, balance()], [200, 5]);
+
+  const past = wib(-2 * DAY);
+  sql(`insert into "Attendance"(id,"employeeId","outletId",date,"clockInTime",status,source) values (gen_random_uuid(),'${a.id}','${outlet.id}','${past}','${past}T01:00:00Z','PRESENT','TABLET')`);
+  const worked = await add({ type: 'IZIN', startDate: wib(-3 * DAY), endDate: past });
+  assert.equal(worked.status, 400);
+  assert.match(worked.body.message, /tercatat hadir/);
+}]);
+
 checks.push(['tukar giliran antar kru: diajak, disetujui rekan, sesi bertukar', async ({ admin }) => {
   const outlet = await rosterOutlet(admin, 'TK');
   const a = await person(admin, outlet);

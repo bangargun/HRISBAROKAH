@@ -2,7 +2,8 @@
 
 import React, { useMemo, useState } from 'react';
 import Dialog from '@/components/Dialog';
-import { CheckCircle2, Loader2, Paperclip, RefreshCw, Wallet, XCircle } from 'lucide-react';
+import LeaveDialog from '@/components/LeaveDialog';
+import { CheckCircle2, Loader2, Paperclip, Plus, RefreshCw, Wallet, XCircle } from 'lucide-react';
 import { getSessionUser } from '@/lib/auth';
 import {
   AdminRequest,
@@ -11,7 +12,9 @@ import {
   REQUEST_TYPE_LABEL,
   RequestStatus,
   RequestType,
+  LEAVE_TYPES,
   actionFor,
+  canManageLeave,
   isPending,
 } from '@/lib/requests';
 
@@ -23,6 +26,7 @@ interface Props {
   types?: RequestType[];
   /** Hanya tampilkan status ini (misalnya arsip yang sudah disetujui). */
   statuses?: RequestStatus[];
+  initialFilter?: Filter;
 }
 
 type Filter = 'mine' | 'pending' | 'done' | 'all';
@@ -50,12 +54,16 @@ function periodText(req: AdminRequest) {
   return `${start}${end}${req.totalDays ? ` (${req.totalDays} hari)` : ''}`;
 }
 
-export default function RequestsApprovalModule({ store, title, description, types, statuses }: Props) {
+export default function RequestsApprovalModule({ store, title, description, types, statuses, initialFilter }: Props) {
   const role = getSessionUser()?.role;
-  const [filter, setFilter] = useState<Filter>(statuses ? 'all' : 'mine');
+  const [filter, setFilter] = useState<Filter>(initialFilter ?? (statuses ? 'all' : 'mine'));
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [rejecting, setRejecting] = useState<AdminRequest | null>(null);
+  const [cancelling, setCancelling] = useState<AdminRequest | null>(null);
+  const [adding, setAdding] = useState(false);
+  // Halaman Kasbon memakai daftar yang sama tanpa urusan libur
+  const canAdd = !types && canManageLeave(role);
   const [typeFilter, setTypeFilter] = useState<RequestType | 'ALL'>('ALL');
 
   const ofTypes = useMemo(
@@ -132,10 +140,17 @@ export default function RequestsApprovalModule({ store, title, description, type
           <h2 className="text-base font-semibold text-slate-900">{title}</h2>
           <p className="mt-0.5 max-w-2xl text-xs text-slate-500">{description}</p>
         </div>
-        <button type="button" onClick={() => store.reload()} disabled={store.loading} className="btn btn-secondary self-start">
-          <RefreshCw className={`h-4 w-4 ${store.loading ? 'animate-spin' : ''}`} aria-hidden />
-          Muat ulang
-        </button>
+        <div className="flex flex-wrap gap-2 self-start">
+          <button type="button" onClick={() => store.reload()} disabled={store.loading} className="btn btn-secondary">
+            <RefreshCw className={`h-4 w-4 ${store.loading ? 'animate-spin' : ''}`} aria-hidden />
+            Muat ulang
+          </button>
+          {canAdd && (
+            <button type="button" onClick={() => setAdding(true)} className="btn btn-primary">
+              <Plus className="h-4 w-4" aria-hidden /> Tambah libur
+            </button>
+          )}
+        </div>
       </header>
 
       <div className="flex flex-wrap items-center gap-2 px-4 pt-4">
@@ -225,6 +240,7 @@ export default function RequestsApprovalModule({ store, title, description, type
                     disabled={busyId !== null}
                     onApprove={() => approve(req)}
                     onReject={() => setRejecting(req)}
+                    onCancel={canManageLeave(role) && req.status === 'APPROVED' && LEAVE_TYPES.includes(req.type) ? () => setCancelling(req) : undefined}
                   />
                 ))}
               </tbody>
@@ -233,6 +249,36 @@ export default function RequestsApprovalModule({ store, title, description, type
         )}
       </div>
 
+      {adding && (
+        <LeaveDialog
+          onClose={() => setAdding(false)}
+          onSaved={(text) => {
+            setAdding(false);
+            setNotice({ kind: 'ok', text });
+            store.reload();
+          }}
+        />
+      )}
+      {cancelling && (
+        <Dialog title={`Batalkan ${REQUEST_TYPE_LABEL[cancelling.type].toLowerCase()} ${cancelling.employee.fullName}?`} onClose={() => setCancelling(null)}>
+          <p className="text-slate-700">
+            {periodText(cancelling)}. Hari yang tidak ada absennya akan dihitung tidak masuk{cancelling.type === 'CUTI_TAHUNAN' ? ', dan kuota cuti dikembalikan' : ''}. Karyawan diberi tahu.
+          </p>
+          <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
+            <button type="button" onClick={() => setCancelling(null)} className="btn btn-ghost px-4">Tidak jadi</button>
+            <button
+              type="button"
+              onClick={() => {
+                setCancelling(null);
+                run(cancelling, () => store.cancelLeave(cancelling.id), `Libur ${cancelling.employee.fullName} dibatalkan.`);
+              }}
+              className="btn btn-danger px-4"
+            >
+              Batalkan libur
+            </button>
+          </div>
+        </Dialog>
+      )}
       {rejecting && (
         <RejectDialog req={rejecting} onCancel={() => setRejecting(null)} onConfirm={(notes) => reject(rejecting, notes)} />
       )}
@@ -247,6 +293,7 @@ function RequestRow({
   disabled,
   onApprove,
   onReject,
+  onCancel,
 }: {
   req: AdminRequest;
   action: ReturnType<typeof actionFor>;
@@ -254,6 +301,8 @@ function RequestRow({
   disabled: boolean;
   onApprove: () => void;
   onReject: () => void;
+  /** Hanya untuk libur yang sudah disetujui */
+  onCancel?: () => void;
 }) {
   const notes = [req.managerNotes && `Kepala Cabang: ${req.managerNotes}`, req.hrNotes && `HR: ${req.hrNotes}`].filter(
     Boolean,
@@ -335,6 +384,8 @@ function RequestRow({
                 <XCircle className="h-4 w-4" aria-hidden /> Tolak
               </button>
             </>
+          ) : onCancel ? (
+            <button type="button" onClick={onCancel} disabled={disabled} className="btn btn-sm btn-danger-outline">Batalkan</button>
           ) : (
             <span className="text-xs text-slate-500">-</span>
           )}
