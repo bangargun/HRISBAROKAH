@@ -5,6 +5,7 @@ import { Calculator, CheckCircle2, Download, Loader2, Pencil, RefreshCw, RotateC
 import { apiBlob, apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
+import OutletCard, { CardFact, OutletCards } from '@/components/OutletCard';
 import { PeekCard, usePeek } from '@/components/Peek';
 import PeriodPicker, { monthName } from '@/components/PeriodPicker';
 import { MONTHS, runningMonth, shiftMonth, type PayFilterProps } from '@/lib/payFilter';
@@ -313,7 +314,7 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
       </div>
 
       {!branch && list.length > 0 && (
-        <article aria-label="Gaji semua outlet" className="min-w-0 bg-white lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+        <article aria-label="Gaji semua outlet" className="min-w-0 bg-canvas lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
           <header className="bg-ink px-4 py-5 text-white sm:px-8 sm:py-6">
             <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
               <div>
@@ -329,38 +330,27 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
               <Figures sum={total} />
             </div>
           </header>
-          <table className="w-full border-collapse text-left">
-            <thead>
-              <tr className="border-b-2 border-ink text-xs text-slate-600">
-                <th scope="col" className="py-3 pl-4 pr-2 font-medium sm:pl-8">Outlet</th>
-                {['Karyawan', 'Pendapatan', 'Potongan', 'Kasbon'].map((h) => (
-                  <th key={h} scope="col" className={`${WIDE} py-3 font-medium`}>{h}</th>
-                ))}
-                <th scope="col" className="py-3 pl-2 pr-4 text-right font-medium sm:pr-8">Gaji bersih</th>
-              </tr>
-            </thead>
-            <tbody className="tabular-nums">
-              {/* Yang perlu dikerjakan di atas */}
-              {[...list].sort((a, b) => STAGE_ORDER.indexOf(stageOf(a)) - STAGE_ORDER.indexOf(stageOf(b))).map((b) => (
-                <tr key={b.outlet.id} onClick={() => openBranch(b.outlet.id)} className="cursor-pointer border-t border-slate-200 hover:bg-slate-50">
-                  <td className="w-full py-3 pl-4 pr-2 sm:pl-8">
-                    <button type="button" className="text-left">
-                      <span className="block font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4">{b.outlet.name}</span>
-                      <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
-                        <span className={`rounded px-1.5 py-0.5 font-medium ${STAGES[stageOf(b)].solid}`}>{STAGES[stageOf(b)].label}</span>
-                        {fmtDate(b.period.start)} sampai {fmtDate(b.period.end)}
-                      </span>
-                    </button>
-                  </td>
-                  <td className={WIDE}>{b.employees || '-'}</td>
-                  <td className={WIDE}>{b.employees ? rp(b.gross) : '-'}</td>
-                  <td className={`${WIDE} ${b.deductions ? 'text-rose-700' : 'text-slate-500'}`}>{minus(b.deductions)}</td>
-                  <td className={`${WIDE} ${b.kasbon ? 'text-rose-700' : 'text-slate-500'}`}>{minus(b.kasbon)}</td>
-                  <td className="whitespace-nowrap py-3 pl-2 pr-4 text-right text-base font-bold text-slate-900 sm:pr-8">{b.employees ? rp(b.net) : '-'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <OutletCards>
+            {/* Yang perlu dikerjakan di depan */}
+            {[...list].sort((a, b) => STAGE_ORDER.indexOf(stageOf(a)) - STAGE_ORDER.indexOf(stageOf(b))).map((b) => (
+              <OutletCard
+                key={b.outlet.id}
+                tint={STAGES[stageOf(b)].solid}
+                name={b.outlet.name}
+                sub={`${fmtDate(b.period.start)} sampai ${fmtDate(b.period.end)}`}
+                total={[b.employees ? rp(b.net) : '-', 'gaji bersih']}
+                stacked
+                footer={STAGES[stageOf(b)].label}
+                due={stageOf(b) === 'CLOSE'}
+                onOpen={() => openBranch(b.outlet.id)}
+              >
+                <CardFact label="Karyawan">{b.employees || '-'}</CardFact>
+                <CardFact label="Pendapatan">{b.employees ? rp(b.gross) : '-'}</CardFact>
+                <CardFact label="Potongan" tone={b.deductions ? 'text-rose-700' : undefined}>{minus(b.deductions)}</CardFact>
+                <CardFact label="Kasbon" tone={b.kasbon ? 'text-rose-700' : undefined}>{minus(b.kasbon)}</CardFact>
+              </OutletCard>
+            ))}
+          </OutletCards>
         </article>
       )}
 

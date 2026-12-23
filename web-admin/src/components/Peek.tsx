@@ -13,9 +13,10 @@ interface PeekAt {
 
 /**
  * Pratinjau saat nama disorot tetikus. Jeda singkat: kursor yang hanya lewat tidak memunculkan kartu,
- * dan kursor sempat pindah ke kartunya. `below` membuka kartu di bawah baris agar isi baris tetap terlihat.
+ * dan kursor sempat pindah ke kartunya. `below` membuka kartu di bawah baris agar isi baris tetap terlihat;
+ * `beside` di samping kartu outlet, di sisi yang lebih lapang.
  */
-export function usePeek({ width: max, min, below = false }: { width: number; min: number; below?: boolean }) {
+export function usePeek({ width: max, min, below = false, beside = false }: { width: number; min: number; below?: boolean; beside?: boolean }) {
   const [peek, setPeek] = useState<PeekAt | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const keep = () => clearTimeout(timer.current);
@@ -34,8 +35,13 @@ export function usePeek({ width: max, min, below = false }: { width: number; min
     const rowEl = e.currentTarget.closest('tr, li')!;
     const row = rowEl.getBoundingClientRect();
     const edge = rowEl.querySelector('[data-actions]')?.getBoundingClientRect().left ?? row.right;
-    const left = name.right + 12;
-    const width = Math.min(max, edge - left - 8);
+    let left = name.right + 12;
+    let width = Math.min(max, edge - left - 8);
+    if (beside) {
+      const room = window.innerWidth - row.right;
+      width = Math.min(max, Math.max(room, row.left) - 16);
+      left = room >= row.left ? row.right + 8 : row.left - 8 - width;
+    }
     keep();
     if (width < min) return;
     const at: PeekAt = { id, left, width, top: below ? row.bottom + 4 : name.top, rowTop: below ? row.top : undefined };

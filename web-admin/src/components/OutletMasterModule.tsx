@@ -5,6 +5,7 @@ import { Coffee, ExternalLink, Loader2, Pencil, Plus, Power, RefreshCw, RotateCc
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
+import OutletCard, { CardFact, OutletCards } from '@/components/OutletCard';
 import { PeekCard, usePeek } from '@/components/Peek';
 import HolidayList from '@/components/HolidayList';
 import OutletDevicesPanel from '@/components/OutletDevicesPanel';
@@ -328,8 +329,6 @@ export function RuleCard({ title, onEdit, children }: { title: string; onEdit?: 
   );
 }
 
-/** Kolom yang disembunyikan di layar sempit; isinya tetap ada di halaman cabang. */
-const WIDE = 'hidden whitespace-nowrap px-2 md:table-cell xl:px-3';
 
 /** Yang belum lengkap di satu cabang, beserta bagian form yang mengisinya. */
 function todo(o: Outlet): { label: string; section: OpsSection }[] {
@@ -547,7 +546,7 @@ export default function OutletMasterModule() {
   const selected = outlets.length === 1 ? outlets[0] : outlets.find((o) => o.id === selectedId) ?? null;
   // Yang nonaktif di bawah
   const sorted = [...shown].sort((a, b) => Number(b.isActive) - Number(a.isActive));
-  const peekApi = usePeek({ width: 560, min: 380 });
+  const peekApi = usePeek({ width: 420, min: 340, beside: true });
   const { peek, enter: enterName, leave: leavePeek, close: closePeek } = peekApi;
   const peekOutlet = peek && shown.find((o) => o.id === peek.id);
   const open = (id: string | null) => {
@@ -614,13 +613,6 @@ export default function OutletMasterModule() {
   const activeCount = outlets.filter((o) => o.isActive).length;
   const items = selected ? todo(selected) : [];
   const outline = 'btn border border-white/50 text-white hover:bg-white hover:text-ink';
-  const todoTag = (label: string) => <span key={label} className="rounded bg-yellow-300 px-1.5 py-0.5 text-xs font-medium text-ink">{label}</span>;
-  const kindTag = (o: Outlet) => (
-    <>
-      {!o.isActive && <span className="rounded bg-slate-200 px-1.5 py-0.5 text-xs font-medium text-slate-800">Nonaktif</span>}
-      {o.kind === 'KANTOR' && <span className="rounded bg-violet-100 px-1.5 py-0.5 text-xs font-medium text-violet-900">Kantor</span>}
-    </>
-  );
   const hasActions = canEdit || canRoster || canChangeStatus;
 
   return (
@@ -864,42 +856,30 @@ export default function OutletMasterModule() {
             ) : sorted.length === 0 ? (
               <p className="p-10 text-center text-slate-600">{outlets.length === 0 ? 'Belum ada cabang.' : 'Tidak ada cabang yang cocok.'}</p>
             ) : (
-              <table className="w-full border-collapse text-left">
-                <thead>
-                  <tr className="border-b-2 border-ink text-xs text-slate-600">
-                    <th scope="col" className="py-3 pl-4 pr-2 font-medium sm:pl-8">Outlet</th>
-                    {['Kepala cabang', 'Jam kerja Sen–Jum', 'Tutup buku', 'Gajian'].map((h) => (
-                      <th key={h} scope="col" className={`${WIDE} py-3 font-medium`}>{h}</th>
-                    ))}
-                    <th scope="col" className={`py-3 pl-2 pr-4 text-right font-medium ${hasActions ? '' : 'sm:pr-8'}`}>Karyawan</th>
-                    {hasActions && <th scope="col" className="hidden py-3 pl-2 pr-8 text-right font-medium sm:table-cell">Aksi</th>}
-                  </tr>
-                </thead>
-                <tbody className="tabular-nums">
-                  {sorted.map((o) => (
-                    // Seluruh baris bisa ditekan; tombol pada nama melayani papan ketik dan pembaca layar
-                    <tr key={o.id} onClick={() => open(o.id)} className={`cursor-pointer border-t border-slate-200 ${peek?.id === o.id ? 'bg-slate-100' : 'hover:bg-slate-50'}`}>
-                      <td className="w-full py-2.5 pl-4 pr-2 sm:pl-8">
-                        <button type="button" onPointerEnter={(e) => enterName(e, o.id)} onPointerLeave={leavePeek} className="group text-left">
-                          <span className={`block font-semibold underline decoration-slate-300 underline-offset-4 group-hover:decoration-slate-900 ${o.isActive ? 'text-slate-900' : 'text-slate-600'}`}>{titleCase(o.name)}</span>
-                          <span className="mt-0.5 block text-xs text-slate-600">{[o.code, o.city].filter(Boolean).join(', ')}</span>
-                        </button>
-                        <div className="mt-1 flex flex-wrap gap-1.5 empty:hidden">
-                          {kindTag(o)}
-                          {todo(o).map((t) => todoTag(t.label))}
-                        </div>
-                        <div className="-ml-3 flex sm:hidden">{rowActions(o)}</div>
-                      </td>
-                      <td className={`${WIDE} ${o.manager ? '' : 'text-slate-500'}`}>{o.manager?.fullName ?? '-'}</td>
-                      <td className={WIDE}>{o.kind === 'KANTOR' ? 'Per orang' : hours(o, 'weekday')}</td>
-                      <td className={WIDE}>{dayOfMonth(o.payrollCutoffDay)}</td>
-                      <td className={WIDE}>{dayOfMonth(o.paydayDay)}</td>
-                      <td className={`whitespace-nowrap py-2.5 pl-2 pr-4 text-right text-base font-bold text-slate-900 ${hasActions ? '' : 'sm:pr-8'}`}>{o._count.employees}</td>
-                      {hasActions && <td data-actions className="hidden whitespace-nowrap py-2.5 pl-2 pr-6 text-right sm:table-cell">{rowActions(o)}</td>}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <OutletCards>
+                {sorted.map((o) => {
+                  const due = todo(o).map((t) => t.label);
+                  return (
+                    <OutletCard
+                      key={o.id}
+                      tint={`${tint(o)} text-white`}
+                      name={titleCase(o.name)}
+                      nameHover={{ onPointerEnter: (e) => enterName(e, o.id), onPointerLeave: leavePeek }}
+                      sub={[o.code, o.city, o.kind === 'KANTOR' && 'Kantor', !o.isActive && 'Nonaktif'].filter(Boolean).join(', ')}
+                      total={[o._count.employees, 'karyawan']}
+                      footer={due.length ? due.join('. ') : o.isActive ? 'Data lengkap' : 'Nonaktif'}
+                      due={due.length > 0}
+                      actions={hasActions && <div className="flex justify-end border-t border-slate-200 px-2 py-1">{rowActions(o)}</div>}
+                      onOpen={() => open(o.id)}
+                    >
+                      {o.kind !== 'KANTOR' && <CardFact label="Kepala cabang">{o.manager?.fullName ?? '-'}</CardFact>}
+                      <CardFact label="Jam kerja Sen–Jum">{o.kind === 'KANTOR' ? 'Per orang' : hours(o, 'weekday')}</CardFact>
+                      <CardFact label="Tutup buku">{dayOfMonth(o.payrollCutoffDay)}</CardFact>
+                      <CardFact label="Gajian">{dayOfMonth(o.paydayDay)}</CardFact>
+                    </OutletCard>
+                  );
+                })}
+              </OutletCards>
             )}
 
             {(!selected || outlets.length === 1) && (

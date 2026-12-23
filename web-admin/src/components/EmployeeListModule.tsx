@@ -5,6 +5,7 @@ import { ArrowLeftRight, ChevronDown, Loader2, LogOut, Pencil, Printer, RotateCc
 import { apiBlob, apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
+import OutletCard, { OutletCards } from '@/components/OutletCard';
 import { PeekCard, usePeek } from '@/components/Peek';
 import EmployeeDialog, { EmployeeRecord } from '@/components/EmployeeDialog';
 import ImportEmployeesDialog from '@/components/ImportEmployeesDialog';
@@ -959,45 +960,36 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
                     : 'Belum ada karyawan yang keluar.'}
               </p>
             ) : overview ? (
-              <ul className="grid gap-4 p-4 sm:grid-cols-2 sm:px-8 sm:py-6 xl:grid-cols-3">
+              <OutletCards>
                 {outletOptions.map((name) => {
                   const list = inView.filter((e) => e.outlet.name === name);
-                  const due = view === 'active' ? list.filter((e) => todo(e).length > 0).length : 0;
+                  const due = list.filter((e) => todo(e).length > 0).length;
                   const counts = statusCounts(list).filter(([, n]) => n > 0);
                   return (
-                    <li key={name}>
-                      {/* Warna kepala kartu sama dengan kepala halaman cabang yang dibukanya */}
-                      <button type="button" onClick={() => openOutlet(name)} className="group flex h-full w-full flex-col overflow-hidden rounded-lg border border-slate-300 bg-white text-left hover:border-ink">
-                        <span className={`flex min-h-[6.25rem] w-full items-start justify-between gap-4 p-4 text-white ${view === 'inactive' ? 'bg-slate-700 group-hover:bg-slate-800' : 'bg-blue-800 group-hover:bg-blue-900'}`}>
-                          <span className="min-w-0 text-balance text-base font-bold leading-snug">{name}</span>
-                          <span className="shrink-0 text-right">
-                            <span className="block text-4xl font-bold leading-none tabular-nums">{list.length}</span>
-                            <span className="mt-1 block text-xs">karyawan</span>
+                    <OutletCard
+                      key={name}
+                      tint={view === 'inactive' ? 'bg-slate-700 text-white' : 'bg-blue-800 text-white'}
+                      name={name}
+                      total={[list.length, 'karyawan']}
+                      footer={view === 'active' && (due ? `${due} perlu ditindak` : 'Data lengkap')}
+                      due={due > 0}
+                      onOpen={() => openOutlet(name)}
+                    >
+                      <span aria-hidden className="flex h-2.5 gap-0.5 overflow-hidden rounded-sm">
+                        {counts.map(([k, n]) => <span key={k} className={STATUS_COLOR[k].solid} style={{ flexGrow: n }} />)}
+                      </span>
+                      <span className="mt-3 flex flex-wrap gap-x-5 gap-y-1">
+                        {counts.map(([k, n]) => (
+                          <span key={k} className="inline-flex items-center gap-1.5 text-slate-700">
+                            <span aria-hidden className={`h-2.5 w-2.5 rounded-sm ${STATUS_COLOR[k].solid}`} />
+                            {STATUS_LABEL[k]} <b className="tabular-nums text-slate-900">{n}</b>
                           </span>
-                        </span>
-                        <span className="block w-full flex-1 p-4">
-                          <span aria-hidden className="flex h-2.5 gap-0.5 overflow-hidden rounded-sm">
-                            {counts.map(([k, n]) => <span key={k} className={STATUS_COLOR[k].solid} style={{ flexGrow: n }} />)}
-                          </span>
-                          <span className="mt-3 flex flex-wrap gap-x-5 gap-y-1">
-                            {counts.map(([k, n]) => (
-                              <span key={k} className="inline-flex items-center gap-1.5 text-slate-700">
-                                <span aria-hidden className={`h-2.5 w-2.5 rounded-sm ${STATUS_COLOR[k].solid}`} />
-                                {STATUS_LABEL[k]} <b className="tabular-nums text-slate-900">{n}</b>
-                              </span>
-                            ))}
-                          </span>
-                        </span>
-                        {view === 'active' && (
-                          <span className={`block w-full px-4 py-2.5 ${due ? 'bg-yellow-300 font-semibold text-ink' : 'border-t border-slate-200 text-slate-600'}`}>
-                            {due ? `${due} perlu ditindak` : 'Data lengkap'}
-                          </span>
-                        )}
-                      </button>
-                    </li>
+                        ))}
+                      </span>
+                    </OutletCard>
                   );
                 })}
-              </ul>
+              </OutletCards>
             ) : (
               <table className="w-full border-collapse text-left">
                 <thead>
