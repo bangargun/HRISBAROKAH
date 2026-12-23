@@ -345,14 +345,14 @@ export default function MasterDataPage() {
                           </button>
                           <button
                             onClick={() => setEditModalData({ type: 'payroll', data: { ...pr } })}
-                            className="p-1.5 text-amber-600 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors"
+                            className="p-1.5 text-amber-700 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors"
                             title="Edit Aturan"
                           >
                             <Edit2 className="h-4 w-4" />
                           </button>
                           <button
                             onClick={() => setDeleteModalData({ type: 'payroll', id: pr.id, name: pr.componentName })}
-                            className="p-1.5 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition-colors"
+                            className="p-1.5 text-rose-700 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition-colors"
                             title="Hapus Aturan"
                           >
                             <Trash2 className="h-4 w-4" />
@@ -409,14 +409,14 @@ export default function MasterDataPage() {
                           </button>
                           <button
                             onClick={() => setEditModalData({ type: 'leaves', data: { ...lt } })}
-                            className="p-1.5 text-amber-600 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors"
+                            className="p-1.5 text-amber-700 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors"
                             title="Edit Cuti"
                           >
                             <Edit2 className="h-4 w-4" />
                           </button>
                           <button
                             onClick={() => setDeleteModalData({ type: 'leaves', id: lt.id, name: lt.name })}
-                            className="p-1.5 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition-colors"
+                            className="p-1.5 text-rose-700 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition-colors"
                             title="Hapus Cuti"
                           >
                             <Trash2 className="h-4 w-4" />
@@ -776,7 +776,7 @@ export default function MasterDataPage() {
       {deleteModalData && (
         <div className="fixed inset-0 bg-ink/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-lg max-w-sm w-full p-6 shadow-xl space-y-4">
-            <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-700 flex items-center justify-center mx-auto">
               <AlertTriangle className="h-6 w-6" />
             </div>
 

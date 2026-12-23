@@ -71,7 +71,7 @@ export default function SopDocument({
             {/* Adendum Harmonisasi Regulasi 2026 */}
             <div className="bg-amber-50 p-3 rounded-xl border border-amber-300 text-xs space-y-1">
               <span className="font-semibold text-amber-900 text-xs flex items-center gap-1.5">
-                <AlertTriangle className="h-4 w-4 text-amber-600" />
+                <AlertTriangle className="h-4 w-4 text-amber-700" />
                 Catatan Adendum Harmonisasi Barokah Group (2026):
               </span>
               <p className="text-xs text-amber-950 leading-relaxed">
@@ -226,7 +226,7 @@ export default function SopDocument({
                   </div>
                   <div className="text-right space-y-1">
                     <p className="font-bold text-slate-800">Disahkan oleh:</p>
-                    <div className="h-10 w-28 border-b-2 border-slate-900 flex items-center justify-center mx-auto text-slate-400 font-serif italic text-sm">
+                    <div className="h-10 w-28 border-b-2 border-slate-900 flex items-center justify-center mx-auto text-slate-500 font-serif italic text-sm">
                       (Arif G. P.)
                     </div>
                     <p className="font-semibold text-slate-950 text-xs">ARIF GUNAWAN PANGGABEAN</p>
@@ -587,12 +587,12 @@ export default function SopDocument({
 
                 <div className="text-right space-y-1">
                   <p className="font-bold text-slate-800 text-xs">Disahkan oleh:</p>
-                  <div className="h-12 w-32 border-b-2 border-slate-900 flex items-center justify-center mx-auto text-slate-400 font-serif italic text-sm">
+                  <div className="h-12 w-32 border-b-2 border-slate-900 flex items-center justify-center mx-auto text-slate-500 font-serif italic text-sm">
                     (Direksi)
                   </div>
                   <p className="font-semibold text-slate-950 text-xs">DIREKSI &amp; MANAJEMEN HRD</p>
                   <p className="text-xs text-slate-600 font-semibold uppercase">BAROKAH GRUP INDONESIA</p>
-                  <p className="text-xs text-slate-400 font-mono">Verifikasi Hash Digital: BG-SOP-2026-04-VALID</p>
+                  <p className="text-xs text-slate-500 font-mono">Verifikasi Hash Digital: BG-SOP-2026-04-VALID</p>
                 </div>
               </section>
             </div>
@@ -888,7 +888,7 @@ export default function SopDocument({
 
                   <div className="p-3 bg-white rounded-xl border border-rose-200 space-y-2">
                     <h5 className="font-bold text-rose-900 text-xs flex items-center space-x-1">
-                      <ShieldCheck className="h-4 w-4 text-rose-600" />
+                      <ShieldCheck className="h-4 w-4 text-rose-700" />
                       <span>4.2. Kebijakan Kasbon Karyawan Baru (SOP-HR-002):</span>
                     </h5>
                     <p className="text-xs text-slate-700 leading-relaxed">
@@ -1108,56 +1108,56 @@ export default function SopDocument({
                         <td className="p-2 font-bold font-sans text-slate-900 border">KASIR / FRONT COUNTER</td>
                         <td className="p-2 border">Rp 1.000.000</td>
                         <td className="p-2 font-bold text-emerald-700 border bg-emerald-50/30">Rp 1.200.000</td>
-                        <td className="p-2 text-emerald-600 font-bold border">+Rp 200.000</td>
+                        <td className="p-2 text-emerald-700 font-bold border">+Rp 200.000</td>
                         <td className="p-2 font-sans text-xs text-slate-600 border">Otomatis naik setelah 90 hari kalender kerja</td>
                       </tr>
                       <tr className="hover:bg-amber-50/40">
                         <td className="p-2 font-bold font-sans text-slate-900 border">WAITERS / PRAMUSAJI</td>
                         <td className="p-2 border">Rp 1.000.000</td>
                         <td className="p-2 font-bold text-emerald-700 border bg-emerald-50/30">Rp 1.200.000</td>
-                        <td className="p-2 text-emerald-600 font-bold border">+Rp 200.000</td>
+                        <td className="p-2 text-emerald-700 font-bold border">+Rp 200.000</td>
                         <td className="p-2 font-sans text-xs text-slate-600 border">Otomatis naik setelah 90 hari kalender kerja</td>
                       </tr>
                       <tr className="hover:bg-amber-50/40">
                         <td className="p-2 font-bold font-sans text-slate-900 border">KOKI (WOK, GORENG, BAKAR)</td>
                         <td className="p-2 border">Rp 1.000.000</td>
                         <td className="p-2 font-bold text-emerald-700 border bg-emerald-50/30">Rp 1.200.000</td>
-                        <td className="p-2 text-emerald-600 font-bold border">+Rp 200.000</td>
+                        <td className="p-2 text-emerald-700 font-bold border">+Rp 200.000</td>
                         <td className="p-2 font-sans text-xs text-slate-600 border">Otomatis naik setelah 90 hari kalender kerja</td>
                       </tr>
                       <tr className="hover:bg-amber-50/40">
                         <td className="p-2 font-bold font-sans text-slate-900 border">HELPER PERSIAPAN DAPUR</td>
                         <td className="p-2 border">Rp 1.000.000</td>
                         <td className="p-2 font-bold text-emerald-700 border bg-emerald-50/30">Rp 1.200.000</td>
-                        <td className="p-2 text-emerald-600 font-bold border">+Rp 200.000</td>
+                        <td className="p-2 text-emerald-700 font-bold border">+Rp 200.000</td>
                         <td className="p-2 font-sans text-xs text-slate-600 border">Otomatis naik setelah 90 hari kalender kerja</td>
                       </tr>
                       <tr className="hover:bg-amber-50/40">
                         <td className="p-2 font-bold font-sans text-slate-900 border">KEPALA PRODUKSI / HEAD COOK</td>
                         <td className="p-2 border">Rp 1.000.000</td>
                         <td className="p-2 font-bold text-emerald-700 border bg-emerald-50/30">Rp 1.200.000</td>
-                        <td className="p-2 text-emerald-600 font-bold border">+Rp 200.000</td>
+                        <td className="p-2 text-emerald-700 font-bold border">+Rp 200.000</td>
                         <td className="p-2 font-sans text-xs text-slate-600 border">Otomatis naik setelah 90 hari kalender kerja</td>
                       </tr>
                       <tr className="hover:bg-amber-50/40">
                         <td className="p-2 font-bold font-sans text-slate-900 border">KEPALA CABANG (STORE MANAGER)</td>
                         <td className="p-2 border">Rp 1.500.000</td>
                         <td className="p-2 font-bold text-emerald-700 border bg-emerald-50/30">Rp 1.700.000</td>
-                        <td className="p-2 text-emerald-600 font-bold border">+Rp 200.000</td>
+                        <td className="p-2 text-emerald-700 font-bold border">+Rp 200.000</td>
                         <td className="p-2 font-sans text-xs text-slate-600 border">Evaluasi KPI &amp; omzet target outlet</td>
                       </tr>
                       <tr className="hover:bg-amber-50/40">
                         <td className="p-2 font-bold font-sans text-slate-900 border">ASISTEN SUPERVISOR</td>
                         <td className="p-2 border">Rp 1.900.000</td>
                         <td className="p-2 font-bold text-emerald-700 border bg-emerald-50/30">Rp 2.100.000</td>
-                        <td className="p-2 text-emerald-600 font-bold border">+Rp 200.000</td>
+                        <td className="p-2 text-emerald-700 font-bold border">+Rp 200.000</td>
                         <td className="p-2 font-sans text-xs text-slate-600 border">Evaluasi leadership &amp; audit operasional</td>
                       </tr>
                       <tr className="hover:bg-amber-50/40">
                         <td className="p-2 font-bold font-sans text-slate-900 border">SUPERVISOR AREA</td>
                         <td className="p-2 border">Rp 2.400.000</td>
                         <td className="p-2 font-bold text-emerald-700 border bg-emerald-50/30">Rp 2.700.000</td>
-                        <td className="p-2 text-emerald-600 font-bold border">+Rp 300.000</td>
+                        <td className="p-2 text-emerald-700 font-bold border">+Rp 300.000</td>
                         <td className="p-2 font-sans text-xs text-slate-600 border">SK Resmi Direksi Barokah Group</td>
                       </tr>
                     </tbody>
@@ -1260,14 +1260,14 @@ export default function SopDocument({
                       <tr>
                         <td className="p-2 font-sans font-bold text-slate-700 border">Bulan 1 s/d 2</td>
                         <td className="p-2 border">Rp 1.000.000</td>
-                        <td className="p-2 text-slate-400 border">Rp 0</td>
+                        <td className="p-2 text-slate-500 border">Rp 0</td>
                         <td className="p-2 font-bold text-slate-900 border">Rp 1.000.000</td>
                         <td className="p-2 font-sans text-xs text-slate-500 border">Masa kerja &lt; 3 bulan (Probation)</td>
                       </tr>
                       <tr className="bg-amber-50/30">
                         <td className="p-2 font-sans font-bold text-slate-800 border">Bulan 3 s/d 6</td>
                         <td className="p-2 font-bold text-emerald-700 border">Rp 1.200.000</td>
-                        <td className="p-2 text-slate-400 border">Rp 0</td>
+                        <td className="p-2 text-slate-500 border">Rp 0</td>
                         <td className="p-2 font-bold text-slate-900 border">Rp 1.200.000</td>
                         <td className="p-2 font-sans text-xs text-emerald-800 border">Gaji pokok naik ke Rp 1.200.000 pasca 3 bulan</td>
                       </tr>
@@ -1529,8 +1529,8 @@ export default function SopDocument({
                     <tbody className="divide-y divide-slate-100">
                       <tr className="bg-slate-50">
                         <td className="p-2 font-medium">&lt; 1 Tahun (Bulan 1 s.d. 12)</td>
-                        <td className="p-2 text-center font-bold text-slate-400">0 Hari</td>
-                        <td className="p-2 text-center text-slate-400">-</td>
+                        <td className="p-2 text-center font-bold text-slate-500">0 Hari</td>
+                        <td className="p-2 text-center text-slate-500">-</td>
                         <td className="p-2 text-slate-500">Masa orientasi &amp; pematangan kompetensi resto</td>
                       </tr>
                       <tr>
@@ -1608,7 +1608,7 @@ export default function SopDocument({
                   {/* Guardrail 1 */}
                   <div className="p-3 bg-white rounded-xl border border-rose-200 shadow-2xs space-y-1.5">
                     <div className="flex items-center gap-1.5 text-rose-700 font-bold text-xs">
-                      <XCircle className="h-4 w-4 shrink-0 text-rose-600" />
+                      <XCircle className="h-4 w-4 shrink-0 text-rose-700" />
                       <span>1. Dilarang Digabung Libur Reguler</span>
                     </div>
                     <p className="text-xs text-slate-600 leading-relaxed">
@@ -1619,7 +1619,7 @@ export default function SopDocument({
                   {/* Guardrail 2 */}
                   <div className="p-3 bg-white rounded-xl border border-rose-200 shadow-2xs space-y-1.5">
                     <div className="flex items-center gap-1.5 text-rose-700 font-bold text-xs">
-                      <XCircle className="h-4 w-4 shrink-0 text-rose-600" />
+                      <XCircle className="h-4 w-4 shrink-0 text-rose-700" />
                       <span>2. Dilarang Diambil di Weekend</span>
                     </div>
                     <p className="text-xs text-slate-600 leading-relaxed">
@@ -1630,7 +1630,7 @@ export default function SopDocument({
                   {/* Guardrail 3 */}
                   <div className="p-3 bg-white rounded-xl border border-rose-200 shadow-2xs space-y-1.5">
                     <div className="flex items-center gap-1.5 text-rose-700 font-bold text-xs">
-                      <XCircle className="h-4 w-4 shrink-0 text-rose-600" />
+                      <XCircle className="h-4 w-4 shrink-0 text-rose-700" />
                       <span>3. Dilarang di Hari Libur Nasional</span>
                     </div>
                     <p className="text-xs text-slate-600 leading-relaxed">
@@ -1641,7 +1641,7 @@ export default function SopDocument({
                   {/* Guardrail 4 */}
                   <div className="p-3 bg-white rounded-xl border border-rose-200 shadow-2xs space-y-1.5">
                     <div className="flex items-center gap-1.5 text-rose-700 font-bold text-xs">
-                      <XCircle className="h-4 w-4 shrink-0 text-rose-600" />
+                      <XCircle className="h-4 w-4 shrink-0 text-rose-700" />
                       <span>4. Dilarang Menyambung Libur Lebaran</span>
                     </div>
                     <p className="text-xs text-slate-600 leading-relaxed">

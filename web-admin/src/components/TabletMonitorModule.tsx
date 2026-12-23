@@ -116,7 +116,7 @@ export default function TabletMonitorModule() {
           {updatedAt ? (
             <>
               <span className="mr-1 inline-block h-2 w-2 animate-pulse rounded-full bg-rose-500 align-middle" aria-hidden />
-              <span className="font-semibold text-rose-600">LIVE</span> · diperbarui{' '}
+              <span className="font-semibold text-rose-700">LIVE</span> · diperbarui{' '}
               {Math.max(0, Math.round((Date.now() - updatedAt.getTime()) / 1000))} detik lalu
             </>
           ) : (

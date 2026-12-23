@@ -82,7 +82,7 @@ export default function TrendChart({ data, onOpen }: { data: DashboardData; onOp
             <div className="pointer-events-none absolute inset-x-4 top-0 h-44 sm:inset-x-5" aria-hidden>
               <div className="absolute inset-x-0 top-0 border-t border-dashed border-slate-200" />
               <div className="absolute inset-x-0 top-1/2 border-t border-dashed border-slate-200" />
-              <span className="absolute -top-2 right-0 bg-white pl-1 text-[11px] tabular-nums text-slate-600">{num.format(max)} orang</span>
+              <span className="absolute -top-2 right-0 bg-white pl-1 text-[12px] tabular-nums text-slate-600">{num.format(max)} orang</span>
             </div>
 
             <div ref={scroller} className="overflow-x-auto overscroll-x-contain" onMouseLeave={() => setTip(null)}>
@@ -103,7 +103,7 @@ export default function TrendChart({ data, onOpen }: { data: DashboardData; onOp
                     </span>
                   );
                   const dayNum = (
-                    <span className={`mt-1 block text-center text-[11px] tabular-nums text-slate-600 ${i % step ? 'sm:invisible' : ''}`}>
+                    <span className={`mt-1 block text-center text-[12px] tabular-nums text-slate-600 ${i % step ? 'sm:invisible' : ''}`}>
                       {parseYmd(d.date).getDate()}
                     </span>
                   );

@@ -248,7 +248,7 @@ export function SlipBody({ row, outletName }: { row: PayrollRow; outletName: str
               <span className="sr-only sm:not-sr-only sm:mt-0.5 sm:block">
                 <span className="block font-semibold">{d.label}</span>
                 {d.notes.map((x) => (
-                  <span key={x} className="block text-[11px]">{x}</span>
+                  <span key={x} className="block text-[12px]">{x}</span>
                 ))}
               </span>
             </li>

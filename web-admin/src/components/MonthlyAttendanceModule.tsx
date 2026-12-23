@@ -422,7 +422,7 @@ export default function MonthlyAttendanceModule({ filter, onFilter }: PayFilterP
                         aria-label={`Daftar karyawan ${dayLabel(d)}`}
                         className={`w-full py-1.5 ${d === today ? 'bg-ink text-white' : utc(d).getUTCDay() === 0 ? 'text-rose-700 hover:bg-slate-200' : 'hover:bg-slate-200'}`}
                       >
-                        <span className="block text-[10px] leading-3">{weekday(d)}</span>
+                        <span className="block text-[11px] leading-3">{weekday(d)}</span>
                         {Number(d.slice(8))}
                       </button>
                     </th>
@@ -484,7 +484,7 @@ export default function MonthlyAttendanceModule({ filter, onFilter }: PayFilterP
                               } ${selected ? 'ring-2 ring-ink' : pending ? 'ring-[3px] ring-inset ring-orange-500' : ''}`}
                             >
                               {letter}
-                              {late > 0 && <span className={`text-[10px] leading-[10px] ${manual ? 'text-rose-800' : 'text-rose-700'}`}>+{late}</span>}
+                              {late > 0 && <span className={`text-[11px] leading-[10px] ${manual ? 'text-rose-800' : 'text-rose-700'}`}>+{late}</span>}
                             </button>
                           </td>
                         );

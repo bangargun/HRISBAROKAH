@@ -10,11 +10,13 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
-        // Inter dimuat lewat next/font di layout.tsx (variabel --font-sans)
+        // Libre Franklin dimuat lewat next/font di layout.tsx (variabel --font-sans)
         sans: ['var(--font-sans)', ...defaultTheme.fontFamily.sans],
       },
+      // Teks terkecil 13px, bukan 12px, supaya terbaca tanpa mendekat ke layar
+      fontSize: { xs: ['0.8125rem', '1.125rem'] },
       colors: {
-        // Hitam logo Barokah: latar sidebar, tombol gelap, teks utama di atas emas
+        // Hitam logo Barokah: kepala halaman, tombol gelap, teks utama
         ink: {
           DEFAULT: '#15181e',
           900: '#15181e',
@@ -22,23 +24,23 @@ module.exports = {
           700: '#2b313c',
           600: '#3a414e',
         },
-        // Emas logo, satu-satunya aksen: tombol utama, menu aktif, tab aktif, cincin fokus.
-        // 400 untuk isian (teks ink di atasnya 7,4:1), 500 untuk garis/fokus (>= 3:1 di putih dan ink),
-        // 600-700 untuk teks/tautan di atas putih (5,5:1 dan 6,8:1).
+        // Oranye tua, satu-satunya aksen: sidebar, tombol utama, tab aktif, cincin fokus.
+        // 400 untuk isian dengan teks ink di atasnya, 500 untuk garis/fokus (>= 3:1 di kanvas dan ink),
+        // 600 untuk sidebar dengan teks putih (5,6:1), 700 untuk tautan.
         brand: {
-          50: '#faf6ec',
-          100: '#f3e8cc',
-          200: '#e8d29e',
-          300: '#dcb96b',
-          400: '#cfa04a',
-          500: '#a8781f',
-          600: '#8a6220',
-          700: '#7a5418',
-          800: '#5e4114',
-          900: '#45300f',
+          50: '#fdf3ec',
+          100: '#ffe3d2',
+          200: '#f6c3a3',
+          300: '#ee9a66',
+          400: '#e67a3c',
+          500: '#c2520f',
+          600: '#b5440b',
+          700: '#963708',
+          800: '#742b08',
+          900: '#551f06',
         },
         // Latar seluruh halaman: hijau sage lembut, bukan putih; netral terhadap empat warna merek
-        canvas: '#e2e9e0',
+        canvas: '#e9efe7',
         slate: {
           // Sedikit lebih gelap dari bawaan (#64748b) agar teks sekunder tetap >= 4,5:1
           // juga di atas slate-100/200, bukan hanya di atas putih
@@ -48,14 +50,14 @@ module.exports = {
       },
       // Permukaan di atas canvas (kartu, isian, dialog) dan garisnya ikut bernada sage, tidak ada putih polos
       backgroundColor: {
-        white: '#f8faf6',
-        slate: { 50: '#eef3ec', 100: '#d5dfd2', 200: '#c5d0c2', 300: '#b0bdac' },
+        white: '#f9fbf7',
+        slate: { 50: '#f0f4ee', 100: '#dbe4d8', 200: '#c8d3c5', 300: '#b0bdac' },
       },
       borderColor: {
-        slate: { 100: '#dbe3d8', 200: '#c9d3c6', 300: '#aebaab', 400: '#8b9888' },
+        slate: { 100: '#d9e1d6', 200: '#c6d1c3', 300: '#aebaab', 400: '#8b9888' },
       },
       textColor: {
-        slate: { 500: '#4f5c52', 600: '#445048' },
+        slate: { 500: '#434d42', 600: '#394238' },
       },
       boxShadow: {
         xs: '0 1px 2px 0 rgb(15 23 42 / 0.05)',

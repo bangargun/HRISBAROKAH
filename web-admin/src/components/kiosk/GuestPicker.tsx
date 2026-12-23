@@ -81,7 +81,7 @@ export default function GuestPicker({
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
-          className="block min-h-14 w-full rounded-lg border border-ink-600 bg-ink-800 pl-12 pr-4 text-lg text-white placeholder:text-slate-500 focus:border-brand-400 focus:outline-none"
+          className="block min-h-14 w-full rounded-lg border border-ink-600 bg-ink-800 pl-12 pr-4 text-lg text-white placeholder:text-slate-400 focus:border-brand-400 focus:outline-none"
         />
       </label>
 

@@ -249,7 +249,7 @@ export default function AccessRightsModule({ tab }: { tab: 'matrix-roles' | 'use
                     {COLUMNS.map((c) => {
                       const text = cellText(m.actions, c.key, m.key, ov);
                       return (
-                        <td key={c.key} className={`p-3 ${text === '–' ? 'text-slate-400' : 'text-slate-800'}`}>{text}</td>
+                        <td key={c.key} className={`p-3 ${text === '–' ? 'text-slate-500' : 'text-slate-800'}`}>{text}</td>
                       );
                     })}
                   </tr>
@@ -264,7 +264,7 @@ export default function AccessRightsModule({ tab }: { tab: 'matrix-roles' | 'use
                         ) : (
                           COLUMNS.map((c) => (
                             <td key={c.key} className="px-3 py-1.5">
-                              {allows(a, c.key, m.key, ov) ? <span className="text-emerald-700">Ya</span> : <span className="text-slate-400">–</span>}
+                              {allows(a, c.key, m.key, ov) ? <span className="text-emerald-700">Ya</span> : <span className="text-slate-500">–</span>}
                             </td>
                           ))
                         )}
@@ -360,7 +360,7 @@ function RoleAccessDialog({ role, modules, matrix, ov, onClose, onSaved }: {
         {value.get(`${key}|${write}`) !== k.def && <span className="text-xs text-amber-700">diubah</span>}
       </label>
     ) : (
-      <span className="text-slate-300">–</span>
+      <span className="text-slate-500">–</span>
     );
 
   return (

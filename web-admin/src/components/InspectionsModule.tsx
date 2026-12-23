@@ -461,7 +461,7 @@ ${r.actionItems ? `<p>Tindak lanjut:</p><p class="pre">${escapeHtml(r.actionItem
       <ul className="divide-y divide-slate-100 rounded-md border border-slate-200">
         {checklist.items.map((i) => (
           <li key={i.key} className="flex items-center gap-2 px-3 py-1.5">
-            {passed.has(i.key) ? <Check className="h-4 w-4 text-emerald-600" aria-label="Lolos" /> : <X className="h-4 w-4 text-rose-600" aria-label="Tidak lolos" />}
+            {passed.has(i.key) ? <Check className="h-4 w-4 text-emerald-700" aria-label="Lolos" /> : <X className="h-4 w-4 text-rose-700" aria-label="Tidak lolos" />}
             <span className="flex-1 text-slate-800">{i.title}</span>
             <span className="text-xs text-slate-500">{passed.has(i.key) ? i.points : 0}/{i.points}</span>
           </li>

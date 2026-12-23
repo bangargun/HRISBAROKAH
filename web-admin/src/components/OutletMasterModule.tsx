@@ -167,7 +167,7 @@ function PrayerCityField({ value, onChange }: { value: string; onChange: (id: st
       <datalist id="prayer-cities">
         {cities?.map((c) => <option key={c.id} value={cityLabel(c.name)} />)}
       </datalist>
-      <span className={`block text-xs ${error || (text && !value) ? 'text-rose-600' : 'text-slate-500'}`}>
+      <span className={`block text-xs ${error || (text && !value) ? 'text-rose-700' : 'text-slate-500'}`}>
         {error || (text && !value ? 'Pilih wilayah dari daftar' : 'Jadwal resmi Kemenag. Kota kecamatan ikut kabupatennya, mis. Kisaran = Kab. Asahan.')}
       </span>
     </label>
@@ -788,7 +788,7 @@ export default function OutletMasterModule() {
                                 <tr key={d.key}>
                                   <th scope="row" className="py-1.5 text-left font-normal text-slate-600">{d.label.split(' (')[0]}</th>
                                   <td className="py-1.5 text-right text-slate-900">{selected[`${d.key}WorkStart`]}–{selected[`${d.key}WorkEnd`]}</td>
-                                  <td className="py-1.5 text-right text-slate-900">{open && close ? `${open}–${close}` : <span className="text-slate-400">–</span>}</td>
+                                  <td className="py-1.5 text-right text-slate-900">{open && close ? `${open}–${close}` : <span className="text-slate-500">–</span>}</td>
                                 </tr>
                               );
                             })}

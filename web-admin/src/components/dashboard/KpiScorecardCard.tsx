@@ -53,21 +53,21 @@ export default function KpiScorecardCard({ role, onOpen }: { role?: string; onOp
           <div className="p-4">
             <p className="text-xs text-slate-500">Kepala Outlet terbaik</p>
             {best ? <><p className="mt-1 truncate text-sm font-semibold text-slate-900">{best.name}</p><p className="text-xs text-slate-500">{fmtScore(best.score)} · {best.grade}</p></>
-              : <p className="mt-1 text-sm text-slate-400">Belum ada nilai</p>}
+              : <p className="mt-1 text-sm text-slate-500">Belum ada nilai</p>}
           </div>
           <div className="p-4">
             <p className="text-xs text-slate-500">Perlu perhatian</p>
             {worst ? <><p className={`mt-1 truncate text-sm font-semibold ${worst.grade === 'D' || worst.grade === 'C' ? 'text-rose-700' : 'text-slate-900'}`}>{worst.name}</p><p className="text-xs text-slate-500">{fmtScore(worst.score)} · {worst.grade}</p></>
-              : <p className="mt-1 text-sm text-slate-400">–</p>}
+              : <p className="mt-1 text-sm text-slate-500">–</p>}
           </div>
         </div>
         {scored.length > 0 && (
           <div className="flex h-28 items-end gap-2 border-t border-slate-100 px-4 pb-3 pt-4">
             {data.outlets.map((o) => (
               <div key={o.scopeId} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={o.name}>
-                <span className="text-[11px] tabular-nums text-slate-600">{fmtScore(o.score)}</span>
+                <span className="text-[12px] tabular-nums text-slate-600">{fmtScore(o.score)}</span>
                 <div className={`w-full rounded-t ${o.grade === 'D' ? 'bg-rose-400' : o.grade === 'C' ? 'bg-amber-400' : 'bg-brand-400'}`} style={{ height: `${Math.max(3, (o.score ?? 0) * 0.6)}px` }} />
-                <span className="w-full truncate text-center text-[10px] text-slate-500">{o.name}</span>
+                <span className="w-full truncate text-center text-[11px] text-slate-500">{o.name}</span>
               </div>
             ))}
           </div>
@@ -81,7 +81,7 @@ export default function KpiScorecardCard({ role, onOpen }: { role?: string; onOp
               <li key={t.title}>
                 <button type="button" onClick={() => onOpen('performance', t.tab)} className="w-full px-4 py-3 text-left hover:bg-slate-50">
                   <p className="font-medium text-slate-900">{t.title}</p>
-                  <p className={`text-xs ${t.alert ? 'text-rose-600' : 'text-slate-500'}`}>{t.note}</p>
+                  <p className={`text-xs ${t.alert ? 'text-rose-700' : 'text-slate-500'}`}>{t.note}</p>
                 </button>
               </li>
             ))}

@@ -93,7 +93,7 @@ const day = (ymd: string) => dayFmt.format(new Date(`${ymd}T00:00:00Z`));
 const seg = (on: boolean) => `min-h-12 rounded-md px-4 text-base font-semibold ${on ? 'bg-brand-400 text-ink' : 'text-slate-300 hover:bg-ink-700'}`;
 const th = 'px-3 py-2 text-left text-sm font-medium text-slate-400';
 const td = 'px-3 py-2.5 text-base text-slate-200 tabular-nums';
-const num = (n: number, tone = 'text-slate-200') => <span className={n ? tone : 'text-slate-600'}>{n || '–'}</span>;
+const num = (n: number, tone = 'text-slate-200') => <span className={n ? tone : 'text-slate-400'}>{n || '–'}</span>;
 
 /** Rekapan cabang di tablet: Kehadiran, Istirahat, Off & cuti. Butuh internet, tanpa angka gaji. */
 export default function OutletRecap({
@@ -324,7 +324,7 @@ function AttendanceToday({ rows }: { rows: TodayRow[] }) {
   const onTime = rows.filter((r) => r.status === 'ON_TIME');
   const late = rows.filter((r) => r.status === 'LATE');
   const away = rows.filter((r) => r.status === 'AWAY' || r.status === 'NO_NOTICE' || r.status === 'NOT_YET');
-  const empty = <li className="text-sm text-slate-500">Tidak ada</li>;
+  const empty = <li className="text-sm text-slate-400">Tidak ada</li>;
   return (
     <div className="grid gap-4 md:grid-cols-3">
       <Section title="Hadir tepat waktu" count={onTime.length} tone="text-emerald-300">
@@ -479,7 +479,7 @@ function Leave({ leave }: { leave: Recap['leave'] }) {
       <section className={`${panel} p-4`}>
         <h2 className="text-base font-semibold text-white">Pengajuan berjalan & 14 hari ke depan</h2>
         {leave.upcoming.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-500">Tidak ada pengajuan.</p>
+          <p className="mt-3 text-sm text-slate-400">Tidak ada pengajuan.</p>
         ) : (
           <ul className="mt-3 space-y-2">
             {leave.upcoming.map((u, i) => (

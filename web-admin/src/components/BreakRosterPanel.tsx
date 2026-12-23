@@ -125,7 +125,7 @@ function SlotList({
               </span>
             </p>
             {s.crew.length === 0 ? (
-              <p className="mt-1 text-xs text-slate-400">Kosong</p>
+              <p className="mt-1 text-xs text-slate-500">Kosong</p>
             ) : (
               <ul className="mt-1 space-y-1">
                 {s.crew.map((c) => (

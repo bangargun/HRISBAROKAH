@@ -44,7 +44,7 @@ export function activityPhotos(r: WithActivityPhotos) {
 export default function ActivityPhotos({ row, name, size = 'sm' }: { row: WithActivityPhotos; name: string; size?: 'sm' | 'lg' }) {
   const [open, setOpen] = useState<number | null>(null);
   const photos = activityPhotos(row);
-  if (!photos.length) return <span className="text-xs text-slate-400">–</span>;
+  if (!photos.length) return <span className="text-xs text-slate-500">–</span>;
   const box = size === 'lg' ? 'h-24 w-24' : 'h-11 w-11';
   const shown = open === null ? null : photos[open];
   return (
@@ -66,7 +66,7 @@ export default function ActivityPhotos({ row, name, size = 'sm' }: { row: WithAc
                 loading="lazy"
                 className={`${box} rounded-md border object-cover ${p.review ? 'border-amber-500' : 'border-slate-200'} group-hover:ring-2 group-hover:ring-brand-400`}
               />
-              <span className="mt-0.5 block text-[10px] leading-tight text-slate-500">
+              <span className="mt-0.5 block text-[11px] leading-tight text-slate-500">
                 {size === 'lg' ? `${p.label} ${photoTime(p.at)}` : photoTime(p.at)}
               </span>
             </button>

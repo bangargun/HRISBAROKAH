@@ -133,7 +133,7 @@ export function CreateExitDialog({ employee, isHr, onClose, onSaved }: { employe
             <legend className="font-medium text-slate-700">Jenis</legend>
             <div className="flex flex-wrap gap-4">
               {(['RESIGN', 'TERMINATION'] as const).map((t) => (
-                <label key={t} className={`flex items-center gap-2 ${t === 'TERMINATION' && !isHr ? 'text-slate-400' : ''}`}>
+                <label key={t} className={`flex items-center gap-2 ${t === 'TERMINATION' && !isHr ? 'text-slate-500' : ''}`}>
                   <input type="radio" name="type" checked={form.type === t} disabled={t === 'TERMINATION' && !isHr} onChange={() => setType(t)} />
                   {TYPE_LABEL[t]}
                 </label>

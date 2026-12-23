@@ -62,7 +62,7 @@ export default function HeroCards({ data, onPick }: { data: DashboardData; onPic
         empty="Ideal belum diisi"
         unit=" orang"
         sub={staff.filledPct === null ? 'Isi jumlah ideal per jabatan di menu Cabang' : `${oneDecimal.format(staff.filledPct)}% posisi terisi`}
-        delta={<span className="text-slate-400">Jumlah karyawan aktif saat ini</span>}
+        delta={<span className="text-slate-300">Jumlah karyawan aktif saat ini</span>}
         fill={staff.filledPct}
         onClick={() => onPick('short')}
       />
@@ -114,7 +114,7 @@ function HeroCard({
       >
         <span className="flex items-center justify-between gap-2 text-sm font-medium text-slate-300">
           {label}
-          <span className="text-xs font-normal text-slate-400 transition-colors group-hover:text-brand-300">Rincian</span>
+          <span className="text-xs font-normal text-slate-300 transition-colors group-hover:text-brand-300">Rincian</span>
         </span>
         {value === null ? (
           <span className="mt-2 text-lg font-semibold text-slate-300">{empty}</span>
@@ -138,7 +138,7 @@ function HeroCard({
 /** Garis tren per hari; titik kosong (tidak ada jadwal) memutus garis, bukan dianggap nol. */
 function Sparkline({ values }: { values: (number | null)[] }) {
   const pts = values.filter((v): v is number => v !== null);
-  if (pts.length < 2) return <span className="block pt-2 text-xs text-slate-400">Tren muncul setelah 2 hari berjalan</span>;
+  if (pts.length < 2) return <span className="block pt-2 text-xs text-slate-300">Tren muncul setelah 2 hari berjalan</span>;
   const min = Math.min(...pts);
   const max = Math.max(...pts);
   const span = max - min || 1;
@@ -157,8 +157,8 @@ function Sparkline({ values }: { values: (number | null)[] }) {
   const lastIdx = values.length - 1 - [...values].reverse().findIndex((v) => v !== null);
   return (
     <svg viewBox="0 0 100 32" preserveAspectRatio="none" className="h-8 w-full overflow-visible" aria-hidden>
-      <path d={line} fill="none" stroke="#dcb96b" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-      <circle cx={x(lastIdx)} cy={y(values[lastIdx]!)} r="2.5" fill="#dcb96b" vectorEffect="non-scaling-stroke" />
+      <path d={line} fill="none" stroke="#ee9a66" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      <circle cx={x(lastIdx)} cy={y(values[lastIdx]!)} r="2.5" fill="#ee9a66" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
@@ -175,7 +175,7 @@ function FillLine({ pct }: { pct: number }) {
 }
 
 function NoCompare() {
-  return <span className="text-slate-400">Belum ada pembanding periode lalu</span>;
+  return <span className="text-slate-300">Belum ada pembanding periode lalu</span>;
 }
 
 /** Selisih dengan periode lalu. Arah ditulis dengan panah dan kata, warna hanya penguat. */

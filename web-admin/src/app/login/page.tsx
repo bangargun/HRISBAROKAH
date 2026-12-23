@@ -54,7 +54,7 @@ export default function LoginPage() {
           <div className="mb-8 flex flex-col items-center text-center">
             <img src="/logo-barokah.jpg" alt="Barokah Group" width={140} height={56} className="h-14 w-auto rounded-md" />
             <h1 className="mt-4 text-xl font-semibold text-white">Masuk ke HRIS Barokah Group</h1>
-            <p className="mt-1 text-sm text-slate-400">Untuk HR, keuangan, dan manajer outlet</p>
+            <p className="mt-1 text-sm text-slate-300">Untuk HR, keuangan, dan manajer outlet</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4 rounded-lg bg-white p-6 text-slate-900" noValidate>
@@ -112,7 +112,7 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <p className="mt-6 text-center text-xs text-slate-400">
+          <p className="mt-6 text-center text-xs text-slate-300">
             Kru absen dan mengajukan libur lewat tablet cabang; rekap dan slip gaji ada di aplikasi HP.
             <br />
             Lupa password? Hubungi HR pusat.
@@ -120,7 +120,7 @@ export default function LoginPage() {
         </div>
       </main>
 
-      <footer className="border-t border-white/10 px-4 py-3 text-center text-xs text-slate-400">
+      <footer className="border-t border-white/10 px-4 py-3 text-center text-xs text-slate-300">
         © 2026 PT Barokah Kuliner Grup
       </footer>
     </div>

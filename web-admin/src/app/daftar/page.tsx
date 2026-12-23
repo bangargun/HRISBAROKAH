@@ -239,7 +239,7 @@ function RegistrationForm() {
       <main className="mx-auto max-w-xl space-y-6 px-4 py-8">
         {header}
         <div className="card space-y-3 p-6 text-center">
-          <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" aria-hidden />
+          <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-700" aria-hidden />
           <h2 className="text-lg font-semibold">Terima kasih, data sudah dikirim</h2>
           <p className="text-sm text-slate-600">
             HR akan memeriksa data Anda. Untuk karyawan baru, HR akan memberikan username dan password aplikasi kru setelah data diterima.

@@ -460,7 +460,7 @@ export default function DailyAttendanceModule({ requests, filter, onFilter }: Pa
                       {flags.length > 0 && <p className="truncate text-xs font-medium text-amber-800">{flags.map(flagLabel).join(', ')}</p>}
                     </div>
                     <TimeBar segs={timeline.rows[i]} x={timeline.x} now={timeline.now} />
-                    <span className={`text-right font-semibold tabular-nums ${fine ? 'text-rose-700' : 'hidden text-slate-400 sm:block'}`}>
+                    <span className={`text-right font-semibold tabular-nums ${fine ? 'text-rose-700' : 'hidden text-slate-500 sm:block'}`}>
                       {fine ? <><span className="font-normal sm:hidden">Denda istirahat </span>{rupiah(fine)}</> : '-'}
                     </span>
                   </li>

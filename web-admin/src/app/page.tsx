@@ -1818,7 +1818,7 @@ export default function AdminDashboard() {
               {/* Filter 1: Outlet Selector */}
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                  <Building2 className="h-4 w-4 text-amber-600" />
+                  <Building2 className="h-4 w-4 text-amber-700" />
                   <span>1. Pilih Cabang Outlet Restoran:</span>
                 </label>
                 <select
@@ -1834,7 +1834,7 @@ export default function AdminDashboard() {
                     );
                   })}
                 </select>
-                <span className="text-xs text-slate-400">
+                <span className="text-xs text-slate-600">
                   {exportPdfOutlet === 'SEMUA'
                     ? 'Menghasilkan laporan konsolidasi seluruh cabang lengkap dengan subtotal per unit outlet.'
                     : `Menghasilkan laporan khusus unit ${exportPdfOutlet} lengkap dengan alamat dan kepala cabang.`}
@@ -1844,7 +1844,7 @@ export default function AdminDashboard() {
               {/* Filter 2: Month Filter */}
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                  <Calendar className="h-4 w-4 text-emerald-600" />
+                  <Calendar className="h-4 w-4 text-emerald-700" />
                   <span>2. Pilih Filter Bulan Periode Payroll:</span>
                 </label>
                 <select
@@ -1867,7 +1867,7 @@ export default function AdminDashboard() {
                     type="checkbox"
                     checked={exportPdfIncludeEmployeeDetails}
                     onChange={(e) => setExportPdfIncludeEmployeeDetails(e.target.checked)}
-                    className="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 cursor-pointer"
+                    className="w-4 h-4 rounded text-amber-700 focus:ring-amber-500 cursor-pointer"
                   />
                   <span className="text-xs font-semibold text-slate-900">
                     Sertakan Rincian Tabel Nama-Nama Seluruh Karyawan
@@ -1882,7 +1882,7 @@ export default function AdminDashboard() {
               <div className="p-4 bg-amber-50 rounded-lg border border-amber-200/80 space-y-2.5">
                 <div className="flex items-center justify-between text-xs font-bold text-slate-800">
                   <span className="flex items-center gap-1.5">
-                    <Sparkles className="h-4 w-4 text-amber-600" />
+                    <Sparkles className="h-4 w-4 text-amber-700" />
                     Preview Ringkasan Dokumen PDF:
                   </span>
                   <span className="text-xs font-mono bg-amber-200 text-amber-950 px-2 py-0.5 rounded font-semibold">
@@ -2218,7 +2218,7 @@ export default function AdminDashboard() {
                     <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="font-semibold text-slate-900 flex items-center gap-1.5">
-                          <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                          <ShieldCheck className="h-4 w-4 text-emerald-700" />
                           <span>2. Standar SOP &amp; Higienitas</span>
                           <span className="text-xs font-normal text-slate-500">(Bobot 20%)</span>
                         </span>
@@ -2286,7 +2286,7 @@ export default function AdminDashboard() {
                     <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="font-semibold text-slate-900 flex items-center gap-1.5">
-                          <TrendingUp className="h-4 w-4 text-amber-600" />
+                          <TrendingUp className="h-4 w-4 text-amber-700" />
                           <span>4. Kompetensi &amp; Output</span>
                           <span className="text-xs font-normal text-slate-500">(Bobot 15%)</span>
                         </span>
@@ -2413,7 +2413,7 @@ export default function AdminDashboard() {
                   {/* Tri-Angle Breakdown Metrics */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                     <div className="p-2.5 bg-white rounded-xl border border-slate-200 shadow-2xs">
-                      <span className="text-xs font-bold text-slate-400  block">
+                      <span className="text-xs font-bold text-slate-600 block">
                         Rekan Selevel (Peers)
                       </span>
                       <div className="flex items-baseline gap-1 mt-0.5">
@@ -2428,7 +2428,7 @@ export default function AdminDashboard() {
                     </div>
 
                     <div className="p-2.5 bg-white rounded-xl border border-slate-200 shadow-2xs">
-                      <span className="text-xs font-bold text-slate-400  block">
+                      <span className="text-xs font-bold text-slate-600 block">
                         Atasan (SPV / SM)
                       </span>
                       <div className="flex items-baseline gap-1 mt-0.5">
@@ -2443,7 +2443,7 @@ export default function AdminDashboard() {
                     </div>
 
                     <div className="p-2.5 bg-white rounded-xl border border-slate-200 shadow-2xs">
-                      <span className="text-xs font-bold text-slate-400  block">
+                      <span className="text-xs font-bold text-slate-600 block">
                         Mandiri (Self-Review)
                       </span>
                       <div className="flex items-baseline gap-1 mt-0.5">
@@ -2458,7 +2458,7 @@ export default function AdminDashboard() {
                     </div>
 
                     <div className="p-2.5 bg-white rounded-xl border border-slate-200 shadow-2xs">
-                      <span className="text-xs font-bold text-slate-400  block">
+                      <span className="text-xs font-bold text-slate-600 block">
                         Panel Penilai
                       </span>
                       <div className="flex items-baseline gap-1 mt-0.5">
@@ -2481,7 +2481,7 @@ export default function AdminDashboard() {
                           <CheckCircle2 className="h-3 w-3 text-slate-600" />
                           <span>Ulasan Kualitatif Anonim Rekan Shift (Tercatat Resmi):</span>
                         </span>
-                        <span className="text-xs text-slate-400 font-mono">
+                        <span className="text-xs text-slate-600 font-mono">
                           Identitas Penilai Dirahasiakan Mutlak
                         </span>
                       </div>
