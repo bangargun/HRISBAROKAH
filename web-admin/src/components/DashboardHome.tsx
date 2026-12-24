@@ -1,14 +1,15 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, RefreshCw, X } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import { LIMITED_MENUS } from '@/lib/navigation';
 import type { Inbox } from '@/lib/inbox';
 import type { AdminRequestsStore } from '@/lib/requests';
-import { DashboardData, FlashContext, prefersReducedMotion, rangeLabel, ymd } from './dashboard/shared';
-import HeroCards, { HeroCardId } from './dashboard/HeroCards';
+import { DashboardData, FlashContext, dayMonth, num, parseYmd, prefersReducedMotion, rangeLabel, ymd } from './dashboard/shared';
+import BandStats, { StatId } from './dashboard/BandStats';
+import ActionList from './dashboard/ActionList';
 import TrendChart from './dashboard/TrendChart';
 import StaffingPanel from './dashboard/StaffingPanel';
 import OutletTable, { Sort } from './dashboard/OutletTable';
@@ -16,7 +17,6 @@ import BreaksPanel from './dashboard/BreaksPanel';
 import CalendarPanel from './dashboard/CalendarPanel';
 import CrewPanel from './dashboard/CrewPanel';
 import InboxPanel from './dashboard/InboxPanel';
-import OverdueTasks from './dashboard/OverdueTasks';
 import HeadsPanel from './dashboard/HeadsPanel';
 import KpiCharts, { KPI_VIEWERS } from './dashboard/KpiCharts';
 import type { KpiSummaryData } from './kpi/KpiSummary';
@@ -25,15 +25,14 @@ import SalesCard from './dashboard/sales/SalesCard';
 // Sama dengan @Roles di dashboard.controller.ts
 const DASHBOARD_VIEWERS = ['SUPER_ADMIN', 'OWNER', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'];
 
+const back = (days: number) => {
+  const now = new Date();
+  return ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - days));
+};
 const PRESETS: { id: string; label: string; range: () => [string, string] }[] = [
-  {
-    id: 'this-month',
-    label: 'Bulan ini',
-    range: () => {
-      const now = new Date();
-      return [ymd(new Date(now.getFullYear(), now.getMonth(), 1)), ymd(now)];
-    },
-  },
+  { id: 'today', label: 'Hari ini', range: () => [back(0), back(0)] },
+  { id: 'last-7', label: '7 hari', range: () => [back(6), back(0)] },
+  { id: 'this-month', label: 'Bulan ini', range: () => [`${back(0).slice(0, 8)}01`, back(0)] },
   {
     id: 'last-month',
     label: 'Bulan lalu',
@@ -42,20 +41,11 @@ const PRESETS: { id: string; label: string; range: () => [string, string] }[] = 
       return [ymd(new Date(now.getFullYear(), now.getMonth() - 1, 1)), ymd(new Date(now.getFullYear(), now.getMonth(), 0))];
     },
   },
-  {
-    id: 'last-30',
-    label: '30 hari terakhir',
-    range: () => {
-      const now = new Date();
-      return [ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29)), ymd(now)];
-    },
-  },
 ];
+const START = PRESETS[2];
 
-// Kontrol filter di atas latar ink: teks slate-300 (10,7:1), garis ink-600, fokus memakai cincin emas global
-const DARK_INPUT =
-  'mt-1 block min-h-11 rounded-md border border-ink-600 bg-ink-800 px-3 py-2 text-sm text-white [color-scheme:dark] hover:border-slate-400 sm:min-h-9 sm:py-1.5';
-const DARK_LABEL = 'block text-xs font-medium text-slate-300';
+const BAND = 'pita -mx-4 -mt-4 bg-ink px-4 pb-24 pt-6 text-white sm:-mx-6 sm:-mt-6 sm:px-8 sm:pt-8';
+const WIDTH = 'mx-auto max-w-[88rem]';
 
 function greeting() {
   const h = new Date().getHours();
@@ -67,13 +57,15 @@ interface Props {
   inbox: Inbox;
   /** Peran ini boleh melihat penjualan outlet (Hak Akses, fitur outlet-sales). */
   showSales: boolean;
+  /** Formulir data dan perubahan rekening yang menunggu diperiksa. */
+  profiles: number;
   /** Membuka Persetujuan, opsional menyorot satu pengajuan. */
   onOpenRequest: (id: string | null) => void;
   /** Membuka modul lain di halaman admin, opsional langsung ke sub-tab tertentu. */
   onOpen: (menu: string, subTab?: string) => void;
 }
 
-export default function DashboardHome({ requests, inbox, showSales, onOpenRequest, onOpen: openMenu }: Props) {
+export default function DashboardHome({ requests, inbox, showSales, profiles, onOpenRequest, onOpen: openMenu }: Props) {
   const user = getSessionUser();
   const role = user?.role;
   const canSeeDashboard = !!role && DASHBOARD_VIEWERS.includes(role);
@@ -81,15 +73,10 @@ export default function DashboardHome({ requests, inbox, showSales, onOpenReques
   const limited = !!LIMITED_MENUS[role ?? ''];
   const onOpen = limited ? undefined : openMenu;
   const salesCard = showSales && <SalesCard />;
-  const inboxPanel = !limited && (
-    <>
-      <OverdueTasks role={role} onOpen={openMenu} />
-      <InboxPanel store={requests} inbox={inbox} role={role} onOpen={onOpenRequest} />
-    </>
-  );
+  const inboxPanel = !limited && <InboxPanel store={requests} inbox={inbox} role={role} onOpen={onOpenRequest} />;
 
-  const [from, setFrom] = useState(() => PRESETS[0].range()[0]);
-  const [to, setTo] = useState(() => PRESETS[0].range()[1]);
+  const [from, setFrom] = useState(() => START.range()[0]);
+  const [to, setTo] = useState(() => START.range()[1]);
   const [outletId, setOutletId] = useState('');
   const [outlets, setOutlets] = useState<{ id: string; name: string }[]>([]);
   const [data, setData] = useState<DashboardData | null>(null);
@@ -158,159 +145,156 @@ export default function DashboardHome({ requests, inbox, showSales, onOpenReques
     flashTimer.current = setTimeout(() => setFlash(null), 1600);
   };
   const showTable = !!data && data.byOutlet.length > 1;
-  const pickCard = (card: HeroCardId) => {
-    if (card === 'absent' && showTable) {
+  const pickStat = (id: StatId) => {
+    if (id === 'tasks') return openMenu('tasks', 'tasks-crew');
+    if (id === 'absent' && showTable) {
       setSort({ key: 'absent', dir: 'desc' });
-      goTo('dash-compare');
-    } else goTo(card === 'short' ? 'dash-staffing' : card === 'breaks' ? 'dash-breaks' : 'dash-trend');
+      return goTo('dash-compare');
+    }
+    goTo(id === 'breaks' ? 'dash-breaks' : id === 'sales' ? 'dash-sales' : 'dash-trend');
   };
 
-  const focusName = outletId ? outlets.find((o) => o.id === outletId)?.name ?? data?.outlets.find((o) => o.id === outletId)?.name : null;
   // Panel dengan keadaan sendiri (baris terbuka) dimulai ulang tiap filter berganti
   const dataKey = data ? `${data.range.from}-${data.range.to}-${outletId}` : '';
 
+  const hello = `${greeting()}${user?.fullName || user?.username ? `, ${user!.fullName || user!.username}` : ''}`;
+
   if (!canSeeDashboard) {
     return (
-      <div className="mx-auto max-w-6xl space-y-5">
-        {salesCard}
-        {inboxPanel}
+      <div>
+        <section className={BAND}>
+          <div className={WIDTH}>
+            <h2 className="text-3xl font-bold tracking-tight">{hello}</h2>
+            {!limited && <p className="mt-2 text-slate-300">{inbox.awaiting.length ? `${num.format(inbox.awaiting.length)} pengajuan menunggu keputusan Anda` : 'Tidak ada pengajuan yang menunggu'}</p>}
+          </div>
+        </section>
+        <div className={`${WIDTH} relative -mt-16 space-y-5 sm:px-2`}>
+          {salesCard}
+          {inboxPanel}
+        </div>
       </div>
     );
   }
 
+  // Angka besar: orang yang hadir pada hari terakhir rentang yang sudah berjalan
+  const last = data?.lastDay ? data.daily.find((d) => d.date === data.lastDay) : undefined;
+  const staff = data?.headcount.reduce((n, o) => n + o.actual, 0) ?? 0;
+  const dayBefore = last && data ? (data.range.from === data.range.to ? data.attendance.previous : data.daily[data.daily.indexOf(last) - 1]) : undefined;
+  const isToday = last?.date === ymd(new Date());
+
   return (
     <FlashContext.Provider value={flash}>
-      <div className="mx-auto max-w-6xl space-y-5">
-        {salesCard}
-        {/* Pita ink: satu-satunya bidang gelap di halaman, memisahkan angka utama dari panel rincian di bawahnya */}
-        <section aria-labelledby="dash-hello" className="rounded-xl bg-ink p-4 text-white sm:p-6">
-          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-            <div className="min-w-0">
-              <h2 id="dash-hello" className="text-xl font-semibold tracking-tight sm:text-2xl">
-                {greeting()}
-                {user?.fullName || user?.username ? `, ${user!.fullName || user!.username}` : ''}
-              </h2>
-              <p className="mt-1 text-sm text-slate-300">
-                {from && to ? rangeLabel(from, to) : 'Rentang belum lengkap'}
-                {data && ` · dibanding ${rangeLabel(data.previous.from, data.previous.to)}`}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {loading && data && (
-                <span role="status" className="flex items-center gap-1.5 text-sm text-slate-300">
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memperbarui
-                </span>
-              )}
-              {onOpen && (
-                <button
-                  type="button"
-                  onClick={() => onOpen('payroll', 'daily-timesheet')}
-                  className="btn border border-ink-600 text-slate-100 hover:border-slate-400 hover:bg-ink-800 active:bg-ink-700"
-                >
-                  Presensi hari ini
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  load();
-                  requests.reload();
-                }}
-                disabled={loading}
-                className="btn border border-ink-600 text-slate-100 hover:border-slate-400 hover:bg-ink-800 active:bg-ink-700"
-              >
-                <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden /> Muat ulang
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-5 flex flex-wrap items-end gap-x-4 gap-y-3">
-            <div>
-              <span className={DARK_LABEL} id="dash-preset-label">Rentang</span>
-              <div className="mt-1 inline-flex flex-wrap rounded-md border border-ink-600 bg-ink-800 p-0.5" role="group" aria-labelledby="dash-preset-label">
-                {PRESETS.map((p) => (
+      <div>
+        <section aria-labelledby="dash-hello" className={BAND}>
+          <div className={WIDTH}>
+            <div className="flex flex-wrap items-start justify-between gap-x-10 gap-y-6">
+              <div className="min-w-0">
+                <h2 id="dash-hello" className="font-sans text-base font-semibold">
+                  {last && !isToday ? `Hadir ${dayMonth.format(parseYmd(last.date))}` : 'Hadir hari ini'}
+                </h2>
+                <p className={`mt-1 flex flex-wrap items-baseline gap-x-3 transition-opacity ${loading && data ? 'opacity-60' : ''}`}>
+                  <span className="font-judul text-5xl font-bold tabular-nums leading-none tracking-tight sm:text-6xl">{last ? num.format(last.present) : '–'}</span>
+                  {data && <span className="font-judul text-xl font-bold">dari {num.format(staff)} karyawan aktif</span>}
+                </p>
+                <p className="mt-3 text-sm text-slate-300">
+                  {dayBefore && <span className="font-semibold text-brand-300">{isToday ? 'Kemarin' : 'Sehari sebelumnya'} {num.format(dayBefore.present)} orang. </span>}
+                  {from && to ? `Angka di bawah untuk ${rangeLabel(from, to)}` : 'Isi tanggal awal dan akhir'}
+                  {data && `, dibanding ${rangeLabel(data.previous.from, data.previous.to)}`}.
+                </p>
+              </div>
+              <div className="flex w-full flex-col gap-2 sm:w-auto xl:items-end">
+                <div className="flex w-full flex-wrap gap-2 sm:w-auto xl:justify-end">
+                  <div className="grid w-full grid-cols-4 rounded-xl bg-ink-800 p-1 sm:w-auto" role="group" aria-label="Rentang">
+                    {PRESETS.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        aria-pressed={activePreset === p.id}
+                        onClick={() => {
+                          const [f, t] = p.range();
+                          setFrom(f);
+                          setTo(t);
+                        }}
+                        className="min-h-11 whitespace-nowrap rounded-lg px-2 text-sm font-semibold text-slate-300 transition-colors hover:text-white aria-pressed:bg-white aria-pressed:text-ink-800 sm:min-h-9 sm:px-3.5"
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                  {outlets.length > 1 && (
+                    <select aria-label="Cabang" value={outletId} onChange={(e) => setOutletId(e.target.value)} className="input font-semibold sm:w-auto sm:max-w-[16rem]">
+                      <option value="">Semua cabang</option>
+                      {outlets.map((o) => (
+                        <option key={o.id} value={o.id}>{o.name}</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+                <div className="flex w-full items-center gap-2 text-sm text-slate-300 sm:w-auto">
+                  <input aria-label="Dari tanggal" type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className="input min-w-0 sm:w-auto" />
+                  <span aria-hidden>–</span>
+                  <input aria-label="Sampai tanggal" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className="input min-w-0 sm:w-auto" />
                   <button
-                    key={p.id}
                     type="button"
-                    aria-pressed={activePreset === p.id}
                     onClick={() => {
-                      const [f, t] = p.range();
-                      setFrom(f);
-                      setTo(t);
+                      load();
+                      requests.reload();
                     }}
-                    className="min-h-11 rounded px-3 text-sm font-medium text-slate-300 transition-colors duration-150 hover:bg-ink-700 hover:text-white aria-pressed:bg-brand-400 aria-pressed:text-ink aria-pressed:hover:bg-brand-300 aria-pressed:hover:text-ink sm:min-h-8"
+                    disabled={loading}
+                    aria-label="Muat ulang"
+                    title="Muat ulang"
+                    className="btn btn-secondary w-11 shrink-0 px-0 sm:w-10"
                   >
-                    {p.label}
+                    <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
                   </button>
-                ))}
+                </div>
               </div>
             </div>
-            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
-              <div className="min-w-0">
-                <label htmlFor="dash-from" className={DARK_LABEL}>Dari</label>
-                <input id="dash-from" type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className={`${DARK_INPUT} w-full`} />
-              </div>
-              <div className="min-w-0">
-                <label htmlFor="dash-to" className={DARK_LABEL}>Sampai</label>
-                <input id="dash-to" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className={`${DARK_INPUT} w-full`} />
-              </div>
+            <div className="mt-9" aria-busy={loading}>
+              {!from || !to ? (
+                <p className="font-semibold text-brand-300">Isi tanggal awal dan akhir untuk melihat angkanya.</p>
+              ) : error ? (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-ink-800 px-4 py-3 text-sm">
+                  <span>Dasbor gagal dimuat: {error}</span>
+                  <button type="button" onClick={load} className="btn btn-primary btn-sm min-h-11 sm:min-h-8">Coba lagi</button>
+                </div>
+              ) : !data ? (
+                <div role="status" aria-label="Memuat ringkasan" className="h-20 animate-pulse rounded-xl bg-ink-800" />
+              ) : (
+                <div className={`transition-opacity duration-200 ${loading ? 'opacity-60' : ''}`}>
+                  <BandStats data={data} outletId={outletId} showSales={showSales} onPick={pickStat} canOpenTasks={!limited} />
+                </div>
+              )}
             </div>
-            {outlets.length > 1 && (
-              <div className="min-w-0">
-                <label htmlFor="dash-outlet" className={DARK_LABEL}>Resto</label>
-                <select id="dash-outlet" value={outletId} onChange={(e) => setOutletId(e.target.value)} className={`${DARK_INPUT} max-w-full`}>
-                  <option value="">Semua resto</option>
-                  {outlets.map((o) => (
-                    <option key={o.id} value={o.id}>{o.name}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-            {outletId && (
-              <button
-                type="button"
-                onClick={() => setOutletId('')}
-                className="inline-flex min-h-11 items-center gap-2 rounded-md border border-brand-400/60 bg-brand-400/10 px-3 text-sm text-brand-100 transition-colors hover:bg-brand-400/20 sm:min-h-9"
-              >
-                <span>
-                  Fokus: <span className="font-semibold text-white">{focusName ?? 'satu resto'}</span> · kembali ke semua resto
-                </span>
-                <X className="h-4 w-4" aria-hidden />
-              </button>
-            )}
-          </div>
-
-          <div className="mt-5" aria-busy={loading}>
-            {!from || !to ? (
-              <p className="rounded-md border border-amber-300/40 bg-amber-300/10 px-3 py-2 text-sm text-amber-100">
-                Isi tanggal awal dan akhir untuk melihat dashboard.
-              </p>
-            ) : error ? (
-              <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-rose-300/40 bg-rose-300/10 px-3 py-3 text-sm text-rose-100">
-                <span>Dashboard gagal dimuat: {error}</span>
-                <button type="button" onClick={load} className="btn btn-primary btn-sm min-h-11 sm:min-h-8">Coba lagi</button>
-              </div>
-            ) : !data ? (
-              <HeroSkeleton />
-            ) : (
-              <div className={`transition-opacity duration-200 ${loading ? 'opacity-60' : ''}`}>
-                <HeroCards data={data} onPick={pickCard} />
-              </div>
-            )}
           </div>
         </section>
 
-        {data && !error && showTable && (
-          <OutletTable
-            data={data}
-            sort={sort}
-            onSort={setSort}
-            onFocusOutlet={(id) => {
-              setOutletId(id);
-              document.getElementById('dash-hello')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
-            }}
+        <div className={`${WIDTH} relative -mt-16 space-y-5 sm:px-2`}>
+        <div className={showTable && !error ? 'grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_21rem]' : ''}>
+          {data && !error && showTable && (
+            <OutletTable
+              data={data}
+              sort={sort}
+              onSort={setSort}
+              onFocusOutlet={(id) => {
+                setOutletId(id);
+                document.getElementById('dash-hello')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
+              }}
+            />
+          )}
+          <ActionList
+            data={error ? null : data}
+            role={role}
+            waiting={limited ? 0 : inbox.awaiting.length}
+            profiles={profiles}
+            outletId={outletId}
+            onOpen={onOpen}
+            onOpenRequests={() => onOpenRequest(null)}
+            onStaffing={() => goTo('dash-staffing')}
           />
-        )}
+        </div>
+
+        {salesCard}
 
         {inboxPanel}
 
@@ -338,28 +322,15 @@ export default function DashboardHome({ requests, inbox, showSales, onOpenReques
             </div>
           )
         )}
+        </div>
       </div>
     </FlashContext.Provider>
   );
 }
 
 /** Kerangka memuat dengan bentuk yang sama dengan isi akhirnya, agar halaman tidak melompat saat data datang. */
-function HeroSkeleton() {
-  return (
-    <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4" role="status" aria-label="Memuat ringkasan">
-      {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="h-[11.5rem] animate-pulse rounded-lg border border-ink-600 bg-ink-800 p-4">
-          <div className="h-3 w-20 rounded bg-ink-600" />
-          <div className="mt-3 h-8 w-24 rounded bg-ink-600" />
-          <div className="mt-6 h-8 rounded bg-ink-700" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function BodySkeleton() {
-  const block = 'animate-pulse rounded-lg border border-slate-200 bg-white p-5';
+  const block = 'animate-pulse card p-5';
   const bar = 'rounded bg-slate-100';
   return (
     <div className="space-y-5" aria-hidden>

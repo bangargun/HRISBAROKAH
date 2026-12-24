@@ -126,7 +126,7 @@ export default function TasksModule({ audience }: { audience: Audience }) {
           ['Belum dikerjakan', count('OPEN', 'RETAKE')],
           ['Tidak dilaporkan', count('MISSED')],
         ]}
-        actions={canManage && <button type="button" onClick={() => setGiving(true)} className="btn btn-primary"><Plus className="h-4 w-4" aria-hidden /> Beri tugas</button>}
+        actions={canManage && <button type="button" onClick={() => setGiving(true)} className="btn btn-utama"><Plus className="h-4 w-4" aria-hidden /> Beri tugas</button>}
       >
         {error && <p role="alert" className="alert-error m-4 sm:mx-8">{error}</p>}
         {notice && !error && <p role="status" className="alert-success m-4 sm:mx-8">{notice}</p>}

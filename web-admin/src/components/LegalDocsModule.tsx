@@ -7,7 +7,7 @@ import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import { EDARAN_TEMPLATES, LEGAL_CLAUSES } from '@/lib/legalTemplates';
 import Dialog from '@/components/Dialog';
-import ModulePage from '@/components/ModulePage';
+import ModulePage, { BAR, PageHead } from '@/components/ModulePage';
 import { PeekCard, usePeek } from '@/components/Peek';
 import type { EmployeeRecord } from '@/components/EmployeeDialog';
 
@@ -260,7 +260,7 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
 
   return (
     <div className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
-      <div className="flex shrink-0 flex-wrap gap-2 border-b border-slate-200 bg-canvas px-4 py-4 sm:px-8">
+      <div className={BAR}>
         {outlets.length > 1 && (
           <select aria-label="Outlet" value={outletId} onChange={(e) => setOutletId(e.target.value)} className="input font-medium sm:w-auto">
             <option value="">Semua outlet</option>
@@ -292,40 +292,24 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
       </div>
 
       <article aria-label="Surat dan kontrak" className="min-w-0 bg-canvas lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-        <header className="bg-ink px-4 py-5 text-white sm:px-8 sm:py-6">
-          <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
-            <div className="min-w-0 flex-1 basis-64">
-              <h2 className="text-balance text-2xl font-bold tracking-tight">Surat &amp; kontrak</h2>
-              <p className="mt-1">{outlets.find((o) => o.id === outletId)?.name ?? (isStoreManager ? 'Cabang Anda' : 'Semua outlet')}</p>
-            </div>
-            <div className="sm:text-right">
-              <p>Jumlah surat</p>
-              <p className="text-3xl font-bold tabular-nums tracking-tight">{docs ? inOutlet.length : '–'}</p>
-            </div>
-          </div>
-          <div className="mt-5 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
-            <dl className="flex flex-wrap gap-x-8 gap-y-3">
-              {([['Surat keputusan', count('SK')], ['Kontrak kerja', count('PKWT')], ['Surat edaran', count('EDARAN')], ['Belum diterapkan', pending]] as const).map(([label, n]) => (
-                <div key={label}>
-                  <dt className="text-xs">{label}</dt>
-                  <dd className="mt-0.5 text-base font-semibold tabular-nums">{docs ? n : '–'}</dd>
-                </div>
-              ))}
-            </dl>
-            {canManage && (
-              <button
-                type="button"
-                onClick={() => {
-                  setNotice(null);
-                  setCreating(true);
-                }}
-                className="btn bg-white text-ink hover:bg-slate-100"
-              >
-                <Plus className="h-4 w-4" aria-hidden /> Buat surat
-              </button>
-            )}
-          </div>
-        </header>
+        <PageHead
+          title="Surat & kontrak"
+          subtitle={outlets.find((o) => o.id === outletId)?.name ?? (isStoreManager ? 'Cabang Anda' : 'Semua outlet')}
+          total={['surat', docs ? inOutlet.length : '–']}
+          figures={([['Surat keputusan', count('SK')], ['Kontrak kerja', count('PKWT')], ['Surat edaran', count('EDARAN')], ['Belum diterapkan', pending]] as [string, number][]).map(([label, n]) => [label, docs ? n : '–'])}
+          actions={canManage && (
+            <button
+              type="button"
+              onClick={() => {
+                setNotice(null);
+                setCreating(true);
+              }}
+              className="btn btn-utama"
+            >
+              <Plus className="h-4 w-4" aria-hidden /> Buat surat
+            </button>
+          )}
+        />
 
         {error && <p role="alert" className="alert-error mx-4 mt-4 sm:mx-8">{error}</p>}
         {notice && <p role="status" className="alert-success mx-4 mt-4 sm:mx-8">{notice}</p>}

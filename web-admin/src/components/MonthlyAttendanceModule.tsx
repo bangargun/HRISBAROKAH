@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, Loader2, Plus, RefreshCw } from 'lucide-react';
 import { outletTint } from '@/components/OutletCard';
+import { BAR, PageHead } from '@/components/ModulePage';
 import { apiFetch } from '@/lib/api';
 import ActivityPhotos, { WithActivityPhotos } from '@/components/ActivityPhotos';
 import BreakRecapModule from '@/components/BreakRecapModule';
@@ -340,7 +341,7 @@ export default function MonthlyAttendanceModule({ filter, onFilter, onLeaveAdded
 
   return (
     <div className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
-      <div className="flex shrink-0 flex-wrap gap-2 border-b border-slate-200 bg-canvas px-4 py-4 sm:px-8">
+      <div className={BAR}>
         <div className="flex w-full gap-1 sm:w-auto">
           <button type="button" onClick={() => setMonth(shiftMonth(month, -1))} className="btn btn-secondary px-2.5" aria-label="Periode sebelumnya">
             <ChevronLeft className="h-4 w-4" aria-hidden />
@@ -389,20 +390,13 @@ export default function MonthlyAttendanceModule({ filter, onFilter, onLeaveAdded
         />
       )}
       {data && outlet && (
-        <header className={`flex shrink-0 flex-wrap items-end justify-between gap-x-8 gap-y-3 px-4 py-4 sm:px-8 ${outletTint(outlet.name)}`}>
-          <div>
-            <h2 className="text-balance text-2xl font-bold tracking-tight">{outlet.name}</h2>
-            <p className="mt-1">{people.length} karyawan{days.includes(today) && `, hari ini ${shortDay(today)}`}</p>
-          </div>
-          <dl className="flex flex-wrap gap-x-7 gap-y-2">
-            {stats.map(([label, value]) => (
-              <div key={label}>
-                <dt className="text-xs">{label}</dt>
-                <dd className="text-lg font-bold tabular-nums">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </header>
+        <PageHead
+          className="shrink-0"
+          tint={outletTint(outlet.name)}
+          title={outlet.name}
+          subtitle={`${people.length} karyawan${days.includes(today) ? `, hari ini ${shortDay(today)}` : ''}`}
+          figures={stats}
+        />
       )}
 
       {error && <p role="alert" className="alert-error mx-4 mt-3 shrink-0 sm:mx-8">{error}</p>}

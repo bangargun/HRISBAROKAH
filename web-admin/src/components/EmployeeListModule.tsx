@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeftRight, ChevronDown, Loader2, LogOut, Pencil, Printer, RotateCcw, Search, UserPlus, X } from 'lucide-react';
+import { BAR, PageHead } from '@/components/ModulePage';
 import { apiBlob, apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
@@ -466,7 +467,7 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
               </dl>
               <div className="mt-5 flex flex-wrap gap-2">
                 {editable && isActive && (
-                  <button type="button" onClick={() => setEditing(emp)} className="btn bg-white text-ink hover:bg-slate-100">Ubah data</button>
+                  <button type="button" onClick={() => setEditing(emp)} className="btn btn-utama">Ubah data</button>
                 )}
                 {editable && isActive && <button type="button" onClick={() => setTransferFor(emp)} className={action}>Mutasi</button>}
                 {editable && <button type="button" onClick={() => setDocsFor(emp)} className={action}>Dokumen</button>}
@@ -481,7 +482,7 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
             <p className="min-w-0 flex-1 font-medium">
               Sedang proses keluar ({TYPE_LABEL[exit.type].toLowerCase()}). Hari terakhir kerja {longDate(exit.lastWorkingDate)}.
             </p>
-            <button type="button" onClick={() => setManagingExit(exit)} className="btn bg-white text-ink hover:bg-slate-100">
+            <button type="button" onClick={() => setManagingExit(exit)} className="btn btn-utama">
               {canRecordExit ? 'Kelola' : 'Lihat'}
             </button>
           </div>
@@ -643,8 +644,8 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
   const people = overview ? inView : visible;
   const figure = (id: Insight, label: string, n: number) => (
     <button key={id} type="button" aria-pressed={insight === id} onClick={() => setInsight(insight === id ? null : id)} className="group min-h-11 text-left">
-      <span className="block text-xs">{label}</span>
-      <span className={`block text-base font-semibold tabular-nums underline underline-offset-4 ${insight === id ? 'decoration-2' : 'decoration-1 group-hover:decoration-2'}`}>{n}</span>
+      <span className="block text-sm">{label}</span>
+      <span className={`block font-judul text-lg font-bold tabular-nums underline underline-offset-4 ${insight === id ? 'decoration-2' : 'decoration-1 group-hover:decoration-2'}`}>{n}</span>
     </button>
   );
   const todoTag = (label: string) => (
@@ -815,7 +816,7 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
 
   return (
     <div ref={rootRef} className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
-      <div className="flex shrink-0 flex-wrap gap-2 border-b border-slate-200 bg-canvas px-4 py-4 sm:px-8">
+      <div className={BAR}>
         {outletOptions.length > 1 && (
           <select aria-label="Cabang" value={outletName} onChange={(e) => openOutlet(e.target.value)} className="input font-medium sm:w-auto sm:min-w-[16rem]">
             <option value="ALL">Semua outlet</option>
@@ -893,35 +894,26 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
           </p>
         ) : (
           <>
-            <header className={`${header} px-4 py-5 sm:px-8 sm:py-6`}>
-              <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
-                <div className="min-w-0 flex-1 basis-64">
-                  <h2 className="text-balance text-2xl font-bold tracking-tight">{outletName === 'ALL' ? 'Semua outlet' : outletName}</h2>
-                  <p className="mt-1">
-                    {insightLabel ?? (view === 'inactive' ? 'Sudah keluar' : outletName === 'ALL' ? `${outletOptions.length} outlet` : 'Karyawan yang masih bekerja')}
-                    {q && `, mencari "${keyword.trim()}"`}
-                  </p>
-                </div>
-                <div className="sm:text-right" aria-live="polite">
-                  <p>Karyawan</p>
-                  <p className="text-3xl font-bold tabular-nums tracking-tight">
-                    {people.length}
-                    {people.length !== inOutlet.length && <span className="text-base font-medium"> dari {inOutlet.length}</span>}
-                  </p>
-                </div>
-              </div>
-              <div className="mt-5 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
+            <PageHead
+              tint={header}
+              title={outletName === 'ALL' ? 'Semua outlet' : outletName}
+              subtitle={<>
+                {insightLabel ?? (view === 'inactive' ? 'Sudah keluar' : outletName === 'ALL' ? `${outletOptions.length} outlet` : 'Karyawan yang masih bekerja')}
+                {q && `, mencari "${keyword.trim()}"`}
+              </>}
+              total={[people.length !== inOutlet.length ? `dari ${inOutlet.length} karyawan` : 'karyawan', people.length]}
+              stats={
                 <div className="flex flex-wrap gap-x-8 gap-y-3" role="group" aria-label="Saring dari angka">
                   {statusCounts(inOutlet).filter(([, n]) => n > 0).map(([k, n]) => figure(`STATUS:${k}`, STATUS_LABEL[k], n))}
                   {view === 'active' && inOutlet.length > 0 && figure('ACTION', 'Perlu ditindak', inOutlet.filter((e) => matches('ACTION', e)).length)}
                 </div>
-                {canEdit && view === 'active' && (
-                  <button type="button" onClick={onAdd} className="btn bg-white text-ink hover:bg-slate-100">
-                    <UserPlus className="h-4 w-4" aria-hidden /> Tambah karyawan
-                  </button>
-                )}
-              </div>
-            </header>
+              }
+              actions={canEdit && view === 'active' && (
+                <button type="button" onClick={onAdd} className="btn btn-utama">
+                  <UserPlus className="h-4 w-4" aria-hidden /> Tambah karyawan
+                </button>
+              )}
+            />
 
             {sideErrors.length > 0 && <p role="alert" className="alert-error m-4 sm:mx-8">Sebagian data tidak termuat. {sideErrors.join('. ')}</p>}
             {visibleForms.length > 0 && (

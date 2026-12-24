@@ -47,10 +47,10 @@ export default function SalesCard() {
   };
 
   return (
-    <section className="card overflow-hidden" aria-labelledby="sales-title">
+    <section id="dash-sales" tabIndex={-1} className="card scroll-mt-4 overflow-hidden" aria-labelledby="sales-title">
       <div className="flex flex-wrap items-start justify-between gap-3 px-4 pb-3 pt-4 sm:px-5">
         <div>
-          <h2 id="sales-title" className="text-lg font-semibold text-slate-900">Penjualan outlet</h2>
+          <h2 id="sales-title" className="text-lg font-bold text-slate-900">Penjualan outlet</h2>
           <p className="text-sm text-slate-600">{fullDate.format(new Date(y, m - 1, d))}</p>
         </div>
         {tab !== 'compare' && shops.length > 1 && (

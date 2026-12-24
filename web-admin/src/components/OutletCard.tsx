@@ -52,15 +52,15 @@ export default function OutletCard({
   children: React.ReactNode;
 }) {
   return (
-    <li className="flex flex-col overflow-hidden rounded-lg border border-slate-300 bg-white hover:border-ink">
+    <li className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition-shadow hover:shadow-lg">
       <button type="button" disabled={!onOpen} onClick={onOpen} className="group flex w-full flex-1 flex-col text-left focus-visible:!-outline-offset-2">
         <span className={`flex min-h-[6.25rem] w-full justify-between gap-x-4 gap-y-3 p-4 ${stacked ? 'flex-col' : 'items-start'} ${tint}`}>
           <span className="min-w-0">
-            <span {...nameHover} className="block text-balance text-base font-bold leading-snug underline-offset-4 group-enabled:group-hover:underline">{name}</span>
+            <span {...nameHover} className="block text-balance font-judul text-base font-bold leading-snug underline-offset-4 group-enabled:group-hover:underline">{name}</span>
             {sub && <span className="mt-0.5 block text-xs">{sub}</span>}
           </span>
           <span className={stacked ? 'block' : 'shrink-0 text-right'}>
-            <span className={`block font-bold leading-none tabular-nums ${stacked ? 'text-2xl' : 'text-4xl'}`}>{total[0]}</span>
+            <span className={`block font-judul font-bold leading-none tabular-nums ${stacked ? 'text-2xl' : 'text-4xl'}`}>{total[0]}</span>
             <span className="mt-1 block text-xs">{total[1]}</span>
           </span>
         </span>

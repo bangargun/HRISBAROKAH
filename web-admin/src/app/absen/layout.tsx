@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { TABLET_THEME } from '@/lib/tabletTheme';
 
 export const metadata: Metadata = {
   title: 'Absen Barokah Group',
@@ -18,5 +19,5 @@ export const viewport: Viewport = {
 };
 
 export default function AbsenLayout({ children }: { children: React.ReactNode }) {
-  return <div className="min-h-screen bg-ink text-slate-100">{children}</div>;
+  return <div className={`${TABLET_THEME} min-h-screen bg-ink text-slate-100`}>{children}</div>;
 }

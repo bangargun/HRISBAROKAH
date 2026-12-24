@@ -39,7 +39,7 @@ export default function TaskTypes() {
         title="Jenis tugas"
         subtitle="Petunjuk foto dan arti nilai yang sama untuk semua outlet"
         total={['Jenis aktif', types ? types.filter((t) => t.isActive).length : '–']}
-        actions={<button type="button" onClick={() => setEditing('new')} className="btn btn-primary"><Plus className="h-4 w-4" aria-hidden /> Tambah jenis</button>}
+        actions={<button type="button" onClick={() => setEditing('new')} className="btn btn-utama"><Plus className="h-4 w-4" aria-hidden /> Tambah jenis</button>}
       >
         {error && <p role="alert" className="alert-error m-4 sm:mx-8">{error}</p>}
         {!types ? (

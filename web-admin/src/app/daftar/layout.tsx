@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { TABLET_THEME } from '@/lib/tabletTheme';
 
 export const metadata: Metadata = {
   title: 'Formulir Data Karyawan · Barokah Grup',
@@ -10,5 +11,5 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: '#1f3242', width: 'device-width', initialScale: 1 };
 
 export default function DaftarLayout({ children }: { children: React.ReactNode }) {
-  return <div className="min-h-screen bg-slate-50 text-slate-900">{children}</div>;
+  return <div className={`${TABLET_THEME} min-h-screen bg-slate-50 text-slate-900`}>{children}</div>;
 }

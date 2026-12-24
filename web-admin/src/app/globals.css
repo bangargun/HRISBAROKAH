@@ -3,6 +3,91 @@
 @tailwind utilities;
 
 @layer base {
+  /* Web admin: oranye */
+  :root {
+    --ink-900: 169 66 11; /* #a9420b */
+    --ink-800: 140 53 10; /* #8c350a */
+    --ink-700: 154 59 10; /* #9a3b0a */
+    --ink-600: 194 83 15; /* #c2530f */
+    --teks-ink: 74 29 4; /* #4a1d04 */
+    --brand-50: 253 244 237; /* #fdf4ed */
+    --brand-100: 251 229 214; /* #fbe5d6 */
+    --brand-200: 240 205 182; /* #f0cdb6 */
+    --brand-300: 255 224 140; /* #ffe08c */
+    --brand-400: 255 213 102; /* #ffd566 */
+    --brand-500: 194 83 15; /* #c2530f */
+    --brand-600: 169 66 11; /* #a9420b */
+    --brand-700: 156 61 10; /* #9c3d0a */
+    --brand-800: 122 45 7; /* #7a2d07 */
+    --brand-900: 74 29 4; /* #4a1d04 */
+    --canvas: 246 239 233; /* #f6efe9 */
+    --permukaan: 255 255 255; /* #ffffff */
+    --latar-50: 251 247 243; /* #fbf7f3 */
+    --latar-100: 245 235 227; /* #f5ebe3 */
+    --latar-200: 236 220 207; /* #ecdccf */
+    --latar-300: 223 205 192; /* #dfcdc0 */
+    --garis-100: 241 230 222; /* #f1e6de */
+    --garis-200: 234 217 204; /* #ead9cc */
+    --garis-300: 214 191 174; /* #d6bfae */
+    --garis-400: 169 141 121; /* #a98d79 */
+    --teks-300: 255 228 211; /* #ffe4d3 */
+    --teks-400: 255 228 211; /* #ffe4d3 */
+    --teks-500: 77 85 96; /* #4d5560 */
+    --teks-600: 77 85 96; /* #4d5560 */
+    --teks-700: 70 52 42; /* #46342a */
+    --teks-800: 58 34 21; /* #3a2215 */
+    --teks-900: 51 25 11; /* #33190b */
+    --font-sans: var(--font-figtree);
+    --font-judul: var(--font-bricolage);
+    --sudut-kartu: 1rem;
+    --sudut-tombol: 0.625rem;
+  }
+
+  /* Tablet absen dan formulir data kru: tetap biru, termasuk pratinjaunya di Pantau Tablet */
+  .tema-tablet {
+    --ink-900: 31 50 66; /* #1f3242 */
+    --ink-800: 42 67 88; /* #2a4358 */
+    --ink-700: 54 82 106; /* #36526a */
+    --ink-600: 74 103 128; /* #4a6780 */
+    --teks-ink: 31 50 66; /* #1f3242 */
+    --brand-50: 251 243 236; /* #fbf3ec */
+    --brand-100: 246 225 207; /* #f6e1cf */
+    --brand-200: 239 198 162; /* #efc6a2 */
+    --brand-300: 232 167 114; /* #e8a772 */
+    --brand-400: 224 138 69; /* #e08a45 */
+    --brand-500: 192 96 42; /* #c0602a */
+    --brand-600: 165 78 28; /* #a54e1c */
+    --brand-700: 138 64 23; /* #8a4017 */
+    --brand-800: 108 50 18; /* #6c3212 */
+    --brand-900: 78 37 14; /* #4e250e */
+    --canvas: 234 239 243; /* #eaeff3 */
+    --permukaan: 250 252 253; /* #fafcfd */
+    --latar-50: 241 245 248; /* #f1f5f8 */
+    --latar-100: 219 227 234; /* #dbe3ea */
+    --latar-200: 200 211 220; /* #c8d3dc */
+    --latar-300: 176 189 200; /* #b0bdc8 */
+    --garis-100: 216 224 231; /* #d8e0e7 */
+    --garis-200: 202 212 220; /* #cad4dc */
+    --garis-300: 173 186 198; /* #adbac6 */
+    --garis-400: 136 151 165; /* #8897a5 */
+    --teks-300: 203 213 225; /* #cbd5e1 */
+    --teks-400: 180 193 205; /* #b4c1cd */
+    --teks-500: 74 86 98; /* #4a5662 */
+    --teks-600: 66 77 88; /* #424d58 */
+    --teks-700: 51 65 85; /* #334155 */
+    --teks-800: 30 41 59; /* #1e293b */
+    --teks-900: 15 23 42; /* #0f172a */
+    --font-sans: var(--font-franklin);
+    --font-judul: var(--font-franklin);
+    --sudut-kartu: 0.5rem;
+    --sudut-tombol: 0.375rem;
+    @apply font-sans;
+  }
+
+  :where(h1, h2, h3) {
+    @apply font-judul;
+  }
+
   body {
     @apply bg-canvas font-sans text-slate-900 antialiased;
   }
@@ -29,14 +114,22 @@
 @layer components {
   /* Tombol: tinggi 44px di layar sentuh, 36px mulai sm */
   .btn {
-    @apply inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors disabled:opacity-50 sm:min-h-9 sm:py-1.5;
+    @apply inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2 text-sm font-medium transition-colors disabled:opacity-50 sm:min-h-9 sm:py-1.5;
+    border-radius: var(--sudut-tombol);
   }
   .btn-sm {
     @apply min-h-9 px-2.5 py-1 sm:min-h-8;
   }
-  /* Aksi utama satu per layar: oranye dengan teks ink */
+  /* Aksi utama satu per layar: warna pita di latar terang, kuning di atas pita */
   .btn-primary {
+    @apply bg-ink font-semibold text-white hover:bg-ink-800 active:bg-ink-800 disabled:hover:bg-ink;
+  }
+  .pita .btn-primary,
+  .tema-tablet .btn-primary {
     @apply bg-brand-400 text-ink hover:bg-brand-300 active:bg-brand-500 active:text-white disabled:hover:bg-brand-400;
+  }
+  .tema-tablet .btn-primary {
+    @apply font-medium;
   }
   .btn-secondary {
     @apply border border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50 active:bg-slate-100 disabled:hover:bg-white;
@@ -44,6 +137,17 @@
   /* Tombol garis di kepala berwarna: ikut warna teks kepala (putih atau ink) */
   .btn-head {
     @apply border border-current hover:bg-white hover:text-ink;
+  }
+  /* Aksi utama di kepala halaman: kuning di atas pita, putih di atas warna merek cabang */
+  .btn-utama {
+    @apply bg-white font-semibold text-ink hover:bg-slate-100;
+  }
+  .pita .btn-utama {
+    @apply bg-brand-400 hover:bg-brand-300;
+  }
+  /* Saringan di atas pita: isian lebih tua dari pitanya, bukan kotak putih */
+  .pita .btn-secondary {
+    @apply border-transparent bg-ink-800 text-white hover:bg-ink-700 active:bg-ink-700 disabled:hover:bg-ink-800;
   }
   .btn-ghost {
     @apply text-slate-700 hover:bg-slate-100 active:bg-slate-200 disabled:hover:bg-transparent;
@@ -67,11 +171,25 @@
     @apply block text-sm font-medium text-slate-700;
   }
   .input {
-    @apply block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 hover:border-slate-400 focus:border-brand-500 disabled:bg-slate-100 disabled:text-slate-500;
+    @apply block w-full border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 hover:border-slate-400 focus:border-brand-500 disabled:bg-slate-100 disabled:text-slate-500;
+    border-radius: var(--sudut-tombol);
+  }
+
+  .pita .input {
+    @apply border-transparent bg-ink-800 text-white placeholder:text-slate-300 hover:border-white/30 focus:border-brand-400;
+    color-scheme: dark;
+  }
+  .pita .input ~ svg,
+  .pita :has(> .input) > svg {
+    @apply text-slate-300;
+  }
+  .pita dt {
+    @apply text-slate-300;
   }
 
   .card {
-    @apply rounded-lg border border-slate-200 bg-white;
+    @apply border border-slate-100 bg-white;
+    border-radius: var(--sudut-kartu);
   }
 
   /* Tabel data: kepala abu muda, huruf normal (bukan kapital), garis antar baris tipis */
@@ -110,6 +228,16 @@
     @apply bg-ink-800 text-white hover:bg-ink-800 hover:text-white;
   }
 
+  .pita .segmented {
+    @apply border-transparent bg-ink-800;
+  }
+  .pita .segmented-item {
+    @apply text-slate-300 hover:bg-white/10 hover:text-white;
+  }
+  .pita .segmented-item[aria-pressed='true'] {
+    @apply bg-white text-ink-800 hover:bg-white hover:text-ink-800;
+  }
+
   .alert-error {
     @apply rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800;
   }
@@ -127,16 +255,16 @@
 }
 
 /*
- * Satu cincin fokus untuk navigasi keyboard: oranye brand-500, >= 3:1 di atas putih,
- * kanvas, dan ink; putih di sidebar. Ditaruh setelah utilities dan diberi !important karena
+ * Satu cincin fokus untuk navigasi keyboard: oranye brand-500, >= 3:1 di atas putih
+ * dan kanvas; kuning di atas pita oranye (.pita). Ditaruh setelah utilities dan diberi !important karena
  * banyak elemen lama memakai focus:outline-none.
  */
 :is(a, button, input, select, textarea, summary, [role='button'], [tabindex]):focus-visible {
   outline: 2px solid theme('colors.brand.500') !important;
   outline-offset: 2px;
 }
-aside :is(a, button):focus-visible {
-  outline-color: white !important;
+.pita :is(a, button, input, select):focus-visible {
+  outline-color: theme('colors.brand.400') !important;
 }
 
 /* Ikon memuat (animate-spin) tetap berputar karena menandakan proses berjalan */

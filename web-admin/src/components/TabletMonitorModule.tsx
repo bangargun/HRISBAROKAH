@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, Maximize2, Tablet, Wifi, WifiOff } from 'lucide-react';
+import { TABLET_THEME } from '@/lib/tabletTheme';
 import { apiFetch } from '@/lib/api';
 import { BACKEND_API } from '@/lib/auth';
 import Board from '@/components/kiosk/Board';
@@ -106,9 +107,9 @@ export default function TabletMonitorModule() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex w-full items-center gap-2 text-sm sm:w-auto">
           <span className="font-medium text-slate-700">Cabang</span>
-          <select value={outletId} onChange={(e) => setOutletId(e.target.value)} className="input w-auto" disabled={!outlets}>
+          <select value={outletId} onChange={(e) => setOutletId(e.target.value)} className="input min-w-0 flex-1" disabled={!outlets}>
             {outlets?.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
           </select>
         </label>
@@ -156,7 +157,7 @@ export default function TabletMonitorModule() {
             )}
           </section>
 
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <section aria-labelledby="board-preview" className="space-y-2">
               <h2 id="board-preview" className="text-sm font-semibold text-slate-900">Tampilan papan tablet</h2>
               <TabletFrame>
@@ -238,7 +239,7 @@ function TabletFrame({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="space-y-2">
-      <div ref={outer} className="flex items-center justify-center overflow-hidden rounded-2xl border-[10px] border-ink bg-ink">
+      <div ref={outer} className={`${TABLET_THEME} flex items-center justify-center overflow-hidden rounded-2xl border-[10px] border-ink bg-ink`}>
         <div style={{ width: TABLET_W * scale, height: TABLET_H * scale }}>
           <div
             className="overflow-hidden bg-ink text-slate-100"

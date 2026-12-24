@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
-import { Libre_Franklin } from 'next/font/google';
+import { Bricolage_Grotesque, Figtree } from 'next/font/google';
 import './globals.css';
 import AuthGuard from '@/components/AuthGuard';
 
-// Libre Franklin: huruf koran yang tegas, tetap jelas di 13-14px
-const franklin = Libre_Franklin({ subsets: ['latin'], display: 'swap', variable: '--font-sans' });
+// preload mati: tablet absen memakai huruf lain dan tidak perlu mengunduh dua huruf ini
+const figtree = Figtree({ subsets: ['latin'], display: 'swap', preload: false, variable: '--font-figtree' });
+const bricolage = Bricolage_Grotesque({ subsets: ['latin'], display: 'swap', preload: false, variable: '--font-bricolage' });
 
 export const metadata: Metadata = {
   title: 'HRIS Barokah Grup',
@@ -17,7 +18,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="id" className={franklin.variable}>
+    <html lang="id" className={`${figtree.variable} ${bricolage.variable}`}>
       <body className="min-h-screen">
         <AuthGuard>{children}</AuthGuard>
       </body>

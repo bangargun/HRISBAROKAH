@@ -117,7 +117,7 @@ export default function KpiSheetPanel({ mode, outletId, at, onMonth, onBack, sho
   }
 
   const editable = !!sheet?.can.fill;
-  const white = 'btn bg-white text-ink hover:bg-slate-100';
+  const white = 'btn btn-utama';
   const outline = 'btn btn-head';
   const unsaved = dirty ? 'Simpan isian dulu' : undefined;
 

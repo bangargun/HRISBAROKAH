@@ -614,7 +614,7 @@ DISETUJUI OLEH:
     <ModulePage
       title="Template SOP"
       subtitle="Susun draf SOP dari template baku, lalu periksa pasal, KPI, dan sanksinya sebelum dicetak ke PDF dan diunggah"
-      total={['Berlaku untuk', `${employeesCount} orang`]}
+      total={['orang mengikuti SOP', employeesCount]}
     >
     <div className="space-y-6 px-4 py-6 sm:px-8">
       {/* Preset Quick Chips */}
@@ -1077,7 +1077,7 @@ DISETUJUI OLEH:
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-3 sm:p-5">
+    <div className="fixed inset-0 z-50 !m-0 flex items-center justify-center bg-black/50 p-3 sm:p-5">
       <div
         role="dialog"
         aria-modal="true"

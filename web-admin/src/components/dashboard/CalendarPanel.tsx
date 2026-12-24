@@ -9,7 +9,7 @@ type Kind = 'TRAINING' | 'QUIZ' | 'COACHING' | 'HOLIDAY';
 interface CalendarEvent { id: string; kind: Kind; title: string; start: string; end: string; detail: string; done: boolean }
 
 const KINDS: Record<Kind, { label: string; dot: string; chip: string; menu?: [string, string?] }> = {
-  TRAINING: { label: 'Pelatihan', dot: 'bg-ink-600', chip: 'bg-slate-200 text-ink', menu: ['development', 'training-schedules'] },
+  TRAINING: { label: 'Pelatihan', dot: 'bg-[#3f74b5]', chip: 'bg-sky-100 text-sky-900', menu: ['development', 'training-schedules'] },
   QUIZ: { label: 'Kuis', dot: 'bg-brand-500', chip: 'bg-brand-100 text-brand-900', menu: ['development', 'weekly-quizzes'] },
   COACHING: { label: 'Pendampingan', dot: 'bg-violet-800', chip: 'bg-violet-100 text-violet-900', menu: ['coaching'] },
   HOLIDAY: { label: 'Hari libur', dot: 'bg-rose-600', chip: 'bg-rose-100 text-rose-900' },

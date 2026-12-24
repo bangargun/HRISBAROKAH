@@ -23,8 +23,8 @@ export default function KpiCharts({ data, role, onOpen }: { data: KpiSummaryData
   return (
     <section className="card overflow-hidden" aria-labelledby="dash-kpi-title">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-4 sm:px-5">
-        <h2 id="dash-kpi-title" className="text-base font-semibold text-slate-900">Penilaian kinerja {MONTHS[data.month - 1]} {data.year}</h2>
-        {onOpen && <button type="button" onClick={() => onOpen('performance', 'kpi-summary')} className={LINK}>Buka Penilaian Kinerja</button>}
+        <h2 id="dash-kpi-title" className="text-lg font-bold text-slate-900">Penilaian kinerja {MONTHS[data.month - 1]} {data.year}</h2>
+        {onOpen && <button type="button" onClick={() => onOpen('performance', 'kpi-summary')} className={LINK}>Buka Kinerja</button>}
       </div>
       {tasks.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-amber-50 px-4 py-2 text-sm text-amber-900 sm:px-5">
@@ -73,7 +73,7 @@ function Gauge({ score, grade, previous }: { score: number | null; grade: string
           {score !== null && score > 0 && (
             <path d={arc} fill="none" stroke={color(grade)} strokeWidth="16" strokeLinecap="round" pathLength={100} strokeDasharray="100 200" strokeDashoffset={grown ? 100 - score : 100} className="transition-[stroke-dashoffset] duration-700 ease-out motion-reduce:transition-none" />
           )}
-          <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#1f3242" strokeWidth="2.5" />
+          <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#33190b" strokeWidth="2.5" />
         </svg>
         <p className="absolute inset-x-0 bottom-0 text-center">
           <span className="block text-4xl font-semibold leading-none text-slate-900">{fmtScore(score)}</span>

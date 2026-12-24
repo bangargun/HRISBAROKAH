@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, Loader2, RefreshCw } from 'lucide-react';
 import { outletTint } from '@/components/OutletCard';
+import { BAR, PageHead } from '@/components/ModulePage';
 import { apiFetch } from '@/lib/api';
 import ActivityPhotos, { WithActivityPhotos, activityPhotos, photoSrc, photoTime } from '@/components/ActivityPhotos';
 import { AdminRequest, REQUEST_TYPE_LABEL, RequestType } from '@/lib/requests';
@@ -353,7 +354,7 @@ export default function DailyAttendanceModule({ requests, filter, onFilter }: Pa
 
   return (
     <div className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
-      <div className="flex shrink-0 flex-wrap gap-2 border-b border-slate-200 bg-canvas px-4 py-4 sm:px-8">
+      <div className={BAR}>
         <div className="flex w-full gap-1 sm:w-auto">
           <button type="button" onClick={() => step(-1)} className="btn btn-secondary px-2.5" aria-label="Hari sebelumnya">
             <ChevronLeft className="h-4 w-4" aria-hidden />
@@ -382,23 +383,16 @@ export default function DailyAttendanceModule({ requests, filter, onFilter }: Pa
       </div>
 
       <article aria-label="Presensi harian" onScroll={peekApi.close} className="min-w-0 bg-canvas lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-        <header className={`flex flex-wrap items-end justify-between gap-x-8 gap-y-4 px-4 py-5 sm:px-8 ${current ? outletTint(current.name) : 'bg-ink text-white'}`}>
-          <div>
-            <h2 className="text-2xl font-bold tracking-tight">{longDate.format(new Date(`${date}T00:00:00Z`))}</h2>
-            <p className="mt-1">
-              {current?.name ?? 'Semua outlet'}
-              {date === today && `, sekarang ${hhmm(new Date(now).toISOString())}`}
-            </p>
-          </div>
-          <dl className="flex flex-wrap gap-x-6 gap-y-3">
-            {stats.map(([label, value]) => (
-              <div key={label}>
-                <dt className="text-xs">{label}</dt>
-                <dd className="text-lg font-bold tabular-nums">{rows ? value : '…'}</dd>
-              </div>
-            ))}
-          </dl>
-        </header>
+        <PageHead
+          tint={current && outletTint(current.name)}
+          title={longDate.format(new Date(`${date}T00:00:00Z`))}
+          subtitle={<>
+            {current?.name ?? 'Semua outlet'}
+            {date === today && `, sekarang ${hhmm(new Date(now).toISOString())}`}
+          </>}
+          total={[stats[0][0], rows ? stats[0][1] : '…']}
+          figures={stats.slice(1).map(([label, value]) => [label, rows ? value : '…'])}
+        />
         {beforeAuto && autoStart && (
           <p className="border-t-2 border-ink bg-yellow-300 px-4 py-2 text-ink sm:px-8">
             Tanggal ini sebelum absen dihitung otomatis (mulai {longDate.format(new Date(`${autoStart}T00:00:00Z`))}). Statusnya dari isian manual di tab Kehadiran.

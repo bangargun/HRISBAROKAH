@@ -172,7 +172,7 @@ export default function InspectionsModule({ showToast }: { showToast: (msg: stri
         total={['Rata-rata skor', done.length ? Math.round(done.reduce((n, r) => n + (r.score ?? 0), 0) / done.length) : '–']}
         figures={[['Terjadwal', count('SCHEDULED')], ['Selesai', count('DONE')], ['Dibatalkan', count('CANCELLED')]]}
         actions={isAuditor && (
-          <button type="button" onClick={() => setScheduling(true)} className="btn bg-white text-ink hover:bg-slate-100">
+          <button type="button" onClick={() => setScheduling(true)} className="btn btn-utama">
             <Plus className="h-4 w-4" aria-hidden /> Jadwalkan sidak
           </button>
         )}

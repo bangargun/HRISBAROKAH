@@ -23,8 +23,8 @@ interface Report {
   })[];
 }
 const monthName = new Intl.DateTimeFormat('id-ID', { month: 'long' });
-const COLORS = ['#adbac6', '#6d93b5', '#2a4358'];
-const HATCH = 'repeating-linear-gradient(135deg, #2a4358 0 2px, #fafcfd 2px 6px)';
+const COLORS = ['#f0cdb6', '#e3a27c', '#a9420b'];
+const HATCH = 'repeating-linear-gradient(135deg, #a9420b 0 2px, #ffffff 2px 6px)';
 
 export default function ReportTab({ outlet, onLoaded }: TabProps) {
   const grown = useMounted();

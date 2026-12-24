@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Calculator, CheckCircle2, Download, Loader2, Pencil, RefreshCw, RotateCcw, Trash2, Wallet } from 'lucide-react';
+import { BAR, PageHead } from '@/components/ModulePage';
 import { apiBlob, apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
@@ -281,13 +282,13 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
   const stage = branch ? stageOf(branch) : 'NONE';
   const noAttendance = stage === 'CLOSE' && rows.length > 0 && rows.every((r) => !r.isOffice && r.daysPresent === 0);
   const outline = 'btn btn-head';
-  const solid = 'btn bg-white text-ink hover:bg-slate-100';
+  const solid = 'btn btn-utama';
   const spin = <Loader2 className="h-4 w-4 animate-spin" aria-hidden />;
 
   return (
     <div className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
-      <div className="shrink-0 border-b border-slate-200 bg-canvas">
-        <div className="flex flex-wrap gap-2 px-4 py-4 sm:px-8">
+      <div className="shrink-0">
+        <div className={BAR}>
           <PeriodPicker value={period} running={ready ? running : null} cutoff={!filter.outletId && cutoffs?.some((o) => o.payrollCutoffDay !== cutoff) ? null : cutoff} disabled={busy !== null} onChange={setPeriod} />
           {list.length > 1 && (
             <select aria-label="Outlet" value={selectedId} onChange={(e) => openBranch(e.target.value)} disabled={busy !== null} className="input font-medium sm:w-auto sm:min-w-[20rem]">
@@ -314,21 +315,12 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
 
       {!branch && list.length > 0 && (
         <article aria-label="Gaji semua outlet" className="min-w-0 bg-canvas lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-          <header className="bg-ink px-4 py-5 text-white sm:px-8 sm:py-6">
-            <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
-              <div>
-                <h2 className="text-2xl font-bold tracking-tight">Semua outlet</h2>
-                <p className="mt-1">Gaji {MONTHS[month - 1]} {year}, {list.length} outlet</p>
-              </div>
-              <div className="sm:text-right">
-                <p>Gaji bersih</p>
-                <p className="text-3xl font-bold tabular-nums tracking-tight">{rp(total.net)}</p>
-              </div>
-            </div>
-            <div className="mt-5">
-              <Figures sum={total} />
-            </div>
-          </header>
+          <PageHead
+            title="Semua outlet"
+            subtitle={`Gaji ${MONTHS[month - 1]} ${year}, ${list.length} outlet`}
+            total={['gaji bersih', rp(total.net)]}
+            figures={figuresOf(total)}
+          />
           <OutletCards>
             {/* Yang perlu dikerjakan di depan */}
             {[...list].sort((a, b) => STAGE_ORDER.indexOf(stageOf(a)) - STAGE_ORDER.indexOf(stageOf(b))).map((b) => (
@@ -355,24 +347,17 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
 
       {branch && (
         <article key={outletId} aria-label={`Gaji ${branch.outlet.name}`} onScroll={closePeek} className="min-w-0 bg-canvas lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-          <header className={`${outletTint(branch.outlet.name)} px-4 py-5 sm:px-8 sm:py-6`}>
-            <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
-              <div className="min-w-0 flex-1 basis-64">
-                <h2 className="text-balance text-2xl font-bold tracking-tight">{branch.outlet.name}</h2>
-                <p className="mt-1">
-                  Periode {fmtDate(branch.period.start)} sampai {fmtDate(branch.period.end)} {branch.period.end.slice(0, 4)}
-                  <span className="ml-2 whitespace-nowrap rounded bg-ink px-1.5 py-0.5 text-xs font-medium text-white">{STAGES[stage].label}</span>
-                </p>
-              </div>
-              <div className="sm:text-right">
-                <p>Gaji bersih</p>
-                <p className="text-3xl font-bold tabular-nums tracking-tight">{rp(branch.net)}</p>
-              </div>
-            </div>
-            <div className="mt-5 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
-              <Figures sum={branch} />
-              {data && (
-                <div className="flex flex-wrap gap-2">
+          <PageHead
+            tint={outletTint(branch.outlet.name)}
+            title={branch.outlet.name}
+            subtitle={<>
+              Periode {fmtDate(branch.period.start)} sampai {fmtDate(branch.period.end)} {branch.period.end.slice(0, 4)}
+              <span className="ml-2 whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-xs font-semibold text-ink">{STAGES[stage].label}</span>
+            </>}
+            total={['gaji bersih', rp(branch.net)]}
+            figures={figuresOf(branch)}
+            actions={data && (
+              <>
                   {canEdit && !finalized && (
                     <button type="button" onClick={() => run('generate')} disabled={busy !== null} className={outline}>
                       {busy === 'generate' ? spin : <Calculator className="h-4 w-4" aria-hidden />} Hitung ulang
@@ -399,10 +384,9 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
                       {busy === 'paid' ? spin : <Wallet className="h-4 w-4" aria-hidden />} Tandai sudah dibayar
                     </button>
                   )}
-                </div>
-              )}
-            </div>
-          </header>
+                </>
+            )}
+          />
 
           {notice && (
             <p role={notice.kind === 'error' ? 'alert' : 'status'} className={`sticky top-2 z-10 mx-4 mt-4 sm:mx-8 ${notice.kind === 'error' ? 'alert-error' : 'alert-success'}`}>
@@ -592,24 +576,13 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
   );
 }
 
-function Figures({ sum }: { sum: Pick<Branch, 'employees' | 'gross' | 'deductions' | 'kasbon' | 'outside'> }) {
-  return (
-    <dl className="flex flex-wrap gap-x-8 gap-y-3">
-      {[
-        ['Karyawan', String(sum.employees)],
-        ['Pendapatan', rp(sum.gross)],
-        ['Potongan', minus(sum.deductions)],
-        ['Kasbon', minus(sum.kasbon)],
-        ...(sum.outside ? [['Di luar gaji (bonus)', rp(sum.outside)]] : []),
-      ].map(([k, v]) => (
-        <div key={k}>
-          <dt className="text-xs">{k}</dt>
-          <dd className="text-base font-semibold tabular-nums">{v}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
+const figuresOf = (sum: Pick<Branch, 'employees' | 'gross' | 'deductions' | 'kasbon' | 'outside'>): [string, string][] => [
+  ['Karyawan', String(sum.employees)],
+  ['Pendapatan', rp(sum.gross)],
+  ['Potongan', minus(sum.deductions)],
+  ['Kasbon', minus(sum.kasbon)],
+  ...(sum.outside ? [['Di luar gaji (bonus)', rp(sum.outside)] as [string, string]] : []),
+];
 
 /** Kolom yang disembunyikan di layar sempit; angkanya tetap ada di rincian baris. */
 const WIDE = 'hidden whitespace-nowrap px-2 text-right sm:table-cell xl:px-3';

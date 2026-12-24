@@ -1345,7 +1345,7 @@ export default function AdminDashboard() {
       counts={{ requests: inbox.awaiting.length, employees: registrationCount + bankChangeCount }}
     >
       {/* Notifikasi singkat; satu-satunya elemen melayang, jadi satu-satunya yang berbayang */}
-      <div role="status" aria-live="polite" className="pointer-events-none fixed right-4 top-4 z-50 max-w-sm">
+      <div role="status" aria-live="polite" className="pointer-events-none fixed right-4 top-20 z-50 max-w-sm">
         {toastMessage && (
           <div className="flex items-start gap-2 rounded-lg bg-ink-800 px-4 py-3 text-sm text-white shadow-lg">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden />
@@ -1364,6 +1364,7 @@ export default function AdminDashboard() {
             <DashboardHome
               requests={adminRequests}
               inbox={inbox}
+              profiles={registrationCount + bankChangeCount}
               showSales={sessionRole === 'SUPER_ADMIN' || (accessReady && !hiddenModules.includes('outlet-sales'))}
               onOpenRequest={openRequest}
               onOpen={(menu, subTab) => {

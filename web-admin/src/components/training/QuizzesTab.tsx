@@ -98,7 +98,7 @@ export default function QuizzesTab({ canManage, departments }: { canManage: bool
         total={['Masih dibuka', count('OPEN')]}
         figures={[['Lewat tenggat', count('CLOSED')], ['Draf', count('DRAFT')]]}
         actions={canManage && (
-          <button type="button" onClick={() => setEditing('new')} className="btn bg-white text-ink hover:bg-slate-100">
+          <button type="button" onClick={() => setEditing('new')} className="btn btn-utama">
             <Plus className="h-4 w-4" aria-hidden /> Kuis baru
           </button>
         )}

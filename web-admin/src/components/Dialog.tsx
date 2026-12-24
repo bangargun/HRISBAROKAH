@@ -83,7 +83,7 @@ export default function Dialog({
   }, [floating, anchor]);
 
   return (
-    <div className={`fixed inset-0 z-50 ${floating ? '' : 'flex items-center justify-center bg-ink/50 p-4'}`} onClick={onClose}>
+    <div className={`fixed inset-0 z-50 !m-0 ${floating ? '' : 'flex items-center justify-center bg-black/50 p-4'}`} onClick={onClose}>
       <div
         ref={ref}
         role="dialog"

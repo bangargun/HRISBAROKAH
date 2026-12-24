@@ -415,7 +415,7 @@ export default function MasterDataPage() {
       {/* 3. MODAL REVIEW / DETAIL                                  */}
       {/* ========================================================= */}
       {reviewModalData && (
-        <div className="fixed inset-0 bg-ink/50 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 !m-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-lg max-w-lg w-full p-6 shadow-xl space-y-4">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <div className="flex items-center space-x-2">
@@ -507,7 +507,7 @@ export default function MasterDataPage() {
       {/* 4. MODAL EDIT DATA MASTER                                 */}
       {/* ========================================================= */}
       {editModalData && (
-        <div className="fixed inset-0 bg-ink/50 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 !m-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <form
             onSubmit={handleSaveEdit}
             className="bg-white rounded-lg max-w-lg w-full p-6 shadow-xl space-y-4"
@@ -754,7 +754,7 @@ export default function MasterDataPage() {
       {/* 5. MODAL KONFIRMASI DELETE                                */}
       {/* ========================================================= */}
       {deleteModalData && (
-        <div className="fixed inset-0 bg-ink/50 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 !m-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-lg max-w-sm w-full p-6 shadow-xl space-y-4">
             <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-700 flex items-center justify-center mx-auto">
               <AlertTriangle className="h-6 w-6" />

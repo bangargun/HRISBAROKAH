@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 
 export type DayCounts = { present: number; late: number; absent: number; leave: number; off: number }; // present termasuk telat
 export interface CrewScore {
@@ -48,6 +48,10 @@ export interface DashboardData {
     previousDays: number;
     top: { employeeId: string; fullName: string; outlet: string; days: number; lateMinutes: number; penalty: number }[];
   };
+  /** Tugas dalam rentang: dilaporkan dari yang sudah jatuh tempo */
+  tasks: { done: number; total: number };
+  /** Keadaan hari ini, tidak ikut rentang */
+  todo: { contractsExpired: number; contractsEnding: number; warned: number; payrollDraft: number };
   daily: ({ date: string; breaksLate: number } & DayCounts)[];
   byOutlet: {
     outletId: string;
@@ -83,7 +87,7 @@ export const LINK = 'link inline-flex min-h-11 items-center text-sm sm:min-h-0';
 /** Target nilai KPI (batas nilai A). */
 export const TARGET = 90;
 // Warna nilai huruf pada grafik, sudah diuji beda untuk buta warna dan >= 3:1 di atas kartu
-export const GRADE_COLOR: Record<string, string> = { A: '#1f8a5b', B: '#3f74b5', C: '#c97b1f', D: '#b64a60', none: '#b0bdc8', track: '#dbe3ea' };
+export const GRADE_COLOR: Record<string, string> = { A: '#1f8a5b', B: '#3f74b5', C: '#c97b1f', D: '#b64a60', none: '#cdbfb4', track: '#ecdccf' };
 
 export const num = new Intl.NumberFormat('id-ID');
 export const oneDecimal = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -114,32 +118,6 @@ export const initials = (name: string) =>
 
 export const prefersReducedMotion = () =>
   typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-/** Angka berjalan dari nilai sebelumnya ke target, agar perubahan filter terasa. Langsung ke target bila gerak dikurangi. */
-export function useCountUp(target: number, duration = 700) {
-  const [value, setValue] = useState(0);
-  const current = useRef(0);
-  useEffect(() => {
-    const from = current.current;
-    if (prefersReducedMotion() || from === target) {
-      current.current = target;
-      setValue(target);
-      return;
-    }
-    let raf = 0;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / duration);
-      const v = from + (target - from) * (1 - Math.pow(1 - t, 3));
-      current.current = v;
-      setValue(v);
-      if (t < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [target, duration]);
-  return value;
-}
 
 /** true satu frame setelah tampil: batang tumbuh dari nol lewat transisi CSS. */
 export function useMounted() {
@@ -179,7 +157,7 @@ export function Panel({
     >
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 px-4 pb-2 pt-4 sm:px-5">
         <div className="min-w-0">
-          <h2 id={`${id}-title`} className="text-base font-semibold text-slate-900">{title}</h2>
+          <h2 id={`${id}-title`} className="text-lg font-bold text-slate-900">{title}</h2>
           {note && <p className="mt-0.5 text-sm text-slate-600">{note}</p>}
         </div>
         {action}

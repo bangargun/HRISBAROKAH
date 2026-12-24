@@ -32,13 +32,13 @@ export interface NavItem {
   icon: LucideIcon;
   /** Diisi bila menu ini halaman tersendiri, bukan bagian dari halaman utama. */
   href?: string;
-  /** Isi menu; lebih dari satu berarti menu dibuka-tutup di sidebar. */
+  /** Isi menu; lebih dari satu tampil sebagai baris sub-menu di bawah menu atas. */
   tabs: NavTab[];
 }
 
 const TASK_ROLES = ['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'];
 
-/** Daftar menu samping, dipakai semua halaman admin. */
+/** Daftar menu atas, dipakai semua halaman admin. */
 export const NAV_ITEMS: NavItem[] = [
   { id: 'hub', label: 'Dasbor', icon: LayoutGrid, tabs: [{ id: 'bento-cards', label: 'Ringkasan' }] },
   { id: 'requests', label: 'Persetujuan', icon: ClipboardCheck, tabs: [{ id: 'leave-requests', label: 'Pengajuan Kru' }] },
@@ -73,18 +73,6 @@ export const NAV_ITEMS: NavItem[] = [
     ],
   },
   {
-    id: 'sops',
-    label: 'SOP',
-    icon: FileCheck2,
-    tabs: [
-      { id: 'sop-library', label: 'Pustaka SOP' },
-      { id: 'ai-sop-generator', label: 'Template SOP' },
-      { id: 'daily-store-reports', label: 'Laporan Harian Cabang', only: ['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'] },
-      { id: 'clause-library', label: 'Klausul Baku' },
-      { id: 'outlet-standard', label: 'Aturan Standar', only: ['SUPER_ADMIN', 'HR_ADMIN', 'FINANCE_ADMIN'] },
-    ],
-  },
-  {
     id: 'payroll',
     label: 'Penggajian',
     icon: Wallet,
@@ -98,7 +86,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     id: 'performance',
-    label: 'Penilaian Kinerja',
+    label: 'Kinerja',
     icon: TrendingUp,
     // Kepala Cabang hanya melihat scorecard cabangnya sendiri, tanpa ringkasan grup
     tabs: [
@@ -122,6 +110,18 @@ export const NAV_ITEMS: NavItem[] = [
       { id: 'certification-tracker', label: 'Sertifikasi' },
       { id: 'training-schedules', label: 'Jadwal Pelatihan' },
       { id: 'survey-360', label: 'Evaluasi 360°' },
+    ],
+  },
+  {
+    id: 'sops',
+    label: 'SOP',
+    icon: FileCheck2,
+    tabs: [
+      { id: 'sop-library', label: 'Pustaka SOP' },
+      { id: 'ai-sop-generator', label: 'Template SOP' },
+      { id: 'daily-store-reports', label: 'Laporan Harian Cabang', only: ['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'] },
+      { id: 'clause-library', label: 'Klausul Baku' },
+      { id: 'outlet-standard', label: 'Aturan Standar', only: ['SUPER_ADMIN', 'HR_ADMIN', 'FINANCE_ADMIN'] },
     ],
   },
   { id: 'coaching', label: 'Pendampingan', icon: BadgeCheck, tabs: [{ id: 'coaching-list', label: 'Sesi Pendampingan' }] },

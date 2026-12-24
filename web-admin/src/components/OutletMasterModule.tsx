@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Coffee, ExternalLink, Loader2, Pencil, Plus, Power, RefreshCw, RotateCcw, Search } from 'lucide-react';
+import { BAR, PageHead } from '@/components/ModulePage';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
@@ -353,15 +354,6 @@ function todo(o: Outlet): { label: string; section: OpsSection }[] {
 const tint = (o: Outlet) => outletTint(`${o.name} ${o.brand ?? ''} ${o.kind}`, o.isActive);
 const hours = (o: Outlet, d: DayKey) => `${o[`${d}WorkStart`]}–${o[`${d}WorkEnd`]}`;
 
-function Figure({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="text-xs">{label}</dt>
-      <dd className="text-base font-semibold tabular-nums">{children}</dd>
-    </div>
-  );
-}
-
 // Sama dengan @Roles PUT /outlets/:id/position-targets
 const TARGET_EDITORS = ['SUPER_ADMIN', 'HR_ADMIN'];
 
@@ -629,7 +621,7 @@ export default function OutletMasterModule() {
 
   return (
     <div ref={rootRef} className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
-      <div className="flex shrink-0 flex-wrap gap-2 border-b border-slate-200 bg-canvas px-4 py-4 sm:px-8">
+      <div className={BAR}>
         {outlets.length > 1 && (
           <select aria-label="Outlet" value={selected?.id ?? ''} onChange={(e) => open(e.target.value || null)} className="input font-medium sm:w-auto sm:min-w-[20rem]">
             <option value="">Semua outlet</option>
@@ -649,7 +641,7 @@ export default function OutletMasterModule() {
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
         </button>
         {selected && outlets.length > 1 && (
-          <button type="button" onClick={() => open(null)} className="btn btn-dark shrink-0">Selesai</button>
+          <button type="button" onClick={() => open(null)} className="btn btn-utama shrink-0">Selesai</button>
         )}
       </div>
 
@@ -665,40 +657,29 @@ export default function OutletMasterModule() {
           </p>
         ) : (
           <>
-            <header className={`${selected ? tint(selected) : 'bg-ink text-white'} px-4 py-5 sm:px-8 sm:py-6`}>
-              <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
-                <div className="min-w-0 flex-1 basis-64">
-                  <h2 className="text-balance text-2xl font-bold tracking-tight">{selected ? titleCase(selected.name) : 'Semua outlet'}</h2>
-                  <p className="mt-1">
-                    {selected
-                      ? [selected.brand, selected.code, selected.kind === 'KANTOR' ? 'Kantor' : 'Resto', !selected.isActive && 'Nonaktif'].filter(Boolean).join(', ')
-                      : `${activeCount} outlet aktif${outlets.length > activeCount ? `, ${outlets.length - activeCount} nonaktif` : ''}`}
-                  </p>
-                </div>
-                <div className="sm:text-right">
-                  <p>Karyawan</p>
-                  <p className="text-3xl font-bold tabular-nums tracking-tight">{selected ? selected._count.employees : people}</p>
-                </div>
-              </div>
-              <div className="mt-5 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
-                <dl className="flex flex-wrap gap-x-8 gap-y-3">
-                  {selected ? (
-                    <>
-                      {selected.kind !== 'KANTOR' && <Figure label="Kepala cabang">{selected.manager?.fullName ?? 'Belum dipilih'}</Figure>}
-                      {selected.kind !== 'KANTOR' && <Figure label="Jam kerja Sen–Jum">{hours(selected, 'weekday')}</Figure>}
-                      <Figure label="Tutup buku">{dayOfMonth(selected.payrollCutoffDay)}</Figure>
-                      <Figure label="Gajian">{dayOfMonth(selected.paydayDay)}</Figure>
-                    </>
-                  ) : (
-                    <>
-                      <Figure label="Resto">{outlets.filter((o) => o.isActive && o.kind !== 'KANTOR').length}</Figure>
-                      <Figure label="Kantor">{outlets.filter((o) => o.isActive && o.kind === 'KANTOR').length}</Figure>
-                      <Figure label="Belum lengkap">{outlets.filter((o) => todo(o).length > 0).length}</Figure>
-                    </>
-                  )}
-                </dl>
-                <div className="flex flex-wrap gap-2">
-                  {selected ? (
+            <PageHead
+              tint={selected ? tint(selected) : undefined}
+              title={selected ? titleCase(selected.name) : 'Semua outlet'}
+              subtitle={
+                selected
+                  ? [selected.brand, selected.code, selected.kind === 'KANTOR' ? 'Kantor' : 'Resto', !selected.isActive && 'Nonaktif'].filter(Boolean).join(', ')
+                  : `${activeCount} outlet aktif${outlets.length > activeCount ? `, ${outlets.length - activeCount} nonaktif` : ''}`
+              }
+              total={['karyawan', selected ? selected._count.employees : people]}
+              figures={
+                selected
+                  ? [
+                      ...(selected.kind !== 'KANTOR' ? [['Kepala cabang', selected.manager?.fullName ?? 'Belum dipilih'], ['Jam kerja Sen–Jum', hours(selected, 'weekday')]] as [string, React.ReactNode][] : []),
+                      ['Tutup buku', dayOfMonth(selected.payrollCutoffDay)],
+                      ['Gajian', dayOfMonth(selected.paydayDay)],
+                    ]
+                  : [
+                      ['Resto', outlets.filter((o) => o.isActive && o.kind !== 'KANTOR').length],
+                      ['Kantor', outlets.filter((o) => o.isActive && o.kind === 'KANTOR').length],
+                      ['Belum lengkap', outlets.filter((o) => todo(o).length > 0).length],
+                    ]
+              }
+              actions={selected ? (
                     <>
                       {canRoster && selected.isActive && selected.kind !== 'KANTOR' && (
                         <button type="button" onClick={() => setRosterOf(selected)} className={outline}>
@@ -709,7 +690,7 @@ export default function OutletMasterModule() {
                         <button type="button" onClick={() => setToggling(selected)} className={outline}>{selected.isActive ? 'Nonaktifkan' : 'Aktifkan'}</button>
                       )}
                       {canEdit && (
-                        <button type="button" onClick={() => editOps(selected, ['info'])} className="btn bg-white text-ink hover:bg-slate-100">
+                        <button type="button" onClick={() => editOps(selected, ['info'])} className="btn btn-utama">
                           <Pencil className="h-4 w-4" aria-hidden /> Ubah info
                         </button>
                       )}
@@ -723,15 +704,13 @@ export default function OutletMasterModule() {
                           setOnly(null);
                           setForm({ ...EMPTY_FORM });
                         }}
-                        className="btn bg-white text-ink hover:bg-slate-100"
+                        className="btn btn-utama"
                       >
                         <Plus className="h-4 w-4" aria-hidden /> Tambah cabang
                       </button>
                     )
                   )}
-                </div>
-              </div>
-            </header>
+            />
 
             {items.length > 0 && selected && (
               <div className="flex flex-wrap items-center justify-between gap-3 border-t-2 border-ink bg-yellow-300 px-4 py-3 text-ink sm:px-8">

@@ -50,6 +50,18 @@ checks.push(['dashboard: ideal per jabatan, tidak hadir, turnover, istirahat lew
   const sess = sql(`insert into "TrainingSession"(id,title,date,"startTime","endTime","trainerName","createdById") values (gen_random_uuid(),'Uji SOP dapur','${tomorrow}','09:00','11:00','Trainer','${adminUser}') returning id`).split('\n')[0];
   sql(`insert into "TrainingSessionParticipant"(id,"sessionId","employeeId") values (gen_random_uuid(),'${sess}','${a.id}')`);
 
+  // Tugas kemarin: satu dilaporkan, satu terlewat; kontrak a lama sudah diganti yang habis besok, kontrak b sudah lewat
+  const plan = sql(`insert into "TaskPlan"(id,audience,title,"photoGuide","outletId","startDate","createdById","createdByName") values (gen_random_uuid(),'CREW','Uji tugas','Foto','${outlet.id}','${yesterday}','${adminUser}','Admin') returning id`).split('\n')[0];
+  const task = (e, sent) => sql(`insert into "Task"(id,audience,"planId",slot,title,"photoGuide","outletId","assigneeId",date,"dueAt","submittedAt") values (gen_random_uuid(),'CREW','${plan}','${e.id}','Uji tugas','Foto','${outlet.id}','${e.id}','${yesterday}','${yesterday}T05:00:00Z',${sent ? `'${yesterday}T04:00:00Z'` : 'null'})`);
+  task(a, true);
+  task(sm, false);
+  const contract = (e, from, to) => sql(`insert into "LegalDocument"(id,"docNumber","docType",category,"employeeId",title,"effectiveDate","expiredDate","signatoryName","signatoryRole","contentBody","createdById") values (gen_random_uuid(),'UJI-${e.id}-${from}','PKWT_KRU','PKWT','${e.id}','Uji kontrak','${from}',${to ? `'${to}'` : 'null'},'-','-','-','${adminUser}')`);
+  contract(a, '2025-01-01', '2025-12-31');
+  contract(a, '2026-01-01', tomorrow);
+  contract(b, '2025-01-01', yesterday);
+  contract(sm, '2025-01-01', '2025-06-30');
+  contract(sm, '2025-07-01', null);
+
   const q = (token, extra = '') => http('GET', `/dashboard?from=${yesterday}&to=${yesterday}${extra}`, { token });
   const res = await q(admin, `&outletId=${outlet.id}`);
   assert.equal(res.status, 200, JSON.stringify(res.body));
@@ -69,6 +81,9 @@ checks.push(['dashboard: ideal per jabatan, tidak hadir, turnover, istirahat lew
   const row = d.byOutlet.find((x) => x.outletId === outlet.id);
   assert.deepEqual([row.attendanceRate, row.absent, row.breakDays, row.exits, row.actual, row.ideal], [50, 1, 1, 1, 3, 5]);
   assert.equal(d.attendance.current.rate, 50);
+
+  assert.deepEqual(d.tasks, { done: 1, total: 2 });
+  assert.deepEqual(d.todo, { contractsExpired: 1, contractsEnding: 1, warned: 0, payrollDraft: 0 });
 
   // Hadir pada hari terakhir rentang, untuk kolom "Hadir hari ini"
   assert.deepEqual([d.lastDay, row.lastDay.present, row.lastDay.absent], [yesterday, 1, 1]);

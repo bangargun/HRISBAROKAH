@@ -85,7 +85,7 @@ export default function SessionsTab({ canManage, outlets }: { canManage: boolean
         total={['Terjadwal', count('PLANNED')]}
         figures={[['Selesai', count('DONE')], ['Dibatalkan', count('CANCELLED')]]}
         actions={canManage && (
-          <button type="button" onClick={() => setEditing('new')} className="btn bg-white text-ink hover:bg-slate-100">
+          <button type="button" onClick={() => setEditing('new')} className="btn btn-utama">
             <Plus className="h-4 w-4" aria-hidden /> Sesi baru
           </button>
         )}

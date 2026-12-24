@@ -5,7 +5,7 @@ import { DashboardData, OnOpen, Panel, Empty, dayRate, num, oneDecimal, parseYmd
 
 // Warna status sama dengan label di modul presensi. Tiap segmen dipisah garis putih 1px, jadi cukup >= 3:1 terhadap putih.
 const SERIES = [
-  { key: 'onTime', label: 'Hadir tepat waktu', className: 'bg-ink-600' },
+  { key: 'onTime', label: 'Hadir tepat waktu', className: 'bg-[#1f8a5b]' },
   { key: 'late', label: 'Telat', className: 'bg-amber-600' },
   { key: 'absent', label: 'Alpa', className: 'bg-rose-600' },
   { key: 'leave', label: 'Cuti, izin, sakit', className: 'bg-sky-600' },

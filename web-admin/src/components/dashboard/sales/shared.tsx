@@ -162,7 +162,7 @@ export function LineChart({ labels, titles = labels, series, running = false, ba
             const v = min + (max - min) * k;
             return (
               <g key={k}>
-                <line x1={L} x2={width - R} y1={y(v)} y2={y(v)} stroke="#d8e0e7" />
+                <line x1={L} x2={width - R} y1={y(v)} y2={y(v)} stroke="#f1e6de" />
                 <text x={L - 8} y={y(v) + 4} textAnchor="end" className="fill-slate-600 text-xs tabular-nums">{axis(v)}</text>
               </g>
             );
@@ -170,18 +170,18 @@ export function LineChart({ labels, titles = labels, series, running = false, ba
           {labels.map((l, i) => i % every === 0 && <text key={i} x={x(i)} y={H - 8} textAnchor="middle" className="fill-slate-600 text-xs">{l}</text>)}
           {band && runs(band.high).map((run, k) => {
             const low = runs(band.low)[k];
-            return <polygon key={k} fill="#f3dcc9" points={[...run, ...[...low].reverse()].join(' ')} />;
+            return <polygon key={k} fill="#f0cdb6" points={[...run, ...[...low].reverse()].join(' ')} />;
           })}
-          {tip !== null && <line x1={x(tip)} x2={x(tip)} y1={T} y2={H - B} stroke="#8897a5" />}
+          {tip !== null && <line x1={x(tip)} x2={x(tip)} y1={T} y2={H - B} stroke="#a98d79" />}
           {series.map((s) => (
             <g key={s.label}>
               {runs(s.values).map((run, k) => run.length > 1
                 ? <polyline key={k} fill="none" stroke={s.color} strokeWidth={s.strong ? 3 : 2} strokeLinejoin="round" strokeLinecap="round" points={run.join(' ')} />
                 : <circle key={k} cx={run[0][0]} cy={run[0][1]} r={3} fill={s.color} />)}
-              {tip !== null && s.values[tip] != null && <circle cx={x(tip)} cy={y(s.values[tip]!)} r={5} fill={s.color} stroke="#fafcfd" strokeWidth={2} />}
+              {tip !== null && s.values[tip] != null && <circle cx={x(tip)} cy={y(s.values[tip]!)} r={5} fill={s.color} stroke="#ffffff" strokeWidth={2} />}
               {running && s.strong && tip === null && (() => {
                 const last = s.values.reduce<number>((l, v, i) => (v !== null ? i : l), -1);
-                return last >= 0 && <circle cx={x(last)} cy={y(s.values[last]!)} r={4.5} fill="#fafcfd" stroke={s.color} strokeWidth={2.5} />;
+                return last >= 0 && <circle cx={x(last)} cy={y(s.values[last]!)} r={4.5} fill="#ffffff" stroke={s.color} strokeWidth={2.5} />;
               })()}
             </g>
           ))}

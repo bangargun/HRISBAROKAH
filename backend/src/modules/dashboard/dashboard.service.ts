@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { CoachingStatus, ExitStatus, OutletKind, TrainingSessionStatus } from '@prisma/client';
+import { CoachingStatus, ExitStatus, LegalDocCategory, LegalDocStatus, OutletKind, PayrollStatus, SanctionType, TrainingSessionStatus } from '@prisma/client';
 import { roleAccess } from '../../common/guards/role-access.store';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, scopedOutletId } from '../../common/utils/outlet-scope.util';
@@ -10,6 +10,7 @@ import { PayrollService } from '../payroll/payroll.service';
 import { payrollPeriod } from '../payroll/payroll.calculator';
 
 const MAX_RANGE_DAYS = 93;
+const CONTRACT_NOTICE_DAYS = 30;
 const daysInclusive = (from: string, to: string) => Math.round((toDateOnly(to).getTime() - toDateOnly(from).getTime()) / 86_400_000) + 1;
 
 export type CalendarKind = 'TRAINING' | 'QUIZ' | 'COACHING' | 'HOLIDAY';
@@ -58,7 +59,7 @@ export class DashboardService {
     const prevTo = addDays(from, -1);
     const prevFrom = addDays(from, -length);
 
-    const [headcount, daysNow, daysPrev, turnoverNow, turnoverPrev, turnoverByOutlet, breaksNow, breaksPrev, kpi] = await Promise.all([
+    const [headcount, daysNow, daysPrev, turnoverNow, turnoverPrev, turnoverByOutlet, breaksNow, breaksPrev, kpi, tasks, todo] = await Promise.all([
       this.headcount(outlets),
       this.attendance.dayKindCounts(ids, from, to),
       this.attendance.dayKindCounts(ids, prevFrom, prevTo),
@@ -68,6 +69,8 @@ export class DashboardService {
       this.breaksOver(ids, from, to),
       this.breaksOver(ids, prevFrom, prevTo),
       this.kpi(outlets, from, to),
+      this.tasksDone(ids, from, to),
+      this.todo(ids),
     ]);
     const now = totals(Object.values(daysNow).flatMap((d) => Object.values(d)));
     const prev = totals(Object.values(daysPrev).flatMap((d) => Object.values(d)));
@@ -115,6 +118,46 @@ export class DashboardService {
       daily,
       byOutlet,
       kpi,
+      tasks,
+      todo,
+    };
+  }
+
+  /** Tugas (kru dan kepala cabang) yang batas waktunya sudah lewat atau sudah dilaporkan, dan berapa yang dilaporkan. */
+  private async tasksDone(outletIds: string[], from: string, to: string) {
+    const where = { outletId: { in: outletIds }, date: { gte: toDateOnly(from), lte: toDateOnly(to) }, cancelledAt: null };
+    const [done, missed] = await Promise.all([
+      this.prisma.task.count({ where: { ...where, submittedAt: { not: null } } }),
+      this.prisma.task.count({ where: { ...where, submittedAt: null, dueAt: { lt: new Date() } } }),
+    ]);
+    return { done, total: done + missed };
+  }
+
+  /** Yang perlu ditindak hari ini, tidak ikut rentang tanggal: kontrak habis, SP bulan ini, gaji belum final. */
+  private async todo(outletIds: string[]) {
+    const today = businessDateString();
+    const active = { outletId: { in: outletIds }, user: { isActive: true } };
+    const [contracts, warnings, drafts] = await Promise.all([
+      // Kontrak terbaru tiap karyawan: yang sudah diperpanjang atau diangkat tetap tidak dihitung lagi
+      this.prisma.legalDocument.findMany({
+        where: { category: LegalDocCategory.PKWT, status: LegalDocStatus.ISSUED, employee: active },
+        orderBy: [{ effectiveDate: 'desc' }, { createdAt: 'desc' }],
+        distinct: ['employeeId'],
+        select: { expiredDate: true },
+      }),
+      this.prisma.sanction.findMany({
+        where: { type: { not: SanctionType.TEGURAN_LISAN }, createdAt: { gte: new Date(`${today.slice(0, 7)}-01T00:00:00+07:00`) }, employee: active },
+        distinct: ['employeeId'],
+        select: { id: true },
+      }),
+      this.prisma.payroll.findMany({ where: { outletId: { in: outletIds }, status: PayrollStatus.DRAFT, periodEnd: { lt: toDateOnly(today) } }, distinct: ['outletId'], select: { id: true } }),
+    ]);
+    const ends = contracts.flatMap((c) => (c.expiredDate ? [c.expiredDate.toISOString().slice(0, 10)] : []));
+    return {
+      contractsExpired: ends.filter((d) => d < today).length,
+      contractsEnding: ends.filter((d) => d >= today && d <= addDays(today, CONTRACT_NOTICE_DAYS)).length,
+      warned: warnings.length,
+      payrollDraft: drafts.length,
     };
   }
 

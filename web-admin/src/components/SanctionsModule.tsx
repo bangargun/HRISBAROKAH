@@ -219,7 +219,7 @@ export default function SanctionsModule({ showToast }: { showToast: (msg: string
         figures={ORDER.map((t) => [TYPE_LABEL[t], rows ? active.filter((s) => s.type === t).length : '–'])}
         actions={
           canIssue && (
-            <button type="button" onClick={() => setIssuing({})} className="btn bg-white text-ink hover:bg-slate-100">
+            <button type="button" onClick={() => setIssuing({})} className="btn btn-utama">
               <Plus className="h-4 w-4" aria-hidden /> Terbitkan surat
             </button>
           )

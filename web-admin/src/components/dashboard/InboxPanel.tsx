@@ -31,8 +31,8 @@ export default function InboxPanel({ store, inbox, role, onOpen }: { store: Admi
   const types = Array.from(new Set(awaiting.map((r) => r.type))).map((t) => ({ t, n: awaiting.filter((r) => r.type === t).length }));
   return (
     <section className="card grid overflow-hidden lg:grid-cols-[17rem_minmax(0,1fr)]" aria-labelledby="dash-inbox">
-      <div className="flex flex-col bg-ink-800 p-4 text-white sm:p-5">
-        <h2 id="dash-inbox" className="flex items-center justify-between gap-2 text-base font-semibold">
+      <div className="pita flex flex-col bg-ink-800 p-4 text-white sm:p-5">
+        <h2 id="dash-inbox" className="flex items-center justify-between gap-2 text-lg font-bold">
           Kotak masuk
           {unread.size > 0 && <span className="rounded-full bg-brand-400 px-2.5 py-0.5 text-xs font-semibold text-ink">{num.format(unread.size)} baru</span>}
         </h2>

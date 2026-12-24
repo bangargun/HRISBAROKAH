@@ -23,7 +23,7 @@ interface Period {
   partial: boolean;
   outlets: OutletPeriod[];
 }
-interface Overview { today: string; asOf: string; periods: Period[] }
+export interface Overview { today: string; asOf: string; periods: Period[] }
 
 const weekdayName = new Intl.DateTimeFormat('id-ID', { weekday: 'long' });
 const clock = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit' });
@@ -34,7 +34,7 @@ const sum = (list: number[]) => list.reduce((n, v) => n + v, 0);
 const addUp = (lists: number[][]) => (lists.length ? lists[0].map((_, i) => sum(lists.map((l) => l[i] ?? 0))) : []);
 
 /** Total satu periode; persen hanya dari outlet yang juga punya angka di masa pembanding. */
-function totals(outlets: OutletPeriod[]) {
+export function totals(outlets: OutletPeriod[]) {
   const both = outlets.filter((o) => o.previous !== null);
   return { current: sum(outlets.map((o) => o.current)), change: pct(sum(both.map((o) => o.current)), sum(both.map((o) => o.previous!))), fresh: outlets.filter((o) => o.previous === null && o.current > 0) };
 }
@@ -116,8 +116,8 @@ function Detail({ period: p, outlets, asOf, today }: { period: Period; outlets: 
   let busiest: React.ReactNode = null;
   const legend = (
     <p className="mt-0.5 flex flex-wrap gap-x-4 text-sm text-slate-600">
-      <Swatch color="#c0602a">{p.key === 'custom' ? dates(p.from, p.to) : LABEL[p.key]}</Swatch>
-      <Swatch color="#8897a5">{versus(p).replace(/^./, (c) => c.toUpperCase())}</Swatch>
+      <Swatch color="#c2530f">{p.key === 'custom' ? dates(p.from, p.to) : LABEL[p.key]}</Swatch>
+      <Swatch color="#a98d79">{versus(p).replace(/^./, (c) => c.toUpperCase())}</Swatch>
     </p>
   );
   if (day) {
@@ -138,8 +138,8 @@ function Detail({ period: p, outlets, asOf, today }: { period: Period; outlets: 
             titles={slots.map((i) => `${hourLabel(i)}–${hourLabel(i + 1)}${live && i === now ? ', masih berjalan' : ''}`)}
             running={live}
             series={[
-              { label: versus(p), color: '#8897a5', values: slots.map((i) => (before.length ? before[i] : null)) },
-              { label: LABEL[p.key], color: '#c0602a', strong: true, values: slots.map((i) => (live && i > now ? null : hours[i] ?? 0)) },
+              { label: versus(p), color: '#a98d79', values: slots.map((i) => (before.length ? before[i] : null)) },
+              { label: LABEL[p.key], color: '#c2530f', strong: true, values: slots.map((i) => (live && i > now ? null : hours[i] ?? 0)) },
             ]}
             format={rp}
             axis={(n) => (n ? short(n).replace('Rp ', '').replace(',0', '') : '0')}
@@ -164,8 +164,8 @@ function Detail({ period: p, outlets, asOf, today }: { period: Period; outlets: 
           titles={list.map((d) => `${weekdayDate.format(parseYmd(d))}${d === today ? ', masih berjalan' : ''}`)}
           running={live}
           series={[
-            { label: versus(p), color: '#8897a5', values: list.map((_, i) => (known ? before[i] ?? null : null)) },
-            { label: p.key === 'custom' ? 'Omzet' : LABEL[p.key], color: '#c0602a', strong: true, values: days },
+            { label: versus(p), color: '#a98d79', values: list.map((_, i) => (known ? before[i] ?? null : null)) },
+            { label: p.key === 'custom' ? 'Omzet' : LABEL[p.key], color: '#c2530f', strong: true, values: days },
           ]}
           format={rp}
           axis={(n) => (n ? short(n).replace('Rp ', '').replace(',0', '') : '0')}

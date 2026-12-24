@@ -97,7 +97,7 @@ export default function ModulesTab({ canManage, departments }: { canManage: bool
           ['Wajib kru baru', rows ? live.filter((m) => m.isOnboarding).length : '–'],
         ]}
         actions={canManage && (
-          <button type="button" onClick={() => setEditing('new')} className="btn bg-white text-ink hover:bg-slate-100">
+          <button type="button" onClick={() => setEditing('new')} className="btn btn-utama">
             <Plus className="h-4 w-4" aria-hidden /> Modul baru
           </button>
         )}

@@ -103,7 +103,7 @@ export default function KpiIndicators({ canEdit, showToast }: { canEdit: boolean
             setRows((rs) => [...rs, toEdit({ scorecard, code: null, area: rs[rs.length - 1]?.area ?? '', name: '', definition: '', pic: '', unit: 'PERCENT', direction: 'HIGHER', weight: 0, source: 'MANUAL', autoKey: null, defaultTarget: null, tolerance: null }, Date.now())]);
             setDirty(true);
           }}><Plus className="h-4 w-4" aria-hidden /> Tambah indikator</button>
-          <button type="button" disabled={busy || !dirty || !complete} onClick={save} className="btn bg-white text-ink hover:bg-slate-100"><Save className="h-4 w-4" aria-hidden /> Simpan bobot</button>
+          <button type="button" disabled={busy || !dirty || !complete} onClick={save} className="btn btn-utama"><Save className="h-4 w-4" aria-hidden /> Simpan bobot</button>
         </>
       )}
     >

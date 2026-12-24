@@ -70,7 +70,7 @@ export default function PricesTab({ outlet, today, onLoaded }: TabProps) {
                   const [low, high] = [Math.min(...prices), Math.max(...prices)];
                   const on = i === item;
                   return (
-                    <tr key={i.name} onClick={() => setPicked(i.name)} className={`cursor-pointer ${on ? 'bg-brand-50 shadow-[inset_4px_0_#c0602a]' : 'hover:bg-slate-50'}`}>
+                    <tr key={i.name} onClick={() => setPicked(i.name)} className={`cursor-pointer ${on ? 'bg-brand-50 shadow-[inset_4px_0_#c2530f]' : 'hover:bg-slate-50'}`}>
                       <th scope="row" className="p-0 text-left">
                         <button type="button" aria-pressed={on} className="min-h-11 w-full px-4 text-left focus-visible:!-outline-offset-2 sm:px-5"><span className="font-semibold text-slate-900">{i.name}</span> <span className="font-normal text-slate-600">/ {i.unit.toLowerCase()}</span></button>
                       </th>
@@ -95,13 +95,13 @@ export default function PricesTab({ outlet, today, onLoaded }: TabProps) {
             <h3 className="text-sm font-semibold text-slate-900">Harga {item.name} per minggu, 8 minggu terakhir</h3>
             <p className="mt-0.5 flex flex-wrap gap-x-4 text-sm text-slate-600">
               <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-1 w-4 rounded bg-brand-500" />Rata-rata semua outlet</span>
-              <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-3 w-4 rounded-sm" style={{ background: '#f3dcc9' }} />Termurah sampai termahal, rupiah per {item.unit.toLowerCase()}</span>
+              <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-3 w-4 rounded-sm" style={{ background: '#f0cdb6' }} />Termurah sampai termahal, rupiah per {item.unit.toLowerCase()}</span>
             </p>
             <LineChart
               caption={`Harga ${item.name} per minggu`}
               labels={item.weeks.map((w) => dayMonth.format(parseYmd(w.start)))}
               titles={item.weeks.map((w) => `Minggu mulai ${dayMonth.format(parseYmd(w.start))}`)}
-              series={[{ label: 'Rata-rata', color: '#c0602a', strong: true, values: item.weeks.map((w) => w.avg) }]}
+              series={[{ label: 'Rata-rata', color: '#c2530f', strong: true, values: item.weeks.map((w) => w.avg) }]}
               band={{ low: item.weeks.map((w) => w.low), high: item.weeks.map((w) => w.high) }}
               format={rp}
               axis={(n) => num.format(Math.round(n))}
