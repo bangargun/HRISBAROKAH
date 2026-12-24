@@ -19,6 +19,9 @@ async function person(admin, outlet, role = 'EMPLOYEE') {
   return { id: r.body.id, token: login.body.accessToken };
 }
 
+/** Draf dianggap milik periode yang berakhir kemarin, agar bisa difinalkan. */
+const endPeriod = (p) => sql(`update "Payroll" set "periodEnd"=date '${today}' - 1 where "outletId"='${p.outletId}' and "periodYear"=${p.year} and "periodMonth"=${p.month}`);
+
 const checks = [];
 
 checks.push(['gaji per cabang: cabang khusus memakai angkanya sendiri, cabang lain tetap Standar, bisa dikembalikan', async ({ admin, outlet, outlet2 }) => {
@@ -159,13 +162,59 @@ checks.push(['penggajian: rekap semua cabang, ubah penyesuaian, hapus dan kembal
   assert.equal((await http('DELETE', `/payroll/${rowOf(list, a).id}`, { token: sm.token })).status, 403);
 
   // Final: tidak bisa diubah atau dihapus; slip kru memuat catatan
-  await http('POST', '/payroll/finalize', { token: admin, body: period });
+  assert.equal((await http('POST', '/payroll/finalize', { token: admin, body: period })).status, 409, 'periode belum berakhir');
+  endPeriod(period);
+  assert.equal((await http('POST', '/payroll/finalize', { token: admin, body: period })).status, 201);
   list = (await http('GET', `/payroll?outletId=${outlet.id}&year=${period.year}&month=${period.month}`, { token: admin })).body;
   assert.ok(list.rows.every((x) => x.status === 'FINALIZED'));
   assert.equal((await http('PUT', `/payroll/${rowOf(list, a).id}/adjustments`, { token: admin, body: { ...adj, adjustmentNote: 'x' } })).status, 409);
   assert.equal((await http('DELETE', `/payroll/${rowOf(list, a).id}`, { token: admin })).status, 409);
   const slips = (await http('GET', '/payroll/my', { token: a.token })).body;
   assert.equal(slips[0].adjustmentNote, 'lembur 6 jam');
+}]);
+
+checks.push(['hitung ulang mempertahankan baris; isian ikut kru yang pindah cabang, cabang mana pun yang dihitung dulu', async ({ admin }) => {
+  const tag = Date.now().toString(36).toUpperCase();
+  const from = await createOutlet(admin, `${tag}PF`);
+  const to = await createOutlet(admin, `${tag}PT`);
+  const crew = [await person(admin, from), await person(admin, from)];
+  const stay = await person(admin, from);
+  const cur = (await http('GET', '/payroll/my/current', { token: stay.token })).body;
+  const period = (outlet) => ({ outletId: outlet.id, year: cur.periodYear, month: cur.periodMonth });
+  const generate = async (outlet) => {
+    const r = await http('POST', '/payroll/generate', { token: admin, body: period(outlet) });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    return r.body;
+  };
+  const rowOf = (l, p) => l.rows.find((r) => r.employeeId === p.id);
+  const adj = { serviceCharge: 0, otherEarning: 125000, sanctionDeduction: 0, bpjsKesehatan: 0, bpjsKetenagakerjaan: 0, otherDeduction: 0, adjustmentNote: 'bonus uji' };
+
+  // Dialog Ubah gaji terbuka selama draf dihitung ulang: nomor baris lama tetap bisa disimpan
+  const opened = await generate(from);
+  await generate(from);
+  for (const p of [...crew, stay]) {
+    const r = await http('PUT', `/payroll/${rowOf(opened, p).id}/adjustments`, { token: admin, body: adj });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  }
+
+  const move = (p) => sql(`update "EmployeeProfile" set "outletId"='${to.id}' where id='${p.id}'`);
+  // Cabang baru dihitung dulu
+  move(crew[0]);
+  let list = await generate(to);
+  assert.deepEqual([list.skipped, Number(rowOf(list, crew[0])?.otherEarning), rowOf(list, crew[0])?.adjustmentNote], [[], 125000, 'bonus uji']);
+  // Cabang lama dihitung dulu
+  move(crew[1]);
+  list = await generate(from);
+  assert.deepEqual(list.rows.map((r) => r.employeeId), [stay.id], 'cabang lama tidak memuat yang pindah');
+  list = await generate(to);
+  assert.deepEqual([list.rows.length, Number(rowOf(list, crew[1])?.otherEarning)], [2, 125000]);
+
+  // Final di cabang lama tetap dilewati di cabang baru
+  endPeriod(period(from));
+  assert.equal((await http('POST', '/payroll/finalize', { token: admin, body: period(from) })).status, 201);
+  move(stay);
+  list = await generate(to);
+  assert.deepEqual([list.skipped.length, rowOf(list, stay)], [1, undefined]);
 }]);
 
 const pdf = async (path, token) => {
@@ -219,7 +268,8 @@ checks.push(['slip PDF, denda SOP, bonus di luar gaji, denda off weekend dan tun
   assert.ok(all.isPdf && all.size > one.size, 'semua slip dalam satu PDF');
   assert.equal((await pdf(`/payroll/${rowOf(a).id}/slip.pdf`, a.token)).status, 403, 'kru tidak bisa membuka PDF HR');
   assert.equal((await http('POST', `/payroll/my/${rowOf(a).id}/slip-link`, { token: a.token })).status, 404, 'draf belum bisa diunduh kru');
-  await http('POST', '/payroll/finalize', { token: admin, body: period });
+  endPeriod(period);
+  assert.equal((await http('POST', '/payroll/finalize', { token: admin, body: period })).status, 201);
   const link = await http('POST', `/payroll/my/${rowOf(a).id}/slip-link`, { token: a.token });
   assert.equal(link.status, 201, JSON.stringify(link.body));
   assert.equal((await http('POST', `/payroll/my/${rowOf(a).id}/slip-link`, { token: b.token })).status, 404, 'slip orang lain');

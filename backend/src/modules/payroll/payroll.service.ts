@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { renderPayslips } from './payslip-pdf';
 import { SlipRow, buildSlip, maskedAccount } from './payslip-view';
-import { AttendanceStatus, OutletKind, Prisma, PayrollStatus, RequestStatus, RequestType, ExitStatus, ExitType } from '@prisma/client';
+import { AttendanceStatus, OutletKind, Payroll, Prisma, PayrollStatus, RequestStatus, RequestType, ExitStatus, ExitType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { businessDateString, businessDateTime, toDateOnly } from '../../common/utils/business-date.util';
 import { KpiResult, PayrollRules, SOP_FINES, SopFineCode, addMonths, calculatePayroll, withManualDays, completedMonths, kasbonWindow, payrollPeriod } from './payroll.calculator';
@@ -43,6 +43,7 @@ const isLeader = (role: string | undefined, title: string | undefined) => role =
 /** Mulai gaji Januari 2027 insentif Kepala Cabang dari scorecard, bukan KPI kru; gaji sebelumnya tetap aturan lama. */
 const headRuleApplies = (year: number) => year >= 2027;
 const MONTH_LABEL = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const DATE_LABEL = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 type ManualKey = (typeof MANUAL_EARNINGS)[number] | (typeof MANUAL_DEDUCTIONS)[number];
 type Amounts = Partial<Record<ManualKey, Prisma.Decimal | number | string | null>>;
 const num = (v: unknown) => Number(v ?? 0);
@@ -575,7 +576,7 @@ export class PayrollService {
     const finalizedElsewhere = new Set(
       (
         await this.prisma.payroll.findMany({
-          where: { employeeId: { in: ids }, periodYear: year, periodMonth: month, NOT: { outletId } },
+          where: { employeeId: { in: ids }, periodYear: year, periodMonth: month, status: PayrollStatus.FINALIZED, NOT: { outletId } },
           select: { employeeId: true },
         })
       ).map((p) => p.employeeId),
@@ -704,7 +705,7 @@ export class PayrollService {
         periodEnd: end,
       });
     }
-    return { ids, data, skipped: employees.filter((e) => finalizedElsewhere.has(e.id)).map((e) => e.fullName) };
+    return { ids, data, drafts, skipped: employees.filter((e) => finalizedElsewhere.has(e.id)).map((e) => e.fullName) };
   }
 
   /**
@@ -907,66 +908,106 @@ export class PayrollService {
 
   /** Hitung dan simpan draf (penyesuaian manual draf lama dibawa); kembalikan nama yang sudah final di cabang lain. */
   private async recalculate(outlet: Awaited<ReturnType<PayrollService['outletOrThrow']>>, dto: PayrollPeriodDto): Promise<string[]> {
-    const where = { outletId: outlet.id, periodYear: dto.year, periodMonth: dto.month };
     if (outlet.kind === OutletKind.KANTOR) {
       const office = await this.officeRows(outlet, dto.year, dto.month);
-      await this.prisma.$transaction([
-        this.prisma.payroll.deleteMany({ where: { ...where, status: PayrollStatus.DRAFT } }),
-        this.prisma.payroll.deleteMany({
-          where: { employeeId: { in: office.ids }, periodYear: dto.year, periodMonth: dto.month, status: PayrollStatus.DRAFT },
-        }),
-        this.prisma.payroll.createMany({ data: office.data }),
-      ]);
+      const seen = new Map(office.drafts.map((d) => [d.id, d.updatedAt.getTime()]));
+      await this.saveDrafts(dto, office.ids, (rows) => {
+        // Isian manual ikut dihitung di officeRows: bila baru saja diubah, jangan ditimpa angka lama
+        if (rows.some((r) => seen.has(r.id) && seen.get(r.id) !== r.updatedAt.getTime())) {
+          throw new ConflictException('Draf berubah saat dihitung. Coba hitung ulang lagi.');
+        }
+        return office.data;
+      });
       return office.skipped;
     }
 
     const { start, end, employees, finalizedElsewhere, results } = await this.computePeriod(outlet, dto.year, dto.month);
     const ids = employees.map((e) => e.id);
-    const [excluded, previous] = await Promise.all([
-      this.prisma.payrollExclusion.findMany({ where: { employeeId: { in: ids }, periodYear: dto.year, periodMonth: dto.month }, select: { employeeId: true } }),
-      this.prisma.payroll.findMany({ where: { employeeId: { in: ids }, periodYear: dto.year, periodMonth: dto.month, status: PayrollStatus.DRAFT } }),
-    ]);
+    const excluded = await this.prisma.payrollExclusion.findMany({
+      where: { employeeId: { in: ids }, periodYear: dto.year, periodMonth: dto.month },
+      select: { employeeId: true },
+    });
     const skip = new Set(excluded.map((x) => x.employeeId));
-    // Penyesuaian manual draf lama dibawa ke hasil hitung ulang
-    const manualOf = new Map(
-      previous.map((p) => [
-        p.employeeId,
-        {
-          ...(Object.fromEntries([...MANUAL_EARNINGS, ...MANUAL_DEDUCTIONS, ...OUTSIDE_SALARY].map((k) => [k, Number(p[k])])) as Record<ManualKey | (typeof OUTSIDE_SALARY)[number], number>),
-          sopFines: p.sopFines as Prisma.InputJsonValue,
-          adjustmentNote: p.adjustmentNote,
-        },
-      ]),
-    );
-    const data: Prisma.PayrollCreateManyInput[] = results.filter(({ employee: e }) => !skip.has(e.id)).map((row) => {
-      const e = row.employee;
-      const { kasbonAllocations, breakdown, ...amounts } = this.payrollAmounts(row, dto.year);
-      const manual = manualOf.get(e.id);
-      return {
-        ...amounts,
-        breakdown: breakdown as unknown as Prisma.InputJsonValue,
-        ...manual,
-        netSalary: Math.max(0, amounts.netSalary + (manual ? manualNet(manual) : 0)),
-        employeeId: e.id,
-        outletId: outlet.id,
-        periodYear: dto.year,
-        periodMonth: dto.month,
-        periodStart: start,
-        periodEnd: end,
-        kasbonAllocations,
-      };
+    await this.saveDrafts(dto, ids, (previous) => {
+      // Penyesuaian manual draf lama dibawa ke hasil hitung ulang
+      const manualOf = new Map(
+        previous.map((p) => [
+          p.employeeId,
+          {
+            ...(Object.fromEntries([...MANUAL_EARNINGS, ...MANUAL_DEDUCTIONS, ...OUTSIDE_SALARY].map((k) => [k, Number(p[k])])) as Record<ManualKey | (typeof OUTSIDE_SALARY)[number], number>),
+            sopFines: p.sopFines as Prisma.InputJsonValue,
+            adjustmentNote: p.adjustmentNote,
+          },
+        ]),
+      );
+      return results.filter(({ employee: e }) => !skip.has(e.id)).map((row) => {
+        const e = row.employee;
+        const { kasbonAllocations, breakdown, ...amounts } = this.payrollAmounts(row, dto.year);
+        const manual = manualOf.get(e.id);
+        return {
+          ...amounts,
+          breakdown: breakdown as unknown as Prisma.InputJsonValue,
+          ...manual,
+          netSalary: Math.max(0, amounts.netSalary + (manual ? manualNet(manual) : 0)),
+          employeeId: e.id,
+          outletId: outlet.id,
+          periodYear: dto.year,
+          periodMonth: dto.month,
+          periodStart: start,
+          periodEnd: end,
+          kasbonAllocations,
+        };
+      });
     });
 
-    await this.prisma.$transaction([
-      this.prisma.payroll.deleteMany({ where: { ...where, status: PayrollStatus.DRAFT } }),
-      // Draf lama karyawan yang kini pindah cabang juga diganti
-      this.prisma.payroll.deleteMany({
-        where: { employeeId: { in: ids }, periodYear: dto.year, periodMonth: dto.month, status: PayrollStatus.DRAFT },
-      }),
-      this.prisma.payroll.createMany({ data }),
-    ]);
-
     return employees.filter((e) => finalizedElsewhere.has(e.id)).map((e) => e.fullName);
+  }
+
+  /**
+   * Simpan hasil hitung ulang di baris draf yang sama, agar layar yang sedang terbuka tetap bisa menyimpan.
+   * Draf dikunci dulu; `build` menerima isinya yang terbaru sehingga isian manual yang baru disimpan tidak tertimpa.
+   */
+  private async saveDrafts(dto: PayrollPeriodDto, ids: string[], build: (rows: Payroll[]) => Prisma.PayrollCreateManyInput[]) {
+    const period = { periodYear: dto.year, periodMonth: dto.month };
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockDrafts(tx, dto, ids);
+      const rows = await tx.payroll.findMany({
+        where: { ...period, status: PayrollStatus.DRAFT, OR: [{ outletId: dto.outletId }, { employeeId: { in: ids } }] },
+      });
+      const data = build(rows);
+      const kept = new Set<string>();
+      const fresh: Prisma.PayrollCreateManyInput[] = [];
+      for (const d of data) {
+        // Pindah antara Kantor dan resto: komponen gajinya berbeda, jadi barisnya dibuat baru
+        const row = rows.find((r) => r.employeeId === d.employeeId && r.isOffice === !!d.isOffice);
+        if (row) {
+          await tx.payroll.update({ where: { id: row.id }, data: d });
+          kept.add(row.id);
+        } else fresh.push(d);
+      }
+
+      // Kru yang pindah ke resto lain: drafnya beserta isian manual diserahkan ke cabang barunya
+      const gone = rows.filter((r) => !kept.has(r.id));
+      const moved = await tx.employeeProfile.findMany({
+        where: { id: { in: gone.filter((r) => !r.isOffice).map((r) => r.employeeId) }, outletId: { not: dto.outletId }, outlet: { kind: { not: OutletKind.KANTOR } } },
+        select: { id: true, outletId: true },
+      });
+      for (const m of moved) {
+        const row = gone.find((r) => r.employeeId === m.id)!;
+        // Cabang barunya sudah final: tetap digaji di cabang lama
+        const closed = await tx.payroll.count({ where: { ...period, outletId: m.outletId, status: PayrollStatus.FINALIZED } });
+        if (!closed) await tx.payroll.update({ where: { id: row.id }, data: { outletId: m.outletId } });
+        kept.add(row.id);
+      }
+      await tx.payroll.deleteMany({ where: { id: { in: rows.filter((r) => !kept.has(r.id)).map((r) => r.id) } } });
+      await tx.payroll.createMany({ data: fresh });
+    });
+  }
+
+  /** Kunci baris draf satu periode sampai transaksi selesai: hitung ulang, ubah dan finalisasi tidak saling menimpa. */
+  private lockDrafts(tx: Prisma.TransactionClient, dto: PayrollPeriodDto, ids: string[] = []) {
+    return tx.$queryRaw`SELECT id FROM "Payroll" WHERE "periodYear" = ${dto.year} AND "periodMonth" = ${dto.month} AND status = 'DRAFT'
+      AND ("outletId" = ${dto.outletId} OR "employeeId" = ANY(${ids}::text[])) ORDER BY id FOR UPDATE`;
   }
 
   /** Hasil hitung dalam bentuk kolom Payroll; sejak 2027 slip Kepala Cabang tidak memuat nilai KPI kru. */
@@ -1034,8 +1075,13 @@ export class PayrollService {
     const own = await this.prisma.payroll.findFirst({ where: { ...where, status: PayrollStatus.DRAFT, employee: { userId: actorId } }, select: { id: true } });
     if (own) assertNotOwn(actor, actorId, 'Periode ini memuat gaji Anda sendiri; finalisasi harus dilakukan admin lain');
     await this.prisma.$transaction(async (tx) => {
-      const drafts = await tx.payroll.findMany({ where: { ...where, status: PayrollStatus.DRAFT } });
+      await this.lockDrafts(tx, dto);
+      const drafts = await tx.payroll.findMany({ where: { ...where, status: PayrollStatus.DRAFT }, orderBy: { periodEnd: 'desc' } });
       if (drafts.length === 0) throw new ConflictException('Tidak ada draf gaji yang bisa difinalkan untuk periode ini');
+      const end = ymd(drafts[0].periodEnd);
+      if (end >= businessDateString()) {
+        throw new ConflictException(`Periode ini baru berakhir ${DATE_LABEL.format(drafts[0].periodEnd)}. Gaji bisa difinalkan mulai hari berikutnya.`);
+      }
 
       const locked = await tx.payroll.updateMany({
         where: { id: { in: drafts.map((d) => d.id) }, status: PayrollStatus.DRAFT },

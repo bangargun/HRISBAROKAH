@@ -146,7 +146,7 @@ draf tidak ikut dihitung ulang sampai dikembalikan.
 ## Alur kerja
 
 1. **Rekap berjalan**: begitu periode dimulai, draf gaji semua karyawan aktif cabang dihitung ulang otomatis setiap kali dibuka (paling sering sekali per menit), di web maupun di Slip Gaji aplikasi kru. Isian manual HR tetap tersimpan. Tombol "Hitung ulang sekarang" memaksa hitung saat itu juga.
-2. **Finalkan**: draf dikunci. Saat itu juga cicilan kasbon dicatat dan sisa kasbon berkurang. Gaji yang sudah final tidak bisa dihitung ulang.
+2. **Finalkan** (mulai sehari setelah periode berakhir): draf dikunci. Saat itu juga cicilan kasbon dicatat dan sisa kasbon berkurang. Gaji yang sudah final tidak bisa dihitung ulang.
 3. **Tandai dibayar**: Finance menandai gaji periode itu sudah ditransfer.
 
 Yang bisa menjalankan penggajian: Super Admin, Admin HR dan Admin Keuangan. Supervisor hanya melihat semua kru di cabang yang dipegangnya. Kru melihat gajinya sendiri di aplikasi HP. Kepala Cabang tidak melihat gaji.

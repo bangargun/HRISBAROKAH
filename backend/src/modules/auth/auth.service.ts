@@ -1,18 +1,27 @@
-import { Injectable, UnauthorizedException, BadRequestException, ConflictException } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, UnauthorizedException, BadRequestException, ConflictException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AttemptLimiter } from '../kiosk/attempt-limiter';
 import { LoginDto, ChangePasswordDto, ChangeUsernameDto, SetAttendancePinDto } from './auth.dto';
+
+const TOO_MANY_LOGINS = 'Terlalu banyak percobaan masuk. Tunggu 10 menit, lalu coba lagi.';
+const LOGIN_WINDOW_MS = 10 * 60_000;
 
 @Injectable()
 export class AuthService {
+  private readonly accountLimiter = new AttemptLimiter(10, LOGIN_WINDOW_MS);
+  /** Satu cabang memakai satu alamat internet, jadi jatahnya lebih longgar. */
+  private readonly networkLimiter = new AttemptLimiter(50, LOGIN_WINDOW_MS);
+
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
   ) {}
 
-  async login(loginDto: LoginDto) {
+  async login(loginDto: LoginDto, ip: string) {
     const { username, password, fcmToken } = loginDto;
+    if (!this.networkLimiter.tryAcquire(ip)) throw new HttpException(TOO_MANY_LOGINS, HttpStatus.TOO_MANY_REQUESTS);
 
     // Karyawan bisa login menggunakan username atau NIK
     const user = await this.prisma.user.findFirst({
@@ -36,11 +45,21 @@ export class AuthService {
       },
     });
 
+    // Per akun (username, email, NIK dan nomor induk satu jatah) dan per jaringan, agar orang luar tidak bisa
+    // mengunci akun pemiliknya. Nama yang tidak terdaftar ikut dibatasi supaya tidak bisa dibedakan.
+    const accountKey = `${ip}|${user?.id ?? username.trim().toLowerCase().slice(0, 100)}`;
+    if (!this.accountLimiter.tryAcquire(accountKey)) {
+      this.networkLimiter.release(ip); // ditolak sebelum password diperiksa: jatah jaringan cabang tidak ikut habis
+      throw new HttpException(TOO_MANY_LOGINS, HttpStatus.TOO_MANY_REQUESTS);
+    }
+
     // Pesan sama untuk user tidak ada dan password salah, agar username tidak bisa ditebak
     const isPasswordValid = user ? await bcrypt.compare(password, user.passwordHash) : false;
     if (!user || !isPasswordValid) {
       throw new UnauthorizedException('Username atau password salah');
     }
+    this.accountLimiter.reset(accountKey);
+    this.networkLimiter.release(ip);
 
     if (!user.isActive) {
       throw new UnauthorizedException('Akun Anda dinonaktifkan, silakan hubungi HR');

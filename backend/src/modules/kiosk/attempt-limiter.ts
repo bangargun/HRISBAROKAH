@@ -20,6 +20,7 @@ export class AttemptLimiter {
   tryAcquire(key: string): boolean {
     const list = this.recent(key);
     if (list.length >= this.maxFailures) return false;
+    if (this.failures.size > 5000) for (const k of [...this.failures.keys()]) this.recent(k); // buang kunci kedaluwarsa
     list.push(this.now());
     this.failures.set(key, list);
     return true;

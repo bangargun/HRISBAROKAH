@@ -53,6 +53,22 @@ checks.push(['nomor induk: otomatis per tahun bergabung, login dengan nomor indu
   assert.equal((await login(process.env.E2E_ADMIN_USER, process.env.E2E_ADMIN_PASS)).status, 201, 'Super Admin tidak direset');
 }]);
 
+checks.push(['login: 10 kali salah untuk satu akun ditahan sementara, lewat username atau nomor induk; akun lain tetap bisa', async ({ admin }) => {
+  const outlet = await createOutlet(admin);
+  const a = await person(admin, outlet, '2018-01-01');
+  const b = await person(admin, outlet, '2018-01-01');
+  // Yang benar tidak menghabiskan jatah
+  for (let i = 0; i < 12; i++) assert.equal((await login(b.username, 'ni-pass-1234')).status, 201);
+  for (let i = 0; i < 10; i++) assert.equal((await login(i % 2 ? a.username : a.employeeNo, 'salah-1234')).status, 401);
+  const blocked = await login(a.username, 'ni-pass-1234');
+  assert.equal(blocked.status, 429, 'password benar pun ditahan');
+  assert.match(blocked.body.message, /Terlalu banyak/);
+  assert.equal((await login(b.username, 'ni-pass-1234')).status, 201);
+  // Nama yang tidak ada ditahan dengan cara sama, agar tidak membocorkan nama mana yang terdaftar
+  for (let i = 0; i < 10; i++) assert.equal((await login('tidak.ada', 'salah-1234')).status, 401);
+  assert.equal((await login('tidak.ada', 'salah-1234')).status, 429);
+}]);
+
 const first = await login(process.env.E2E_ADMIN_USER, process.env.E2E_ADMIN_PASS);
 assert.equal(first.status, 201);
 const ctx = { admin: first.body.accessToken };

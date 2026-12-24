@@ -372,8 +372,8 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
                     <button
                       type="button"
                       onClick={() => setConfirm('finalize')}
-                      disabled={busy !== null || ownDraft}
-                      title={ownDraft ? 'Periode ini berisi gaji Anda sendiri; minta admin lain memfinalkannya' : undefined}
+                      disabled={busy !== null || ownDraft || stage === 'RUNNING'}
+                      title={stage === 'RUNNING' ? 'Periode ini belum berakhir; gaji bisa difinalkan sehari setelahnya' : ownDraft ? 'Periode ini berisi gaji Anda sendiri; minta admin lain memfinalkannya' : undefined}
                       className={stage === 'CLOSE' ? solid : outline}
                     >
                       {busy === 'finalize' ? spin : <CheckCircle2 className="h-4 w-4" aria-hidden />} Finalkan
