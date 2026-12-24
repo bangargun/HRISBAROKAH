@@ -62,6 +62,8 @@ sql(`insert into "EmployeeRequest"(id,"employeeId",type,status,"startDate","endD
 const adminUser = sql(`select id from "User" where username='admin'`);
 sql(`insert into "ManualAttendanceDay"(id,"employeeId",date,kind,reason,"enteredById","updatedAt") values (gen_random_uuid(),'${manual.id}','${ymd()}','OFF',(enum_range(null::"ManualDayReason"))[1],'${adminUser}',now())`);
 
+sql(`update "EmployeeProfile" set gender='Perempuan' where id='${cook.id}'`);
+
 const get = async (token) => {
   const r = await http('GET', '/live-attendance', { token });
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -77,6 +79,8 @@ assert.deepEqual(
   ['WORKING', 'BREAK', 'DONE', 'ABSENT', 'LEAVE', 'OFF', 'OFF', 'WORKING'],
 );
 assert.equal(inA.get(cook.id).area, 'KITCHEN');
+assert.equal(inA.get(cook.id).gender, 'Perempuan');
+assert.equal(inA.get(resting.id).gender, null);
 assert.equal(inA.get(resting.id).area, 'CASHIER');
 assert.equal(inA.get(resting.id).breaks.length, 2);
 assert.equal(inA.get(sick.id).leaveType, 'SAKIT');

@@ -4,6 +4,8 @@ export type LiveStatus = 'WORKING' | 'BREAK' | 'NOT_YET' | 'ABSENT' | 'DONE' | '
 export interface LiveCrew {
   employeeId: string;
   fullName: string;
+  /** 'Laki-laki', 'Perempuan', atau null bila belum diisi */
+  gender: string | null;
   position: string;
   area: 'KITCHEN' | 'SERVICE' | 'CASHIER';
   /** Cabang asal bila hari ini bertugas di cabang lain */

@@ -51,6 +51,7 @@ export class LiveAttendanceService {
       select: {
         id: true,
         fullName: true,
+        gender: true,
         outletId: true,
         outlet: { select: { name: true } },
         position: { select: { title: true, department: { select: { name: true } } } },
@@ -126,6 +127,7 @@ export class LiveAttendanceService {
           outletId,
           employeeId: e.id,
           fullName: e.fullName,
+          gender: e.gender,
           position: e.position.title,
           area: liveArea(e.position.title, e.position.department.name),
           homeOutletName: e.outletId === outletId ? null : e.outlet.name,

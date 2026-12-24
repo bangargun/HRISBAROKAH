@@ -21,12 +21,16 @@ const UNIFORM = {
   CASHIER: ['#2f6f5b', '#24574a'],
 } as const;
 
+/** Kru perempuan digambar berhijab; warnanya menurut bagian supaya beda dari seragamnya. */
+const HIJAB = { KITCHEN: '#3f6fa0', SERVICE: '#f6e7d2', CASHIER: '#e9b949' } as const;
+
 /** Warna kulit gambar dipilih dari id: tetap sama tiap kali dibuka, bukan data kru. */
 const tone = (id: string) => SKIN[id.charCodeAt(0) % SKIN.length];
 
 /** Gambar satu kru. Titik (0,0) di antara kedua kakinya. */
-function Figure({ id, area }: { id: string; area: LiveCrew['area'] }) {
-  const skin = tone(id);
+function Figure({ p: { employeeId, area, gender } }: { p: LiveCrew }) {
+  const skin = tone(employeeId);
+  const hijab = gender === 'Perempuan';
   const [shirt, dark] = UNIFORM[area];
   const cook = area === 'KITCHEN';
   return (
@@ -42,8 +46,11 @@ function Figure({ id, area }: { id: string; area: LiveCrew['area'] }) {
         <rect x="-17" y="-65" width="8" height="29" rx="4" fill={dark} /><circle cx="-13" cy="-36" r="4" fill={skin} />
         <path d="M-13-62q0-7 7-7H6q7 0 7 7v32h-26z" fill={shirt} />
         {cook ? <path d="M-9-54H9v24H-9z" fill="#5f5488" /> : <path d="M-8-50H8v20H-8z" fill={DARK} opacity=".85" />}
-        <rect x="-4" y="-75" width="8" height="9" fill={skin} /><ellipse cy="-83" rx="12" ry="13" fill={skin} />
-        <path d="M-12-85q0-12 12-12t12 12q-4-6-12-6t-12 6z" fill={HAIR} />
+        {hijab ? (
+          <><path d="M-14-84q0-15 14-15t14 15q0 9-2 14 3 5 3 12-6 9-15 9t-15-9q0-7 3-12-2-5-2-14z" fill={HIJAB[area]} /><path d="M-9-66q9 8 20 1" stroke="#000" strokeOpacity=".22" strokeWidth="1.5" fill="none" /><ellipse cx="4" cy="-82" rx="9" ry="10.5" fill={skin} /></>
+        ) : (
+          <><rect x="-4" y="-75" width="8" height="9" fill={skin} /><ellipse cy="-83" rx="12" ry="13" fill={skin} /><path d="M-12-85q0-12 12-12t12 12q-4-6-12-6t-12 6z" fill={HAIR} /></>
+        )}
         <circle cx="3" cy="-83" r="1.5" fill="#22140c" /><circle cx="9" cy="-83" r="1.5" fill="#22140c" />
         <path d="M3-77q3 3 6 0" stroke="#7a3b22" strokeWidth="1.5" fill="none" strokeLinecap="round" />
         {cook ? (
@@ -137,7 +144,7 @@ function Person({ p, o, now, name, x, y, slot, onOpen }: { p: LiveCrew; o: LiveO
       <rect x="-40" y="-116" width="80" height="152" rx="10" className="live-focus" />
       <g className="live-move">
         <ellipse className="live-shadow" rx="19" ry="5" opacity=".16" />
-        <g opacity={zone === 'ABSENT' ? 0.55 : 1} style={zone === 'ABSENT' ? { filter: 'grayscale(1)' } : undefined}><Figure id={p.employeeId} area={p.area} /></g>
+        <g opacity={zone === 'ABSENT' ? 0.55 : 1} style={zone === 'ABSENT' ? { filter: 'grayscale(1)' } : undefined}><Figure p={p} /></g>
         {zone === 'KITCHEN' && !walking && <Wok delay={slot * 0.4} />}
         <text y={nameY} className="live-name">{name}</text>
         {sub && !walking && <text y="31" className="live-sub">{sub}</text>}
@@ -239,7 +246,7 @@ export function MiniScene({ crew }: { crew: LiveCrew[] }) {
     const step = Math.min(56, width / Math.max(1, shown.length));
     return shown.map((p, i) => (
       <g key={p.employeeId} transform={`translate(${x0 + (width - step * shown.length) / 2 + step * (i + 0.5)} ${y}) scale(.62)`} className={pose(p)} style={{ ['--pace' as string]: `${6 + (i % 4)}s`, ['--far' as string]: '16px' }}>
-        <g className="live-move"><ellipse className="live-shadow" rx="19" ry="5" opacity=".16" /><Figure id={p.employeeId} area={p.area} /></g>
+        <g className="live-move"><ellipse className="live-shadow" rx="19" ry="5" opacity=".16" /><Figure p={p} /></g>
       </g>
     ));
   };
