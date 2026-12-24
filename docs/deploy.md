@@ -34,6 +34,10 @@ Di luar jam itu skrip meminta konfirmasi (lewati dengan `DEPLOY_ANYTIME=1`).
 Perubahan skema database diterapkan dengan `prisma db push`; perubahan yang akan menghapus data membuat
 deploy berhenti dan harus ditangani manual.
 
+Di server, `deploy/release.sh` menyalin database dulu (`/root/backups/hris-app/hris-db-*-sebelum-deploy.dump`,
+disimpan 14 hari). Bila ada langkah yang gagal atau aplikasi tidak menjawab dalam sekitar 1 menit, versi lama
+dipasang kembali otomatis. Database tidak ikut dikembalikan; caranya ada di [OPERASIONAL-BACKUP.md](OPERASIONAL-BACKUP.md).
+
 ## Aplikasi kru
 
 Kru memakai aplikasi web (PWA) di `https://hris.barokahgroupindonesia.tech/kru/`, tidak perlu APK:
