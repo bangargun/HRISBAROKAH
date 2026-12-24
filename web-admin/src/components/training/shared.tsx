@@ -2,8 +2,9 @@
 
 import { todayYmd } from '@/lib/ymd';
 import React, { useEffect, useState } from 'react';
-import { Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { ClipboardPaste, Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { PASTE_EXAMPLE, parseQuestions } from '@/lib/parseQuestions';
 
 export interface Department { id: string; name: string; positions: { id: string; title: string }[] }
 export interface OutletOption { id: string; name: string }
@@ -112,6 +113,7 @@ export function PositionPicker({ value, onChange, departments }: { value: string
 
 /** Editor soal pilihan ganda; bisa dikunci (baca saja). */
 export function QuestionsEditor({ value, onChange, locked }: { value: QuestionInput[]; onChange: (v: QuestionInput[]) => void; locked: boolean }) {
+  const [pasting, setPasting] = useState(false);
   const update = (i: number, q: QuestionInput) => onChange(value.map((x, j) => (j === i ? q : x)));
   return (
     <fieldset className="space-y-3">
@@ -179,10 +181,59 @@ export function QuestionsEditor({ value, onChange, locked }: { value: QuestionIn
         </div>
       ))}
       {!locked && value.length < 50 && (
-        <button type="button" onClick={() => onChange([...value, { prompt: '', options: ['', ''], correctIndex: 0 }])} className="btn btn-secondary">
-          <Plus className="h-4 w-4" aria-hidden /> Tambah soal
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => onChange([...value, { prompt: '', options: ['', ''], correctIndex: 0 }])} className="btn btn-secondary">
+            <Plus className="h-4 w-4" aria-hidden /> Tambah soal
+          </button>
+          {!pasting && (
+            <button type="button" onClick={() => setPasting(true)} className="btn btn-secondary">
+              <ClipboardPaste className="h-4 w-4" aria-hidden /> Tempel soal
+            </button>
+          )}
+        </div>
+      )}
+      {!locked && pasting && (
+        <PasteQuestions
+          room={50 - value.length}
+          onClose={() => setPasting(false)}
+          onAdd={(added) => {
+            onChange([...value, ...added]);
+            setPasting(false);
+          }}
+        />
       )}
     </fieldset>
+  );
+}
+
+/** Tempel banyak soal sekaligus. Tidak ada yang masuk bila satu soal saja tidak terbaca. */
+function PasteQuestions({ room, onAdd, onClose }: { room: number; onAdd: (q: QuestionInput[]) => void; onClose: () => void }) {
+  const [text, setText] = useState('');
+  const [errors, setErrors] = useState<string[]>([]);
+
+  function add() {
+    const r = parseQuestions(text);
+    const problems = r.questions.length > room ? [...r.errors, `Hanya muat ${room} soal lagi, yang ditempel ${r.questions.length}`] : r.errors;
+    if (problems.length) setErrors(problems);
+    else onAdd(r.questions);
+  }
+
+  return (
+    <div className="space-y-3 rounded-md border border-slate-300 p-3">
+      <label className="block space-y-1">
+        <span className="field-label">Tempel semua soal di sini</span>
+        <textarea autoFocus rows={10} value={text} onChange={(e) => { setText(e.target.value); setErrors([]); }} placeholder={PASTE_EXAMPLE} className="input" />
+      </label>
+      <p className="text-xs text-slate-500">Tiap soal: nomor dan pertanyaan, pilihan A sampai E di baris sendiri, lalu baris &quot;Kunci: B&quot;. Periksa lagi hasilnya sebelum disimpan.</p>
+      {errors.length > 0 && (
+        <ul role="alert" className="alert-error max-h-40 list-none space-y-1 overflow-y-auto">
+          {errors.map((e, i) => <li key={i}>{e}</li>)}
+        </ul>
+      )}
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={onClose} className="btn btn-ghost">Batal</button>
+        <button type="button" onClick={add} className="btn btn-secondary">Masukkan soal</button>
+      </div>
+    </div>
   );
 }

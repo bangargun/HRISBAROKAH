@@ -1,7 +1,7 @@
 #!/bin/bash
 # Pemeriksaan sebelum deploy (jalan di Mac, dipanggil deploy.sh). Deploy dibatalkan bila ada yang gagal.
 #   1. Backend: cek tipe + unit test
-#   2. Web admin: cek tipe
+#   2. Web admin: cek tipe + unit test
 #   3. Aplikasi kru: flutter analyze
 #   4. Semua uji API (backend/scripts/e2e-*.mjs) terhadap backend sementara di port 3100
 #      dengan database percobaan baru (hris_barokah_e2e) yang dihapus lagi setelahnya.
@@ -18,8 +18,8 @@ step "Backend: cek tipe + unit test"
 (cd backend && npx tsc --noEmit -p tsconfig.json && npm test --silent > /tmp/hris-unit.log 2>&1) \
   || { tail -30 /tmp/hris-unit.log; exit 1; }
 
-step "Web admin: cek tipe"
-(cd web-admin && npx tsc --noEmit)
+step "Web admin: cek tipe + unit test"
+(cd web-admin && npx tsc --noEmit && node --test src/lib/*.test.mjs > /tmp/hris-web-unit.log 2>&1) || { tail -30 /tmp/hris-web-unit.log; exit 1; }
 
 step "Aplikasi kru: flutter analyze"
 (cd mobile_user && "$FLUTTER" analyze --no-pub > /tmp/hris-analyze.log 2>&1) || { cat /tmp/hris-analyze.log; exit 1; }
