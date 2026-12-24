@@ -3,12 +3,15 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, Eye, EyeOff, Loader2, LogIn } from 'lucide-react';
-import { getToken, login, verifySession } from '@/lib/auth';
+import NewPasswordFields, { EMPTY_NEW_PASSWORD, newPasswordError } from '@/components/NewPasswordFields';
+import { PasswordChangeRequired, getToken, login, verifySession } from '@/lib/auth';
 
 export default function LoginPage() {
   const router = useRouter();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [mustChange, setMustChange] = useState(false);
+  const [fresh, setFresh] = useState(EMPTY_NEW_PASSWORD);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -36,13 +39,19 @@ export default function LoginPage() {
       setError('Isi username dan password');
       return;
     }
+    const invalid = mustChange ? newPasswordError(fresh) : null;
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
 
     setLoading(true);
     try {
-      await login(username.trim(), password);
+      await login(username.trim(), password, mustChange ? fresh.value : undefined);
       router.replace(nextPath());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login gagal');
+      if (err instanceof PasswordChangeRequired) setMustChange(true);
+      else setError(err instanceof Error ? err.message : 'Login gagal');
       setLoading(false);
     }
   };
@@ -58,46 +67,52 @@ export default function LoginPage() {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4 rounded-lg bg-white p-6 text-slate-900" noValidate>
-            <div>
-              <label htmlFor="username" className="field-label mb-1.5">
-                Nomor induk, username, email, atau NIK
-              </label>
-              <input
-                id="username"
-                name="username"
-                type="text"
-                autoComplete="username"
-                autoFocus
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="input py-2.5"
-              />
-            </div>
+            {mustChange ? (
+              <NewPasswordFields value={fresh} onChange={setFresh} />
+            ) : (
+              <>
+                <div>
+                  <label htmlFor="username" className="field-label mb-1.5">
+                    Nomor induk, username, email, atau NIK
+                  </label>
+                  <input
+                    id="username"
+                    name="username"
+                    type="text"
+                    autoComplete="username"
+                    autoFocus
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    className="input py-2.5"
+                  />
+                </div>
 
-            <div>
-              <label htmlFor="password" className="field-label mb-1.5">
-                Password
-              </label>
-              <div className="relative">
-                <input
-                  id="password"
-                  name="password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="input py-2.5 pr-11"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-md text-slate-500 hover:text-slate-900"
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
-                </button>
-              </div>
-            </div>
+                <div>
+                  <label htmlFor="password" className="field-label mb-1.5">
+                    Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="password"
+                      name="password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="input py-2.5 pr-11"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                      className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-md text-slate-500 hover:text-slate-900"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
 
             {error && (
               <div role="alert" className="alert-error flex items-start gap-2">
@@ -108,8 +123,23 @@ export default function LoginPage() {
 
             <button type="submit" disabled={loading} className="btn btn-primary w-full py-2.5 font-semibold">
               {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <LogIn className="h-4 w-4" aria-hidden />}
-              {loading ? 'Memeriksa...' : 'Masuk'}
+              {loading ? 'Memeriksa...' : mustChange ? 'Simpan dan masuk' : 'Masuk'}
             </button>
+            {mustChange && (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => {
+                  setMustChange(false);
+                  setFresh(EMPTY_NEW_PASSWORD);
+                  setPassword('');
+                  setError(null);
+                }}
+                className="btn btn-ghost w-full"
+              >
+                Masuk dengan akun lain
+              </button>
+            )}
           </form>
 
           <p className="mt-6 text-center text-xs text-slate-300">

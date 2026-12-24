@@ -10,6 +10,13 @@ export class LoginDto {
   @MinLength(6, { message: 'Password minimal 6 karakter' })
   password: string;
 
+  /** Wajib saat masuk dengan password awal (lihat AuthService.login). */
+  @IsString()
+  @MinLength(6, { message: 'Password baru minimal 6 karakter' })
+  @MaxLength(72, { message: 'Password baru maksimal 72 karakter' })
+  @IsOptional()
+  newPassword?: string;
+
   @IsString()
   @IsOptional()
   fcmToken?: string;

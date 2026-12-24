@@ -12,11 +12,25 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _newController = TextEditingController();
+  final _confirmController = TextEditingController();
+  bool _mustChange = false;
   bool _isLoading = false;
   bool _obscurePassword = true;
   String? _errorMessage;
 
   Future<void> _handleLogin() async {
+    final invalid = !_mustChange
+        ? null
+        : _newController.text.length < 6
+            ? 'Password baru minimal 6 karakter'
+            : _newController.text != _confirmController.text
+                ? 'Ulangi password baru: isinya tidak sama'
+                : null;
+    if (invalid != null) {
+      setState(() => _errorMessage = invalid);
+      return;
+    }
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -26,6 +40,7 @@ class _LoginScreenState extends State<LoginScreen> {
       await ApiService.login(
         _usernameController.text.trim(),
         _passwordController.text,
+        newPassword: _mustChange ? _newController.text : null,
       );
       if (mounted) {
         Navigator.pushReplacement(
@@ -33,6 +48,8 @@ class _LoginScreenState extends State<LoginScreen> {
           MaterialPageRoute(builder: (_) => const HomeScreen()),
         );
       }
+    } on PasswordChangeRequired {
+      setState(() => _mustChange = true);
     } catch (e) {
       setState(() {
         _errorMessage = e.toString().replaceAll('Exception: ', '');
@@ -45,6 +62,18 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     }
   }
+
+  Widget _newPasswordField(TextEditingController controller, String label) => TextField(
+        controller: controller,
+        obscureText: true,
+        decoration: InputDecoration(
+          labelText: label,
+          prefixIcon: const Icon(Icons.lock_outline),
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -114,47 +143,58 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
 
-                // Input NIK / Username
-                TextField(
-                  controller: _usernameController,
-                  decoration: InputDecoration(
-                    labelText: 'Nomor induk (BKN…) atau username',
-                    prefixIcon: const Icon(Icons.badge_outlined),
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: Colors.grey.shade300),
-                    ),
+                if (_mustChange) ...[
+                  const Text(
+                    'Anda masuk dengan password awal. Buat password baru yang hanya Anda yang tahu.',
+                    style: TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
                   ),
-                ),
-                const SizedBox(height: 16),
-
-                // Input Password
-                TextField(
-                  controller: _passwordController,
-                  obscureText: _obscurePassword,
-                  decoration: InputDecoration(
-                    labelText: 'Kata Sandi',
-                    prefixIcon: const Icon(Icons.lock_outline),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscurePassword ? Icons.visibility_off : Icons.visibility,
+                  const SizedBox(height: 16),
+                  _newPasswordField(_newController, 'Password baru (min. 6 karakter)'),
+                  const SizedBox(height: 16),
+                  _newPasswordField(_confirmController, 'Ulangi password baru'),
+                ] else ...[
+                  // Input NIK / Username
+                  TextField(
+                    controller: _usernameController,
+                    decoration: InputDecoration(
+                      labelText: 'Nomor induk (BKN…) atau username',
+                      prefixIcon: const Icon(Icons.badge_outlined),
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(color: Colors.grey.shade300),
                       ),
-                      onPressed: () {
-                        setState(() {
-                          _obscurePassword = !_obscurePassword;
-                        });
-                      },
-                    ),
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: Colors.grey.shade300),
                     ),
                   ),
-                ),
+                  const SizedBox(height: 16),
+
+                  // Input Password
+                  TextField(
+                    controller: _passwordController,
+                    obscureText: _obscurePassword,
+                    decoration: InputDecoration(
+                      labelText: 'Kata Sandi',
+                      prefixIcon: const Icon(Icons.lock_outline),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscurePassword ? Icons.visibility_off : Icons.visibility,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _obscurePassword = !_obscurePassword;
+                          });
+                        },
+                      ),
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(color: Colors.grey.shade300),
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 28),
 
                 // Tombol Masuk
@@ -175,15 +215,28 @@ class _LoginScreenState extends State<LoginScreen> {
                             color: Colors.white,
                           ),
                         )
-                      : const Text(
-                          'Masuk ke Akun',
-                          style: TextStyle(
+                      : Text(
+                          _mustChange ? 'Simpan dan masuk' : 'Masuk ke Akun',
+                          style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                             color: Colors.white,
                           ),
                         ),
                 ),
+                if (_mustChange)
+                  TextButton(
+                    onPressed: _isLoading
+                        ? null
+                        : () => setState(() {
+                              _mustChange = false;
+                              _errorMessage = null;
+                              _passwordController.clear();
+                              _newController.clear();
+                              _confirmController.clear();
+                            }),
+                    child: const Text('Masuk dengan akun lain'),
+                  ),
                 const SizedBox(height: 20),
                 Text(
                   'Absen dilakukan di tablet cabang. Aplikasi ini untuk rekap, slip gaji, pengajuan dan pelatihan.',

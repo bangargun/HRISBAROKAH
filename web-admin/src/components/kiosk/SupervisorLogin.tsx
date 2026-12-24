@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { BACKEND_API } from '@/lib/auth';
+import NewPasswordFields, { EMPTY_NEW_PASSWORD, newPasswordError } from '@/components/NewPasswordFields';
 import { errorMessage } from '@/lib/kiosk/api';
 import { saveConfig } from '@/lib/kiosk/db';
 import type { DeviceConfig } from '@/lib/kiosk/types';
@@ -22,25 +23,35 @@ export default function SupervisorLogin({ resume, onReady, onCancel }: { resume?
   const [session, setSession] = useState<SupervisorSession | null>(resume ?? null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [mustChange, setMustChange] = useState(false);
+  const [fresh, setFresh] = useState(EMPTY_NEW_PASSWORD);
   const [outlets, setOutlets] = useState<{ id: string; name: string }[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function login(e: React.FormEvent) {
     e.preventDefault();
+    const invalid = mustChange ? newPasswordError(fresh) : null;
+    setError(invalid);
+    if (invalid) return;
     setBusy(true);
-    setError(null);
     try {
       const res = await fetch(`${BACKEND_API}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: username.trim(), password }),
+        body: JSON.stringify({ username: username.trim(), password, newPassword: mustChange ? fresh.value : undefined }),
         cache: 'no-store',
       });
+      if (res.status === 403 && (await res.clone().json().catch(() => null))?.mustChangePassword) {
+        setMustChange(true);
+        return;
+      }
       if (!res.ok) throw new Error(await errorMessage(res, 'Nomor induk / username atau password salah'));
       const body = await res.json();
       if (!ROLES.includes(body.user?.role)) throw new Error('Mode pengawas hanya untuk Super Admin, HR, dan Supervisor');
       setPassword('');
+      setMustChange(false);
+      setFresh(EMPTY_NEW_PASSWORD);
       setSession({ token: body.accessToken, name: body.user.profile?.fullName ?? body.user.username });
     } catch (err) {
       setError(err instanceof TypeError ? 'Tidak ada koneksi ke server.' : (err as Error).message);
@@ -95,17 +106,23 @@ export default function SupervisorLogin({ resume, onReady, onCancel }: { resume?
         )}
         {!session ? (
           <form onSubmit={login} className="space-y-4 rounded-lg bg-white p-6 text-slate-900">
-            <label className="block">
-              <span className="field-label mb-1.5">Nomor induk atau username</span>
-              <input required autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} className="input py-3" />
-            </label>
-            <label className="block">
-              <span className="field-label mb-1.5">Password</span>
-              <input required type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="input py-3" />
-            </label>
+            {mustChange ? (
+              <NewPasswordFields value={fresh} onChange={setFresh} />
+            ) : (
+              <>
+                <label className="block">
+                  <span className="field-label mb-1.5">Nomor induk atau username</span>
+                  <input required autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} className="input py-3" />
+                </label>
+                <label className="block">
+                  <span className="field-label mb-1.5">Password</span>
+                  <input required type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="input py-3" />
+                </label>
+              </>
+            )}
             <button type="submit" disabled={busy} className="btn btn-primary w-full py-3 text-base">
               {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-              Masuk
+              {mustChange ? 'Simpan dan masuk' : 'Masuk'}
             </button>
           </form>
         ) : (

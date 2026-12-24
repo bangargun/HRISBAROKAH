@@ -1,10 +1,12 @@
-import { HttpException, HttpStatus, Injectable, UnauthorizedException, BadRequestException, ConflictException } from '@nestjs/common';
+import { ForbiddenException, HttpException, HttpStatus, Injectable, UnauthorizedException, BadRequestException, ConflictException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AttemptLimiter } from '../kiosk/attempt-limiter';
 import { LoginDto, ChangePasswordDto, ChangeUsernameDto, SetAttendancePinDto } from './auth.dto';
 
+/** Password dari reset login massal (DEFAULT_PASSWORD di web admin): diketahui banyak orang, wajib diganti saat masuk. */
+const INITIAL_PASSWORD = '123456';
 const TOO_MANY_LOGINS = 'Terlalu banyak percobaan masuk. Tunggu 10 menit, lalu coba lagi.';
 const LOGIN_WINDOW_MS = 10 * 60_000;
 
@@ -20,7 +22,7 @@ export class AuthService {
   ) {}
 
   async login(loginDto: LoginDto, ip: string) {
-    const { username, password, fcmToken } = loginDto;
+    const { username, password, newPassword, fcmToken } = loginDto;
     if (!this.networkLimiter.tryAcquire(ip)) throw new HttpException(TOO_MANY_LOGINS, HttpStatus.TOO_MANY_REQUESTS);
 
     // Karyawan bisa login menggunakan username atau NIK
@@ -63,6 +65,18 @@ export class AuthService {
 
     if (!user.isActive) {
       throw new UnauthorizedException('Akun Anda dinonaktifkan, silakan hubungi HR');
+    }
+
+    // Tidak ada sesi yang terbit sebelum password awal diganti
+    if (password === INITIAL_PASSWORD) {
+      if (!newPassword) {
+        throw new ForbiddenException({ message: 'Password awal harus diganti. Buat password baru untuk masuk.', mustChangePassword: true });
+      }
+      this.assertNotInitial(newPassword);
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash: await bcrypt.hash(newPassword, 10), passwordChangedAt: new Date() },
+      });
     }
 
     if (fcmToken && fcmToken !== user.fcmToken) {
@@ -123,6 +137,7 @@ export class AuthService {
     if (dto.oldPassword === dto.newPassword) {
       throw new BadRequestException('Password baru harus berbeda dari password lama');
     }
+    this.assertNotInitial(dto.newPassword);
 
     const hashedNew = await bcrypt.hash(dto.newPassword, 10);
     await this.prisma.user.update({
@@ -178,6 +193,10 @@ export class AuthService {
       accessToken: this.signFor(updated),
       user: { id: updated.id, username: updated.username, role: updated.role, profile: updated.profile },
     };
+  }
+
+  private assertNotInitial(newPassword: string) {
+    if (newPassword === INITIAL_PASSWORD) throw new BadRequestException('Password baru tidak boleh sama dengan password awal');
   }
 
   private signFor(user: { id: string; username: string; role: string; profile?: { outletId: string } | null }) {

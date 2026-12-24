@@ -47,7 +47,18 @@ checks.push(['nomor induk: otomatis per tahun bergabung, login dengan nomor indu
   assert.equal(row.username, b.username);
   assert.ok(r.body.every((x) => /^BKN\d{5}$/.test(x.employeeNo)), 'semua baris punya nomor induk');
 
-  assert.equal((await login('BKN19001', '123456')).status, 201, 'password awal 123456');
+  // Password awal: tidak ada sesi sebelum password baru dibuat
+  const initial = (newPassword) => http('POST', '/auth/login', { body: { username: 'BKN19001', password: '123456', newPassword } });
+  const asked = await initial();
+  assert.deepEqual([asked.status, asked.body.mustChangePassword, asked.body.accessToken], [403, true, undefined]);
+  assert.equal((await initial('123456')).status, 400, 'password awal tidak boleh dipakai lagi');
+  assert.equal((await initial('abc')).status, 400, 'terlalu pendek');
+  const changed = await initial('baru-pass-77');
+  assert.equal(changed.status, 201, JSON.stringify(changed.body));
+  assert.equal((await http('GET', '/auth/me', { token: changed.body.accessToken })).status, 200, 'langsung masuk');
+  assert.equal((await login('BKN19001', '123456')).status, 401, 'password awal tidak berlaku lagi');
+  assert.equal((await login('BKN19001', 'baru-pass-77')).status, 201);
+  assert.equal((await http('POST', '/auth/change-password', { token: changed.body.accessToken, body: { oldPassword: 'baru-pass-77', newPassword: '123456' } })).status, 400);
   assert.equal((await login(a.username, 'ni-pass-1234')).status, 401, 'password lama tidak berlaku');
   assert.equal((await http('GET', '/auth/me', { token: byNo.body.accessToken })).status, 401, 'sesi lama keluar');
   assert.equal((await login(process.env.E2E_ADMIN_USER, process.env.E2E_ADMIN_PASS)).status, 201, 'Super Admin tidak direset');

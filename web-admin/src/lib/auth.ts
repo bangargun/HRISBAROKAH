@@ -69,13 +69,16 @@ export function messageFrom(data: any, fallback: string): string {
   return typeof message === 'string' ? message : fallback;
 }
 
-export async function login(username: string, password: string): Promise<SessionUser> {
+/** Masuk dengan password awal: server meminta password baru dulu. */
+export class PasswordChangeRequired extends Error {}
+
+export async function login(username: string, password: string, newPassword?: string): Promise<SessionUser> {
   let res: Response;
   try {
     res = await fetch(`${BACKEND_API}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password, newPassword }),
     });
   } catch {
     throw new Error('Server HRIS tidak bisa dihubungi. Pastikan backend sudah berjalan.');
@@ -83,6 +86,7 @@ export async function login(username: string, password: string): Promise<Session
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (data.mustChangePassword) throw new PasswordChangeRequired(data.message);
     throw new Error(res.status === 401 ? 'Username atau password salah' : messageFrom(data, 'Login gagal'));
   }
   if (!WEB_ADMIN_ROLES.includes(data.user?.role)) {

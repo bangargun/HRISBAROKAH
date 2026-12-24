@@ -3,6 +3,9 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// Masuk dengan password awal: server meminta password baru dulu.
+class PasswordChangeRequired implements Exception {}
+
 class ApiService {
   // Alamat backend: --dart-define=API_URL=http://192.168.x.x:3000/api/v1 untuk HP fisik.
   // Tanpa itu: emulator Android memakai 10.0.2.2 (= komputer ini), lainnya localhost.
@@ -40,12 +43,16 @@ class ApiService {
   }
 
   // Auth: Login
-  static Future<Map<String, dynamic>> login(String username, String password) async {
+  static Future<Map<String, dynamic>> login(String username, String password, {String? newPassword}) async {
     final url = Uri.parse('$baseUrl/auth/login');
     final response = await http.post(
       url,
       headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'username': username, 'password': password}),
+      body: jsonEncode({
+        'username': username,
+        'password': password,
+        'newPassword': ?newPassword,
+      }),
     );
 
     final data = jsonDecode(response.body);
@@ -55,7 +62,8 @@ class ApiService {
       await prefs.setString('user_data', jsonEncode(data['user']));
       return data;
     } else {
-      throw Exception(data['message'] ?? 'Gagal masuk');
+      if (data['mustChangePassword'] == true) throw PasswordChangeRequired();
+      throw Exception(_errorMessage(data, 'Gagal masuk'));
     }
   }
 

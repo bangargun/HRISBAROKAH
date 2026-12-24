@@ -36,6 +36,7 @@ const STATUS_COLOR: Record<string, { solid: string; tag: string }> = {
 const NEUTRAL_COLOR = { solid: 'bg-slate-700', tag: 'bg-slate-200 text-slate-800' };
 const colorOf = (e: EmployeeRecord) => (e.user.isActive && STATUS_COLOR[e.status]) || NEUTRAL_COLOR;
 const ADMIN_ROLES = ['SUPER_ADMIN', 'OWNER', 'HR_ADMIN', 'FINANCE_ADMIN'];
+/** Sama dengan INITIAL_PASSWORD di backend (auth.service.ts): wajib diganti saat pertama masuk. */
 const DEFAULT_PASSWORD = '123456';
 
 interface LoginRow {
@@ -55,7 +56,7 @@ function printLogins(rows: LoginRow[]) {
   const pages = Array.from(byOutlet.entries())
     .map(
       ([outlet, list]) => `<section><h1>Akun login HRIS · ${escapeHtml(outlet)}</h1>
-<p>${list.length} karyawan · login di aplikasi kru (https://hris.barokahgroupindonesia.tech/kru/) dengan nomor induk dan password di bawah. Segera ganti password setelah login.</p>
+<p>${list.length} karyawan · login di aplikasi kru (https://hris.barokahgroupindonesia.tech/kru/) dengan nomor induk dan password di bawah. Password baru wajib dibuat saat pertama masuk.</p>
 <table><thead><tr><th>No</th><th>Nama</th><th>Jabatan</th><th>Nomor induk (login)</th><th>Username lama</th><th>Password</th></tr></thead><tbody>
 ${list.map((r, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(r.fullName)}</td><td>${escapeHtml(r.position)}</td><td class="m">${escapeHtml(r.employeeNo)}</td><td class="m">${escapeHtml(r.username)}</td><td class="m">${DEFAULT_PASSWORD}</td></tr>`).join('')}
 </tbody></table></section>`,
@@ -721,7 +722,7 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
             <div className="space-y-3 text-slate-700">
               <p>
                 Karyawan yang belum punya nomor induk diberi nomor baru (BKN + tahun bergabung + urut, misalnya BKN26001). Lalu password{' '}
-                <b>semua akun aktif kecuali Super Admin</b> diganti menjadi <b className="font-mono">{DEFAULT_PASSWORD}</b>.
+                <b>semua akun aktif kecuali Super Admin</b> diganti menjadi <b className="font-mono">{DEFAULT_PASSWORD}</b>. Setiap orang wajib membuat password baru saat pertama masuk.
               </p>
               <p>Password lama tidak bisa dikembalikan, dan semua yang sedang login (termasuk HR dan Kepala Cabang) akan keluar.</p>
               {actionError && <p role="alert" className="alert-error">{actionError}</p>}
