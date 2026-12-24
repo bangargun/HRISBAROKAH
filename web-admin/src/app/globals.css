@@ -291,3 +291,39 @@
   .ticker-track { animation: none; }
 }
 
+
+/* Live Presensi: gerak tokoh kru di gambar restoran (components/live/Scene.tsx) */
+.live text { font-family: var(--font-sans); }
+.live-zone { font: 700 17px var(--font-judul); fill: #fff; }
+.live-name { font-size: 13px; font-weight: 600; text-anchor: middle; fill: #33190b; }
+.live-sub { font-size: 12px; font-weight: 500; text-anchor: middle; fill: #3a2215; }
+.live-p { cursor: pointer; transition: transform 3.2s ease-in-out, opacity 0.4s; }
+.live-p:focus { outline: none !important; }
+.live-focus { fill: transparent; }
+.live-p:hover .live-focus { fill: rgb(255 255 255 / 0.35); }
+.live-p:focus-visible .live-focus { stroke: #4a1d04; stroke-width: 3; }
+.live-leg { transform-origin: 0 -34px; }
+.live-seat, .live-cup, .live-tray { display: none; }
+:is(.live-cook, .live-desk, .live-sit) :is(.live-legs, .live-shadow) { display: none; }
+.live-sit :is(.live-seat, .live-cup) { display: block; }
+.live-pace .live-tray { display: block; }
+.live-body { animation: live-breath 2.4s infinite ease-in-out; }
+:is(.live-go, .live-pace) .live-leg { animation: live-leg 0.6s infinite alternate ease-in-out; }
+:is(.live-go, .live-pace) .live-leg-r { animation-direction: alternate-reverse; }
+.live-pace .live-move { animation: live-pace var(--pace, 9s) infinite linear; }
+.live-pace .live-face { animation: live-face var(--pace, 9s) infinite step-end; }
+:is(.live-cook, .live-stir) .live-arm { animation: live-stir 0.5s infinite alternate ease-in-out; transform-origin: 11px -58px; }
+.live-sit .live-cup { animation: live-sip 4s infinite ease-in-out; }
+.live-toss, .live-flame { transform-box: fill-box; transform-origin: center bottom; animation-delay: var(--delay, 0s); }
+.live-toss { animation: live-toss 1.6s var(--delay, 0s) infinite ease-in-out; }
+.live-flame { animation: live-flame 0.35s infinite alternate; }
+.live-steam { animation: live-steam 2.6s var(--delay, 0s) infinite ease-out; }
+@keyframes live-leg { from { transform: rotate(16deg); } to { transform: rotate(-16deg); } }
+@keyframes live-pace { 0%, 100% { transform: translateX(0); } 48%, 50% { transform: translateX(var(--far, 34px)); } }
+@keyframes live-face { 0% { transform: scaleX(1); } 49% { transform: scaleX(-1); } }
+@keyframes live-stir { from { transform: rotate(-8deg); } to { transform: rotate(12deg); } }
+@keyframes live-toss { 0%, 60%, 100% { transform: translateY(0); } 78% { transform: translateY(-15px); } }
+@keyframes live-flame { from { transform: scaleY(0.7); } to { transform: scaleY(1.15); } }
+@keyframes live-steam { 0% { opacity: 0; transform: translateY(4px); } 30% { opacity: 0.7; } 100% { opacity: 0; transform: translateY(-22px); } }
+@keyframes live-breath { 50% { transform: translateY(-1.4px); } }
+@keyframes live-sip { 0%, 60%, 100% { transform: translateY(0); } 75% { transform: translateY(-9px); } }

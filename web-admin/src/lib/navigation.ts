@@ -1,6 +1,7 @@
 import {
   BadgeCheck,
   Camera,
+  ChefHat,
   ClipboardCheck,
   FileCheck2,
   GraduationCap,
@@ -41,6 +42,7 @@ const TASK_ROLES = ['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'];
 /** Daftar menu atas, dipakai semua halaman admin. */
 export const NAV_ITEMS: NavItem[] = [
   { id: 'hub', label: 'Dasbor', icon: LayoutGrid, tabs: [{ id: 'bento-cards', label: 'Ringkasan' }] },
+  { id: 'live', label: 'Live Presensi', icon: ChefHat, tabs: [{ id: 'live-now', label: 'Live Presensi' }] },
   { id: 'requests', label: 'Persetujuan', icon: ClipboardCheck, tabs: [{ id: 'leave-requests', label: 'Pengajuan Kru' }] },
   {
     id: 'employees',
@@ -179,9 +181,9 @@ export const ROLE_LABEL: Record<string, string> = {
  * Peran yang hanya memakai sebagian web admin: menu dan sub-menu yang boleh dibuka (sama dengan
  * @Roles di backend). Peran lain melihat semua menu.
  */
-const ASST_SPV_MENUS = { hub: ['bento-cards'], performance: ['spv-inspections'] };
+const ASST_SPV_MENUS = { hub: ['bento-cards'], live: ['live-now'], performance: ['spv-inspections'] };
 export const LIMITED_MENUS: Record<string, Record<string, string[]>> = {
-  OWNER: { hub: ['bento-cards'] },
+  OWNER: { hub: ['bento-cards'], live: ['live-now'] },
   ASST_SPV_PRODUCTION: ASST_SPV_MENUS,
   ASST_SPV_SERVICE: ASST_SPV_MENUS,
 };
@@ -191,6 +193,7 @@ export const LIMITED_MENUS: Record<string, Record<string, string[]>> = {
  * mencabut akses Lihat semua fitur di baliknya. Menu yang tidak tercantum selalu tampil.
  */
 export const MENU_MODULES: Record<string, string[]> = {
+  live: ['live-attendance'],
   requests: ['requests'],
   employees: ['employees', 'sanctions', 'kiosk-monitor'],
   outlets: ['outlets', 'legal-docs'],
@@ -205,6 +208,7 @@ export const MENU_MODULES: Record<string, string[]> = {
 
 /** Fitur server di balik tab: tab disembunyikan bila aksesnya dicabut dari peran. */
 export const TAB_MODULES: Record<string, string> = {
+  'live-now': 'live-attendance',
   'employee-list': 'employees',
   discipline: 'sanctions',
   'payroll-calc': 'payroll',

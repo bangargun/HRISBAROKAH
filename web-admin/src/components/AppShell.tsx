@@ -122,7 +122,7 @@ export default function AppShell({ activeId, activeTab, onSelect, counts, header
   type Look = 'top' | 'tab' | 'row';
   const linkClass = (look: Look, on: boolean) =>
     look === 'top'
-      ? `flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-semibold transition-colors 2xl:px-3 2xl:text-sm ${on ? 'bg-white text-ink-800' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`
+      ? `flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-[13px] font-semibold transition-colors 2xl:px-3 2xl:text-sm ${on ? 'bg-white text-ink-800' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`
       : look === 'tab'
         ? `flex min-h-11 items-center whitespace-nowrap border-b-[3px] text-sm font-semibold transition-colors ${on ? 'border-brand-400 text-white' : 'border-transparent text-slate-300 hover:border-white/40 hover:text-white'}`
         : `flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors ${on ? 'bg-white font-semibold text-ink-800' : 'font-medium text-white hover:bg-white/10'}`;

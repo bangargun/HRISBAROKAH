@@ -1,0 +1,21 @@
+import { Controller, Get, UseGuards } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { AuthUser } from '../../common/utils/outlet-scope.util';
+import { LiveAttendanceService } from './live-attendance.service';
+
+/** Live Presensi untuk pimpinan. Kepala cabang hanya cabangnya sendiri. */
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.SUPER_ADMIN, UserRole.OWNER, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.ASST_SPV_PRODUCTION, UserRole.ASST_SPV_SERVICE, UserRole.STORE_MANAGER)
+@Controller('live-attendance')
+export class LiveAttendanceController {
+  constructor(private live: LiveAttendanceService) {}
+
+  @Get()
+  now(@CurrentUser() user: AuthUser) {
+    return this.live.now(user);
+  }
+}

@@ -74,6 +74,7 @@ const MODULE_LABEL: Record<string, string> = {
   registrations: 'Pemeriksaan formulir data karyawan',
   sop: 'Pustaka SOP (PDF) dan tanda sudah dibaca',
   'kiosk-monitor': 'Pantau tablet absen',
+  'live-attendance': 'Live Presensi',
   'prayer-times': 'Jadwal sholat (aplikasi HP)',
   quran: "Al-Qur'an (aplikasi HP)",
   knowledge: 'Knowledge (artikel untuk kru)',

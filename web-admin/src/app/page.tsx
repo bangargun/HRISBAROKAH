@@ -15,6 +15,7 @@ import DashboardHome from '@/components/DashboardHome';
 import EmployeeDialog from '@/components/EmployeeDialog';
 import EmployeeListModule from '@/components/EmployeeListModule';
 import MonthlyAttendanceModule from '@/components/MonthlyAttendanceModule';
+import LivePresensi from '@/components/live/LivePresensi';
 import TabletMonitorModule from '@/components/TabletMonitorModule';
 import DailyAttendanceModule from '@/components/DailyAttendanceModule';
 import BreakRecapModule from '@/components/BreakRecapModule';
@@ -67,6 +68,7 @@ import SopDocument, { type SopDocId } from '@/components/sop/SopDocument';
 
 type MainMenuId =
   | 'hub'
+  | 'live'
   | 'employees'
   | 'payroll'
   | 'performance'
@@ -1372,6 +1374,8 @@ export default function AdminDashboard() {
               }}
             />
           )}
+
+          {activeMenu === 'live' && <LivePresensi />}
 
           {/* ========================================================= */}
           {/* BERLIAN MODULE 1: ORGANIZATION                           */}
