@@ -347,7 +347,9 @@ checks.push(['recap: breakMinutes dan workMinutes untuk hari yang sudah pulang',
   assert.equal(day.workMinutes, 240 - 40);
   assert.equal(day.breaks.length, 2);
   assert.ok(day.breaks.every((b) => /^\d{2}:\d{2}$/.test(b.start) && /^\d{2}:\d{2}$/.test(b.end)), JSON.stringify(day.breaks));
-  assert.ok(day.breaks[0].start < day.breaks[1].start, 'urut dari istirahat pertama');
+  // Dikenali dari lamanya (30 lalu 10 menit): membandingkan HH:mm keliru bila uji berjalan lewat tengah malam
+  const mins = (b) => (new Date(`2026-01-01T${b.end}Z`) - new Date(`2026-01-01T${b.start}Z`) + 86_400_000) % 86_400_000 / 60_000;
+  assert.ok(mins(day.breaks[0]) > 20 && mins(day.breaks[1]) < 20, 'urut dari istirahat pertama');
 }]);
 
 checks.push(['jadwal: outletId disimpan, dikembalikan findRange, validasi outlet & peran', async (ctx) => {
