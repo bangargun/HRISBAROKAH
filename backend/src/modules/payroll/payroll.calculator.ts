@@ -391,6 +391,19 @@ export function addMonths(ymd: string, n: number) {
   return utcToYmd(Date.UTC(ny, nm - 1, Math.min(d, daysInMonth(ny, nm))));
 }
 
+/** Batasi cicilan kasbon ke `budget`; yang tidak terpotong tetap tercatat sebagai sisa kasbon. */
+export function capKasbon(allocations: KasbonAllocation[], budget: number) {
+  let left = budget;
+  const capped: KasbonAllocation[] = [];
+  for (const a of allocations) {
+    const amount = Math.min(a.amount, left);
+    if (amount <= 0) break;
+    capped.push({ ...a, amount, ...(a.remainingAfter != null && { remainingAfter: a.remainingAfter + a.amount - amount }) });
+    left -= amount;
+  }
+  return { allocations: capped, total: budget - left };
+}
+
 /**
  * Jendela pengajuan kasbon yang memuat `today`, atau yang berikutnya bila sudah lewat:
  * gajian terakhir + openAfter hari s.d. gajian berikutnya - closeBefore hari. paydayDay 31 = akhir bulan.

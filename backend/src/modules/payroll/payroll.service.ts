@@ -7,7 +7,7 @@ import { SlipRow, buildSlip, maskedAccount } from './payslip-view';
 import { AttendanceStatus, OutletKind, Payroll, Prisma, PayrollStatus, RequestStatus, RequestType, ExitStatus, ExitType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { businessDateString, businessDateTime, toDateOnly } from '../../common/utils/business-date.util';
-import { KpiResult, PayrollRules, SOP_FINES, SopFineCode, addMonths, calculatePayroll, withManualDays, completedMonths, kasbonWindow, payrollPeriod } from './payroll.calculator';
+import { KpiResult, PayrollRules, SOP_FINES, SopFineCode, addMonths, calculatePayroll, capKasbon, withManualDays, completedMonths, kasbonWindow, payrollPeriod } from './payroll.calculator';
 import { BUSINESS_TIMEZONE } from '../../common/utils/business-date.util';
 import { holidaysBetween } from '../../common/utils/work-hours.util';
 import { breakLateMinutes, effectiveBreakEnd } from '../breaks/break-late.util';
@@ -944,18 +944,22 @@ export class PayrollService {
         const e = row.employee;
         const { kasbonAllocations, breakdown, ...amounts } = this.payrollAmounts(row, dto.year);
         const manual = manualOf.get(e.id);
+        // Kasbon dipotong paling akhir: hanya sebesar gaji yang tersisa setelah penyesuaian manual
+        const beforeKasbon = Math.max(0, amounts.netSalary + amounts.kasbonDeduction + (manual ? manualNet(manual) : 0));
+        const kasbon = capKasbon(kasbonAllocations, beforeKasbon);
         return {
           ...amounts,
           breakdown: breakdown as unknown as Prisma.InputJsonValue,
           ...manual,
-          netSalary: Math.max(0, amounts.netSalary + (manual ? manualNet(manual) : 0)),
+          kasbonDeduction: kasbon.total,
+          netSalary: beforeKasbon - kasbon.total,
           employeeId: e.id,
           outletId: outlet.id,
           periodYear: dto.year,
           periodMonth: dto.month,
           periodStart: start,
           periodEnd: end,
-          kasbonAllocations,
+          kasbonAllocations: kasbon.allocations,
         };
       });
     });

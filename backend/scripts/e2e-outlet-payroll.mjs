@@ -223,6 +223,57 @@ const pdf = async (path, token) => {
   return { status: res.status, type: res.headers.get('content-type'), isPdf: buf.subarray(0, 5).toString() === '%PDF-', size: buf.length };
 };
 
+checks.push(['kasbon saat final: dipotong sekali, sisa berkurang atau lunas, gagal berarti tidak ada yang berubah, gaji tidak cukup berarti sisanya tetap utang', async ({ admin }) => {
+  const outlet = await createOutlet(admin, `${Date.now().toString(36).toUpperCase()}KB`);
+  const [full, part, short] = [await person(admin, outlet), await person(admin, outlet), await person(admin, outlet)];
+  const cur = (await http('GET', '/payroll/my/current', { token: full.token })).body;
+  const period = { outletId: outlet.id, year: cur.periodYear, month: cur.periodMonth };
+  const generate = async () => {
+    const r = await http('POST', '/payroll/generate', { token: admin, body: period });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    return Object.fromEntries(r.body.rows.map((x) => [x.employeeId, x]));
+  };
+  const finalize = () => http('POST', '/payroll/finalize', { token: admin, body: period });
+  // Hadir setiap hari agar gajinya cukup untuk dipotong
+  assert.equal((await http('PUT', `/payroll/settings/outlets/${outlet.id}`, { token: admin, body: { basicSalaryRegular: 3_000_000, kasbonMaxPercent: 10 } })).status, 200);
+  await generate();
+  const start = sql(`select min("periodStart")::date from "Payroll" where "outletId"='${outlet.id}'`);
+  sql(`insert into "Attendance"(id,"employeeId","outletId",date,"clockInTime","clockOutTime",status,source) select gen_random_uuid(), e, '${outlet.id}', d, d + interval '2 hours', d + interval '12 hours', 'PRESENT', 'TABLET'
+    from unnest(array['${full.id}','${part.id}','${short.id}']) e, generate_series(date '${start}', date '${today}', interval '1 day') d`);
+  const loan = (p, amount) => {
+    const id = sql(`with r as (insert into "EmployeeRequest"(id,"employeeId",type,status,reason,"updatedAt") values (gen_random_uuid(),'${p.id}','KASBON','DISBURSED','uji',now()) returning id)
+      insert into "KasbonLoan"(id,"requestId","employeeId",amount,"monthlyDeduction","remainingAmount","disbursedAt") select gen_random_uuid(), id, '${p.id}', ${amount}, ${amount}, ${amount}, timestamp '${start}' from r returning id`).split('\n')[0];
+    return id;
+  };
+  const state = (id) => sql(`select "remainingAmount"::int||'|'||"isFullyPaid"||'|'||(select count(*)||'|'||coalesce(sum("amountDeducted"),0)::int from "KasbonDeductionHistory" where "kasbonLoanId"=k.id) from "KasbonLoan" k where id='${id}'`);
+
+  // Gaji "short" habis oleh potongan manual, baru kemudian kasbonnya cair
+  let rows = await generate();
+  assert.ok(Number(rows[short.id].netSalary) > 0);
+  const none = { serviceCharge: 0, otherEarning: 0, sanctionDeduction: 0, bpjsKesehatan: 0, bpjsKetenagakerjaan: 0, otherDeduction: 0 };
+  const left = 50_000;
+  const adj = await http('PUT', `/payroll/${rows[short.id].id}/adjustments`, { token: admin, body: { ...none, otherDeduction: Number(rows[short.id].netSalary) - left, adjustmentNote: 'uji' } });
+  assert.equal(adj.status, 200, JSON.stringify(adj.body));
+  const [k1, k2, k3] = [loan(full, 100_000), loan(part, 500_000), loan(short, 200_000)];
+  rows = await generate();
+  // Batas 10% x 3.000.000 = 300.000; gaji tersisa "short" hanya 50.000
+  assert.deepEqual([full, part, short].map((p) => Number(rows[p.id].kasbonDeduction)), [100_000, 300_000, left]);
+  assert.equal(Number(rows[short.id].netSalary), 0);
+
+  // Satu kasbon berubah sejak draf dihitung: seluruh finalisasi batal
+  sql(`update "KasbonLoan" set "remainingAmount"=1000 where id='${k2}'`);
+  endPeriod(period);
+  assert.equal((await finalize()).status, 409);
+  assert.deepEqual([state(k1), state(k2), state(k3)], ['100000|false|0|0', '1000|false|0|0', '200000|false|0|0'], 'tidak ada kasbon yang terpotong');
+  assert.equal(sql(`select count(*) from "Payroll" where "outletId"='${outlet.id}' and status='FINALIZED'`), '0');
+
+  // Dua klik bersamaan: hanya satu yang memotong
+  sql(`update "KasbonLoan" set "remainingAmount"=500000 where id='${k2}'`);
+  const both = await Promise.all([finalize(), finalize()]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [201, 409]);
+  assert.deepEqual([state(k1), state(k2), state(k3)], ['0|true|1|100000', '200000|false|1|300000', '150000|false|1|50000']);
+}]);
+
 checks.push(['slip PDF, denda SOP, bonus di luar gaji, denda off weekend dan tunjangan kehadiran', async ({ admin }) => {
   const outlet = await createOutlet(admin, `${Date.now().toString(36).toUpperCase()}SL`);
   const a = await person(admin, outlet);
