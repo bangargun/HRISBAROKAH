@@ -1,7 +1,13 @@
 import { ExitStatus, InspectionStatus, OutletKind } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PayrollService } from '../payroll/payroll.service';
-import { AutoKey, OUTLET_SCORECARD, SCORECARDS } from './kpi.defaults';
+import { addDays, businessDateString, daysBetween } from '../../common/utils/business-date.util';
+import { matchShops } from '../outlet-sales/match-shops';
+import { MrisClient, MrisSales } from '../outlet-sales/mris.client';
+import { AutoKey, SCORECARDS } from './kpi.defaults';
+
+/** Omzet hari yang sudah selesai; `total` null disertai sebabnya di `note`. */
+export interface Omzet { total: number | null; note: string | null; days: number; daysInMonth: number }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const pct = (part: number, whole: number) => (whole > 0 ? round1((part / whole) * 100) : null);
@@ -17,16 +23,17 @@ const NOT_PAID = ['unpaidDeduction', 'officeAbsentDeduction'] as const;
  */
 export class KpiSources {
   private memo = new Map<string, Promise<number | null>>();
-  private outletsP?: Promise<{ id: string }[]>;
+  private outletsP?: Promise<{ id: string; name: string }[]>;
+  private salesP?: Promise<MrisSales | string>;
   private discipline = new Map<string, Promise<number[]>>();
 
-  constructor(private prisma: PrismaService, private payroll: PayrollService, private year: number, private month: number) {}
+  constructor(private prisma: PrismaService, private payroll: PayrollService, private mris: MrisClient, private year: number, private month: number) {}
 
   private get start() { return new Date(Date.UTC(this.year, this.month - 1, 1)); }
   private get end() { return new Date(Date.UTC(this.year, this.month, 0)); }
 
   outlets() {
-    this.outletsP ??= this.prisma.outlet.findMany({ where: { kind: OutletKind.RESTO, isActive: true }, select: { id: true }, orderBy: { name: 'asc' } });
+    this.outletsP ??= this.prisma.outlet.findMany({ where: { kind: OutletKind.RESTO, isActive: true }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
     return this.outletsP;
   }
 
@@ -45,15 +52,34 @@ export class KpiSources {
     return this.discipline.get(outletId)!;
   }
 
-  /** Omzet aktual dari isian "Pencapaian omzet" (kode OMZET) scorecard Kepala Outlet. */
-  async omzet(outletId: string | null) {
-    const ids = outletId ? [outletId] : (await this.outlets()).map((o) => o.id);
-    const rows = await this.prisma.kpiEntry.findMany({
-      where: { scopeId: { in: ids }, year: this.year, month: this.month, actual: { not: null }, indicator: { scorecard: OUTLET_SCORECARD, code: 'OMZET', active: true } },
-      select: { actual: true },
-    });
-    const sum = rows.reduce((s, r) => s + Number(r.actual), 0);
-    return rows.length ? sum : null;
+  /** Penjualan bulan ini dari MRIS, atau pesan kenapa tidak terbaca. Satu permintaan untuk semua cabang. */
+  private sales() {
+    const ymd = (d: Date) => d.toISOString().slice(0, 10);
+    this.salesP ??= this.mris.sales(ymd(this.start), ymd(this.end)).catch((e: Error) => e.message);
+    return this.salesP;
+  }
+
+  /** Omzet cabang (atau semua cabang yang terbaca) untuk hari yang sudah selesai. Hari penjualan ikut MRIS: 02.00 sampai 02.00. */
+  async omzet(outletId: string | null): Promise<Omzet> {
+    const daysInMonth = this.end.getUTCDate();
+    const sales = await this.sales();
+    if (typeof sales === 'string') return { total: null, note: sales, days: 0, daysInMonth };
+    const start = this.start.toISOString().slice(0, 10);
+    const until = addDays(sales.today, -1);
+    const days = until < start ? 0 : Math.min(daysInMonth, daysBetween(start, until) + 1);
+    if (!days) return { total: null, note: 'Belum ada hari penjualan yang selesai di bulan ini', days, daysInMonth };
+    const shops = matchShops(sales.outlets, await this.outlets()).filter((s) => s.outletId && (!outletId || s.outletId === outletId));
+    const names = new Set(shops.map((s) => s.mris));
+    const total = sales.days.reduce((n, d) => (names.has(d.outlet) && d.date <= until ? n + d.total : n), 0);
+    // Nol berarti tidak tercatat, bukan capaian 0
+    return total > 0 ? { total, note: null, days, daysInMonth } : { total: null, note: 'Tidak ada penjualan atas nama cabang ini di MRIS', days, daysInMonth };
+  }
+
+  /** Sebab capaian kosong, untuk indikator yang bergantung pada omzet. */
+  async note(key: AutoKey, outletId: string | null) {
+    if (key !== 'OMZET' && key !== 'LABOR_COST') return null;
+    const { note } = await this.omzet(outletId);
+    return note ?? (key === 'LABOR_COST' ? 'Gaji bulan ini belum dihitung' : null);
   }
 
   private async compute(key: AutoKey, outletId: string | null): Promise<number | null> {
@@ -109,17 +135,31 @@ export class KpiSources {
         const final = await this.prisma.kpiSheet.count({ where: { year: this.year, month: this.month, status: 'FINAL' } });
         return pct(final, (await this.outlets()).length + SCORECARDS.length - 1);
       }
+      case 'OMZET':
+        return (await this.omzet(outletId)).total;
       case 'LABOR_COST': {
-        const omzet = await this.omzet(outletId);
-        if (!omzet) return null;
-        const r = await this.prisma.payroll.aggregate({
-          where: { outletId: { in: outletIds }, periodYear: this.year, periodMonth: this.month },
-          _count: { _all: true },
+        // Hanya cabang yang omzetnya terbaca, agar gaji dan omzet dari cabang yang sama
+        const read = await Promise.all(outletIds.map(async (id) => ({ id, ...(await this.omzet(id)) })));
+        const known = read.filter((o) => o.total !== null);
+        if (!known.length) return null;
+        const running = known[0].days < known[0].daysInMonth;
+        const groups = await this.prisma.payroll.groupBy({
+          by: ['periodStart', 'periodEnd'],
+          where: { outletId: { in: known.map((o) => o.id) }, periodYear: this.year, periodMonth: this.month },
           _sum: Object.fromEntries([...EARNINGS, ...NOT_PAID].map((f) => [f, true])) as Record<(typeof EARNINGS)[number] | (typeof NOT_PAID)[number], true>,
         });
-        if (!r._count._all) return null;
-        const s = r._sum as Record<string, unknown>;
-        const cost = EARNINGS.reduce((n, f) => n + Number(s[f] ?? 0), 0) - NOT_PAID.reduce((n, f) => n + Number(s[f] ?? 0), 0);
+        if (!groups.length) return null;
+        const today = businessDateString();
+        let cost = 0;
+        for (const g of groups) {
+          const s = g._sum as Record<string, unknown>;
+          const sum = EARNINGS.reduce((n, f) => n + Number(s[f] ?? 0), 0) - NOT_PAID.reduce((n, f) => n + Number(s[f] ?? 0), 0);
+          const [from, to] = [g.periodStart, g.periodEnd].map((d) => d.toISOString().slice(0, 10));
+          const elapsed = daysBetween(from, today < to ? today : to) + 1;
+          // Bulan berjalan: gaji dan omzet sama-sama disetarakan ke satu bulan penuh
+          cost += running && elapsed > 0 ? (sum * (daysBetween(from, to) + 1)) / elapsed : sum;
+        }
+        const omzet = known.reduce((n, o) => n + (running ? (o.total! * o.daysInMonth) / o.days : o.total!), 0);
         return round1((cost / omzet) * 100);
       }
     }

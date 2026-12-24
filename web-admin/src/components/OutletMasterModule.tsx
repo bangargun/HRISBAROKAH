@@ -275,7 +275,8 @@ export const PAY_CARDS: { title: string; sections: string[]; office: boolean; bo
       ['Masa percobaan', (v) => `${v.probationMonths} bulan`],
       ['Uang makan', (v) => `${rp(v.mealAllowancePerDay)}/hari`],
       ['Tunjangan keluarga', (v) => `${rp(v.familyAllowance)}/bulan`],
-      ['Insentif KPI nilai A', (v) => (Number(v.kpiIncentiveGradeA) > 0 ? rp(v.kpiIncentiveGradeA) : 'Tidak aktif')],
+      ['Insentif KPI kru nilai A', (v) => (Number(v.kpiIncentiveGradeA) > 0 ? rp(v.kpiIncentiveGradeA) : 'Tidak aktif')],
+      ['Insentif Kepala Cabang nilai A', (v) => (Number(v.headIncentiveGradeA) > 0 ? rp(v.headIncentiveGradeA) : 'Tidak aktif')],
     ],
   },
   {

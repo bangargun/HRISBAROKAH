@@ -36,6 +36,8 @@ interface KpiList {
   outlet: { id: string; name: string };
   period: { start: string; end: string };
   incentiveGradeA: number;
+  /** Kepala Cabang: dinilai lewat scorecard, tidak ada di daftar kru */
+  heads: string[];
   rows: KpiRow[];
 }
 
@@ -117,7 +119,7 @@ export default function KpiModule() {
       title="KPI kru"
       subtitle={outlet && `${outlet.name}, gaji ${monthName(month)}`}
       total={['Insentif prestasi', data ? rupiah.format(rows.reduce((n, r) => n + r.incentive, 0)) : '–']}
-      figures={[['Karyawan', data ? rows.length : '–'], ['Nilai A', count('A')], ['Nilai B', count('B')], ['Nilai C', count('C')], ['Nilai D', count('D')], ['Belum lengkap', count(null)]]}
+      figures={[['Kru dinilai', data ? rows.length : '–'], ['Nilai A', count('A')], ['Nilai B', count('B')], ['Nilai C', count('C')], ['Nilai D', count('D')], ['Belum lengkap', count(null)]]}
     >
       {error ? (
         <p role="alert" className="alert-error m-4 sm:mx-8">Gagal memuat KPI: {error}</p>
@@ -128,6 +130,8 @@ export default function KpiModule() {
       ) : rows.length === 0 ? (
         <p className="p-10 text-center text-slate-600">Belum ada karyawan di cabang ini untuk periode tersebut.</p>
       ) : (
+        <>
+        {data.heads.length > 0 && <p className="bg-sky-100 px-4 py-3 text-ink sm:px-8">{data.heads.join(', ')} tidak ada di daftar ini. Kepala cabang dinilai dari hasil outlet di tab Kepala Cabang.</p>}
         <table className="w-full text-left tabular-nums">
           <thead>
             <tr className={HEAD_ROW}>
@@ -160,6 +164,7 @@ export default function KpiModule() {
             ))}
           </tbody>
         </table>
+        </>
       )}
       <p className="border-t border-slate-200 px-4 py-4 text-xs leading-relaxed text-slate-600 sm:px-8">
         Skor = disiplin masuk 30% (hari tepat waktu ÷ hari masuk + mangkir) + disiplin istirahat 25% (hari istirahat sesuai batas) + sikap 35%

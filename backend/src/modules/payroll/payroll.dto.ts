@@ -35,6 +35,7 @@ export class UpdatePayrollSettingsDto {
   @IsInt() @Min(0) @Max(31) @IsOptional() kasbonCloseBeforePayday?: number;
   @IsInt() @Min(0) @Max(60) @IsOptional() kasbonMinMonths?: number;
   @IsNumber() @Min(0, money) @IsOptional() kpiIncentiveGradeA?: number;
+  @IsNumber() @Min(0, money) @IsOptional() headIncentiveGradeA?: number;
   @IsNumber() @Min(0, money) @IsOptional() familyAllowance?: number;
   @IsInt() @Min(0) @Max(31) @IsOptional() offQuota?: number;
   @IsNumber() @Min(0, money) @IsOptional() attendanceAllowancePerDay?: number;

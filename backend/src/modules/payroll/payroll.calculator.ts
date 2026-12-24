@@ -19,6 +19,8 @@ export interface PayrollRules {
   kasbonMinMonths: number;
   /** Insentif untuk KPI nilai A */
   kpiIncentiveGradeA: number;
+  /** Insentif Kepala Cabang untuk scorecard nilai A */
+  headIncentiveGradeA: number;
   /** Tunjangan keluarga per bulan untuk karyawan berstatus Menikah */
   familyAllowance: number;
   /** Jatah off reguler per periode (SOP-HR-001/003) */
@@ -101,6 +103,8 @@ export interface PayrollBreakdown {
   presentDates?: string[];
   /** Sebab tunjangan keluarga nol, untuk slip (tidak ada di gaji yang dihitung sebelum 24 Desember 2026) */
   familyZeroNote?: string | null;
+  /** Asal insentif Kepala Cabang, atau sebab belum dapat (mulai gaji Januari 2027) */
+  headNote?: string | null;
 }
 
 export interface PayrollPeriod {
@@ -114,6 +118,12 @@ export interface PayrollInput {
   endDate?: string | null;
   /** Leader (Kepala Cabang/Produksi/Layanan): denda off melebihi jatah lebih besar. */
   isLeader?: boolean;
+  /** Kepala Cabang: dinilai dari scorecard cabang, jadi tanpa insentif KPI kru. */
+  isHead?: boolean;
+  /** Scorecard Final bulan sebelumnya milik orang ini sebagai Kepala Cabang; `label` mis. "Desember 2026". */
+  headScore?: { label: string; score: number | null; grade: string | null } | null;
+  /** Bulan scorecard yang ditunggu, untuk keterangan slip bila belum Final. */
+  headMonth?: string;
   /** Supervisor / Asisten Supervisor: tidak kena potongan terlambat masuk (menit tetap dicatat). */
   exemptLatePenalty?: boolean;
   /** Menit terlambat kembali dari istirahat per hari. */
@@ -169,6 +179,7 @@ export interface PayrollResult {
   kasbonAllocations: KasbonAllocation[];
   kpi: KpiResult;
   kpiIncentive: number;
+  headIncentive: number;
   netSalary: number;
 }
 
@@ -530,9 +541,16 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
   const score = kpiScore(kpiParts);
   const complete = kpiParts.disciplineIn !== null && kpiParts.attitude !== null;
   const kpi: KpiResult = { ...kpiParts, score, grade: complete ? kpiGrade(score) : null, complete };
-  const kpiIncentive = kpi.grade === 'A' ? Math.round(rules.kpiIncentiveGradeA) : 0;
+  const kpiIncentive = kpi.grade === 'A' && !input.isHead ? Math.round(rules.kpiIncentiveGradeA) : 0;
+  const head = input.headScore;
+  const headIncentive = head?.grade === 'A' ? Math.round(rules.headIncentiveGradeA) : 0;
+  const headNote = head
+    ? `Scorecard Kepala Cabang ${head.label}: ${head.score ?? '-'}, ${head.grade ? `nilai ${head.grade}` : 'data belum lengkap'}${head.grade === 'A' ? '' : '. Diberikan untuk nilai A'}`
+    : input.isHead
+      ? `Scorecard Kepala Cabang ${input.headMonth ?? 'bulan lalu'} belum final`
+      : null;
 
-  const gross = basicSalary + mealAllowance + tenure + family + attendanceAllowance + overtimePay + kpiIncentive;
+  const gross = basicSalary + mealAllowance + tenure + family + attendanceAllowance + overtimePay + kpiIncentive + headIncentive;
   const beforeKasbon = Math.max(0, gross - unpaidDeduction - latePenalty - offFine - breakLatePenalty);
 
   // Cicilan kasbon: maks persentase gaji pokok dan tidak membuat gaji minus
@@ -584,12 +602,14 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
       mealDays,
       presentDates: Array.from(present.keys()).sort(),
       familyZeroNote,
+      ...(headNote && { headNote }),
     },
     latePenalty,
     kasbonDeduction,
     kasbonAllocations,
     kpi,
     kpiIncentive,
+    headIncentive,
     netSalary: beforeKasbon - kasbonDeduction,
   };
 }

@@ -4,14 +4,19 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2, RefreshCw } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import ModulePage from '@/components/ModulePage';
-import { Grade, GradeBadge, KpiRow, MONTHS, MonthPicker, SCALE_NOTE, ScoreText, SheetStatus, fmtScore, fmtValue, useMonth } from './shared';
+import { Grade, GradeBadge, INCOMPLETE, KpiRow, MONTHS, MonthPicker, SCALE_NOTE, ScoreText, SheetStatus, fmtScore, fmtValue, useMonth } from './shared';
 
-export interface SheetBrief { scorecard: string; scopeId: string; name: string; manager: string | null; score: number | null; grade: Grade | null; status: SheetStatus; missing: number }
+export interface SheetBrief { scorecard: string; scopeId: string; name: string; manager: string | null; score: number | null; grade: Grade | null; status: SheetStatus; missing: number; filledWeight: number }
+/** Kepala Cabang: nilai huruf kosong berarti data belum cukup untuk diperingkat. */
+export interface HeadBrief extends SheetBrief {
+  areas: { area: string; weight: number; score: number | null }[];
+  omzet: { target: number | null; targetNow: number | null; actual: number | null; note: string | null } | null;
+}
 export interface KpiSummaryData {
   year: number; month: number;
   corporate: SheetBrief & { previous: number | null };
   departments: SheetBrief[];
-  outlets: SheetBrief[];
+  outlets: HeadBrief[];
   outletAverage: number | null;
   trend: { month: number; score: number | null; final: boolean }[];
   red: { scorecard: string; scopeId: string; scopeName: string; name: string; unit: KpiRow['unit']; target: number | null; actual: number | null; score: number }[];
@@ -23,7 +28,7 @@ const STATUS: Record<SheetStatus, [string, string]> = {
   DRAFT: ['Diisi PIC', 'bg-slate-200 text-slate-800'], LOCKED: ['Menunggu HR', 'bg-yellow-300 text-ink'], FINAL: ['Final', 'bg-emerald-100 text-emerald-900'],
 };
 
-/** Tab Ringkasan KPI: nilai perusahaan, departemen, peringkat Kepala Outlet, dan indikator paling merah. */
+/** Tab Ringkasan KPI: nilai perusahaan, departemen, peringkat Kepala Cabang, dan indikator paling merah. */
 export default function KpiSummary({ onCoaching }: { onCoaching: () => void }) {
   const initial = useMonth();
   const [year, setYear] = useState(initial.year);
@@ -62,7 +67,7 @@ export default function KpiSummary({ onCoaching }: { onCoaching: () => void }) {
       total={['KPI perusahaan', data ? <>{fmtScore(data.corporate.score)}{data.corporate.grade && <span className="ml-2 rounded bg-white px-2 text-xl text-ink">{data.corporate.grade}</span>}</> : '–']}
       figures={[
         ['Dibanding bulan lalu', delta === null ? 'Belum ada' : `${delta >= 0 ? '+' : '−'}${fmtScore(Math.abs(delta))}`],
-        ['Rata-rata Kepala Outlet', data ? fmtScore(data.outletAverage) : '–'],
+        ['Rata-rata Kepala Cabang', data ? fmtScore(data.outletAverage) : '–'],
         ['Scorecard final', data ? `${data.progress.final} dari ${data.progress.total}` : '–'],
         ['Menunggu validasi HR', data?.progress.locked ?? '–'],
         ['Indikator belum terisi', data?.progress.missing ?? '–'],
@@ -94,7 +99,7 @@ export default function KpiSummary({ onCoaching }: { onCoaching: () => void }) {
 
           <div className="xl:grid xl:grid-cols-[3fr_2fr]">
             <section aria-labelledby="kpi-outlets">
-              <h3 id="kpi-outlets" className={H}>Peringkat Kepala Outlet</h3>
+              <h3 id="kpi-outlets" className={H}>Peringkat Kepala Cabang</h3>
               {data.outlets.length === 0 ? <p className="px-4 py-5 text-slate-600 sm:px-8">Belum ada cabang resto aktif.</p> : (
                 <table className="w-full text-left">
                   <thead className="sr-only"><tr><th scope="col">Cabang</th><th scope="col">Status</th><th scope="col">Nilai</th></tr></thead>
@@ -103,12 +108,12 @@ export default function KpiSummary({ onCoaching }: { onCoaching: () => void }) {
                       <tr key={o.scopeId} className="hover:bg-slate-50">
                         <td className="py-3 pl-4 pr-2 sm:pl-8">
                           <span className="flex gap-3">
-                            <span className="w-5 shrink-0 text-right tabular-nums text-slate-600">{i + 1}</span>
-                            <span><span className="block font-semibold text-slate-900">{o.name}</span>{o.manager && <span className="block text-xs text-slate-600">{o.manager}</span>}</span>
+                            <span className="w-5 shrink-0 text-right tabular-nums text-slate-600">{o.grade ? i + 1 : ''}</span>
+                            <span><span className="block font-semibold text-slate-900">{o.manager ?? 'Belum ada kepala cabang'}</span><span className="block text-xs text-slate-600">{o.name}</span></span>
                           </span>
                         </td>
                         <td className="px-2 py-3"><span className={`whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium ${STATUS[o.status][1]}`}>{STATUS[o.status][0]}</span></td>
-                        <td className="whitespace-nowrap py-3 pl-2 pr-4 text-right sm:pr-8"><ScoreText v={o.score} className="text-base" /> <GradeBadge grade={o.grade} /></td>
+                        <td className="whitespace-nowrap py-3 pl-2 pr-4 text-right sm:pr-8">{o.grade ? <><ScoreText v={o.score} className="text-base" /> <GradeBadge grade={o.grade} /></> : INCOMPLETE}</td>
                       </tr>
                     ))}
                   </tbody>

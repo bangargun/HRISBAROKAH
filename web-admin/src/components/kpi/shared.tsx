@@ -9,6 +9,7 @@ export interface KpiRow {
   indicatorId: string; code: string | null; area: string; name: string; definition: string; pic: string;
   unit: 'RP' | 'PERCENT' | 'NUMBER'; direction: 'HIGHER' | 'LOWER'; weight: number; source: 'MANUAL' | 'MRIS' | 'AUTO';
   autoKey: string | null; tolerance: number | null; target: number | null; actual: number | null; score: number | null; weighted: number | null;
+  targetNow?: number | null; note?: string | null;
 }
 
 export interface KpiSheet {
@@ -16,6 +17,7 @@ export interface KpiSheet {
   lockedByName: string | null; lockedAt: string | null; validatedByName: string | null; validatedAt: string | null;
   manager: string | null; rows: KpiRow[]; score: number | null; grade: Grade | null; filledWeight: number; missing: number;
   can: { fill: boolean; lock: boolean; validate: boolean; unlock: boolean };
+  personal?: { employeeId: string; fullName: string; period: { start: string; end: string }; disciplineIn: number | null; disciplineBreak: number | null; attitude: number | null; kasbonRemaining: number }[];
 }
 
 export const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -23,8 +25,11 @@ export const ORG_SCORECARDS = [
   { id: 'CORPORATE', label: 'Perusahaan' }, { id: 'HR', label: 'HR' }, { id: 'FINANCE', label: 'Finance' },
   { id: 'OPERATIONS', label: 'Operasional' }, { id: 'PURCHASING', label: 'Purchasing' }, { id: 'MARKETING', label: 'Marketing' },
 ];
+/** Sama dengan MIN_FILLED di backend: bobot terisi minimal untuk nilai huruf Kepala Cabang. */
+export const MIN_FILLED = 70;
+export const INCOMPLETE = <span className="whitespace-nowrap rounded bg-slate-200 px-1.5 py-0.5 text-xs font-medium text-slate-800">Belum lengkap</span>;
 export const AUTO_LABEL: Record<string, string> = {
-  LABOR_COST: 'Penggajian ÷ omzet', INSPECTION_SCORE: 'Skor Sidak SPV', AUDIT_COMPLETION: 'Sidak selesai ÷ terjadwal',
+  OMZET: 'Omzet dari MRIS',   LABOR_COST: 'Penggajian ÷ omzet', INSPECTION_SCORE: 'Skor Sidak SPV', AUDIT_COMPLETION: 'Sidak selesai ÷ terjadwal',
   DISCIPLINE: 'Presensi kru', TRAINING: 'Pelatihan', DAILY_REPORT: 'Laporan harian', OUTLET_COUNT: 'Cabang aktif',
   TURNOVER: 'Karyawan keluar', KPI_REVIEW: 'Scorecard final',
 };
@@ -71,7 +76,7 @@ export function parseValue(text: string): number | null {
 }
 
 export function SourceBadge({ row }: { row: Pick<KpiRow, 'source' | 'autoKey'> }) {
-  if (row.source === 'AUTO') return <span className="whitespace-nowrap rounded bg-slate-200 px-1.5 py-0.5 text-xs font-medium text-slate-800" title={AUTO_LABEL[row.autoKey ?? ''] ?? ''}>Otomatis HRIS</span>;
+  if (row.source === 'AUTO') return <span className="whitespace-nowrap rounded bg-slate-200 px-1.5 py-0.5 text-xs font-medium text-slate-800" title={AUTO_LABEL[row.autoKey ?? ''] ?? ''}>{row.autoKey === 'OMZET' ? 'Otomatis MRIS' : row.autoKey === 'LABOR_COST' ? 'Otomatis HRIS + MRIS' : 'Otomatis HRIS'}</span>;
   if (row.source === 'MRIS') return <span className="whitespace-nowrap rounded bg-violet-100 px-1.5 py-0.5 text-xs font-medium text-violet-900">Manual · nanti dari MRIS</span>;
   return <span className="whitespace-nowrap rounded bg-blue-100 px-1.5 py-0.5 text-xs font-medium text-blue-900">Manual</span>;
 }

@@ -4,9 +4,11 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { PayrollService } from '../payroll/payroll.service';
 import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
 import { AutoKey, OUTLET_SCORECARD, SCORECARDS, Scorecard, defaultIndicators } from './kpi.defaults';
-import { KpiDirection, indicatorScore, sheetScore, weightsComplete } from './kpi.score';
+import { KpiDirection, MIN_FILLED, indicatorScore, sheetScore, targetSoFar, weightsComplete } from './kpi.score';
 import { KpiSources } from './kpi-sources';
-import { KpiSheetActionDto, KpiSheetQueryDto, SaveKpiEntriesDto, SaveKpiIndicatorsDto } from './kpi.dto';
+import { headsOf } from '../../common/utils/outlet-head.util';
+import { MrisClient } from '../outlet-sales/mris.client';
+import { KpiSheetActionDto, KpiSheetQueryDto, SaveOmzetTargetsDto, SaveKpiEntriesDto, SaveKpiIndicatorsDto } from './kpi.dto';
 
 const ADMIN = new Set<UserRole>([UserRole.SUPER_ADMIN, UserRole.HR_ADMIN]);
 const FILLERS = new Set<UserRole>([UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN]);
@@ -17,21 +19,33 @@ export type KpiRow = {
   indicatorId: string; code: string | null; area: string; name: string; definition: string; pic: string; unit: string;
   direction: string; weight: number; source: string; autoKey: string | null; tolerance: number | null;
   target: number | null; actual: number | null; score: number | null; weighted: number | null;
+  /** Target sampai hari terakhir yang selesai, bila bulannya masih berjalan (dasar nilai omzet) */
+  targetNow?: number | null;
+  /** Sebab capaian otomatis kosong */
+  note?: string | null;
 };
 export type KpiSheetView = {
   scorecard: string; scopeId: string; scopeName: string; year: number; month: number;
   status: 'DRAFT' | 'LOCKED' | 'FINAL'; lockedByName: string | null; lockedAt: Date | null; validatedByName: string | null; validatedAt: Date | null;
   manager: string | null; rows: KpiRow[]; score: number | null; grade: string | null; filledWeight: number; missing: number;
   can: { fill: boolean; lock: boolean; validate: boolean; unlock: boolean };
+  /** Catatan pribadi Kepala Cabang; bahan pembinaan, tidak masuk nilai */
+  personal?: Awaited<ReturnType<PayrollService['headNotes']>>;
 };
 
 export const SCORECARD_LABEL: Record<Scorecard, string> = {
-  CORPORATE: 'Perusahaan', HR: 'HR', FINANCE: 'Finance', OPERATIONS: 'Operasional', PURCHASING: 'Purchasing', MARKETING: 'Marketing', OUTLET_HEAD: 'Kepala Outlet',
+  CORPORATE: 'Perusahaan', HR: 'HR', FINANCE: 'Finance', OPERATIONS: 'Operasional', PURCHASING: 'Purchasing', MARKETING: 'Marketing', OUTLET_HEAD: 'Kepala Cabang',
 };
+
+/** Omzet yang tersimpan sebagai "manual, nanti dari MRIS" kini otomatis; pilihan Manual yang disengaja tetap dihormati. */
+const withOmzet = <T extends { scorecard: string; code: string | null; source: string; autoKey: string | null }>(i: T): T =>
+  i.scorecard === OUTLET_SCORECARD && i.code === 'OMZET' && i.source === 'MRIS' ? { ...i, source: 'AUTO', autoKey: 'OMZET' } : i;
 
 @Injectable()
 export class KpiService {
-  constructor(private prisma: PrismaService, private payroll: PayrollService) {}
+  constructor(private prisma: PrismaService, private payroll: PayrollService, private mris: MrisClient) {}
+
+  private sources(year: number, month: number) { return new KpiSources(this.prisma, this.payroll, this.mris, year, month); }
 
   /** Isi indikator dari dokumen KPI 2027 sekali saja, saat tabel masih kosong. */
   private async ensureDefaults() {
@@ -42,7 +56,7 @@ export class KpiService {
   // ---------- Hak akses ----------
   private isOutlet(scorecard: string) { return scorecard === OUTLET_SCORECARD; }
 
-  /** Cakupan yang sah: cabang untuk Kepala Outlet (dicek izin cabang), atau kode scorecard sendiri. */
+  /** Cakupan yang sah: cabang untuk Kepala Cabang (dicek izin cabang), atau kode scorecard sendiri. */
   private async resolveScope(user: AuthUser, scorecard: string, scopeId?: string) {
     if (!this.isOutlet(scorecard)) {
       if (user.role === UserRole.STORE_MANAGER) throw new ForbiddenException('Kepala cabang hanya bisa melihat scorecard cabangnya');
@@ -50,9 +64,13 @@ export class KpiService {
     }
     if (!scopeId) throw new BadRequestException('Pilih cabang');
     assertOutletAccess(user, scopeId, 'Anda tidak punya izin untuk cabang ini');
-    const outlet = await this.prisma.outlet.findUnique({ where: { id: scopeId }, select: { name: true, manager: { select: { fullName: true } } } });
+    const outlet = await this.prisma.outlet.findUnique({ where: { id: scopeId }, select: { name: true } });
     if (!outlet) throw new NotFoundException('Cabang tidak ditemukan');
-    return { scopeId, scopeName: outlet.name, manager: outlet.manager?.fullName ?? null };
+    return { scopeId, scopeName: outlet.name, manager: await this.headNames(scopeId) };
+  }
+
+  private async headNames(outletId: string) {
+    return (await headsOf(this.prisma, [outletId])).get(outletId)?.map((h) => h.fullName).join(', ') || null;
   }
 
   private can(user: AuthUser, scorecard: string, status: string) {
@@ -75,7 +93,7 @@ export class KpiService {
     });
     return {
       scorecards: SCORECARDS.map((s) => ({ id: s, label: SCORECARD_LABEL[s], totalWeight: Math.round(rows.filter((r) => r.scorecard === s).reduce((n, r) => n + r.weight, 0) * 10) / 10 })),
-      indicators: rows.map((r) => ({ ...r, defaultTarget: num(r.defaultTarget), tolerance: num(r.tolerance) })),
+      indicators: rows.map(withOmzet).map((r) => ({ ...r, defaultTarget: num(r.defaultTarget), tolerance: num(r.tolerance) })),
     };
   }
 
@@ -119,14 +137,23 @@ export class KpiService {
     const rows: KpiRow[] = [];
     for (const ind of indicators) {
       const e = byId.get(ind.id);
-      const target = e?.target != null ? num(e.target) : num(ind.defaultTarget);
-      const actual = ind.source === 'AUTO' && ind.autoKey ? await src.value(ind.autoKey as AutoKey, outletScope) : num(e?.actual);
+      const key = ind.source === 'AUTO' ? (ind.autoKey as AutoKey | null) : null;
+      let target = e?.target != null ? num(e.target) : num(ind.defaultTarget);
+      const actual = key ? await src.value(key, outletScope) : num(e?.actual);
       const tolerance = num(ind.tolerance);
-      const score = indicatorScore(ind.direction as KpiDirection, target, actual, tolerance);
+      let targetNow: number | null = null;
+      if (key === 'OMZET' && target !== null) {
+        const { days, daysInMonth } = await src.omzet(outletScope);
+        // Target 0 akan bernilai 100, jadi dianggap belum diisi
+        if (target <= 0) target = null;
+        else if (days < daysInMonth) targetNow = targetSoFar(target, days, daysInMonth);
+      }
+      const score = indicatorScore(ind.direction as KpiDirection, targetNow ?? target, actual, tolerance);
       rows.push({
         indicatorId: ind.id, code: ind.code, area: ind.area, name: ind.name, definition: ind.definition, pic: ind.pic, unit: ind.unit,
         direction: ind.direction, weight: ind.weight, source: ind.source, autoKey: ind.autoKey, tolerance,
         target, actual, score, weighted: score === null ? null : Math.round(score * ind.weight) / 100,
+        targetNow, note: key && actual === null ? await src.note(key, outletScope) : null,
       });
     }
     return rows;
@@ -145,16 +172,47 @@ export class KpiService {
       const rows = sheet.snapshot as unknown as KpiRow[];
       return { ...base, rows, score: sheet.score, grade: sheet.grade, filledWeight: sheetScore(rows).filledWeight, missing: rows.filter((r) => r.score === null).length };
     }
-    const indicators = await this.prisma.kpiIndicator.findMany({ where: { scorecard, active: true }, orderBy: { sortOrder: 'asc' } });
+    const indicators = (await this.prisma.kpiIndicator.findMany({ where: { scorecard, active: true }, orderBy: { sortOrder: 'asc' } })).map(withOmzet);
     const rows = await this.rowsFor(indicators, scope.scopeId, this.isOutlet(scorecard) ? scope.scopeId : null, year, month, src);
     const s = sheetScore(rows);
-    return { ...base, rows, score: s.score, grade: s.grade, filledWeight: s.filledWeight, missing: rows.filter((r) => r.score === null).length };
+    const grade = this.isOutlet(scorecard) && s.filledWeight < MIN_FILLED ? null : s.grade;
+    return { ...base, rows, score: s.score, grade, filledWeight: s.filledWeight, missing: rows.filter((r) => r.score === null).length };
   }
 
   async sheet(user: AuthUser, q: KpiSheetQueryDto) {
     await this.ensureDefaults();
     const scope = await this.resolveScope(user, q.scorecard, q.scopeId);
-    return this.build(user, q.scorecard, scope, q.year, q.month, new KpiSources(this.prisma, this.payroll, q.year, q.month));
+    const view = await this.build(user, q.scorecard, scope, q.year, q.month, this.sources(q.year, q.month));
+    if (!this.isOutlet(q.scorecard)) return view;
+    const notes = await this.payroll.headNotes(scope.scopeId, q.year, q.month);
+    // Sesama Kepala Cabang tidak melihat catatan pribadi satu sama lain
+    const own = user.role === UserRole.STORE_MANAGER ? (await headsOf(this.prisma, [scope.scopeId])).get(scope.scopeId)?.filter((h) => h.userId === user.id).map((h) => h.id) : null;
+    return { ...view, personal: own ? notes.filter((n) => own.includes(n.employeeId)) : notes };
+  }
+
+  /** Target omzet sebulan untuk banyak cabang sekaligus; cabang yang scorecard-nya sudah dikunci ditolak. */
+  async saveOmzetTargets(user: AuthUser, dto: SaveOmzetTargetsDto) {
+    if (!this.can(user, OUTLET_SCORECARD, 'DRAFT').fill) throw new ForbiddenException('Anda tidak bisa mengatur target omzet');
+    await this.ensureDefaults();
+    const ids = dto.targets.map((t) => t.outletId);
+    for (const id of ids) assertOutletAccess(user, id, 'Anda tidak punya izin untuk cabang ini');
+    const [indicator, known, locked] = await Promise.all([
+      this.prisma.kpiIndicator.findFirst({ where: { scorecard: OUTLET_SCORECARD, code: 'OMZET', active: true } }),
+      this.prisma.outlet.count({ where: { id: { in: ids }, kind: 'RESTO' } }),
+      this.prisma.kpiSheet.count({ where: { scorecard: OUTLET_SCORECARD, scopeId: { in: ids }, year: dto.year, month: dto.month, status: { not: 'DRAFT' } } }),
+    ]);
+    if (!indicator) throw new BadRequestException('Indikator "Pencapaian omzet" tidak aktif di Indikator & Bobot');
+    if (known !== new Set(ids).size) throw new BadRequestException('Ada cabang yang tidak dikenal');
+    if (locked) throw new ConflictException('Ada scorecard yang sudah dikunci; buka kunci dulu untuk mengubah targetnya');
+    const by = actorName(user);
+    await this.prisma.$transaction(
+      dto.targets.map(({ outletId, target }) => {
+        const key = { indicatorId: indicator.id, scopeId: outletId, year: dto.year, month: dto.month };
+        const data = { target: target ?? null, updatedByName: by };
+        return this.prisma.kpiEntry.upsert({ where: { indicatorId_scopeId_year_month: key }, create: { ...key, ...data }, update: data });
+      }),
+    );
+    return { saved: dto.targets.length };
   }
 
   async saveEntries(user: AuthUser, dto: SaveKpiEntriesDto) {
@@ -163,7 +221,7 @@ export class KpiService {
     const status = current?.status ?? 'DRAFT';
     if (!this.can(user, dto.scorecard, 'DRAFT').fill) throw new ForbiddenException('Anda tidak bisa mengisi scorecard ini');
     if (status !== 'DRAFT') throw new ConflictException('Scorecard sudah dikunci; buka kunci dulu untuk mengubah');
-    const indicators = await this.prisma.kpiIndicator.findMany({ where: { scorecard: dto.scorecard, active: true, id: { in: dto.entries.map((e) => e.indicatorId) } } });
+    const indicators = (await this.prisma.kpiIndicator.findMany({ where: { scorecard: dto.scorecard, active: true, id: { in: dto.entries.map((e) => e.indicatorId) } } })).map(withOmzet);
     const byId = new Map(indicators.map((i) => [i.id, i]));
     const by = actorName(user);
     await this.prisma.$transaction(
@@ -187,13 +245,24 @@ export class KpiService {
         dto.action === 'lock' ? 'Scorecard ini tidak bisa Anda kunci' : dto.action === 'validate' ? 'Validasi hanya oleh HR / Super Admin, setelah dikunci atasan' : 'Buka kunci hanya oleh HR / Super Admin',
       );
     }
+    let headIds: string[] = [];
+    if (dto.action === 'validate' && this.isOutlet(dto.scorecard)) {
+      const omzet = view.rows.find((r) => r.autoKey === 'OMZET');
+      if (omzet) {
+        // Nilai final menentukan insentif, jadi omzetnya harus terbaca dan bulannya sudah selesai
+        const { note, days, daysInMonth } = await this.sources(dto.year, dto.month).omzet(view.scopeId);
+        if (note || omzet.actual === null) throw new ConflictException(`Omzet belum terbaca, jadi belum bisa difinalkan. ${note ?? 'Coba lagi sebentar lagi'}.`);
+        if (days < daysInMonth) throw new ConflictException('Bulan ini belum selesai. Scorecard bisa difinalkan setelah hari penjualan terakhirnya tutup.');
+      }
+      headIds = (await headsOf(this.prisma, [view.scopeId])).get(view.scopeId)?.map((h) => h.id) ?? [];
+    }
     const key = { scorecard: dto.scorecard, scopeId: view.scopeId, year: dto.year, month: dto.month };
     const by = actorName(user);
     const now = new Date();
     const data =
       dto.action === 'lock' ? { status: 'LOCKED', lockedByName: by, lockedAt: now }
-      : dto.action === 'validate' ? { status: 'FINAL', validatedByName: by, validatedAt: now, score: view.score, grade: view.grade, snapshot: view.rows as unknown as Prisma.InputJsonValue }
-      : { status: 'DRAFT', lockedByName: null, lockedAt: null, validatedByName: null, validatedAt: null, score: null, grade: null, snapshot: Prisma.DbNull };
+      : dto.action === 'validate' ? { status: 'FINAL', validatedByName: by, validatedAt: now, score: view.score, grade: view.grade, snapshot: view.rows as unknown as Prisma.InputJsonValue, headIds }
+      : { status: 'DRAFT', lockedByName: null, lockedAt: null, validatedByName: null, validatedAt: null, score: null, grade: null, snapshot: Prisma.DbNull, headIds: [] };
     await this.prisma.kpiSheet.upsert({ where: { scorecard_scopeId_year_month: key }, create: { ...key, ...data }, update: data });
     return this.sheet(user, dto);
   }
@@ -202,20 +271,32 @@ export class KpiService {
   async summary(user: AuthUser, year: number, month: number) {
     if (user.role === UserRole.STORE_MANAGER) throw new ForbiddenException('Ringkasan KPI untuk manajemen');
     await this.ensureDefaults();
-    const src = new KpiSources(this.prisma, this.payroll, year, month);
+    const src = this.sources(year, month);
     const filter = scopedOutletId(user);
     const outlets = await this.prisma.outlet.findMany({
       where: { kind: 'RESTO', isActive: true, ...(filter && { id: filter }) },
-      select: { id: true, name: true, manager: { select: { fullName: true } } },
+      select: { id: true, name: true },
       orderBy: { name: 'asc' },
     });
+    const heads = await headsOf(this.prisma, outlets.map((o) => o.id));
     const orgCards = SCORECARDS.filter((s) => s !== OUTLET_SCORECARD);
     const org: KpiSheetView[] = [];
     for (const s of orgCards) org.push(await this.build(user, s, { scopeId: s, scopeName: SCORECARD_LABEL[s], manager: null }, year, month, src));
     const outletSheets: KpiSheetView[] = [];
-    for (const o of outlets) outletSheets.push(await this.build(user, OUTLET_SCORECARD, { scopeId: o.id, scopeName: o.name, manager: o.manager?.fullName ?? null }, year, month, src));
+    for (const o of outlets) outletSheets.push(await this.build(user, OUTLET_SCORECARD, { scopeId: o.id, scopeName: o.name, manager: heads.get(o.id)?.map((h) => h.fullName).join(', ') || null }, year, month, src));
 
-    const compact = (v: KpiSheetView) => ({ scorecard: v.scorecard, scopeId: v.scopeId, name: v.scopeName, manager: v.manager, score: v.score, grade: v.grade, status: v.status, missing: v.missing });
+    const compact = (v: KpiSheetView) => ({ scorecard: v.scorecard, scopeId: v.scopeId, name: v.scopeName, manager: v.manager, score: v.score, grade: v.grade, status: v.status, missing: v.missing, filledWeight: v.filledWeight });
+    const outletCard = (v: KpiSheetView) => {
+      const omzet = v.rows.find((r) => r.code === 'OMZET');
+      return {
+        ...compact(v),
+        areas: [...new Set(v.rows.map((r) => r.area))].map((area) => {
+          const rows = v.rows.filter((r) => r.area === area);
+          return { area, weight: Math.round(rows.reduce((n, r) => n + r.weight, 0) * 10) / 10, score: sheetScore(rows).score };
+        }),
+        omzet: omzet ? { target: omzet.target, targetNow: omzet.targetNow ?? null, actual: omzet.actual, note: omzet.note ?? null } : null,
+      };
+    };
     const corporate = org[0];
     const trendRows = await this.prisma.kpiSheet.findMany({ where: { scorecard: 'CORPORATE', scopeId: 'CORPORATE', year, status: 'FINAL' }, select: { month: true, score: true } });
     const trend = Array.from({ length: 12 }, (_, i) => {
@@ -230,15 +311,16 @@ export class KpiService {
     });
     const all = [...org, ...outletSheets];
     const red = all
-      .flatMap((v) => v.rows.filter((r) => r.score !== null && r.score < 90).map((r) => ({ scorecard: v.scorecard, scopeId: v.scopeId, scopeName: v.scopeName, name: r.name, unit: r.unit, target: r.target, actual: r.actual, score: r.score! })))
+      .flatMap((v) => v.rows.filter((r) => r.score !== null && r.score < 90).map((r) => ({ scorecard: v.scorecard, scopeId: v.scopeId, scopeName: v.scopeName, name: r.name, unit: r.unit, target: r.targetNow ?? r.target, actual: r.actual, score: r.score! })))
       .sort((a, b) => a.score - b.score)
       .slice(0, 6);
-    const outletScores = outletSheets.filter((v) => v.score !== null).map((v) => v.score!);
+    const outletScores = outletSheets.filter((v) => v.grade !== null).map((v) => v.score!);
     return {
       year, month,
       corporate: { ...compact(corporate), previous: prev?.status === 'FINAL' ? prev.score : null },
       departments: org.slice(1).map(compact),
-      outlets: outletSheets.map(compact).sort((a, b) => (b.score ?? -1) - (a.score ?? -1)),
+      // Yang datanya belum cukup (tanpa nilai huruf) selalu di bawah yang sudah bisa diperingkat
+      outlets: outletSheets.map(outletCard).sort((a, b) => Number(!!b.grade) - Number(!!a.grade) || (b.score ?? -1) - (a.score ?? -1)),
       outletAverage: outletScores.length ? Math.round((outletScores.reduce((s, v) => s + v, 0) / outletScores.length) * 10) / 10 : null,
       trend,
       red,

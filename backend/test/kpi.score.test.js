@@ -32,3 +32,9 @@ test('huruf A >= 90, B >= 80, C >= 70, D di bawahnya; bobot harus 100', () => {
   assert.equal(weightsComplete([33.3, 33.3, 33.4]), true);
   assert.equal(weightsComplete([50, 45]), false);
 });
+
+test('target omzet bulan berjalan sebanding hari yang sudah selesai', () => {
+  const { targetSoFar } = require('../dist/modules/kpi/kpi.score');
+  assert.equal(targetSoFar(310_000_000, 23, 31), 230_000_000);
+  assert.equal(targetSoFar(300_000_000, 31, 30), 300_000_000);
+});

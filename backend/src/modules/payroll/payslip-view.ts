@@ -142,10 +142,10 @@ export function buildSlip(row: SlipRow): SlipView {
   );
   const grade = row.kpiGrade ? `nilai ${row.kpiGrade}` : null;
   earn(
-    office ? 'Insentif' : 'Tunjangan prestasi (KPI)',
+    office ? 'Insentif' : b.headNote && row.kpiScore == null ? 'Insentif Kepala Cabang' : 'Tunjangan prestasi (KPI)',
     'bonusIncentive',
-    row.kpiScore == null ? null : list([`KPI ${row.kpiScore}`, grade]),
-    row.kpiScore == null ? null : grade ? `KPI ${row.kpiScore}, ${grade}. Diberikan untuk nilai A` : 'Penilaian KPI periode ini belum lengkap',
+    list([row.kpiScore != null && `KPI ${row.kpiScore}`, row.kpiScore != null && grade, b.headNote]) || null,
+    b.headNote && row.kpiScore == null ? b.headNote : row.kpiScore == null ? null : grade ? `KPI ${row.kpiScore}, ${grade}. Diberikan untuk nilai A` : 'Penilaian KPI periode ini belum lengkap',
   );
   // Ada hari masuk tetapi nol = tarif atau batas lembur cabang diisi 0
   earn('Lembur', 'overtimePay', times(n('daysPresent'), 'hari masuk', n('overtimePay')), n('daysPresent') ? 'Tarif lembur cabang ini Rp 0' : 'Belum ada hari masuk');

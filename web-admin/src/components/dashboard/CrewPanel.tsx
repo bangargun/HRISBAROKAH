@@ -9,7 +9,7 @@ const GRADES = ['A', 'B', 'C', 'D'] as const;
 const letter = (score: number) => (score >= 90 ? 'A' : score >= 80 ? 'B' : score >= 70 ? 'C' : 'D');
 
 /** KPI kru: sebaran nilai dan sepuluh kru terbaik, untuk semua outlet atau satu outlet. */
-export default function CrewPanel({ data, onOpen }: { data: DashboardData; onOpen: OnOpen }) {
+export default function CrewPanel({ data, onOpen, narrow }: { data: DashboardData; onOpen: OnOpen; /** Berbagi baris dengan peringkat kepala cabang */ narrow?: boolean }) {
   const [outletId, setOutletId] = useState('');
   const crew = data.kpi.crew.filter((c) => !outletId || c.outletId === outletId);
   const complete = crew.filter((c) => c.complete);
@@ -54,13 +54,14 @@ export default function CrewPanel({ data, onOpen }: { data: DashboardData; onOpe
         {tied > 3 && (
           <p className="px-4 pb-2 text-sm text-slate-700 sm:px-5">{num.format(tied)} kru sama-sama di nilai tertinggi, jadi urutannya menurut abjad.</p>
         )}
-        <div className="grid gap-6 px-4 pb-5 pt-2 sm:px-5 lg:grid-cols-[15rem_minmax(0,1fr)_minmax(0,1fr)]">
+        <div className={`grid gap-6 px-4 pb-5 pt-2 sm:px-5 ${narrow ? 'xl:grid-cols-[13rem_minmax(0,1fr)]' : 'lg:grid-cols-[15rem_minmax(0,1fr)_minmax(0,1fr)]'}`}>
           <Donut key={`d-${key}`} counts={counts} rest={rest} total={crew.length} average={average} />
           <Podium key={`p-${key}`} rows={ranked.slice(0, 3)} />
-          <RankBars rows={ranked.slice(3, 10)} />
+          <div className={narrow ? 'xl:col-span-2' : ''}><RankBars rows={ranked.slice(3, 10)} narrow={narrow} /></div>
         </div>
         </>
       )}
+      <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-600 sm:px-5">Kepala cabang tidak ikut di peringkat ini; nilainya dari hasil outlet.</p>
     </Panel>
   );
 }
@@ -128,10 +129,10 @@ function Podium({ rows }: { rows: Ranked[] }) {
   );
 }
 
-function RankBars({ rows }: { rows: Ranked[] }) {
+function RankBars({ rows, narrow }: { rows: Ranked[]; narrow?: boolean }) {
   if (rows.length === 0) return <p className="self-center text-sm text-slate-600">Peringkat berikutnya muncul setelah lebih banyak kru dinilai.</p>;
   return (
-    <ol className="space-y-2 text-sm" aria-label="Peringkat berikutnya">
+    <ol className={narrow ? 'grid gap-x-6 gap-y-2 text-sm xl:grid-cols-2' : 'space-y-2 text-sm'} aria-label="Peringkat berikutnya">
       {rows.map((r) => (
         <li key={r.employeeId} className="grid grid-cols-[1.75rem_minmax(0,1fr)_3rem] items-center gap-x-2">
           <span className="text-right tabular-nums text-slate-600">{r.rank}.</span>

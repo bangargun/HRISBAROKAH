@@ -1,24 +1,26 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, Loader2, Lock, RotateCcw, Save, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Download, Loader2, Lock, RotateCcw, Save, ShieldCheck } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { downloadWorkbook, newWorkbook, styleHeader } from '@/lib/excel';
 import ModulePage from '@/components/ModulePage';
 import {
-  CELL, CellLabel, FORM_CELL, FORM_ROW, HEAD_ROW, KpiRow, KpiSheet, MONTHS, MonthPicker, ORG_SCORECARDS, SCALE_NOTE, ScoreText, SourceBadge, fmtScore, fmtValue, parseValue, useMonth,
+  CELL, CellLabel, FORM_CELL, FORM_ROW, HEAD_ROW, KpiRow, MIN_FILLED, KpiSheet, MONTHS, MonthPicker, ORG_SCORECARDS, SCALE_NOTE, ScoreText, SourceBadge, fmtScore, fmtValue, parseValue, useMonth,
 } from './shared';
 
 type Draft = Record<string, { target: string; actual: string }>;
 const STEPS = { DRAFT: '1 dari 3, diisi PIC', LOCKED: '2 dari 3, menunggu HR', FINAL: 'Final' };
 
-/** Isian bulanan satu scorecard: Kepala Outlet per cabang (mode "outlet") atau Perusahaan/Departemen (mode "org"). */
-export default function KpiSheetPanel({ mode, showToast }: { mode: 'outlet' | 'org'; showToast: (m: string) => void }) {
+/** Isian bulanan satu scorecard: Kepala Cabang (mode "outlet", dibuka dari peringkat) atau Perusahaan/Departemen (mode "org"). */
+export default function KpiSheetPanel({ mode, outletId, at, onMonth, onBack, showToast }: {
+  mode: 'outlet' | 'org'; outletId?: string; at?: { year: number; month: number }; onMonth?: (y: number, m: number) => void; onBack?: () => void; showToast: (m: string) => void;
+}) {
   const initial = useMonth();
-  const [year, setYear] = useState(initial.year);
-  const [month, setMonth] = useState(initial.month);
+  const [year, setYear] = useState(at?.year ?? initial.year);
+  const [month, setMonth] = useState(at?.month ?? initial.month);
   const [outlets, setOutlets] = useState<{ id: string; name: string }[] | null>(null);
-  const [scopeId, setScopeId] = useState('');
+  const [scopeId, setScopeId] = useState(outletId ?? '');
   const [scorecard, setScorecard] = useState(mode === 'outlet' ? 'OUTLET_HEAD' : 'CORPORATE');
   const [sheet, setSheet] = useState<KpiSheet | null>(null);
   const [draft, setDraft] = useState<Draft>({});
@@ -106,7 +108,7 @@ export default function KpiSheetPanel({ mode, showToast }: { mode: 'outlet' | 'o
     ws.addRow(['Kode', 'Area', 'Indikator', 'Definisi', 'PIC', 'Sumber', 'Arah', 'Bobot %', 'Target', 'Capaian', 'Nilai', 'Tertimbang']);
     styleHeader(ws, [8, 14, 30, 40, 16, 14, 10, 9, 16, 16, 9, 11]);
     for (const r of sheet.rows) {
-      ws.addRow([r.code ?? '', r.area, r.name, r.definition, r.pic, r.source === 'AUTO' ? 'Otomatis HRIS' : 'Manual', r.direction === 'HIGHER' ? 'Naik' : 'Turun',
+      ws.addRow([r.code ?? '', r.area, r.name, r.definition, r.pic, r.source === 'AUTO' ? 'Otomatis' : 'Manual', r.direction === 'HIGHER' ? 'Naik' : 'Turun',
         r.weight, r.target, r.actual, r.score, r.weighted]);
     }
     ws.addRow([]);
@@ -123,7 +125,8 @@ export default function KpiSheetPanel({ mode, showToast }: { mode: 'outlet' | 'o
     <ModulePage
       bar={
         <>
-          <MonthPicker year={year} month={month} onChange={(y, m) => { setYear(y); setMonth(m); }} />
+          {onBack && <button type="button" onClick={onBack} className="btn btn-secondary"><ArrowLeft className="h-4 w-4" aria-hidden /> Peringkat</button>}
+          <MonthPicker year={year} month={month} onChange={(y, m) => { setYear(y); setMonth(m); onMonth?.(y, m); }} />
           {mode === 'outlet' && outlets && outlets.length > 1 && (
             <select aria-label="Outlet" value={scopeId} onChange={(e) => setScopeId(e.target.value)} className="input font-medium sm:w-auto sm:min-w-[20rem]">
               {outlets.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
@@ -137,13 +140,14 @@ export default function KpiSheetPanel({ mode, showToast }: { mode: 'outlet' | 'o
           <button type="button" onClick={exportExcel} disabled={!sheet} className="btn btn-secondary sm:ml-auto"><Download className="h-4 w-4" aria-hidden /> Unduh Excel</button>
         </>
       }
-      title={sheet?.scopeName ?? (mode === 'outlet' ? 'Scorecard outlet' : 'Perusahaan & departemen')}
-      subtitle={`${MONTHS[month - 1]} ${year}${mode === 'outlet' && sheet ? `, Kepala Outlet: ${sheet.manager ?? 'belum ditetapkan di data cabang'}` : ''}`}
-      total={[sheet?.status === 'FINAL' ? 'Nilai final' : 'Nilai sementara', sheet ? <>{fmtScore(sheet.score)}{sheet.grade && <span className="ml-2 rounded bg-white px-2 text-xl text-ink">{sheet.grade}</span>}</> : '–']}
+      title={mode === 'outlet' ? (sheet ? sheet.manager ?? 'Belum ada kepala cabang' : 'Penilaian kepala cabang') : sheet?.scopeName ?? 'Perusahaan & departemen'}
+      subtitle={`${mode === 'outlet' && sheet ? `${sheet.scopeName}, ` : ''}${MONTHS[month - 1]} ${year}`}
+      total={[sheet?.status === 'FINAL' ? 'Nilai final' : 'Nilai sementara', sheet ? <>{mode === 'outlet' && !sheet.grade ? 'Belum lengkap' : fmtScore(sheet.score)}{sheet.grade && <span className="ml-2 rounded bg-white px-2 text-xl text-ink">{sheet.grade}</span>}</> : '–']}
       figures={[
         ['Tahap', sheet ? STEPS[sheet.status] : '–'],
         ['Indikator', sheet?.rows.length ?? '–'],
         ['Belum terisi', sheet?.missing ?? '–'],
+        ...(mode === 'outlet' ? [['Data terisi', sheet ? `${sheet.filledWeight.toLocaleString('id-ID')}% bobot` : '–'] as [string, string]] : []),
         ...(sheet?.lockedByName ? [['Dikunci', sheet.lockedByName] as [string, string]] : []),
         ...(sheet?.validatedByName ? [['Divalidasi', sheet.validatedByName] as [string, string]] : []),
       ]}
@@ -185,7 +189,9 @@ export default function KpiSheetPanel({ mode, showToast }: { mode: 'outlet' | 'o
           </table>
           <p className="border-t border-slate-200 px-4 py-4 text-xs text-slate-600 sm:px-8">
             Indikator yang belum terisi tidak dihitung; bobotnya dibagi ulang sampai lengkap. Nilai per indikator maksimal 100. {SCALE_NOTE}
+            {mode === 'outlet' && ` Nilai huruf diberikan bila data terisi minimal ${MIN_FILLED}% bobot. Nilai A yang sudah final mendapat insentif di gaji bulan berikutnya, mulai gaji Januari 2027.`}
           </p>
+          {sheet.personal?.map((p) => <Personal key={p.employeeId} p={p} />)}
           {dirty && (
             <div role="status" className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 bg-yellow-300 px-4 py-3 font-medium text-ink sm:px-8">
               Ada isian yang belum disimpan.
@@ -205,13 +211,13 @@ function Row({ r, mode, editable, draft, onChange }: {
     const auto = f === 'actual' && r.source === 'AUTO';
     if (!editable || auto) {
       const v = f === 'target' ? r.target : r.actual;
-      return <span className="block text-right tabular-nums">{v === null ? <span className="text-xs text-slate-600">{auto ? 'belum ada data' : '–'}</span> : fmtValue(v, r.unit)}</span>;
+      return <span className="block text-right tabular-nums">{v === null ? <span className="text-xs text-slate-600">{auto ? r.note ?? 'belum ada data' : '–'}</span> : fmtValue(v, r.unit)}</span>;
     }
     const empty = !(draft?.[f] ?? '').trim();
     return (
       <input aria-label={`${f === 'target' ? 'Target' : 'Capaian'} ${r.name}`} inputMode="decimal" value={draft?.[f] ?? ''} placeholder="isi"
         onChange={(e) => onChange(f, e.target.value)}
-        className={`input w-40 text-right md:w-full tabular-nums ${empty && f === 'actual' ? 'border-yellow-500 bg-yellow-50' : ''}`} />
+        className={`input w-40 text-right md:w-full tabular-nums ${r.unit === 'RP' ? 'md:min-w-[9.5rem]' : ''} ${empty && f === 'actual' ? 'border-yellow-500 bg-yellow-50' : ''}`} />
     );
   };
   return (
@@ -223,10 +229,30 @@ function Row({ r, mode, editable, draft, onChange }: {
       </td>
       <td className={FORM_CELL}><CellLabel>Sumber</CellLabel><SourceBadge row={r} /></td>
       <td className={`${FORM_CELL} text-right tabular-nums`}><CellLabel>Bobot</CellLabel>{r.weight}%</td>
-      <td className={FORM_CELL}><CellLabel>Target</CellLabel>{field('target')}</td>
+      <td className={FORM_CELL}><CellLabel>Target</CellLabel><div>{field('target')}{r.targetNow != null && <span className="mt-1 block text-right text-xs tabular-nums text-slate-600">sampai kemarin {fmtValue(r.targetNow, r.unit)}</span>}</div></td>
       <td className={FORM_CELL}><CellLabel>Capaian</CellLabel>{field('actual')}</td>
       <td className={`${FORM_CELL} text-right`}><CellLabel>Nilai</CellLabel>{r.score === null ? <span className="whitespace-nowrap rounded bg-yellow-300 px-1.5 py-0.5 text-xs font-medium text-ink">Belum terisi</span> : <ScoreText v={r.score} />}</td>
       <td className={`${FORM_CELL} text-right tabular-nums text-slate-700 md:pr-8 xl:pr-8`}><CellLabel>Tertimbang</CellLabel>{r.weighted === null ? '–' : r.weighted.toLocaleString('id-ID', { maximumFractionDigits: 2 })}</td>
     </tr>
+  );
+}
+
+const day = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+function Personal({ p }: { p: NonNullable<KpiSheet['personal']>[number] }) {
+  const items: [string, string][] = [
+    ['Disiplin masuk', p.disciplineIn === null ? 'Belum ada data' : fmtScore(p.disciplineIn)],
+    ['Disiplin istirahat', p.disciplineBreak === null ? 'Belum ada data' : fmtScore(p.disciplineBreak)],
+    ['Sikap menurut kru (360°)', p.attitude === null ? 'Belum disurvei' : fmtScore(p.attitude)],
+    ['Sisa kasbon', p.kasbonRemaining ? fmtValue(p.kasbonRemaining, 'RP') : 'Tidak ada'],
+  ];
+  return (
+    <section aria-label={`Catatan pribadi ${p.fullName}`} className="border-t-2 border-ink px-4 py-5 sm:px-8">
+      <h3 className="text-base font-bold text-slate-900">Catatan pribadi {p.fullName}</h3>
+      <p className="text-slate-600">Bahan pembinaan, tidak masuk nilai akhir. Periode gaji {day.format(new Date(p.period.start))} sampai {day.format(new Date(p.period.end))}.</p>
+      <dl className="mt-4 grid grid-cols-2 gap-x-8 gap-y-4 md:grid-cols-4">
+        {items.map(([k, v]) => <div key={k}><dt className="text-xs text-slate-600">{k}</dt><dd className="text-lg font-semibold tabular-nums text-slate-900">{v}</dd></div>)}
+      </dl>
+    </section>
   );
 }

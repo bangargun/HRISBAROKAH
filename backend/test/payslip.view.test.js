@@ -70,3 +70,10 @@ test('rekening di slip hanya memuat 4 angka terakhir', () => {
   assert.equal(maskedAccount({ bankName: 'BRI', bankAccountNumber: '001234567890', bankAccountHolder: 'Dimas' }), 'BRI ••••7890 a.n. Dimas');
   assert.equal(maskedAccount({ bankName: null, bankAccountNumber: null, bankAccountHolder: null }), null);
 });
+
+test('slip Kepala Cabang: baris insentif sendiri dengan asal nilainya', () => {
+  const headNote = 'Scorecard Kepala Cabang Desember 2026: 91.2, nilai A';
+  const line = (over, note) => buildSlip({ ...row, kpiScore: null, kpiGrade: null, ...over, breakdown: { ...row.breakdown, headNote: note } }).earnings.find((e) => /Insentif|prestasi/.test(e.label));
+  assert.deepEqual(line({ bonusIncentive: 100000 }, headNote), { label: 'Insentif Kepala Cabang', amount: 100000, note: headNote });
+  assert.equal(line({}, 'Scorecard Kepala Cabang Desember 2026 belum final').amount, 0);
+});

@@ -7,8 +7,8 @@ export const SCORECARDS = ['CORPORATE', 'HR', 'FINANCE', 'OPERATIONS', 'PURCHASI
 export type Scorecard = (typeof SCORECARDS)[number];
 export const OUTLET_SCORECARD: Scorecard = 'OUTLET_HEAD';
 
-/** Indikator yang dihitung dari data HRIS. */
-export const AUTO_KEYS = ['LABOR_COST', 'INSPECTION_SCORE', 'AUDIT_COMPLETION', 'DISCIPLINE', 'TRAINING', 'DAILY_REPORT', 'OUTLET_COUNT', 'TURNOVER', 'KPI_REVIEW'] as const;
+/** Indikator yang dihitung dari data HRIS, dan omzet dari MRIS. */
+export const AUTO_KEYS = ['OMZET', 'LABOR_COST', 'INSPECTION_SCORE', 'AUDIT_COMPLETION', 'DISCIPLINE', 'TRAINING', 'DAILY_REPORT', 'OUTLET_COUNT', 'TURNOVER', 'KPI_REVIEW'] as const;
 export type AutoKey = (typeof AUTO_KEYS)[number];
 
 type Def = {
@@ -91,7 +91,7 @@ const DEFS: Record<Scorecard, Def[]> = {
   ],
   // Bobot di dokumen hanya berjumlah 95%; 5% sisanya ditambahkan ke Pencapaian omzet (bisa diubah di aplikasi)
   OUTLET_HEAD: [
-    { code: 'OMZET', area: 'Keuangan', name: 'Pencapaian omzet', definition: 'Omzet aktual ÷ target omzet', unit: 'RP', weight: 20, source: 'MRIS' },
+    { code: 'OMZET', area: 'Keuangan', name: 'Pencapaian omzet', definition: 'Omzet aktual ÷ target omzet', unit: 'RP', weight: 20, ...auto('OMZET') },
     { area: 'Keuangan', name: 'Net profit outlet', definition: 'Laba outlet ÷ omzet', weight: 10, source: 'MRIS' },
     { area: 'Keuangan', name: 'Food cost', definition: 'Biaya bahan aktual ÷ omzet', direction: 'LOWER', weight: 10, source: 'MRIS' },
     { area: 'Keuangan', name: 'Labor cost', definition: 'Biaya tenaga kerja (gaji kotor) ÷ omzet', direction: 'LOWER', weight: 5, ...auto('LABOR_COST'), target: 15 },

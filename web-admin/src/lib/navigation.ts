@@ -89,7 +89,7 @@ export const NAV_ITEMS: NavItem[] = [
     // Kepala Cabang hanya melihat scorecard cabangnya sendiri, tanpa ringkasan grup
     tabs: [
       { id: 'kpi-summary', label: 'Ringkasan KPI', except: ['STORE_MANAGER'] },
-      { id: 'kpi-outlet', label: 'Scorecard Outlet' },
+      { id: 'kpi-outlet', label: 'Kepala Cabang' },
       { id: 'kpi-org', label: 'Perusahaan & Departemen', except: ['STORE_MANAGER'] },
       { id: 'kpi-matrix', label: 'KPI Kru' },
       { id: 'kpi-indicators', label: 'Indikator & Bobot', except: ['STORE_MANAGER'] },

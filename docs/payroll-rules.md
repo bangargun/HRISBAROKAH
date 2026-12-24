@@ -163,7 +163,7 @@ Yang bisa menjalankan penggajian: Super Admin, Admin HR dan Admin Keuangan. Supe
 
 Keputusan pemilik (17 November 2026): KPI dihitung otomatis dari data, dan insentif nilai A masuk ke gaji.
 
-KPI dihitung per periode gaji yang sama dengan perhitungan gaji, untuk setiap karyawan:
+KPI dihitung per periode gaji yang sama dengan perhitungan gaji, untuk setiap kru (tanpa Kepala Cabang, lihat bagian berikutnya):
 
 | Komponen | Bobot | Cara hitung |
 |---|---|---|
@@ -175,6 +175,17 @@ KPI dihitung per periode gaji yang sama dengan perhitungan gaji, untuk setiap ka
 - Komponen yang belum punya data (misalnya belum pernah istirahat) tidak dihitung dan bobotnya dibagi ulang ke komponen lain.
 - Nilai huruf hanya diberikan bila disiplin masuk dan sikap sudah ada datanya: A ≥ 90, B ≥ 80, C ≥ 70, D di bawahnya.
 - Nilai A mendapat **insentif KPI** (awal Rp 100.000, bisa diubah di Aturan Gaji) yang ditambahkan ke gaji periode itu sebelum potongan.
+
+### Kepala Cabang
+
+Keputusan pemilik (24 Desember 2026): Kepala Cabang dinilai dari hasil outletnya, terpisah dari kru.
+
+- Kepala Cabang adalah karyawan yang tercatat sebagai kepala di data Cabang; bila kosong, karyawan cabang itu dengan peran Kepala Cabang. Leader shift tetap kru.
+- Tidak ikut KPI Kru, rata-rata KPI outlet, dan peringkat kru. Nilainya dari scorecard di Penilaian Kinerja → Kepala Cabang.
+- Omzet scorecard otomatis dari MRIS (hari penjualan 02.00 sampai 02.00). Bulan berjalan dibandingkan dengan target sampai hari terakhir yang selesai.
+- Nilai huruf dan peringkat baru diberikan bila data terisi minimal 70% bobot. Final hanya setelah bulannya selesai dan omzetnya terbaca.
+- Mulai gaji Januari 2027 tidak ada insentif KPI kru untuk Kepala Cabang. Gantinya **Insentif Kepala Cabang nilai A** (awal Rp 100.000, bisa diubah di Aturan Gaji) dari scorecard final bulan sebelumnya, untuk orang yang menjadi kepala saat scorecard difinalkan. Gaji Desember 2026 dan sebelumnya memakai aturan lama.
+- Finalkan scorecard sebelum gaji difinalkan; gaji yang sudah final tidak dihitung ulang.
 
 ### Survei 360°
 

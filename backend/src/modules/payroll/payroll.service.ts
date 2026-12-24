@@ -7,13 +7,14 @@ import { SlipRow, buildSlip, maskedAccount } from './payslip-view';
 import { AttendanceStatus, OutletKind, Prisma, PayrollStatus, RequestStatus, RequestType, ExitStatus, ExitType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { businessDateString, businessDateTime, toDateOnly } from '../../common/utils/business-date.util';
-import { PayrollRules, SOP_FINES, SopFineCode, addMonths, calculatePayroll, withManualDays, completedMonths, kasbonWindow, payrollPeriod } from './payroll.calculator';
+import { KpiResult, PayrollRules, SOP_FINES, SopFineCode, addMonths, calculatePayroll, withManualDays, completedMonths, kasbonWindow, payrollPeriod } from './payroll.calculator';
 import { BUSINESS_TIMEZONE } from '../../common/utils/business-date.util';
 import { holidaysBetween } from '../../common/utils/work-hours.util';
 import { breakLateMinutes, effectiveBreakEnd } from '../breaks/break-late.util';
 import { OfficePayrollAdjustmentDto, PayrollAdjustmentDto, PayrollPeriodDto, PayrollYearMonthDto, UpdatePayrollSettingsDto } from './payroll.dto';
 import { manualDaysFor } from '../../common/utils/manual-attendance.util';
 import { OFFICE_MANUAL_KEYS, OfficeManual, calculateOfficePayroll, officeNet, officeWorkDays } from './office.calculator';
+import { headsOf } from '../../common/utils/outlet-head.util';
 import { AuthUser, allowedOutlets, assertNotOwn, assertOutletAccess } from '../../common/utils/outlet-scope.util';
 
 const SETTINGS_ID = 'default';
@@ -38,6 +39,9 @@ const OUTSIDE_SALARY = ['monthlyBonus', 'dailyBonus'] as const;
 const clockFmt = new Intl.DateTimeFormat('en-GB', { timeZone: BUSINESS_TIMEZONE, hour: '2-digit', minute: '2-digit', hour12: false });
 /** Leader (Kepala Cabang/Produksi/Layanan): peran Kepala Cabang atau jabatan "Kepala" / "Leader". */
 const isLeader = (role: string | undefined, title: string | undefined) => role === 'STORE_MANAGER' || /kepala|leader/i.test(title ?? '');
+/** Mulai gaji Januari 2027 insentif Kepala Cabang dari scorecard, bukan KPI kru; gaji sebelumnya tetap aturan lama. */
+const headRuleApplies = (year: number) => year >= 2027;
+const MONTH_LABEL = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 type ManualKey = (typeof MANUAL_EARNINGS)[number] | (typeof MANUAL_DEDUCTIONS)[number];
 type Amounts = Partial<Record<ManualKey, Prisma.Decimal | number | string | null>>;
 const num = (v: unknown) => Number(v ?? 0);
@@ -52,6 +56,8 @@ export function payrollTotals(r: Record<string, unknown>) {
   const outside = OUTSIDE_SALARY.reduce((n, k) => n + num(r[k]), 0);
   return { gross, deductions, kasbon: num(r.kasbonDeduction), net: num(r.netSalary), outside };
 }
+
+const pickPersonal = (k: KpiResult) => ({ disciplineIn: k.disciplineIn, disciplineBreak: k.disciplineBreak, attitude: k.attitude });
 
 @Injectable()
 export class PayrollService {
@@ -496,8 +502,9 @@ export class PayrollService {
       };
     }
     const { period, results } = await this.computePeriod(profile.outlet, year, month);
-    const mine = results.find((r) => r.employee.id === profile.id)?.result ?? null;
-    const sorted = [...results].sort(
+    const me = results.find((r) => r.employee.id === profile.id);
+    const mine = me?.result ?? null;
+    const sorted = results.filter((r) => !r.isHead).sort(
       (a, b) => Number(b.result.kpi.complete) - Number(a.result.kpi.complete) || b.result.kpi.score - a.result.kpi.score,
     );
     let rank = 0;
@@ -516,8 +523,7 @@ export class PayrollService {
     });
     let payslip: Record<string, unknown> | null = row && row.outletId === profile.outlet.id ? Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v instanceof Prisma.Decimal ? Number(v) : v])) : null;
     if (!payslip && mine) {
-      const { kpi, kpiIncentive, ...amounts } = mine;
-      payslip = { ...amounts, bonusIncentive: kpiIncentive, kpiScore: kpi.score, kpiGrade: kpi.grade };
+      payslip = this.payrollAmounts(me!, year);
     }
     if (payslip) payslip.slip = buildSlip({ ...payslip, periodStart: period.start, periodEnd: period.end });
     return {
@@ -528,7 +534,9 @@ export class PayrollService {
       asOf: today,
       payslip,
       joinDate: ymd(profile.joinDate),
-      kpi: mine ? { ...mine.kpi, incentive: mine.kpiIncentive } : null,
+      kpi: mine && !me!.isHead ? { ...mine.kpi, incentive: mine.kpiIncentive } : null,
+      // Kepala Cabang dinilai dari hasil cabang: tampilkan scorecard Final terakhirnya, bukan KPI kru
+      head: mine && me!.isHead ? { ...pickPersonal(mine.kpi), lastFinal: await this.lastHeadScore(profile.id) } : null,
       ranking,
       // Lembur tanpa istirahat: dibayar tunai kasir, tidak masuk gaji
       skipBreaks: await skipBreaksBetween(this.prisma, (id) => this.rulesFor(id).then((r) => r.skipBreakPerHour ?? 0), { employeeId: profile.id }, period.start, period.end),
@@ -699,10 +707,10 @@ export class PayrollService {
    * Hitung gaji (termasuk KPI) semua karyawan cabang untuk satu periode, tanpa menyimpan.
    * Dipakai oleh generate (draf gaji) dan layar KPI agar angkanya selalu sama.
    */
-  /** KPI kru satu cabang untuk periode gaji (year, month), dihitung seperti gaji. Untuk dashboard. */
+  /** KPI kru satu cabang (tanpa Kepala Cabang) untuk periode gaji (year, month), dihitung seperti gaji. Untuk dashboard. */
   async kpiFor(outlet: { id: string; payrollCutoffDay: number }, year: number, month: number) {
     const { results } = await this.computePeriod(outlet, year, month);
-    return results.map(({ employee, result }) => ({
+    return results.filter((r) => !r.isHead).map(({ employee, result }) => ({
       employeeId: employee.id,
       fullName: employee.fullName,
       score: result.kpi.score,
@@ -792,17 +800,35 @@ export class PayrollService {
     const rosterDates = Array.from(new Set(schedules.map((x) => ymd(x.date))));
     const surveyOf = new Map(surveys.map((s) => [s.targetId, s._avg.average]));
     const manualDays = await manualDaysFor(this.prisma, employees.map((e) => e.id), period.start, period.end);
-    const results: { employee: (typeof employees)[number]; result: ReturnType<typeof calculatePayroll> }[] = [];
+    const heads = new Set((await headsOf(this.prisma, [outlet.id])).get(outlet.id)?.map((h) => h.id));
+    const headRule = headRuleApplies(year);
+    const [headYear, headMonth] = month === 1 ? [year - 1, 12] : [year, month - 1];
+    const headLabel = MONTH_LABEL.format(Date.UTC(headYear, headMonth - 1, 1));
+    // Insentif melekat pada orang yang memimpin saat scorecard divalidasi, di cabang mana pun ia sekarang
+    const headSheets = headRule
+      ? await this.prisma.kpiSheet.findMany({
+          where: { scorecard: 'OUTLET_HEAD', year: headYear, month: headMonth, status: 'FINAL', headIds: { hasSome: ids } },
+          select: { headIds: true, score: true, grade: true },
+          orderBy: { score: 'desc' },
+        })
+      : [];
+    const results: { employee: (typeof employees)[number]; isHead: boolean; result: ReturnType<typeof calculatePayroll> }[] = [];
     for (const e of employees) {
       if (finalizedElsewhere.has(e.id)) continue;
       // Mengundurkan diri: gaji periode terakhir tidak dibayar (kesepakatan). PHK: prorata sampai hari terakhir.
       const exit = e.exits[0];
       if (exit?.type === ExitType.RESIGN) continue;
+      const headSheet = headSheets.find((h) => h.headIds.includes(e.id));
       const r = calculatePayroll(rules, withManualDays({
         joinDate: ymd(e.joinDate),
         endDate: exit ? ymd(exit.lastWorkingDate) : null,
         maritalStatus: e.maritalStatus,
         isLeader: isLeader(e.user?.role, e.position?.title),
+        ...(headRule && {
+          isHead: heads.has(e.id),
+          headMonth: headLabel,
+          headScore: headSheet ? { label: headLabel, score: headSheet.score, grade: headSheet.grade } : null,
+        }),
         holidays: Array.from(holidays),
         period,
         today,
@@ -850,7 +876,7 @@ export class PayrollService {
           disbursedAt: k.disbursedAt ? businessDateString(k.disbursedAt) : null,
         })),
       }, manualDays.autoStart, manualDays.byEmployee.get(e.id) ?? []));
-      results.push({ employee: e, result: r });
+      results.push({ employee: e, isHead: heads.has(e.id), result: r });
     }
     return { period, start, end, today, employees, finalizedElsewhere, results };
   }
@@ -903,17 +929,15 @@ export class PayrollService {
         },
       ]),
     );
-    const data: Prisma.PayrollCreateManyInput[] = results.filter(({ employee: e }) => !skip.has(e.id)).map(({ employee: e, result: r }) => {
-      const { kasbonAllocations, kpi, kpiIncentive, breakdown, ...amounts } = r;
+    const data: Prisma.PayrollCreateManyInput[] = results.filter(({ employee: e }) => !skip.has(e.id)).map((row) => {
+      const e = row.employee;
+      const { kasbonAllocations, breakdown, ...amounts } = this.payrollAmounts(row, dto.year);
       const manual = manualOf.get(e.id);
       return {
         ...amounts,
         breakdown: breakdown as unknown as Prisma.InputJsonValue,
         ...manual,
         netSalary: Math.max(0, amounts.netSalary + (manual ? manualNet(manual) : 0)),
-        bonusIncentive: kpiIncentive,
-        kpiScore: kpi.score,
-        kpiGrade: kpi.grade,
         employeeId: e.id,
         outletId: outlet.id,
         periodYear: dto.year,
@@ -936,7 +960,42 @@ export class PayrollService {
     return employees.filter((e) => finalizedElsewhere.has(e.id)).map((e) => e.fullName);
   }
 
-  /** KPI karyawan cabang untuk satu periode, dihitung dari data terkini (sama dengan rumus gaji). */
+  /** Hasil hitung dalam bentuk kolom Payroll; sejak 2027 slip Kepala Cabang tidak memuat nilai KPI kru. */
+  private payrollAmounts({ result, isHead }: { result: ReturnType<typeof calculatePayroll>; isHead: boolean }, year: number) {
+    const { kpi, kpiIncentive, headIncentive, ...amounts } = result;
+    const crew = !(isHead && headRuleApplies(year));
+    return { ...amounts, bonusIncentive: kpiIncentive + headIncentive, kpiScore: crew ? kpi.score : null, kpiGrade: crew ? kpi.grade : null };
+  }
+
+  /** Scorecard Final terakhir milik karyawan ini sebagai Kepala Cabang. */
+  private async lastHeadScore(employeeId: string) {
+    return this.prisma.kpiSheet.findFirst({
+      where: { scorecard: 'OUTLET_HEAD', status: 'FINAL', headIds: { has: employeeId } },
+      orderBy: [{ year: 'desc' }, { month: 'desc' }],
+      select: { year: true, month: true, score: true, grade: true },
+    });
+  }
+
+  /** Catatan pribadi Kepala Cabang di periode gaji bulan itu; pelengkap scorecard, tidak masuk nilainya. */
+  async headNotes(outletId: string, year: number, month: number) {
+    const outlet = await this.outletOrThrow(outletId);
+    const { period, results } = await this.computePeriod(outlet, year, month);
+    const heads = results.filter((r) => r.isHead);
+    const loans = await this.prisma.kasbonLoan.groupBy({
+      by: ['employeeId'],
+      where: { employeeId: { in: heads.map((h) => h.employee.id) }, isFullyPaid: false, disbursedAt: { not: null }, request: { status: RequestStatus.DISBURSED } },
+      _sum: { remainingAmount: true },
+    });
+    return heads.map(({ employee, result }) => ({
+      employeeId: employee.id,
+      fullName: employee.fullName,
+      period,
+      ...pickPersonal(result.kpi),
+      kasbonRemaining: Number(loans.find((l) => l.employeeId === employee.id)?._sum.remainingAmount ?? 0),
+    }));
+  }
+
+  /** KPI kru cabang (tanpa Kepala Cabang) untuk satu periode, dihitung dari data terkini (sama dengan rumus gaji). */
   async kpi(dto: PayrollPeriodDto) {
     const outlet = await this.outletOrThrow(dto.outletId);
     const { period, results } = await this.computePeriod(outlet, dto.year, dto.month);
@@ -944,7 +1003,10 @@ export class PayrollService {
       outlet: { id: outlet.id, name: outlet.name },
       period,
       incentiveGradeA: (await this.rulesFor(outlet.id)).kpiIncentiveGradeA,
+      /** Dinilai lewat scorecard Kepala Cabang */
+      heads: results.filter((r) => r.isHead).map((r) => r.employee.fullName),
       rows: results
+        .filter((r) => !r.isHead)
         .map(({ employee, result }) => ({
           employee: { id: employee.id, fullName: employee.fullName },
           daysPresent: result.daysPresent,
@@ -1037,6 +1099,7 @@ export class PayrollService {
       kasbonCloseBeforePayday: row.kasbonCloseBeforePayday,
       kasbonMinMonths: row.kasbonMinMonths,
       kpiIncentiveGradeA: Number(row.kpiIncentiveGradeA),
+      headIncentiveGradeA: Number(row.headIncentiveGradeA),
       familyAllowance: Number(row.familyAllowance),
       offQuota: row.offQuota,
       attendanceAllowancePerDay: Number(row.attendanceAllowancePerDay),

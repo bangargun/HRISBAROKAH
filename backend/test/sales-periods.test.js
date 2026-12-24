@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { standardPeriods, customPeriod, total, weekday } = require('../dist/modules/outlet-sales/sales-periods');
-const { matchShops } = require('../dist/modules/outlet-sales/outlet-sales.service');
+const { matchShops } = require('../dist/modules/outlet-sales/match-shops');
 
 const short = (p) => [p.from, p.to, p.prev.from, p.prev.to, p.partial];
 const byKey = (today) => Object.fromEntries(standardPeriods(today).map((p) => [p.key, short(p)]));

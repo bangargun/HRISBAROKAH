@@ -1,0 +1,69 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><title>Rancangan penilaian</title><link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}body{font:15px/1.45 'Libre Franklin',sans-serif;color:#1f3242;background:#eaeff3;width:1300px;display:flex;font-variant-numeric:tabular-nums}
+.side{width:236px;background:#2a4358;color:#e6edf2;padding:14px 12px;flex:none}.side b{display:block;padding:8px 12px 18px;font-size:17px}.side a{display:block;padding:9px 14px;border-radius:7px;font-weight:500;margin-bottom:3px}.side a.on{background:#e08a45;color:#1f3242;font-weight:600}
+main{flex:1;padding:0 26px 26px;min-width:0}.top{height:52px;display:flex;align-items:center;justify-content:space-between;font-weight:600;font-size:17px}
+.tag{background:#fff3c4;border:1px solid #d9b84a;color:#5c4708;font-size:13px;font-weight:600;padding:4px 12px;border-radius:5px}
+.card{background:#fafcfd;border:1px solid #cad4dc;border-radius:11px;margin-bottom:18px}
+h2{font-size:18px;font-weight:600}h3{font-size:15.5px;font-weight:600}.s{color:#424d58;font-size:13.5px}.r{text-align:right}
+.head{display:flex;justify-content:space-between;align-items:flex-start;padding:18px 20px 12px;gap:18px}
+.tabs{display:flex;gap:4px;padding:0 20px;border-bottom:1px solid #cad4dc}.tabs span{padding:9px 14px;font-weight:500;color:#424d58}.tabs .on{color:#1f3242;font-weight:600;box-shadow:inset 0 -3px #c0602a}
+.per{display:grid;grid-template-columns:1.25fr 1fr 1fr 1.05fr 1.05fr .95fr;border-bottom:1px solid #cad4dc}.per div{padding:13px 14px 14px;border-right:1px solid #d8e0e7}.per div:last-child{border:0}.per .on{background:#2a4358;color:#fff}.per .on .s{color:#dbe5ec}.per strong{display:block;font-size:19px;font-weight:700;margin:3px 0 2px;white-space:nowrap}.per .on strong{font-size:23px}
+.up{color:#2f6650;font-weight:600}.dn{color:#a63d52;font-weight:600}.on .up{color:#a9e0c4}.on .dn{color:#ffc2cc}
+.two{display:grid;grid-template-columns:1.12fr 1fr}.two>div{padding:18px 20px}.two>div+div{border-left:1px solid #d8e0e7}
+.row{display:grid;grid-template-columns:1fr 112px 74px;gap:3px 10px;align-items:baseline;margin-top:13px}.row .bar{grid-column:1/4;height:9px;background:#dbe3ea;border-radius:4px;position:relative}.bar i{display:block;height:100%;border-radius:4px}.bar u{position:absolute;top:-4px;width:2px;height:17px;background:#1f3242}
+select,.sel{font:inherit;font-size:14px;border:1px solid #adbac6;border-radius:6px;background:#fafcfd;padding:6px 11px;color:#1f3242;display:inline-block;white-space:nowrap}
+.foot{padding:11px 20px;border-top:1px solid #d8e0e7;color:#424d58;font-size:13px}
+table{border-collapse:collapse;width:100%}th{font-weight:500;font-size:13px;color:#424d58;text-align:right;background:#f1f5f8;padding:9px 10px;border-bottom:1px solid #cad4dc;vertical-align:bottom}td{padding:11px 10px;border-bottom:1px solid #d8e0e7;text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left;padding-left:20px}tr:last-child td{border:0}.tot td{background:#f1f5f8;font-weight:600}td.nm{white-space:normal;line-height:1.3;font-weight:500}
+.dot{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:8px}
+.hero{background:#1f3242;color:#fff;border-radius:11px;padding:18px 20px;margin-bottom:18px}.hero .g{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:13px}.hero .g div{background:#2a4358;border:1px solid #4a6780;border-radius:8px;padding:11px 13px}.hero strong{font-size:22px;display:block}
+.rng{display:flex;align-items:flex-end;gap:16px;padding:16px 20px;border-bottom:1px solid #d8e0e7;flex-wrap:wrap}.rng label{font-size:13px;color:#424d58;display:block;margin-bottom:3px}
+.sw{display:inline-block;width:18px;height:4px;vertical-align:middle;margin-right:6px}
+svg text{font-family:'Libre Franklin';font-size:12.5px;fill:#424d58}
+
+.side a.sub{padding:7px 14px 7px 26px;font-size:14px;font-weight:400}.side a.sub.on{font-weight:600}
+.g{display:inline-block;min-width:26px;text-align:center;border-radius:5px;padding:2px 7px;font-weight:700;color:#fff;font-size:14px}.gA{background:#2f6650}.gB{background:#2f6d94}.gC{background:#8a5a00}.gD{background:#a63d52}.gx{background:#e3e9ee;color:#424d58;font-weight:500;font-size:13px}
+.big{font-size:21px;font-weight:700}.meter{height:8px;background:#dbe3ea;border-radius:4px;margin-top:5px}.meter i{display:block;height:100%;border-radius:4px}
+.auto{background:#dcebe3;color:#1f4a39;border-radius:4px;padding:1px 7px;font-size:12.5px;font-weight:600}.man{background:#e3e9ee;color:#424d58;border-radius:4px;padding:1px 7px;font-size:12.5px;font-weight:500}
+.note{background:#e4edf4;border-radius:8px;padding:11px 15px;margin:0 20px 16px;font-size:14px}.area td{background:#f1f5f8;font-weight:600;padding:8px 20px}
+.btn{background:#2a4358;color:#fff;border-radius:6px;padding:8px 14px;font-weight:600;font-size:14px;display:inline-block}
+.podium{display:grid;grid-template-columns:30px 1fr 60px 36px;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #d8e0e7}.podium:last-child{border:0}.podium b{font-size:17px;text-align:right}
+</style><body><script>
+const P=new URLSearchParams(location.search).get('p')||'1';
+const n1=x=>x.toLocaleString('id-ID',{maximumFractionDigits:1,minimumFractionDigits:1}),jt=x=>'Rp'+Math.round(x).toLocaleString('id-ID')+' jt';
+const L=s=>s>=90?'A':s>=80?'B':s>=70?'C':'D',G=s=>`<span class="g g${L(s)}">${L(s)}</span>`,C={A:'#2f6650',B:'#2f6d94',C:'#8a5a00',D:'#a63d52'};
+const m=(v,w='')=>`<div class="meter" style="${w}"><i style="width:${v}%;background:${C[L(v)]}"></i></div>`;
+// [bidang, indikator, bobot, arah, satuan, otomatis]
+const I=[['Keuangan','Pencapaian omzet',20,1,'jt','MRIS'],['Keuangan','Laba outlet',10,1,'%',''],['Keuangan','Food cost',10,0,'%',''],['Keuangan','Biaya tenaga kerja',5,0,'%','HRIS + MRIS'],
+['Operasional','Kepatuhan SOP',10,1,'%','Sidak SPV'],['Operasional','Akurasi stok',5,1,'%',''],['Operasional','Pengendalian bahan terbuang',5,0,'%',''],['Operasional','Kebersihan outlet',5,1,'%',''],
+['SDM','Disiplin kru',5,1,'%','Kehadiran'],['SDM','Produktivitas tim (omzet per jam kerja)',5,1,'rb',''],['SDM','Pelatihan kru',5,1,'%','Pelatihan'],
+['Pelanggan','Kepuasan pelanggan',5,1,'%',''],['Pelanggan','Penyelesaian keluhan',5,1,'%',''],['Laporan','Ketepatan laporan harian',5,1,'%','Laporan']];
+const T=[400,15,38,15,95,98,3,95,98,90,95,90,95,100],N=null;
+const H=[
+['Contoh Kepala A','Outlet Contoh 1',[412,14.6,37.4,14.2,93,97,3.1,94,96,88,92,89,95,100]],
+['Contoh Kepala B','Outlet Contoh 2',[371,13.1,40.2,15.9,88,95,3.6,90,91,80,85,86,90,97]],
+['Contoh Kepala C','Outlet Contoh 3',[338,11.8,42,16.8,84,N,N,88,86,74,71,N,N,94]],
+['Contoh Kepala D','Outlet Contoh 4',[298,9.2,45.5,19.1,76,88,4.9,80,79,63,58,78,72,81]],
+['Contoh Kepala E','Outlet Contoh 5',[389,N,N,14.9,91,N,N,N,94,N,88,N,N,100]]].map(([nm,o,a])=>{
+ const s=a.map((x,i)=>x===N?N:Math.min(100,(I[i][3]?x/T[i]:T[i]/x)*100));const f=ix=>{let q=0,w=0;ix.forEach(i=>{if(s[i]!==N){q+=s[i]*I[i][2];w+=I[i][2]}});return[w?Math.round(q/w*10)/10:N,w]};
+ const all=I.map((_,i)=>i),ar=['Keuangan','Operasional','SDM','Pelanggan','Laporan'].map(k=>f(all.filter(i=>I[i][0]===k))[0]);const[t,w]=f(all);return{nm,o,a,s,ar,t,w}});
+const ok=H.filter(h=>h.w>=70).sort((x,y)=>y.t-x.t),no=H.filter(h=>h.w<70);
+const K=[['Contoh Kru A','Kasir',100,96.2,92,100],['Contoh Kru B','Juru masak',96,100,90,100],['Contoh Kru C','Pelayan',92,88,91,100],['Contoh Kru D','Juru masak',88.5,92,84,0],['Contoh Kru E','Minuman',80,76,82,100],['Contoh Kru F','Pelayan',72,64,78,0]].map(k=>[...k,Math.round((k[2]*30+k[3]*25+k[4]*35+k[5]*10)/10)/10]).sort((a,b)=>b[6]-a[6]);
+const nav=(a,b)=>`<div class="side"><b>Barokah Grup</b>${a==='d'?'<a class="on">Dasbor</a>':'<a>Dasbor</a>'}<a>Data Karyawan</a><a>Penggajian</a><a>Cabang</a><a ${a==='p'?'style="font-weight:700"':''}>Penilaian Kinerja</a>${a==='p'?['Ringkasan KPI','Kepala Cabang','KPI Kru','Perusahaan & Departemen','Indikator & Bobot','Sidak SPV'].map(x=>`<a class="sub ${x===b?'on':''}">${x}</a>`).join(''):''}<a>Pelatihan</a><a>SOP</a></div>`;
+const page=(a,b,t,x)=>document.body.insertAdjacentHTML('beforeend',nav(a,b)+`<main><div class="top" style="height:60px">${t}<span class="tag">RANCANGAN: semua nama dan angka hanya contoh</span></div>${x}</main>`);
+const hero=(t,s,f)=>`<div class="hero"><div style="font-size:19px;font-weight:600">${t}</div><div style="color:#dbe5ec;font-size:14px">${s}</div><div class="g" style="display:grid;background:none;padding:0;font-weight:400;text-align:left;font-size:14px">${f.map(([k,v])=>`<div>${k}<strong>${v}</strong></div>`).join('')}</div></div>`;
+if(P==='1')page('p','Kepala Cabang','Penilaian Kinerja',hero('Penilaian Kepala Cabang','Desember 2026, dinilai dari hasil outlet',[['Kepala cabang',H.length],['Rata-rata nilai',n1(ok.reduce((s,h)=>s+h.t,0)/ok.length)],['Sudah bisa diberi nilai',ok.length+' dari '+H.length],['Target omzet diisi',H.length+' dari '+H.length]])+
+`<div class="card"><div class="head"><div><h2>Peringkat Kepala Cabang</h2><div class="s">Klik nama untuk melihat 14 indikatornya. Peringkat hanya untuk yang datanya terisi minimal 70% bobot.</div></div><div style="display:flex;gap:9px"><span class="sel">Desember 2026</span><span class="btn">Atur target omzet</span></div></div>
+<table><tr><th>Kepala cabang<th>Keuangan<br>45%<th>Operasional<br>25%<th>SDM<br>15%<th>Pelanggan<br>10%<th>Laporan<br>5%<th>Data terisi<th>Nilai<th style="padding-right:20px"></tr>${[...ok,...no].map((h,i)=>`<tr><td class="nm"><div style="display:flex;gap:12px"><b style="width:18px">${h.w>=70?i+1:''}</b><div>${h.nm}<div class="s" style="font-weight:400">${h.o}</div></div></div>${h.ar.map(v=>`<td style="min-width:88px">${v===N?'<span class="s">belum diisi</span>':n1(v)+m(v)}`).join('')}<td>${h.w}%<td class="${h.w>=70?'big':''}">${h.w>=70?n1(h.t):'–'}<td style="padding-right:20px">${h.w>=70?G(h.t):'<span class="g gx">Belum lengkap</span>'}</tr>`).join('')}</table>
+<div class="foot">Omzet diambil otomatis dari MRIS. Bulan berjalan dibandingkan dengan target sampai hari ini, bukan target sebulan penuh.</div></div>`);
+if(P==='2'){const h=H[1];let ar='';const u=(v,k)=>v===N?'–':k==='jt'?jt(v):k==='rb'?'Rp'+v+' rb':v.toLocaleString('id-ID')+'%';
+page('p','Kepala Cabang','Penilaian Kinerja / Kepala Cabang',hero(h.nm,h.o+', Desember 2026',[['Nilai akhir',n1(h.t)+' '+L(h.t)],['Peringkat',(ok.indexOf(h)+1)+' dari '+ok.length],['Data terisi',h.w+'%'],['Insentif kepala cabang','Hanya nilai A']])+
+`<div class="card"><table style="line-height:1.25"><tr><th>Indikator<th style="text-align:left">Sumber<th>Bobot<th>Target<th>Capaian<th style="padding-right:20px">Nilai</tr>${I.map((x,i)=>{const r=x[0]!==ar?`<tr class="area"><td colspan="6">${ar=x[0]}</tr>`:'';return r+`<tr><td style="padding-top:8px;padding-bottom:8px">${x[1]}<td style="text-align:left">${x[5]?`<span class="auto">Otomatis: ${x[5]}</span>`:'<span class="man">Diisi manual</span>'}<td>${x[2]}%<td>${u(T[i],x[4])}<td style="font-weight:600">${u(h.a[i],x[4])}<td style="padding-right:20px;color:${C[L(h.s[i])]};font-weight:700">${n1(h.s[i])}</tr>`}).join('')}</table></div>
+<div class="card"><div class="head"><div><h3>Catatan pribadi kepala cabang</h3><div class="s">Ditampilkan sebagai bahan pembinaan, tidak masuk nilai akhir.</div></div></div><div class="per" style="grid-template-columns:repeat(4,1fr);border-top:1px solid #d8e0e7;border-bottom:0"><div>Disiplin masuk<strong>95,8</strong></div><div>Disiplin istirahat<strong>92,0</strong></div><div>Sikap menurut kru (360°)<strong>88,4</strong></div><div>Sisa kasbon<strong>Tidak ada</strong></div></div></div>`)}
+if(P==='3')page('p','KPI Kru','Penilaian Kinerja',hero('KPI kru','Outlet Contoh 1, periode gaji Desember 2026',[['Kru dinilai',K.length],['Nilai A',K.filter(k=>k[6]>=90).length],['Nilai B',K.filter(k=>L(k[6])==='B').length],['Nilai C dan D',K.filter(k=>k[6]<80).length]])+
+`<div class="card"><div class="head"><div><h2>Kru Outlet Contoh 1</h2><div class="s">Dinilai dari perilaku kerja sendiri</div></div><span class="sel">Outlet Contoh 1</span></div><div class="note">Contoh Kepala A tidak ada di daftar ini. Kepala cabang dinilai di <b>Kepala Cabang</b>.</div>
+<table><tr><th>Kru<th>Sikap (360°)<br>35%<th>Disiplin masuk<br>30%<th>Istirahat<br>25%<th>Bebas kasbon<br>10%<th>Insentif<th>Skor<th style="padding-right:20px"></tr>${K.map((k,i)=>`<tr><td class="nm"><div style="display:flex;gap:12px"><b style="width:18px">${i+1}</b><div>${k[0]}<div class="s" style="font-weight:400">${k[1]}</div></div></div>${[k[4],k[2],k[3],k[5]].map(v=>`<td>${n1(v)}`).join('')}<td>${k[6]>=90?'Rp100.000':'-'}<td class="big">${n1(k[6])}<td style="padding-right:20px">${G(k[6])}</tr>`).join('')}</table></div>`);
+if(P==='4'){const r=(i,a,b,s)=>`<div class="podium"><b>${i}</b><div><div style="font-weight:600">${a}</div><div class="s">${b}</div>${m(s)}</div><b>${n1(s)}</b>${G(s)}</div>`;
+page('d','','Dasbor',`<div class="card two"><div><div style="display:flex;justify-content:space-between;align-items:center"><h2>Kepala cabang terbaik</h2><span class="s">Hasil outlet, Desember</span></div><div style="margin-top:8px">${ok.map((h,i)=>r(i+1,h.nm,h.o,h.t)).join('')}</div><div class="s" style="margin-top:8px">${no.map(h=>h.nm).join(', ')}: data belum lengkap, belum diberi peringkat.</div></div>
+<div><div style="display:flex;justify-content:space-between;align-items:center"><h2>Kru terbaik</h2><span class="sel">Semua outlet</span></div><div style="margin-top:8px">${K.slice(0,5).map((k,i)=>r(i+1,k[0],k[1]+', Outlet Contoh 1',k[6])).join('')}</div><div class="s" style="margin-top:8px">Kepala cabang tidak ikut di peringkat ini.</div></div></div>`)}
+</script></body></html>

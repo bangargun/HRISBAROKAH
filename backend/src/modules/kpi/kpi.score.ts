@@ -43,5 +43,11 @@ export function sheetScore(rows: { weight: number; score: number | null }[]) {
   return { score, grade: kpiGrade(score), filledWeight: round1(weight) };
 }
 
+/** Nilai huruf, peringkat, dan insentif Kepala Cabang baru diberikan bila bobot yang terisi mencapai angka ini. */
+export const MIN_FILLED = 70;
+
+/** Target omzet bulan berjalan sebanding dengan hari yang sudah selesai. */
+export const targetSoFar = (target: number, days: number, daysInMonth: number) => Math.round((target * Math.min(days, daysInMonth)) / daysInMonth);
+
 /** Bobot satu scorecard harus tepat 100 (toleransi pembulatan 0,05). */
 export const weightsComplete = (weights: number[]) => Math.abs(weights.reduce((s, w) => s + w, 0) - 100) < 0.05;

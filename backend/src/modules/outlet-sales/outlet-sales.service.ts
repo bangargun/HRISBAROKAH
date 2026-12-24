@@ -5,14 +5,13 @@ import { AuthUser, allowedOutlets } from '../../common/utils/outlet-scope.util';
 import { addDays, parseDateParam } from '../../common/utils/business-date.util';
 import { AttendanceService } from '../attendance/attendance.service';
 import { KpiService } from '../kpi/kpi.service';
+import { Shop, matchShops } from './match-shops';
 import { MrisClient, MrisDay } from './mris.client';
 import { Period, Span, addMonths, customPeriod, daysIn, length, month, monthOf, standardPeriods, total, weekday } from './sales-periods';
 
 const MAX_SPAN = 186;
 /** Outlet baru dikenali dari tidak adanya penjualan selama dua minggu sebelum masa pembanding. */
 const LOOKBACK = 14;
-
-export interface Shop { mris: string; outletId: string | null; name: string }
 
 /** Penjualan outlet untuk Dasbor. Omzet dihitung MRIS; di sini hanya dijumlah per periode dan digabung data HRIS. */
 @Injectable()
@@ -152,17 +151,6 @@ export class OutletSalesService {
       .filter((s) => !allowed || (s.outletId && allowed.includes(s.outletId)))
       .sort((a, b) => a.name.localeCompare(b.name, 'id'));
   }
-}
-
-export function matchShops(names: string[], outlets: { id: string; name: string }[]): Shop[] {
-  const norm = (s: string) => s.toUpperCase().replace(/\s+/g, ' ').trim();
-  return names.map((mris) => {
-    const n = norm(mris);
-    const same = outlets.filter((o) => norm(o.name) === n);
-    const hits = same.length ? same : outlets.filter((o) => norm(o.name).startsWith(`${n} `));
-    // Dua cabang yang sama-sama cocok tidak ditebak: angkanya tetap tampil dengan nama MRIS
-    return hits.length === 1 ? { mris, outletId: hits[0].id, name: hits[0].name } : { mris, outletId: null, name: mris };
-  });
 }
 
 function span(from?: string, to?: string): Span {

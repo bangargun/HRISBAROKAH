@@ -16,7 +16,9 @@ import BreaksPanel from './dashboard/BreaksPanel';
 import CalendarPanel from './dashboard/CalendarPanel';
 import CrewPanel from './dashboard/CrewPanel';
 import InboxPanel from './dashboard/InboxPanel';
-import KpiCharts from './dashboard/KpiCharts';
+import HeadsPanel from './dashboard/HeadsPanel';
+import KpiCharts, { KPI_VIEWERS } from './dashboard/KpiCharts';
+import type { KpiSummaryData } from './kpi/KpiSummary';
 import SalesCard from './dashboard/sales/SalesCard';
 
 // Sama dengan @Roles di dashboard.controller.ts
@@ -89,6 +91,8 @@ export default function DashboardHome({ requests, inbox, showSales, onOpenReques
   const [loading, setLoading] = useState(canSeeDashboard);
   const [sort, setSort] = useState<Sort>({ key: 'rate', dir: 'desc' });
   const [flash, setFlash] = useState<string | null>(null);
+  // undefined = sedang dimuat, null = tidak boleh atau gagal dibaca
+  const [kpi, setKpi] = useState<KpiSummaryData | null | undefined>(role && KPI_VIEWERS.includes(role) ? undefined : null);
   const latest = useRef(0);
   const flashTimer = useRef<ReturnType<typeof setTimeout>>();
 
@@ -123,6 +127,14 @@ export default function DashboardHome({ requests, inbox, showSales, onOpenReques
   }, [load]);
 
   useEffect(() => () => clearTimeout(flashTimer.current), []);
+
+  useEffect(() => {
+    if (!role || !KPI_VIEWERS.includes(role)) return;
+    const d = new Date();
+    apiFetch<KpiSummaryData>(`/kpi-scorecards/summary?year=${d.getFullYear()}&month=${d.getMonth() + 1}`)
+      .then(setKpi)
+      .catch(() => setKpi(null));
+  }, [role]);
 
   const activePreset = PRESETS.find((p) => {
     const [f, t] = p.range();
@@ -296,14 +308,19 @@ export default function DashboardHome({ requests, inbox, showSales, onOpenReques
 
         {inboxPanel}
 
-        <KpiCharts role={role} onOpen={onOpen} />
+        {kpi !== null && <KpiCharts data={kpi ?? null} role={role} onOpen={onOpen} />}
 
         {from && to && !error && (
           !data ? (
             <BodySkeleton />
           ) : (
             <div key={dataKey} className={`space-y-5 transition-opacity duration-200 ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
-              <CrewPanel data={data} onOpen={onOpen} />
+              {kpi ? (
+                <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                  <HeadsPanel data={outletId ? { ...kpi, outlets: kpi.outlets.filter((o) => o.scopeId === outletId) } : kpi} onOpen={onOpen} />
+                  <CrewPanel data={data} onOpen={onOpen} narrow />
+                </div>
+              ) : <CrewPanel data={data} onOpen={onOpen} />}
               <CalendarPanel outletId={outletId} onOpen={onOpen} />
               <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
                 <TrendChart data={data} onOpen={onOpen} />

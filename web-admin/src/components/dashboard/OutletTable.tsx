@@ -33,7 +33,7 @@ const COLS: Col[] = [
   { key: 'absent', label: 'Alpa', better: 'low', get: (r) => r.absent, show: (r) => num.format(r.absent) },
   { key: 'breaks', label: 'Istirahat telat', better: 'low', get: (r) => r.breakDays, show: (r) => num.format(r.breakDays) },
   { key: 'turnover', label: 'Turnover', better: 'low', get: (r) => r.turnoverPercent, show: (r) => `${oneDecimal.format(r.turnoverPercent)}%` },
-  { key: 'kpi', label: 'KPI rata-rata', better: 'high', get: (r) => r.kpiAverage, show: (r) => (r.kpiAverage === null ? 'belum ada' : oneDecimal.format(r.kpiAverage)) },
+  { key: 'kpi', label: 'KPI kru rata-rata', better: 'high', get: (r) => r.kpiAverage, show: (r) => (r.kpiAverage === null ? 'belum ada' : oneDecimal.format(r.kpiAverage)) },
   { key: 'staff', label: 'Karyawan', better: 'high', get: staffPct, show: (r) => (r.ideal > 0 ? `${num.format(r.actual)}/${num.format(r.ideal)}` : num.format(r.actual)) },
 ];
 

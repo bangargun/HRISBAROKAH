@@ -1,29 +1,15 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { apiFetch } from '@/lib/api';
+import React from 'react';
 import { MONTHS, fmtScore } from '@/components/kpi/shared';
 import type { KpiSummaryData } from '@/components/kpi/KpiSummary';
 import { GRADE_COLOR, LINK, OnOpen, TARGET, num, useMounted } from './shared';
 
-const VIEWERS = ['SUPER_ADMIN', 'OWNER', 'HR_ADMIN', 'FINANCE_ADMIN', 'AREA_MANAGER'];
+export const KPI_VIEWERS = ['SUPER_ADMIN', 'OWNER', 'HR_ADMIN', 'FINANCE_ADMIN', 'AREA_MANAGER'];
 const HEAD = 'text-sm font-semibold text-slate-900';
 
 /** Penilaian kinerja bulan berjalan: perusahaan, tren setahun, tiap outlet, dan tiap departemen. */
-export default function KpiCharts({ role, onOpen }: { role?: string; onOpen: OnOpen }) {
-  const [data, setData] = useState<KpiSummaryData | null>(null);
-  const [failed, setFailed] = useState(false);
-  const allowed = !!role && VIEWERS.includes(role);
-
-  useEffect(() => {
-    if (!allowed) return;
-    const d = new Date();
-    apiFetch<KpiSummaryData>(`/kpi-scorecards/summary?year=${d.getFullYear()}&month=${d.getMonth() + 1}`)
-      .then(setData)
-      .catch(() => setFailed(true));
-  }, [allowed]);
-
-  if (!allowed || failed) return null;
+export default function KpiCharts({ data, role, onOpen }: { data: KpiSummaryData | null; role?: string; onOpen: OnOpen }) {
   if (!data) return <div className="h-96 animate-pulse rounded-lg border border-slate-200 bg-white" role="status" aria-label="Memuat penilaian kinerja" />;
 
   const admin = role === 'SUPER_ADMIN' || role === 'HR_ADMIN';
@@ -140,7 +126,7 @@ function OutletBars({ outlets, onOpen }: { outlets: KpiSummaryData['outlets']; o
   return (
     <>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 className={HEAD}>Scorecard outlet</h3>
+        <h3 className={HEAD}>Kepala cabang</h3>
         <ul className="flex flex-wrap gap-x-4 text-xs text-slate-700" aria-label="Keterangan warna">
           {(['A', 'B', 'C', 'D'] as const).map((g, i) => (
             <li key={g} className="flex items-center gap-1.5">
@@ -154,12 +140,12 @@ function OutletBars({ outlets, onOpen }: { outlets: KpiSummaryData['outlets']; o
           {outlets.map((o) => (
             <li key={o.scopeId}>
               <button type="button" onClick={onOpen} disabled={!onOpen} className="grid min-h-11 w-full grid-cols-[minmax(0,1fr)_4.5rem] items-center gap-x-4 gap-y-1 rounded py-1.5 text-left text-sm enabled:hover:bg-slate-50 sm:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_4.5rem]">
-                <span className="truncate font-medium text-slate-900">{o.name}</span>
+                <span className="truncate font-medium text-slate-900">{o.manager ?? o.name}{o.manager && <span className="block truncate text-xs font-normal text-slate-600">{o.name}</span>}</span>
                 <span className="relative order-last col-span-2 h-3 rounded-r bg-slate-100 sm:order-none sm:col-span-1" aria-hidden>
-                  <span className="absolute inset-y-0 left-0 rounded-r transition-[width] duration-700 ease-out motion-reduce:transition-none" style={{ width: grown ? `${o.score ?? 0}%` : '0%', background: color(o.grade) }} />
+                  <span className="absolute inset-y-0 left-0 rounded-r transition-[width] duration-700 ease-out motion-reduce:transition-none" style={{ width: grown && o.grade ? `${o.score}%` : '0%', background: color(o.grade) }} />
                   <span className="absolute -inset-y-1 w-0.5 bg-ink" style={{ left: `${TARGET}%` }} />
                 </span>
-                <span className="text-right tabular-nums text-slate-900"><span className="font-semibold">{fmtScore(o.score)}</span>{o.grade && <span className="ml-2 text-slate-600">{o.grade}</span>}</span>
+                <span className="text-right tabular-nums text-slate-900">{o.grade ? <><span className="font-semibold">{fmtScore(o.score)}</span><span className="ml-2 text-slate-600">{o.grade}</span></> : <span className="text-xs text-slate-600">Belum lengkap</span>}</span>
               </button>
             </li>
           ))}

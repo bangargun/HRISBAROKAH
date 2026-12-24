@@ -94,7 +94,7 @@ export default function KpiIndicators({ canEdit, showToast }: { canEdit: boolean
       total={['Total bobot', data ? `${total.toLocaleString('id-ID')}%` : '–']}
       figures={[
         ['Indikator', data ? rows.length : '–'],
-        ['Otomatis HRIS', data ? rows.filter((r) => r.source === 'AUTO').length : '–'],
+        ['Otomatis', data ? rows.filter((r) => r.source === 'AUTO').length : '–'],
         ['Diisi manual', data ? rows.filter((r) => r.source !== 'AUTO').length : '–'],
       ]}
       actions={data && !ro && (

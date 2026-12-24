@@ -111,7 +111,7 @@ const EARNINGS: [keyof PayrollRow, string][] = [
   ['transportAllowance', 'Tunjangan transportasi'],
   ['familyAllowance', 'Tunjangan keluarga'],
   ['attendanceAllowance', 'Tunjangan full hadir'],
-  ['bonusIncentive', 'Tunjangan prestasi (KPI)'],
+  ['bonusIncentive', 'Tunjangan prestasi'],
   ['overtimePay', 'Lembur'],
   ['serviceCharge', 'Service charge'],
   ['otherEarning', 'Bonus lain'],

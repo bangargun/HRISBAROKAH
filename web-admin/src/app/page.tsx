@@ -23,6 +23,7 @@ import AnnouncementsModule from '@/components/AnnouncementsModule';
 import KnowledgeModule from '@/components/KnowledgeModule';
 import KpiModule from '@/components/KpiModule';
 import KpiSummary from '@/components/kpi/KpiSummary';
+import HeadRanking from '@/components/kpi/HeadRanking';
 import KpiSheetPanel from '@/components/kpi/KpiSheetPanel';
 import KpiIndicators from '@/components/kpi/KpiIndicators';
 import InspectionsModule from '@/components/InspectionsModule';
@@ -1379,7 +1380,7 @@ export default function AdminDashboard() {
               ) : activeSubTab === 'kpi-summary' ? (
                 <KpiSummary onCoaching={() => handleMenuChange('coaching')} />
               ) : activeSubTab === 'kpi-outlet' ? (
-                <KpiSheetPanel key="outlet" mode="outlet" showToast={showToast} />
+                <HeadRanking role={sessionRole} showToast={showToast} />
               ) : activeSubTab === 'kpi-org' ? (
                 <KpiSheetPanel key="org" mode="org" showToast={showToast} />
               ) : activeSubTab === 'kpi-indicators' ? (

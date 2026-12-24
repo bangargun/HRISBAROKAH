@@ -93,7 +93,7 @@ export default function ReportTab({ outlet, onLoaded }: TabProps) {
                 <td className={cell}>{o.attendanceRate === null ? 'belum ada' : `${oneDecimal.format(o.attendanceRate)}%`}</td>
                 <td className={cell}>{o.late === null || o.attendanceRate === null ? 'belum ada' : `${num.format(o.late)} kali`}</td>
                 <td className={`${cell} px-4 sm:px-5`}>
-                  {o.kpi?.score == null ? 'belum ada' : <>{fmtScore(o.kpi.score)}{o.kpi.grade && <span className="ml-2 inline-block min-w-6 rounded px-1.5 text-center font-semibold text-white" style={{ background: GRADE_COLOR[o.kpi.grade] }}>{o.kpi.grade}</span>}</>}
+                  {o.kpi?.score == null ? 'belum ada' : !o.kpi.grade ? 'belum lengkap' : <>{fmtScore(o.kpi.score)}{o.kpi.grade && <span className="ml-2 inline-block min-w-6 rounded px-1.5 text-center font-semibold text-white" style={{ background: GRADE_COLOR[o.kpi.grade] }}>{o.kpi.grade}</span>}</>}
                 </td>
               </tr>
             ))}

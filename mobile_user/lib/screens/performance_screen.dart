@@ -74,7 +74,9 @@ class _PerformanceScreenState extends State<PerformanceScreen> {
                         style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
                       ),
                       const SizedBox(height: 10),
-                      if (d['kpi'] == null)
+                      if (d['head'] != null)
+                        _headCard(d['head'] as Map)
+                      else if (d['kpi'] == null)
                         const Card(
                           child: Padding(
                             padding: EdgeInsets.all(16),
@@ -84,7 +86,7 @@ class _PerformanceScreenState extends State<PerformanceScreen> {
                       else
                         _myKpi(d['kpi'] as Map),
                       const SizedBox(height: 20),
-                      Text('Peringkat di ${d['outlet']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                      Text('Peringkat kru di ${d['outlet']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                       const SizedBox(height: 4),
                       Text('Kru dengan data belum lengkap (belum ada absen atau survei 360°) ada di bawah tanpa nomor.',
                           style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
@@ -97,6 +99,62 @@ class _PerformanceScreenState extends State<PerformanceScreen> {
   }
 
   static String _date(String ymd) => DateFormat('d MMM yyyy', 'id_ID').format(DateTime.parse(ymd));
+
+  /// Kepala Cabang dinilai dari hasil outlet (scorecard final), bukan KPI kru.
+  Widget _headCard(Map head) {
+    final last = head['lastFinal'] as Map?;
+    final grade = last?['grade'] as String?;
+    final notes = <(String, dynamic)>[
+      ('Disiplin masuk', head['disciplineIn']),
+      ('Disiplin istirahat', head['disciplineBreak']),
+      ('Sikap menurut survei 360°', head['attitude']),
+    ];
+    return Card(
+      elevation: 1,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Penilaian Kepala Cabang', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          const SizedBox(height: 4),
+          Text('Anda dinilai dari hasil outlet, bukan dari KPI kru.', style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+          const SizedBox(height: 14),
+          if (last == null)
+            const Text('Belum ada penilaian yang final.')
+          else
+            Row(children: [
+              Container(
+                width: 64,
+                height: 64,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: _gradeColor(grade).withValues(alpha: 0.12), shape: BoxShape.circle),
+                child: Text(grade ?? '–', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: _gradeColor(grade))),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(last['score'] == null ? 'Belum ada nilai' : 'Nilai ${(last['score'] as num).toStringAsFixed(1)}',
+                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  Text(DateFormat('MMMM yyyy', 'id_ID').format(DateTime(last['year'] as int, last['month'] as int)),
+                      style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                ]),
+              ),
+            ]),
+          const Divider(height: 24),
+          Text('Catatan pribadi periode ini, tidak masuk nilai', style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+          const SizedBox(height: 6),
+          for (final n in notes)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(children: [
+                Expanded(child: Text(n.$1, style: const TextStyle(fontWeight: FontWeight.w600))),
+                Text(n.$2 == null ? 'Belum ada data' : (n.$2 as num).toStringAsFixed(0)),
+              ]),
+            ),
+        ]),
+      ),
+    );
+  }
 
   Widget _myKpi(Map kpi) {
     final grade = kpi['grade'] as String?;

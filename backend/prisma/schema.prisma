@@ -734,6 +734,8 @@ model PayrollSetting {
   kasbonMinMonths           Int       @default(1)
   // Insentif KPI nilai A (>= 90)
   kpiIncentiveGradeA        Decimal   @default(100000) @db.Decimal(12, 2)
+  // Insentif Kepala Cabang: scorecard Final bulan sebelumnya bernilai A (mulai gaji Januari 2027)
+  headIncentiveGradeA       Decimal   @default(100000) @db.Decimal(12, 2)
   // Tunjangan keluarga per bulan (karyawan berstatus Menikah, mulai gajian kedua)
   familyAllowance           Decimal   @default(200000) @db.Decimal(12, 2)
   // Kehadiran & off (SOP-HR-001/003/006)
@@ -784,6 +786,7 @@ model OutletPayrollSetting {
   kasbonCloseBeforePayday   Int      @default(7)
   kasbonMinMonths           Int      @default(1)
   kpiIncentiveGradeA        Decimal  @db.Decimal(12, 2)
+  headIncentiveGradeA       Decimal  @default(100000) @db.Decimal(12, 2)
   familyAllowance           Decimal  @default(200000) @db.Decimal(12, 2)
   // Kehadiran & off (SOP-HR-001/003/006)
   offQuota                  Int      @default(2)
@@ -1901,6 +1904,8 @@ model KpiSheet {
   score           Float?
   grade           String?
   snapshot        Json?
+  // Id karyawan Kepala Cabang saat divalidasi Final: penerima insentif walau kepalanya kemudian berganti
+  headIds         String[]  @default([])
   updatedAt       DateTime  @updatedAt
 
   @@unique([scorecard, scopeId, year, month])

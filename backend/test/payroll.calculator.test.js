@@ -15,6 +15,7 @@ const rules = {
   tenureAllowanceStep: 50_000,
   kasbonMaxPercent: 50,
   kpiIncentiveGradeA: 100_000,
+  headIncentiveGradeA: 150_000,
   familyAllowance: 200_000,
   // Aturan off dimatikan di uji lama (jatah besar, denda 0); diuji tersendiri di bawah
   offQuota: 31,
@@ -247,6 +248,20 @@ test('KPI skor berbobot 30/25/35/10 dan nilai A memberi insentif yang masuk gaji
   assert.equal(r.kpi.grade, 'A');
   assert.equal(r.kpiIncentive, 100_000);
   assert.equal(r.netSalary, 1_200_000 + 200_000 + 250_000 + 100_000); // gaji + uang makan 10 hari + tunjangan + insentif
+});
+
+test('Kepala Cabang: tanpa insentif KPI kru, dapat insentif dari scorecard final nilai A', () => {
+  const work = { ...base, attendance: present(days(2, 10)), scheduledDates: days(2, 10), surveyAverage: 5, isHead: true, headMonth: 'Desember 2026' };
+  const waiting = calculatePayroll(rules, work);
+  assert.deepEqual([waiting.kpi.grade, waiting.kpiIncentive, waiting.headIncentive], ['A', 0, 0]);
+  assert.match(waiting.breakdown.headNote, /Desember 2026 belum final/);
+  const a = calculatePayroll(rules, { ...work, headScore: { label: 'Desember 2026', score: 91.2, grade: 'A' } });
+  assert.equal(a.headIncentive, 150_000);
+  assert.equal(a.netSalary, waiting.netSalary + 150_000);
+  // Nilai B, atau data di bawah 70% (tanpa nilai huruf): tidak dapat
+  for (const grade of ['B', null]) assert.equal(calculatePayroll(rules, { ...work, headScore: { label: 'x', score: 95, grade } }).headIncentive, 0);
+  // Kru biasa tidak punya catatan kepala
+  assert.equal(calculatePayroll(rules, { ...work, isHead: false }).breakdown.headNote, undefined);
 });
 
 test('KPI tanpa survei atau tanpa hari masuk: bobot dibagi ulang, tapi tidak dapat insentif', () => {

@@ -19,6 +19,7 @@ export interface Settings {
   kasbonCloseBeforePayday: number;
   kasbonMinMonths: number;
   kpiIncentiveGradeA: number;
+  headIncentiveGradeA: number;
   familyAllowance: number;
   offQuota: number;
   attendanceAllowancePerDay: number;
@@ -89,7 +90,8 @@ export const PAY_SECTIONS: { id: string; title: string; fields: { key: Key; labe
     fields: [
       { key: 'mealAllowancePerDay', label: 'Uang makan per hari masuk tepat waktu', unit: 'rp', hint: 'Hari telat tidak dapat uang makan (Supervisor dan Asisten Supervisor tetap dapat)' },
       { key: 'familyAllowance', label: 'Tunjangan keluarga per bulan', unit: 'rp', hint: 'Untuk status Menikah, mulai gajian kedua; isi 0 untuk menonaktifkan' },
-      { key: 'kpiIncentiveGradeA', label: 'Tunjangan prestasi: KPI nilai A (skor ≥ 90)', unit: 'rp', hint: 'Masuk gaji otomatis bila KPI lengkap; isi 0 untuk menonaktifkan' },
+      { key: 'kpiIncentiveGradeA', label: 'Tunjangan prestasi: KPI kru nilai A (skor ≥ 90)', unit: 'rp', hint: 'Masuk gaji otomatis bila KPI lengkap; isi 0 untuk menonaktifkan' },
+      { key: 'headIncentiveGradeA', label: 'Insentif Kepala Cabang nilai A', unit: 'rp', hint: 'Dari scorecard final bulan sebelumnya, mulai gaji Januari 2027; isi 0 untuk menonaktifkan' },
     ],
   },
   {
@@ -355,7 +357,8 @@ export function OutletComparison({ data }: { data: { standard: Settings; outlets
     { key: 'mealAllowancePerDay', label: 'Uang makan', fmt: (n) => rupiah.format(n) },
     { key: 'kasbonMaxPercent', label: 'Kasbon', fmt: (n) => `${n}%` },
     { key: 'familyAllowance', label: 'Tunj. keluarga', fmt: (n) => rupiah.format(n) },
-    { key: 'kpiIncentiveGradeA', label: 'Insentif A', fmt: (n) => rupiah.format(n) },
+    { key: 'kpiIncentiveGradeA', label: 'Insentif kru A', fmt: (n) => rupiah.format(n) },
+    { key: 'headIncentiveGradeA', label: 'Insentif kepala A', fmt: (n) => rupiah.format(n) },
   ];
   return (
     <section className="px-4 pb-10 sm:px-8" aria-labelledby="outlet-payroll-compare">

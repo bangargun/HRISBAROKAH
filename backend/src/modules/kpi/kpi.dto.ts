@@ -14,7 +14,7 @@ export class KpiSheetQueryDto extends KpiMonthDto {
   @IsIn(SCORECARDS, { message: 'Scorecard tidak dikenal' })
   scorecard: string;
 
-  /** Id cabang untuk Kepala Outlet; kosong untuk scorecard perusahaan/departemen */
+  /** Id cabang untuk Kepala Cabang; kosong untuk scorecard perusahaan/departemen */
   @IsOptional() @IsString() @MaxLength(64)
   scopeId?: string;
 }
@@ -38,6 +38,20 @@ export class SaveKpiEntriesDto extends KpiSheetQueryDto {
 export class KpiSheetActionDto extends KpiSheetQueryDto {
   @IsIn(['lock', 'validate', 'unlock'], { message: 'Aksi tidak dikenal' })
   action: 'lock' | 'validate' | 'unlock';
+}
+
+export class OmzetTargetDto {
+  @IsString() @MaxLength(64)
+  outletId: string;
+
+  /** Kosong = target dihapus */
+  @IsOptional() @IsNumber({}, { message: 'Target harus angka' }) @Min(1, { message: 'Target harus lebih dari 0' }) @Max(1_000_000_000_000)
+  target?: number | null;
+}
+
+export class SaveOmzetTargetsDto extends KpiMonthDto {
+  @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => OmzetTargetDto)
+  targets: OmzetTargetDto[];
 }
 
 export class KpiIndicatorDto {

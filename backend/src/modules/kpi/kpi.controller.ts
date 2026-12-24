@@ -6,9 +6,9 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthUser } from '../../common/utils/outlet-scope.util';
 import { KpiService } from './kpi.service';
-import { KpiMonthDto, KpiSheetActionDto, KpiSheetQueryDto, SaveKpiEntriesDto, SaveKpiIndicatorsDto } from './kpi.dto';
+import { KpiMonthDto, KpiSheetActionDto, KpiSheetQueryDto, SaveKpiEntriesDto, SaveKpiIndicatorsDto, SaveOmzetTargetsDto } from './kpi.dto';
 
-/** KPI 2027: scorecard Perusahaan, Departemen, Kepala Outlet. Aturan isi/kunci/validasi per peran ada di KpiService. */
+/** KPI 2027: scorecard Perusahaan, Departemen, Kepala Cabang. Aturan isi/kunci/validasi per peran ada di KpiService. */
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER)
 @Controller('kpi-scorecards')
@@ -39,6 +39,11 @@ export class KpiScorecardsController {
   @Put('sheet')
   save(@CurrentUser() user: AuthUser, @Body() dto: SaveKpiEntriesDto) {
     return this.service.saveEntries(user, dto);
+  }
+
+  @Put('omzet-targets')
+  saveOmzetTargets(@CurrentUser() user: AuthUser, @Body() dto: SaveOmzetTargetsDto) {
+    return this.service.saveOmzetTargets(user, dto);
   }
 
   @Post('sheet/action')
