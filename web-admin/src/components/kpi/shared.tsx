@@ -31,7 +31,7 @@ export const INCOMPLETE = <span className="whitespace-nowrap rounded bg-slate-20
 export const AUTO_LABEL: Record<string, string> = {
   OMZET: 'Omzet dari MRIS',   LABOR_COST: 'Penggajian ÷ omzet', INSPECTION_SCORE: 'Skor Sidak SPV', AUDIT_COMPLETION: 'Sidak selesai ÷ terjadwal',
   DISCIPLINE: 'Presensi kru', TRAINING: 'Pelatihan', DAILY_REPORT: 'Laporan harian', OUTLET_COUNT: 'Cabang aktif',
-  TURNOVER: 'Karyawan keluar', KPI_REVIEW: 'Scorecard final',
+  TURNOVER: 'Karyawan keluar', KPI_REVIEW: 'Scorecard final', HEAD_TASKS: 'Tugas berfoto dinilai SPV',
 };
 
 const GRADE_CLS: Record<Grade, string> = {

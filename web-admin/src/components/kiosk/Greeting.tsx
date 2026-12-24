@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { AlertCircle, ArrowLeftRight, CalendarDays, FileText, Loader2 } from 'lucide-react';
+import { AlertCircle, ArrowLeftRight, CalendarDays, FileText, Loader2, MoonStar } from 'lucide-react';
 import type { CurrentDay } from '@/lib/kiosk/status';
 import type { Person } from '@/lib/kiosk/today';
 import type { KioskEventType } from '@/lib/kiosk/types';
@@ -42,10 +42,12 @@ export interface GreetingProps {
   onRequest: () => void;
   // Ada bila cabang membagi giliran istirahat dalam lebih dari satu sesi
   onSwap?: () => void;
+  // Hanya untuk kru yang catatan shalatnya dihitung dan sedang bekerja
+  onPrayer?: () => void;
 }
 
 /** "Halo {nama}" dengan tombol aksi yang berlaku untuk status kru saat ini. */
-export default function Greeting({ person, day, actions, busy, error, breakSession, noBreakAfter, clockInFrom, onAction, onNotMe, onRecap, onRequest, onSwap }: GreetingProps) {
+export default function Greeting({ person, day, actions, busy, error, breakSession, noBreakAfter, clockInFrom, onAction, onNotMe, onRecap, onRequest, onSwap, onPrayer }: GreetingProps) {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-4 py-6 text-center">
       <div>
@@ -89,6 +91,12 @@ export default function Greeting({ person, day, actions, busy, error, breakSessi
         ))}
         {actions.includes('BREAK_START') && (
           <p className="text-center text-sm text-slate-400">Selesai istirahat? Absen lagi di tablet, lalu tekan &quot;{ACTION_LABEL.BREAK_END}&quot;.</p>
+        )}
+        {onPrayer && (
+          <button type="button" disabled={busy} onClick={onPrayer} className={btnSecondary}>
+            <MoonStar className="h-5 w-5" aria-hidden />
+            Shalat / kembali dari shalat
+          </button>
         )}
         <button type="button" disabled={busy} onClick={onRecap} className={btnSecondary}>
           <CalendarDays className="h-5 w-5" aria-hidden />
@@ -151,6 +159,33 @@ export function Recorded({
           Selesai
         </button>
       </div>
+    </main>
+  );
+}
+
+export interface PrayerTap { state: 'STARTED' | 'RETURNED'; prayer: string; limitMins: number; backBy: string; minutes: number | null }
+
+/** Konfirmasi setelah izin shalat atau kembali tercatat di server. */
+export function PrayerRecorded({ person, tap, onDone }: { person: Person; tap: PrayerTap; onDone: () => void }) {
+  const name = tap.prayer[0].toUpperCase() + tap.prayer.slice(1);
+  const over = tap.minutes !== null && tap.minutes > tap.limitMins;
+  return (
+    <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-4 py-6 text-center">
+      <div role="status" aria-live="assertive">
+        <p className="text-lg text-slate-300">Shalat {name} · {person.fullName}</p>
+        {tap.state === 'STARTED' ? (
+          <>
+            <p className="mt-2 text-4xl font-semibold text-white sm:text-5xl">Selamat shalat</p>
+            <p className="mt-3 text-xl text-brand-200">Kembali paling lambat {hhmm(new Date(tap.backBy))}, lalu tekan tombol Shalat lagi di tablet ini.</p>
+          </>
+        ) : (
+          <>
+            <p className="mt-2 text-4xl font-semibold text-white sm:text-5xl">Tercatat ✓ {tap.minutes} menit</p>
+            {over && <p className="mt-3 text-xl font-medium text-brand-300">lewat {tap.minutes! - tap.limitMins} menit dari batas {tap.limitMins} menit</p>}
+          </>
+        )}
+      </div>
+      <button type="button" onClick={onDone} className={`${btnPrimary} w-full max-w-md`}>Selesai</button>
     </main>
   );
 }

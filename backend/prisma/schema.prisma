@@ -170,6 +170,8 @@ model Outlet {
   positionTargets      OutletPositionTarget[]
   transfersOut         EmployeeTransfer[]        @relation("TransferFrom")
   transfersIn          EmployeeTransfer[]        @relation("TransferTo")
+  taskPlans            TaskPlan[]
+  tasks                Task[]
 }
 
 // Jumlah karyawan ideal per jabatan di satu cabang (untuk dashboard)
@@ -354,6 +356,11 @@ model EmployeeProfile {
   breakRosters       BreakRoster[]
   breakSkips         BreakSkipOrder[]
   transfers          EmployeeTransfer[]
+  tasks              Task[]
+  quranReader        QuranReader?
+  quranJuz           QuranJuz[]
+  prayerLogs         PrayerLog[]
+  worshipExcuses     WorshipExcuse[]
 }
 
 // -------------------------------------------------------------
@@ -1475,7 +1482,7 @@ model WeeklyQuiz {
   title             String
   weekStart         DateTime            @db.Date
   deadline          DateTime            @db.Date
-  passingScore      Int                 @default(80)
+  passingScore      Int                 @default(60)
   targetPositionIds String[]            @default([])
   isPublished       Boolean             @default(false)
   createdById       String
@@ -1764,12 +1771,12 @@ enum ManualDayReason {
 }
 
 model ManualAttendanceDay {
-  id             String          @id @default(uuid())
+  id             String           @id @default(uuid())
   employeeId     String
-  employee       EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  date           DateTime        @db.Date
+  employee       EmployeeProfile  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date           DateTime         @db.Date
   kind           ManualDayKind
-  lateMinutes    Int             @default(0)
+  lateMinutes    Int              @default(0)
   // Jam istirahat isian manual (HH:mm, jam lokal cabang); hanya untuk HADIR/TELAT
   breakStart     String?
   breakEnd       String?
@@ -1782,8 +1789,8 @@ model ManualAttendanceDay {
   // lama yang hanya berlaku sebelum tanggal mulai hitung otomatis
   reason         ManualDayReason?
   enteredById    String
-  enteredBy      User            @relation(fields: [enteredById], references: [id])
-  updatedAt      DateTime        @updatedAt
+  enteredBy      User             @relation(fields: [enteredById], references: [id])
+  updatedAt      DateTime         @updatedAt
 
   @@unique([employeeId, date])
   @@index([date])
@@ -1864,6 +1871,9 @@ model KpiIndicator {
   tolerance     Decimal? @db.Decimal(16, 2)
   sortOrder     Int      @default(0)
   active        Boolean  @default(true)
+  // Berlaku dari/sampai bulan (tahun*100+bulan); kosong = selalu. Dipakai saat susunan indikator berganti
+  validFrom     Int?
+  validUntil    Int?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -1910,4 +1920,192 @@ model KpiSheet {
 
   @@unique([scorecard, scopeId, year, month])
   @@index([year, month])
+}
+
+// -------------------------------------------------------------
+// TUGAS BERFOTO (kru dinilai Kepala Cabang, Kepala Cabang dinilai SPV)
+// -------------------------------------------------------------
+
+/// Pustaka jenis tugas beserta petunjuk foto dan arti nilai.
+model TaskType {
+  id            String   @id @default(uuid())
+  // CREW atau HEAD
+  audience      String
+  name          String
+  // Satu syarat foto per baris
+  photoGuide    String
+  score5        String   @default("")
+  score3        String   @default("")
+  score1        String   @default("")
+  // Butuh foto sebelum dan sesudah
+  needsBefore   Boolean  @default(false)
+  // PHOTO = kirim foto; DAILY_REPORT = memakai foto Laporan Harian yang sudah ada
+  proof         String   @default("PHOTO")
+  // TIME = jam yang diisi; OPEN = jam buka; CLOSE = 90 menit setelah jam tutup; REPORT = jam 10.00 besok
+  defaultDue    String   @default("TIME")
+  // Laporan setelah batas masih diterima sekian menit, tetapi nilainya paling tinggi 1
+  lateGraceMins Int      @default(0)
+  exampleUrl    String?
+  isActive      Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  plans TaskPlan[]
+  tasks Task[]
+}
+
+/// Pemberian tugas: sekali (startDate = endDate) atau berulang; baris Task dibuat per hari.
+model TaskPlan {
+  id            String    @id @default(uuid())
+  audience      String
+  typeId        String?
+  type          TaskType? @relation(fields: [typeId], references: [id], onDelete: SetNull)
+  title         String
+  photoGuide    String
+  outletId      String
+  outlet        Outlet    @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  // Kosong untuk tugas HEAD: selalu Kepala Cabang yang sedang menjabat
+  employeeIds   String[]  @default([])
+  // true = bergantian satu orang per hari, false = semua orang setiap kali
+  rotate        Boolean   @default(false)
+  // 0 = Minggu .. 6 = Sabtu; kosong = setiap hari
+  weekdays      Int[]     @default([])
+  due           String    @default("TIME")
+  dueTime       String?
+  startDate     DateTime  @db.Date
+  endDate       DateTime? @db.Date
+  isActive      Boolean   @default(true)
+  createdById   String
+  createdByName String
+  createdAt     DateTime  @default(now())
+  tasks         Task[]
+
+  @@index([outletId, isActive])
+}
+
+model Task {
+  id         String          @id @default(uuid())
+  audience   String
+  planId     String
+  plan       TaskPlan        @relation(fields: [planId], references: [id], onDelete: Cascade)
+  // Penerima, atau 'ROTASI' untuk tugas bergantian: satu tugas per hari walau dibuat bersamaan
+  slot       String
+  typeId     String?
+  type       TaskType?       @relation(fields: [typeId], references: [id], onDelete: SetNull)
+  title      String
+  photoGuide String
+  outletId   String
+  outlet     Outlet          @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  assigneeId String
+  assignee   EmployeeProfile @relation(fields: [assigneeId], references: [id], onDelete: Cascade)
+  date       DateTime        @db.Date
+  dueAt      DateTime
+
+  photoUrl       String?
+  beforePhotoUrl String?
+  note           String?
+  submittedAt    DateTime?
+  late           Boolean   @default(false)
+  // Jarak foto ke titik cabang (meter); null = lokasi tidak terbaca
+  distanceM      Int?
+  outsideOutlet  Boolean?
+
+  // Foto ulang diminta sekali; batas barunya retakeDueAt
+  retakeDueAt  DateTime?
+  retakeNote   String?
+  retakeDoneAt DateTime?
+  score        Int?
+  reviewNote   String?
+  ratedAt      DateTime?
+  ratedByName  String?
+  cancelledAt  DateTime?
+  photosGoneAt DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@unique([planId, date, slot])
+  @@index([outletId, date])
+  @@index([assigneeId, date])
+}
+
+// -------------------------------------------------------------
+// AL-QUR'AN & SHALAT
+// -------------------------------------------------------------
+
+/// Posisi baca per kru: halaman mushaf berikutnya dan kapan halaman itu dibuka.
+model QuranReader {
+  employeeId String          @id
+  employee   EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  // Khatam ke berapa
+  round      Int             @default(1)
+  nextPage   Int             @default(1)
+  openedAt   DateTime?
+  // Target juz per periode; null = 30
+  targetJuz  Int?
+  targetBy   String?
+  updatedAt  DateTime        @updatedAt
+}
+
+/// Juz selesai dibaca; dihitung setelah satu ayat acak direkam dan tidak dibatalkan.
+model QuranJuz {
+  id           String          @id @default(uuid())
+  employeeId   String
+  employee     EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  round        Int
+  juz          Int
+  finishedAt   DateTime        @default(now())
+  checkSurah   Int
+  checkAyah    Int
+  // Relatif terhadap storage/ privat; dihapus setelah 1 bulan
+  audioPath    String?
+  recordedAt   DateTime?
+  // OK atau REJECTED; null = belum didengar (tetap dihitung)
+  review       String?
+  reviewedAt   DateTime?
+  reviewByName String?
+
+  @@unique([employeeId, round, juz])
+  @@index([recordedAt])
+}
+
+/// Izin shalat di jam kerja, dicatat di tablet cabang.
+model PrayerLog {
+  id         String          @id @default(uuid())
+  employeeId String
+  employee   EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  outletId   String
+  date       DateTime        @db.Date
+  // subuh, dzuhur, ashar, maghrib, isya
+  prayer     String
+  startedAt  DateTime
+  returnedAt DateTime?
+  limitMins  Int
+
+  @@unique([employeeId, date, prayer])
+  @@index([outletId, date])
+}
+
+/// Hari berhalangan. Pribadi: hanya untuk hitungan, tidak pernah dikirim ke admin.
+model WorshipExcuse {
+  employeeId String
+  employee   EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date       DateTime        @db.Date
+
+  @@id([employeeId, date])
+}
+
+/// Pengaturan KPI kru gaya baru (satu baris "default").
+model CrewKpiSetting {
+  id            String   @id @default("default")
+  // Gaji periode pertama yang nilai barunya dihitung (tahun*100+bulan); kosong = belum dimulai
+  trialFrom     Int?
+  // Gaji periode pertama yang insentifnya memakai rumus baru (tahun*100+bulan); kosong = masih percobaan
+  payFrom       Int?
+  weights       Json
+  minTasks      Int      @default(8)
+  prayerMinutes Int      @default(15)
+  fridayMinutes Int      @default(60)
+  excuseMaxDays Int      @default(10)
+  updatedAt     DateTime @updatedAt
+  updatedByName String?
 }

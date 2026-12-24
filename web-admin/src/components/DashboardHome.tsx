@@ -16,6 +16,7 @@ import BreaksPanel from './dashboard/BreaksPanel';
 import CalendarPanel from './dashboard/CalendarPanel';
 import CrewPanel from './dashboard/CrewPanel';
 import InboxPanel from './dashboard/InboxPanel';
+import OverdueTasks from './dashboard/OverdueTasks';
 import HeadsPanel from './dashboard/HeadsPanel';
 import KpiCharts, { KPI_VIEWERS } from './dashboard/KpiCharts';
 import type { KpiSummaryData } from './kpi/KpiSummary';
@@ -80,7 +81,12 @@ export default function DashboardHome({ requests, inbox, showSales, onOpenReques
   const limited = !!LIMITED_MENUS[role ?? ''];
   const onOpen = limited ? undefined : openMenu;
   const salesCard = showSales && <SalesCard />;
-  const inboxPanel = !limited && <InboxPanel store={requests} inbox={inbox} role={role} onOpen={onOpenRequest} />;
+  const inboxPanel = !limited && (
+    <>
+      <OverdueTasks role={role} onOpen={openMenu} />
+      <InboxPanel store={requests} inbox={inbox} role={role} onOpen={onOpenRequest} />
+    </>
+  );
 
   const [from, setFrom] = useState(() => PRESETS[0].range()[0]);
   const [to, setTo] = useState(() => PRESETS[0].range()[1]);

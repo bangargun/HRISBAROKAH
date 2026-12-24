@@ -179,6 +179,20 @@ class ApiService {
   static Future<Map<String, dynamic>> getSurah(int number) async =>
       (await _getJson('/quran/$number', 'Gagal memuat surah')) as Map<String, dynamic>;
 
+  // Tugas berfoto milik sendiri
+  static Future<Map<String, dynamic>> getMyTasks() async => (await _getJson('/my-tasks', 'Gagal memuat tugas')) as Map<String, dynamic>;
+  static Future<void> submitTask(String id, Map<String, dynamic> body) async => _postBody('/my-tasks/$id/submit', body, 'Gagal mengirim tugas');
+
+  // Target Al-Qur'an dan catatan shalat sendiri
+  static Future<Map<String, dynamic>> getMyWorship() async => (await _getJson('/my-worship', 'Gagal memuat catatan ibadah')) as Map<String, dynamic>;
+  static Future<Map<String, dynamic>> getMushafPage(int page) async =>
+      (await _getJson('/my-worship/pages/$page', 'Gagal memuat halaman')) as Map<String, dynamic>;
+  static Future<Map<String, dynamic>> finishMushafPage(int page) async =>
+      (await _postJson('/my-worship/pages/$page/finish', 'Gagal menyimpan bacaan')) as Map<String, dynamic>;
+  static Future<void> sendJuzRecording(String id, String audioBase64) async =>
+      _postBody('/my-worship/juz/$id/recording', {'audioBase64': audioBase64}, 'Gagal mengirim rekaman');
+  static Future<void> setWorshipExcuse(bool on) async => _postBody('/my-worship/excuse', {'on': on}, 'Gagal menyimpan');
+
   // Requests: Ajukan Cuti/Sakit
   static Future<Map<String, dynamic>> submitGeneralRequest({
     required String type,

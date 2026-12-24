@@ -163,6 +163,24 @@ Yang bisa menjalankan penggajian: Super Admin, Admin HR dan Admin Keuangan. Supe
 
 Keputusan pemilik (17 November 2026): KPI dihitung otomatis dari data, dan insentif nilai A masuk ke gaji.
 
+### Rumus baru (disetujui 24 Desember 2026)
+
+Berlaku mulai bulan yang dipilih di Penilaian Kinerja → Bobot KPI Kru. Selama belum dipilih, dan untuk semua periode sebelumnya, rumus lama di bawah tetap dipakai. Pada bulan **percobaan** nilai baru ditampilkan, tetapi insentif masih memakai rumus lama. Mulai bulan **dipakai untuk insentif**, nilai A rumus baru yang menentukan insentif.
+
+| Indikator | Bobot awal | Cara hitung |
+|---|---|---|
+| Tugas berfoto | 30% | Rata-rata nilai 1-5 × 20. Tidak dilaporkan sampai batas = 0. Belum dinilai tidak dihitung. Kurang dari 8 tugas = tidak dihitung. |
+| Survei 360° | 20% | Rekan 75%, kepala cabang 25%, minimal 3 rekan. Mulai 5 penilai, tertinggi dan terendah dibuang. |
+| Disiplin masuk / istirahat | 15% / 10% | Sama dengan rumus lama. |
+| Kuis mingguan | 10% | Rata-rata skor kuis untuk jabatannya; tidak ikut = 0. |
+| Al-Qur'an | 5% | Juz selesai (dan sudah direkam) ÷ target sampai hari itu. |
+| Shalat | 5% | Tercatat di tablet ÷ waktu shalat yang jatuh di jam kerja. |
+| Pelatihan | 5% | Hadir ÷ undangan. |
+
+Indikator tanpa data tidak dihitung dan bobotnya dibagi ke yang lain. Nilai huruf butuh minimal 70% bobot terisi. Al-Qur'an dan shalat hanya untuk kru Muslim; hari berhalangan (maksimal 10 per periode) tidak dihitung. Izin shalat tidak memotong jatah istirahat.
+
+### Rumus lama
+
 KPI dihitung per periode gaji yang sama dengan perhitungan gaji, untuk setiap kru (tanpa Kepala Cabang, lihat bagian berikutnya):
 
 | Komponen | Bobot | Cara hitung |

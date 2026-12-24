@@ -3,16 +3,24 @@ import { KpiIndicator, Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PayrollService } from '../payroll/payroll.service';
 import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
-import { AutoKey, OUTLET_SCORECARD, SCORECARDS, Scorecard, defaultIndicators } from './kpi.defaults';
+import { AutoKey, OUTLET_SCORECARD, REPLACED_BY_TASKS, SCORECARDS, Scorecard, defaultIndicators, headTasksIndicator } from './kpi.defaults';
 import { KpiDirection, MIN_FILLED, indicatorScore, sheetScore, targetSoFar, weightsComplete } from './kpi.score';
 import { KpiSources } from './kpi-sources';
 import { headsOf } from '../../common/utils/outlet-head.util';
+import { businessDateString } from '../../common/utils/business-date.util';
+import { TasksService } from '../tasks/tasks.service';
 import { MrisClient } from '../outlet-sales/mris.client';
 import { KpiSheetActionDto, KpiSheetQueryDto, SaveOmzetTargetsDto, SaveKpiEntriesDto, SaveKpiIndicatorsDto } from './kpi.dto';
 
 const ADMIN = new Set<UserRole>([UserRole.SUPER_ADMIN, UserRole.HR_ADMIN]);
 const FILLERS = new Set<UserRole>([UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN]);
 const num = (d: Prisma.Decimal | null | undefined) => (d === null || d === undefined ? null : Number(d));
+const HEAD_TASKS_ID = '7d1f0a52-3c64-4b8e-9a57-20a5b0c6e201';
+/** Indikator yang berlaku pada bulan itu. */
+const validIn = (year: number, month: number): Prisma.KpiIndicatorWhereInput => {
+  const ym = year * 100 + month;
+  return { AND: [{ OR: [{ validFrom: null }, { validFrom: { lte: ym } }] }, { OR: [{ validUntil: null }, { validUntil: { gte: ym } }] }] };
+};
 const actorName = (u: AuthUser & { profile?: { fullName?: string } | null }) => u.profile?.fullName || u.username;
 
 export type KpiRow = {
@@ -43,14 +51,29 @@ const withOmzet = <T extends { scorecard: string; code: string | null; source: s
 
 @Injectable()
 export class KpiService {
-  constructor(private prisma: PrismaService, private payroll: PayrollService, private mris: MrisClient) {}
+  constructor(private prisma: PrismaService, private payroll: PayrollService, private mris: MrisClient, private tasks: TasksService) {}
 
-  private sources(year: number, month: number) { return new KpiSources(this.prisma, this.payroll, this.mris, year, month); }
+  private sources(year: number, month: number) { return new KpiSources(this.prisma, this.payroll, this.mris, this.tasks, year, month); }
 
   /** Isi indikator dari dokumen KPI 2027 sekali saja, saat tabel masih kosong. */
   private async ensureDefaults() {
-    if (await this.prisma.kpiIndicator.count()) return;
+    if (await this.prisma.kpiIndicator.count()) return this.addHeadTasks();
     await this.prisma.kpiIndicator.createMany({ data: defaultIndicators() });
+  }
+
+  /**
+   * Sekali saja: "Tugas dari SPV" (20%) menggantikan empat indikator 5% mulai bulan depan, sehingga scorecard
+   * bulan berjalan dan sebelumnya tetap memakai susunan lama. Bobot yang sudah diubah HR tidak disentuh.
+   */
+  private async addHeadTasks() {
+    if (await this.prisma.kpiIndicator.count({ where: { scorecard: OUTLET_SCORECARD, OR: [{ autoKey: 'HEAD_TASKS' }, { id: HEAD_TASKS_ID }] } })) return;
+    const old = await this.prisma.kpiIndicator.findMany({ where: { scorecard: OUTLET_SCORECARD, active: true, weight: 5, name: { in: REPLACED_BY_TASKS } }, select: { id: true } });
+    if (old.length !== REPLACED_BY_TASKS.length) return;
+    const [y, m] = businessDateString().split('-').map(Number);
+    await this.prisma.$transaction([
+      this.prisma.kpiIndicator.createMany({ data: [{ ...headTasksIndicator(), id: HEAD_TASKS_ID, validFrom: m === 12 ? (y + 1) * 100 + 1 : y * 100 + m + 1 }], skipDuplicates: true }),
+      this.prisma.kpiIndicator.updateMany({ where: { id: { in: old.map((o) => o.id) } }, data: { validUntil: y * 100 + m } }),
+    ]);
   }
 
   // ---------- Hak akses ----------
@@ -88,7 +111,8 @@ export class KpiService {
   async indicators(scorecard?: string) {
     await this.ensureDefaults();
     const rows = await this.prisma.kpiIndicator.findMany({
-      where: { active: true, ...(scorecard && { scorecard }) },
+      // Indikator yang sudah diganti tidak diatur lagi; hanya dipakai scorecard bulan lama
+      where: { active: true, validUntil: null, ...(scorecard && { scorecard }) },
       orderBy: [{ scorecard: 'asc' }, { sortOrder: 'asc' }],
     });
     return {
@@ -110,7 +134,7 @@ export class KpiService {
     for (const i of list) {
       if (i.source === 'AUTO' && !i.autoKey) throw new BadRequestException(`Indikator "${i.name}" otomatis tapi sumber datanya belum dipilih`);
     }
-    const existing = await this.prisma.kpiIndicator.findMany({ where: { scorecard: dto.scorecard }, select: { id: true } });
+    const existing = await this.prisma.kpiIndicator.findMany({ where: { scorecard: dto.scorecard, validUntil: null }, select: { id: true } });
     const known = new Set(existing.map((e) => e.id));
     await this.prisma.$transaction(async (tx) => {
       const keep: string[] = [];
@@ -125,7 +149,7 @@ export class KpiService {
           keep.push(d.id);
         } else keep.push((await tx.kpiIndicator.create({ data })).id);
       }
-      await tx.kpiIndicator.updateMany({ where: { scorecard: dto.scorecard, id: { notIn: keep } }, data: { active: false } });
+      await tx.kpiIndicator.updateMany({ where: { scorecard: dto.scorecard, validUntil: null, id: { notIn: keep } }, data: { active: false } });
     });
     return this.indicators(dto.scorecard);
   }
@@ -172,7 +196,7 @@ export class KpiService {
       const rows = sheet.snapshot as unknown as KpiRow[];
       return { ...base, rows, score: sheet.score, grade: sheet.grade, filledWeight: sheetScore(rows).filledWeight, missing: rows.filter((r) => r.score === null).length };
     }
-    const indicators = (await this.prisma.kpiIndicator.findMany({ where: { scorecard, active: true }, orderBy: { sortOrder: 'asc' } })).map(withOmzet);
+    const indicators = (await this.prisma.kpiIndicator.findMany({ where: { scorecard, active: true, ...validIn(year, month) }, orderBy: { sortOrder: 'asc' } })).map(withOmzet);
     const rows = await this.rowsFor(indicators, scope.scopeId, this.isOutlet(scorecard) ? scope.scopeId : null, year, month, src);
     const s = sheetScore(rows);
     const grade = this.isOutlet(scorecard) && s.filledWeight < MIN_FILLED ? null : s.grade;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/api_service.dart';
+import 'mushaf_screen.dart';
 
 const _ink = Color(0xFF0F172A);
 const _gold = Color(0xFFE5B84B);
@@ -77,13 +78,14 @@ class _QuranScreenState extends State<QuranScreen> {
               : ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
+                    const QuranTargetCard(),
                     if (last != null && last.length >= 3)
                       Card(
                         color: _ink,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         child: ListTile(
                           leading: const Icon(Icons.bookmark, color: _gold),
-                          title: const Text('Lanjutkan membaca', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                          title: const Text('Penanda baca per surah', style: TextStyle(color: Colors.white70, fontSize: 13)),
                           subtitle: Text('${last.sublist(2).join(':')} · ayat ${last[1]}',
                               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
                           trailing: const Icon(Icons.chevron_right, color: Colors.white70),

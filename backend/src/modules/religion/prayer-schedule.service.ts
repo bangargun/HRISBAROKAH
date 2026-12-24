@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
+import { indonesianZone, kemenagTimes } from './prayer.util';
 
 const TIMEOUT_MS = 10_000;
 const KEYS = ['imsak', 'subuh', 'terbit', 'dzuhur', 'ashar', 'maghrib', 'isya'] as const;
@@ -80,14 +81,43 @@ export class PrayerScheduleService {
     return { region, days };
   }
 
+  /** Jadwal dari titik cabang, tanpa internet; null bila titiknya belum diatur (0,0 jatuh di Teluk Guinea). */
+  computed({ latitude, longitude }: { latitude: number; longitude: number }, ymds: string[]) {
+    if (!latitude && !longitude) return null;
+    const zone = indonesianZone(longitude);
+    const hhmm = (d: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: zone.tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+    return {
+      zone: zone.label,
+      days: ymds.map((date) => ({
+        date,
+        times: Object.entries(kemenagTimes(latitude, longitude, date)).map(([key, at]) => ({ key, at: at.toISOString(), time: hhmm(at) })),
+      })),
+    };
+  }
+
+  /** Jadwal cabang untuk hitungan: resmi bila bisa, kalau tidak dari titik cabang, kalau tidak null. */
+  async forOutlet(outlet: { prayerCityId: string | null; latitude: number; longitude: number }, ymds: string[]) {
+    if (outlet.prayerCityId) {
+      try {
+        return (await this.days(outlet.prayerCityId, ymds)).days;
+      } catch {
+        // sudah dicatat di days(); lanjut dari titik cabang
+      }
+    }
+    return this.computed(outlet, ymds)?.days ?? null;
+  }
+
   /** Jadwal tanggal-tanggal ymd (boleh beda bulan) dalam bentuk yang sama dengan hitungan koordinat. */
   async days(cityId: string, ymds: string[]) {
     let zone = zoneOfRegion('');
     const out: { date: string; times: { key: string; at: string; time: string }[] }[] = [];
+    const months = new Map<string, Awaited<ReturnType<PrayerScheduleService['month']>>>();
     try {
       for (const ymd of ymds) {
         const [y, m] = ymd.split('-').map(Number);
-        const { region, days } = await this.month(cityId, y, m);
+        const ym = `${y}-${m}`;
+        if (!months.has(ym)) months.set(ym, await this.month(cityId, y, m));
+        const { region, days } = months.get(ym)!;
         zone = zoneOfRegion(region);
         const day = days.find((d) => d.date === ymd);
         if (!day) throw new Error(`tanggal ${ymd} tidak ada`);

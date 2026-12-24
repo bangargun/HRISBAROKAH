@@ -8,6 +8,7 @@ import 'payslip_screen.dart';
 import 'training_screen.dart';
 import 'daily_report_screen.dart';
 import 'survey360_screen.dart';
+import 'tasks_screen.dart';
 import 'change_password_dialog.dart';
 import 'attendance_pin_dialog.dart';
 import 'login_screen.dart';
@@ -17,6 +18,7 @@ import 'performance_screen.dart';
 import 'discipline_screen.dart';
 import 'sop_screen.dart';
 import 'inbox_screen.dart';
+import 'prayer_log_screen.dart';
 import 'prayer_screen.dart';
 import 'knowledge_screen.dart';
 import 'quran_screen.dart';
@@ -428,6 +430,12 @@ class _HomeScreenState extends State<HomeScreen> {
                             crossAxisSpacing: 12,
                             children: [
                               _quickMenuCard(
+                                icon: Icons.photo_camera_rounded,
+                                title: 'Tugas saya',
+                                color: Colors.deepOrange,
+                                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TasksScreen())),
+                              ),
+                              _quickMenuCard(
                                 icon: Icons.payments_rounded,
                                 title: 'Kasbon',
                                 color: Colors.green,
@@ -480,6 +488,12 @@ class _HomeScreenState extends State<HomeScreen> {
                                 title: "Al-Qur'an",
                                 color: Colors.green.shade800,
                                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const QuranScreen())),
+                              ),
+                              _quickMenuCard(
+                                icon: Icons.mosque_rounded,
+                                title: 'Shalat',
+                                color: Colors.teal.shade700,
+                                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PrayerLogScreen())),
                               ),
                               _quickMenuCard(
                                 icon: Icons.menu_book_rounded,

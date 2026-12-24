@@ -10,6 +10,7 @@ import { ReviewService } from './review.service';
 import { AttendanceModule } from '../attendance/attendance.module';
 import { RequestsModule } from '../requests/requests.module';
 import { BreaksModule } from '../breaks/breaks.module';
+import { WorshipModule } from '../worship/worship.module';
 import { PayrollModule } from '../payroll/payroll.module';
 import { KioskRequestsService } from './requests.service';
 import { MonitorController } from './monitor.controller';
@@ -18,7 +19,7 @@ import { OutletRecapService } from './outlet-recap.service';
 import { PhoneAttendanceController } from './phone-attendance.controller';
 
 @Module({
-  imports: [AttendanceModule, RequestsModule, BreaksModule, PayrollModule],
+  imports: [AttendanceModule, RequestsModule, BreaksModule, PayrollModule, WorshipModule],
   controllers: [DevicesController, KioskController, ReviewController, MonitorController, PhoneAttendanceController],
   providers: [DevicesService, DeviceAuthGuard, BootstrapService, EventsService, ReviewService, KioskRequestsService, MonitorService, OutletRecapService],
   exports: [DevicesService, DeviceAuthGuard],

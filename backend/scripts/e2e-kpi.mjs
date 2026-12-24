@@ -46,7 +46,7 @@ checks.push(['indikator awal dari dokumen KPI 2027; semua scorecard berbobot 100
   assert.equal(r.body.scorecards.length, 7);
   for (const s of r.body.scorecards) assert.equal(s.totalWeight, 100, `${s.id} total ${s.totalWeight}`);
   const count = (s) => r.body.indicators.filter((i) => i.scorecard === s).length;
-  assert.deepEqual([count('CORPORATE'), count('OUTLET_HEAD'), count('HR')], [12, 14, 9]);
+  assert.deepEqual([count('CORPORATE'), count('OUTLET_HEAD'), count('HR')], [12, 11, 9]);
 }]);
 
 checks.push(['scorecard Kepala Outlet: isian manual, sumber otomatis, nilai berbobot', async ({ admin, outlet, adminId }) => {

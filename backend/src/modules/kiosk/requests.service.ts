@@ -13,6 +13,7 @@ import { KioskBreakSwapDto, KioskBreakTimesDto, KioskSkipBreakDto, KioskFaceEnro
 import { BreakSwapService } from '../breaks/break-swap.service';
 import { BreakRosterService } from '../breaks/break-roster.service';
 import { BreakSkipService } from '../breaks/break-skip.service';
+import { WorshipService } from '../worship/worship.service';
 import { PayrollService } from '../payroll/payroll.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -32,6 +33,7 @@ export class KioskRequestsService {
     private swaps: BreakSwapService,
     private roster: BreakRosterService,
     private skips: BreakSkipService,
+    private worship: WorshipService,
   ) {}
 
   /**
@@ -75,6 +77,12 @@ export class KioskRequestsService {
     if (proof.method !== KioskMethod.PIN && !proof.photoBase64) throw new BadRequestException('Foto wajah wajib disertakan');
     await this.verify(device, employee, proof.method, proof.photoBase64 ?? '', proof.pin);
     return employee;
+  }
+
+  /** Izin shalat di jam kerja: mulai, atau kembali bila masih berjalan. */
+  async prayer(device: DeviceContext, dto: KioskProofDto) {
+    const employee = await this.proven(device, dto);
+    return this.worship.tapPrayer(employee.id, device.outletId);
   }
 
   /** Tukar giliran istirahat hari ini di tablet; kedua kru dipastikan wajah atau PIN-nya. */

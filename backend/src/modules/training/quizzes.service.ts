@@ -5,6 +5,8 @@ import { businessDateString, parseDateParam, toDateOnly } from '../../common/uti
 import { PublishDto, SaveWeeklyQuizDto } from './training.dto';
 import { questionRows, targetEmployeesWhere } from './training.shared';
 
+/** Di bawah nilai ini: tidak lolos (skornya tetap dihitung di KPI). */
+const DEFAULT_PASSING = 60;
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
 /** Kuis mingguan dari sisi admin: terkunci setelah diterbitkan. */
@@ -43,7 +45,7 @@ export class WeeklyQuizzesService {
       data: {
         title: dto.title,
         ...dates,
-        passingScore: dto.passingScore ?? 80,
+        passingScore: dto.passingScore ?? DEFAULT_PASSING,
         targetPositionIds: dto.targetPositionIds ?? [],
         createdById: actor.id,
         questions: { create: questionRows(dto.questions ?? []) },
@@ -62,7 +64,7 @@ export class WeeklyQuizzesService {
       }
       return tx.weeklyQuiz.update({
         where: { id },
-        data: { title: dto.title, ...dates, passingScore: dto.passingScore ?? 80, targetPositionIds: dto.targetPositionIds ?? [] },
+        data: { title: dto.title, ...dates, passingScore: dto.passingScore ?? DEFAULT_PASSING, targetPositionIds: dto.targetPositionIds ?? [] },
       });
     });
   }

@@ -1,5 +1,6 @@
 import {
   BadgeCheck,
+  Camera,
   ClipboardCheck,
   FileCheck2,
   GraduationCap,
@@ -35,6 +36,8 @@ export interface NavItem {
   tabs: NavTab[];
 }
 
+const TASK_ROLES = ['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'];
+
 /** Daftar menu samping, dipakai semua halaman admin. */
 export const NAV_ITEMS: NavItem[] = [
   { id: 'hub', label: 'Dasbor', icon: LayoutGrid, tabs: [{ id: 'bento-cards', label: 'Ringkasan' }] },
@@ -56,6 +59,17 @@ export const NAV_ITEMS: NavItem[] = [
     tabs: [
       { id: 'outlet-master', label: 'Daftar Cabang' },
       { id: 'letters', label: 'Surat & Kontrak' },
+    ],
+  },
+  {
+    id: 'tasks',
+    label: 'Tugas',
+    icon: Camera,
+    tabs: [
+      { id: 'tasks-crew', label: 'Tugas Kru', only: TASK_ROLES },
+      { id: 'tasks-head', label: 'Tugas Kepala Cabang', only: TASK_ROLES },
+      { id: 'task-types', label: 'Jenis Tugas', only: ['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER'] },
+      { id: 'worship', label: "Al-Qur'an & Shalat", only: TASK_ROLES },
     ],
   },
   {
@@ -92,6 +106,7 @@ export const NAV_ITEMS: NavItem[] = [
       { id: 'kpi-outlet', label: 'Kepala Cabang' },
       { id: 'kpi-org', label: 'Perusahaan & Departemen', except: ['STORE_MANAGER'] },
       { id: 'kpi-matrix', label: 'KPI Kru' },
+      { id: 'kpi-crew-settings', label: 'Bobot KPI Kru', only: ['SUPER_ADMIN', 'HR_ADMIN'] },
       { id: 'kpi-indicators', label: 'Indikator & Bobot', except: ['STORE_MANAGER'] },
       // Server menolak Admin Keuangan membuka sidak
       { id: 'spv-inspections', label: 'Sidak SPV', except: ['FINANCE_ADMIN'] },
@@ -179,6 +194,7 @@ export const MENU_MODULES: Record<string, string[]> = {
   requests: ['requests'],
   employees: ['employees', 'sanctions', 'kiosk-monitor'],
   outlets: ['outlets', 'legal-docs'],
+  tasks: ['tasks', 'worship'],
   sops: ['sop'],
   payroll: ['payroll', 'attendance', 'break-recap'],
   performance: ['kpi', 'kpi-scorecards', 'inspections', 'survey360'],
@@ -199,6 +215,11 @@ export const TAB_MODULES: Record<string, string> = {
   'tablet-monitor': 'kiosk-monitor',
   'outlet-master': 'outlets',
   letters: 'legal-docs',
+  'tasks-crew': 'tasks',
+  'tasks-head': 'tasks',
+  'task-types': 'tasks',
+  worship: 'worship',
+  'kpi-crew-settings': 'crew-kpi-settings',
   'clause-library': 'legal-docs',
   'outlet-standard': 'payroll',
 };

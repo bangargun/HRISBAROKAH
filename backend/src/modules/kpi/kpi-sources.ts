@@ -4,6 +4,7 @@ import { PayrollService } from '../payroll/payroll.service';
 import { addDays, businessDateString, daysBetween } from '../../common/utils/business-date.util';
 import { matchShops } from '../outlet-sales/match-shops';
 import { MrisClient, MrisSales } from '../outlet-sales/mris.client';
+import { TasksService } from '../tasks/tasks.service';
 import { AutoKey, SCORECARDS } from './kpi.defaults';
 
 /** Omzet hari yang sudah selesai; `total` null disertai sebabnya di `note`. */
@@ -27,7 +28,7 @@ export class KpiSources {
   private salesP?: Promise<MrisSales | string>;
   private discipline = new Map<string, Promise<number[]>>();
 
-  constructor(private prisma: PrismaService, private payroll: PayrollService, private mris: MrisClient, private year: number, private month: number) {}
+  constructor(private prisma: PrismaService, private payroll: PayrollService, private mris: MrisClient, private tasks: TasksService, private year: number, private month: number) {}
 
   private get start() { return new Date(Date.UTC(this.year, this.month - 1, 1)); }
   private get end() { return new Date(Date.UTC(this.year, this.month, 0)); }
@@ -77,6 +78,7 @@ export class KpiSources {
 
   /** Sebab capaian kosong, untuk indikator yang bergantung pada omzet. */
   async note(key: AutoKey, outletId: string | null) {
+    if (key === 'HEAD_TASKS') return 'Belum ada tugas yang dinilai SPV bulan ini';
     if (key !== 'OMZET' && key !== 'LABOR_COST') return null;
     const { note } = await this.omzet(outletId);
     return note ?? (key === 'LABOR_COST' ? 'Gaji bulan ini belum dihitung' : null);
@@ -130,6 +132,10 @@ export class KpiSources {
           this.prisma.employeeProfile.count({ where: { outletId: { in: outletIds }, user: { isActive: true } } }),
         ]);
         return pct(left, active + left);
+      }
+      case 'HEAD_TASKS': {
+        const [from, to, today] = [this.start.toISOString().slice(0, 10), this.end.toISOString().slice(0, 10), businessDateString()];
+        return from > today ? null : this.tasks.headTaskScore(outletIds, from, to < today ? to : today);
       }
       case 'KPI_REVIEW': {
         const final = await this.prisma.kpiSheet.count({ where: { year: this.year, month: this.month, status: 'FINAL' } });

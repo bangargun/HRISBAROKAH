@@ -31,6 +31,9 @@ import { SopModule } from './modules/sop/sop.module';
 import { ReligionModule } from './modules/religion/religion.module';
 import { KnowledgeModule } from './modules/knowledge/knowledge.module';
 import { InboxModule } from './modules/inbox/inbox.module';
+import { CrewKpiModule } from './modules/crew-kpi/crew-kpi.module';
+import { TasksModule } from './modules/tasks/tasks.module';
+import { WorshipModule } from './modules/worship/worship.module';
 import { KpiModule } from './modules/kpi/kpi.module';
 import { OutletSalesModule } from './modules/outlet-sales/outlet-sales.module';
 import { APP_INTERCEPTOR } from '@nestjs/core';
@@ -69,6 +72,9 @@ import { StripSecretsInterceptor } from './common/interceptors/strip-secrets.int
     ReligionModule,
     KnowledgeModule,
     InboxModule,
+    CrewKpiModule,
+    TasksModule,
+    WorshipModule,
     KpiModule,
     OutletSalesModule,
     BreaksModule,

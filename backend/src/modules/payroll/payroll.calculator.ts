@@ -1,3 +1,5 @@
+import { CREW_KPI_KEYS, CrewKpiKey, CrewPart, CrewWeights, crewScore } from '../crew-kpi/crew-kpi.rules';
+
 /**
  * Perhitungan gaji tahap 1. Fungsi murni tanpa database agar setiap aturan di
  * docs/payroll-rules.md bisa diuji langsung. Nominal dalam rupiah (bilangan bulat).
@@ -141,6 +143,8 @@ export interface PayrollInput {
   breakDays?: { date: string; overLimit: boolean }[];
   /** Rata-rata survei 360° (skala 1-5) untuk periode ini, null bila belum ada. */
   surveyAverage?: number | null;
+  /** KPI kru rumus baru; `pays` = sudah dipakai untuk insentif (kalau tidak, hanya ditampilkan). */
+  crewKpi?: { parts: Record<Exclude<CrewKpiKey, 'disciplineIn' | 'disciplineBreak'>, CrewPart>; weights: CrewWeights; pays: boolean };
   /** Tanggal yang dijadwalkan masuk. */
   scheduledDates: string[];
   /**
@@ -209,6 +213,18 @@ export interface KpiResult {
   grade: KpiGrade | null;
   /** Disiplin masuk dan sikap tersedia; syarat mendapat nilai dan insentif */
   complete: boolean;
+  /** Rumus baru; bila `pays`, score/grade/complete di atas sudah memakai rumus ini */
+  crew: CrewKpiResult | null;
+}
+
+export interface CrewKpiResult {
+  parts: (CrewPart & { key: CrewKpiKey; weight: number })[];
+  score: number;
+  /** Null bila bobot yang terisi di bawah 70% */
+  grade: KpiGrade | null;
+  complete: boolean;
+  filled: number;
+  pays: boolean;
 }
 
 export const KPI_WEIGHTS = { disciplineIn: 0.3, disciplineBreak: 0.25, attitude: 0.35, kasbon: 0.1 } as const;
@@ -221,7 +237,7 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 const pct = (part: number, whole: number) => (whole > 0 ? round1((part / whole) * 100) : null);
 
 /** Nilai berbobot; komponen tanpa data dikeluarkan dan bobotnya dibagi ulang. */
-export function kpiScore(parts: Omit<KpiResult, 'score' | 'grade' | 'complete'>) {
+export function kpiScore(parts: Omit<KpiResult, 'score' | 'grade' | 'complete' | 'crew'>) {
   let sum = 0;
   let weight = 0;
   for (const key of Object.keys(KPI_WEIGHTS) as (keyof typeof KPI_WEIGHTS)[]) {
@@ -540,7 +556,23 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
   };
   const score = kpiScore(kpiParts);
   const complete = kpiParts.disciplineIn !== null && kpiParts.attitude !== null;
-  const kpi: KpiResult = { ...kpiParts, score, grade: complete ? kpiGrade(score) : null, complete };
+  let crew: CrewKpiResult | null = null;
+  if (input.crewKpi) {
+    const { parts, weights, pays } = input.crewKpi;
+    const okBreaks = breakDays.filter((b) => !b.overLimit).length;
+    const all: Record<CrewKpiKey, CrewPart> = {
+      ...parts,
+      disciplineIn: { value: kpiParts.disciplineIn, detail: kpiParts.disciplineIn === null ? 'Belum ada hari kerja' : `${onTimeDays} dari ${daysPresent + absentDays} hari kerja tepat waktu` },
+      disciplineBreak: { value: kpiParts.disciplineBreak, detail: breakDays.length ? `${okBreaks} dari ${breakDays.length} hari istirahat sesuai batas` : 'Belum ada istirahat tercatat' },
+    };
+    const s = crewScore(all, weights);
+    crew = { ...s, grade: s.complete ? kpiGrade(s.score) : null, pays, parts: CREW_KPI_KEYS.map((key) => ({ key, weight: weights[key], ...all[key] })) };
+  }
+  const kpi: KpiResult = {
+    ...kpiParts,
+    ...(crew?.pays ? { score: crew.score, grade: crew.grade, complete: crew.complete } : { score, grade: complete ? kpiGrade(score) : null, complete }),
+    crew,
+  };
   const kpiIncentive = kpi.grade === 'A' && !input.isHead ? Math.round(rules.kpiIncentiveGradeA) : 0;
   const head = input.headScore;
   const headIncentive = head?.grade === 'A' ? Math.round(rules.headIncentiveGradeA) : 0;

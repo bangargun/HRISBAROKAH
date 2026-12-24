@@ -169,7 +169,7 @@ function QuizEditor({ quiz, departments, onClose, onSaved }: { quiz: QuizDetail 
     title: quiz?.title ?? '',
     weekStart: quiz?.weekStart.slice(0, 10) ?? todayYmd(),
     deadline: quiz?.deadline.slice(0, 10) ?? todayYmd(),
-    passingScore: String(quiz?.passingScore ?? 80),
+    passingScore: String(quiz?.passingScore ?? 60),
   });
   const [targets, setTargets] = useState<string[]>(quiz?.targetPositionIds ?? []);
   const [questions, setQuestions] = useState<QuestionInput[]>(quiz?.questions.map((q) => ({ prompt: q.prompt, options: q.options, correctIndex: q.correctIndex })) ?? []);

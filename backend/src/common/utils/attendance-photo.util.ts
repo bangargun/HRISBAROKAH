@@ -56,6 +56,25 @@ export function saveAttendancePhoto(photo: DecodedPhoto): Promise<string> {
   return savePublicPhoto('attendance', photo);
 }
 
+const AUDIO_TYPES: { ext: string; mime: string; test: (b: Buffer) => boolean }[] = [
+  { ext: 'webm', mime: 'audio/webm', test: (b) => b.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])) },
+  { ext: 'm4a', mime: 'audio/mp4', test: (b) => b.subarray(4, 8).toString('latin1') === 'ftyp' },
+  { ext: 'ogg', mime: 'audio/ogg', test: (b) => b.subarray(0, 4).toString('latin1') === 'OggS' },
+];
+export const audioMime = (path: string) => AUDIO_TYPES.find((t) => path.endsWith(`.${t.ext}`))?.mime ?? 'application/octet-stream';
+
+/** Simpan rekaman suara (base64) di folder privat; mengembalikan path relatif terhadap storage/ */
+export async function savePrivateAudio(folder: string, audioBase64: string): Promise<string> {
+  const buffer = Buffer.from(audioBase64.includes('base64,') ? audioBase64.split('base64,')[1] : audioBase64, 'base64');
+  const type = AUDIO_TYPES.find((t) => t.test(buffer));
+  if (!type || buffer.length < MIN_BYTES) throw new BadRequestException('Rekaman kosong atau rusak. Rekam ulang.');
+  if (buffer.length > MAX_BYTES) throw new BadRequestException('Rekaman terlalu panjang');
+  await mkdir(join(PRIVATE_STORAGE_ROOT, folder), { recursive: true });
+  const relPath = join(folder, `${randomUUID()}.${type.ext}`);
+  await writeFile(join(PRIVATE_STORAGE_ROOT, relPath), buffer);
+  return relPath;
+}
+
 /** Simpan foto acuan wajah di folder privat; mengembalikan path relatif terhadap storage/ */
 export async function saveFaceReferencePhoto(employeeId: string, photo: DecodedPhoto): Promise<string> {
   const relDir = join('faces', employeeId);

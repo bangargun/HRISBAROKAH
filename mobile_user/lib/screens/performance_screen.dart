@@ -13,6 +13,17 @@ Color _gradeColor(String? grade) => switch (grade) {
       _ => Colors.grey,
     };
 
+const _crewLabel = {
+  'tasks': 'Tugas berfoto',
+  'survey': 'Survei 360°',
+  'disciplineIn': 'Disiplin masuk',
+  'disciplineBreak': 'Disiplin istirahat',
+  'quiz': 'Kuis mingguan',
+  'quran': "Al-Qur'an",
+  'prayer': 'Shalat di jam kerja',
+  'training': 'Pelatihan',
+};
+
 /// Penilaian kinerja (KPI) bulan berjalan dan peringkat kru di cabang yang sama.
 /// Angka sama dengan layar KPI di web admin.
 class PerformanceScreen extends StatefulWidget {
@@ -88,7 +99,7 @@ class _PerformanceScreenState extends State<PerformanceScreen> {
                       const SizedBox(height: 20),
                       Text('Peringkat kru di ${d['outlet']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                       const SizedBox(height: 4),
-                      Text('Kru dengan data belum lengkap (belum ada absen atau survei 360°) ada di bawah tanpa nomor.',
+                      Text('Kru dengan data belum lengkap ada di bawah tanpa nomor.',
                           style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
                       const SizedBox(height: 10),
                       ...(d['ranking'] as List).map(_rankRow),
@@ -157,13 +168,27 @@ class _PerformanceScreenState extends State<PerformanceScreen> {
   }
 
   Widget _myKpi(Map kpi) {
-    final grade = kpi['grade'] as String?;
-    final parts = <(String, String, dynamic)>[
-      ('Disiplin masuk', 'hari tepat waktu', kpi['disciplineIn']),
-      ('Disiplin istirahat', 'istirahat sesuai batas', kpi['disciplineBreak']),
-      ('Sikap', 'survei 360° rekan', kpi['attitude']),
-      ('Bebas kasbon', 'tidak ada sisa kasbon', kpi['kasbon']),
-    ];
+    // Rumus baru (tugas, ibadah, kuis); null = periode ini masih memakai rumus lama
+    final crew = kpi['crew'] as Map?;
+    final trial = crew != null && crew['pays'] != true;
+    final grade = (crew ?? kpi)['grade'] as String?;
+    final parts = crew != null
+        ? [for (final p in crew['parts'] as List) ('${_crewLabel[p['key']]} (${p['weight']}%)', p['detail'] as String, p['value'])]
+        : <(String, String, dynamic)>[
+            ('Disiplin masuk', 'hari tepat waktu', kpi['disciplineIn']),
+            ('Disiplin istirahat', 'istirahat sesuai batas', kpi['disciplineBreak']),
+            ('Sikap', 'survei 360° rekan', kpi['attitude']),
+            ('Bebas kasbon', 'tidak ada sisa kasbon', kpi['kasbon']),
+          ];
+    final note = trial
+        ? 'Masa percobaan: insentif periode ini masih memakai penilaian lama'
+        : grade == null
+            ? crew != null
+                ? 'Nilai huruf muncul bila 70% penilaian sudah terisi (sekarang ${crew['filled']}%)'
+                : 'Belum ada nilai huruf: butuh data absen dan survei 360°'
+            : (kpi['incentive'] as num) > 0
+                ? 'Dapat insentif ${_rupiah.format(kpi['incentive'])}'
+                : 'Nilai A (90 ke atas) mendapat insentif';
     return Card(
       elevation: 1,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -183,13 +208,9 @@ class _PerformanceScreenState extends State<PerformanceScreen> {
               const SizedBox(width: 16),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Nilai ${(kpi['score'] as num).toStringAsFixed(1)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  Text('Nilai ${((crew ?? kpi)['score'] as num).toStringAsFixed(1)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                   Text(
-                    grade == null
-                        ? 'Belum ada nilai huruf: butuh data absen dan survei 360°'
-                        : (kpi['incentive'] as num) > 0
-                            ? 'Dapat insentif ${_rupiah.format(kpi['incentive'])}'
-                            : 'Nilai A (90 ke atas) mendapat insentif',
+                    note,
                     style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
                   ),
                 ]),
@@ -202,7 +223,7 @@ class _PerformanceScreenState extends State<PerformanceScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
                     Expanded(child: Text(p.$1, style: const TextStyle(fontWeight: FontWeight.w600))),
-                    Text(p.$3 == null ? 'Belum ada data' : (p.$3 as num).toStringAsFixed(0)),
+                    Text(p.$3 == null ? (crew != null ? 'Tidak dihitung' : 'Belum ada data') : (p.$3 as num).toStringAsFixed(0)),
                   ]),
                   const SizedBox(height: 4),
                   LinearProgressIndicator(

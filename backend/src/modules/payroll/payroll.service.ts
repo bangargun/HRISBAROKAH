@@ -15,6 +15,7 @@ import { OfficePayrollAdjustmentDto, PayrollAdjustmentDto, PayrollPeriodDto, Pay
 import { manualDaysFor } from '../../common/utils/manual-attendance.util';
 import { OFFICE_MANUAL_KEYS, OfficeManual, calculateOfficePayroll, officeNet, officeWorkDays } from './office.calculator';
 import { headsOf } from '../../common/utils/outlet-head.util';
+import { CrewKpiService } from '../crew-kpi/crew-kpi.service';
 import { AuthUser, allowedOutlets, assertNotOwn, assertOutletAccess } from '../../common/utils/outlet-scope.util';
 
 const SETTINGS_ID = 'default';
@@ -66,6 +67,7 @@ export class PayrollService {
   constructor(
     private prisma: PrismaService,
     config: ConfigService,
+    private crewKpi: CrewKpiService,
   ) {
     this.slipSecret = `payslip-file:${config.getOrThrow<string>('JWT_SECRET')}`;
   }
@@ -560,6 +562,8 @@ export class PayrollService {
         fullName: true,
         joinDate: true,
         maritalStatus: true,
+        religion: true,
+        positionId: true,
         position: { select: { title: true } },
         user: { select: { role: true } },
         exits: { where: exitInPeriod, orderBy: { lastWorkingDate: 'asc' }, take: 1, select: { type: true, lastWorkingDate: true } },
@@ -801,6 +805,10 @@ export class PayrollService {
     const surveyOf = new Map(surveys.map((s) => [s.targetId, s._avg.average]));
     const manualDays = await manualDaysFor(this.prisma, employees.map((e) => e.id), period.start, period.end);
     const heads = new Set((await headsOf(this.prisma, [outlet.id])).get(outlet.id)?.map((h) => h.id));
+    const crewRule = await this.crewKpi.ruleFor(year, month);
+    const crewParts = crewRule
+      ? await this.crewKpi.collect(outlet.id, employees.filter((e) => !heads.has(e.id) && !finalizedElsewhere.has(e.id)), period, year, month, crewRule.minTasks)
+      : null;
     const headRule = headRuleApplies(year);
     const [headYear, headMonth] = month === 1 ? [year - 1, 12] : [year, month - 1];
     const headLabel = MONTH_LABEL.format(Date.UTC(headYear, headMonth - 1, 1));
@@ -858,6 +866,7 @@ export class PayrollService {
           .filter((a) => a.breaks.length > 0)
           .map((a) => ({ date: ymd(a.date), overLimit: a.breaks.some((b) => b.isOverLimit) })),
         surveyAverage: surveyOf.get(e.id) ?? null,
+        ...(crewRule && crewParts?.has(e.id) && { crewKpi: { ...crewRule, parts: crewParts.get(e.id)! } }),
         scheduledDates: (schedulesBy.get(e.id) ?? []).map((s) => ymd(s.date)),
         rosterDates,
         approvedLeaves: (leavesBy.get(e.id) ?? [])
@@ -1008,7 +1017,7 @@ export class PayrollService {
       rows: results
         .filter((r) => !r.isHead)
         .map(({ employee, result }) => ({
-          employee: { id: employee.id, fullName: employee.fullName },
+          employee: { id: employee.id, fullName: employee.fullName, position: employee.position?.title ?? '' },
           daysPresent: result.daysPresent,
           absentDays: result.absentDays,
           kpi: result.kpi,

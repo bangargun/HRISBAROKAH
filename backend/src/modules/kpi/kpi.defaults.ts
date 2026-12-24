@@ -8,7 +8,7 @@ export type Scorecard = (typeof SCORECARDS)[number];
 export const OUTLET_SCORECARD: Scorecard = 'OUTLET_HEAD';
 
 /** Indikator yang dihitung dari data HRIS, dan omzet dari MRIS. */
-export const AUTO_KEYS = ['OMZET', 'LABOR_COST', 'INSPECTION_SCORE', 'AUDIT_COMPLETION', 'DISCIPLINE', 'TRAINING', 'DAILY_REPORT', 'OUTLET_COUNT', 'TURNOVER', 'KPI_REVIEW'] as const;
+export const AUTO_KEYS = ['OMZET', 'LABOR_COST', 'INSPECTION_SCORE', 'AUDIT_COMPLETION', 'DISCIPLINE', 'TRAINING', 'DAILY_REPORT', 'OUTLET_COUNT', 'TURNOVER', 'KPI_REVIEW', 'HEAD_TASKS'] as const;
 export type AutoKey = (typeof AUTO_KEYS)[number];
 
 type Def = {
@@ -26,6 +26,12 @@ type Def = {
 };
 
 const auto = (autoKey: AutoKey) => ({ source: 'AUTO' as const, autoKey });
+
+const HEAD_TASKS_DEF: Def = {
+  area: 'Operasional', name: 'Tugas dari SPV', definition: 'Rata-rata nilai tugas berfoto (1-5 × 20); tidak dilaporkan = 0', weight: 20, ...auto('HEAD_TASKS'), target: 100,
+};
+/** Empat indikator 5% yang digantikan "Tugas dari SPV". */
+export const REPLACED_BY_TASKS = ['Kebersihan outlet', 'Produktivitas tim', 'Penyelesaian keluhan', 'Ketepatan laporan'];
 
 const DEFS: Record<Scorecard, Def[]> = {
   CORPORATE: [
@@ -98,13 +104,10 @@ const DEFS: Record<Scorecard, Def[]> = {
     { area: 'Operasional', name: 'Kepatuhan SOP', definition: 'Rata-rata skor Sidak SPV', weight: 10, ...auto('INSPECTION_SCORE'), target: 95 },
     { area: 'Operasional', name: 'Akurasi stok', definition: 'Item sesuai fisik/sistem ÷ item diperiksa', weight: 5, source: 'MRIS', target: 98 },
     { area: 'Operasional', name: 'Pengendalian waste', definition: 'Bahan terbuang ÷ bahan dipakai', direction: 'LOWER', weight: 5, source: 'MRIS' },
-    { area: 'Operasional', name: 'Kebersihan outlet', definition: 'Skor audit kebersihan', weight: 5, target: 95 },
+    HEAD_TASKS_DEF,
     { area: 'SDM', name: 'Disiplin karyawan', definition: 'Hadir tepat waktu ÷ jadwal (rata-rata kru)', weight: 5, ...auto('DISCIPLINE'), target: 98 },
-    { area: 'SDM', name: 'Produktivitas tim', definition: 'Omzet ÷ jam kerja', unit: 'RP', weight: 5, source: 'MRIS' },
     { area: 'SDM', name: 'Pengembangan karyawan', definition: 'Materi pelatihan selesai ÷ materi wajib', weight: 5, ...auto('TRAINING'), target: 95 },
     { area: 'Pelanggan', name: 'Kepuasan pelanggan', definition: 'Skor survei/penilaian pelanggan', weight: 5, target: 90 },
-    { area: 'Pelanggan', name: 'Penyelesaian keluhan', definition: 'Keluhan selesai sesuai SLA ÷ total', weight: 5, target: 95 },
-    { area: 'Governance', name: 'Ketepatan laporan', definition: 'Hari dengan laporan harian ÷ hari berjalan', weight: 5, ...auto('DAILY_REPORT'), target: 100 },
   ],
 };
 
@@ -114,24 +117,28 @@ function equalWeights(n: number) {
   return Array.from({ length: n }, (_, i) => (i === n - 1 ? Math.round((100 - each * (n - 1)) * 10) / 10 : each));
 }
 
+const toRow = (scorecard: Scorecard, d: Def, weight: number, sortOrder: number) => ({
+  scorecard,
+  code: d.code ?? null,
+  area: d.area,
+  name: d.name,
+  definition: d.definition,
+  pic: d.pic ?? '',
+  unit: d.unit ?? 'PERCENT',
+  direction: d.direction ?? 'HIGHER',
+  weight,
+  source: d.source ?? 'MANUAL',
+  autoKey: d.autoKey ?? null,
+  defaultTarget: d.target ?? null,
+  sortOrder,
+});
+
 export function defaultIndicators() {
   return SCORECARDS.flatMap((scorecard) => {
     const defs = DEFS[scorecard];
     const even = equalWeights(defs.length);
-    return defs.map((d, i) => ({
-      scorecard,
-      code: d.code ?? null,
-      area: d.area,
-      name: d.name,
-      definition: d.definition,
-      pic: d.pic ?? '',
-      unit: d.unit ?? 'PERCENT',
-      direction: d.direction ?? 'HIGHER',
-      weight: d.weight ?? even[i],
-      source: d.source ?? 'MANUAL',
-      autoKey: d.autoKey ?? null,
-      defaultTarget: d.target ?? null,
-      sortOrder: i,
-    }));
+    return defs.map((d, i) => toRow(scorecard, d, d.weight ?? even[i], i));
   });
 }
+
+export const headTasksIndicator = () => toRow(OUTLET_SCORECARD, HEAD_TASKS_DEF, HEAD_TASKS_DEF.weight!, 6);

@@ -31,6 +31,10 @@ import Survey360Module from '@/components/Survey360Module';
 import SanctionsModule from '@/components/SanctionsModule';
 import InboxNotice from '@/components/InboxNotice';
 import { useInbox } from '@/lib/inbox';
+import TasksModule from '@/components/tasks/TasksModule';
+import TaskTypes from '@/components/tasks/TaskTypes';
+import WorshipModule from '@/components/tasks/WorshipModule';
+import CrewKpiSettings from '@/components/kpi/CrewKpiSettings';
 import KasbonModule from '@/components/KasbonModule';
 import RequestsApprovalModule from '@/components/RequestsApprovalModule';
 import OutletMasterModule from '@/components/OutletMasterModule';
@@ -68,6 +72,7 @@ type MainMenuId =
   | 'performance'
   | 'development'
   | 'coaching'
+  | 'tasks'
   | 'sops'
   | 'requests'
   | 'kru-portal'
@@ -1383,6 +1388,8 @@ export default function AdminDashboard() {
                 <HeadRanking role={sessionRole} showToast={showToast} />
               ) : activeSubTab === 'kpi-org' ? (
                 <KpiSheetPanel key="org" mode="org" showToast={showToast} />
+              ) : activeSubTab === 'kpi-crew-settings' ? (
+                <CrewKpiSettings />
               ) : activeSubTab === 'kpi-indicators' ? (
                 <KpiIndicators canEdit={['SUPER_ADMIN', 'HR_ADMIN'].includes(sessionRole ?? '')} showToast={showToast} />
               ) : (
@@ -1393,6 +1400,14 @@ export default function AdminDashboard() {
           {/* ========================================================= */}
           {/* BERLIAN MODULE 4: PENDAMPINGAN (SHARING EXCELLENT COACH) */}
           {/* ========================================================= */}
+          {activeMenu === 'tasks' &&
+            (activeSubTab === 'task-types' ? (
+              <TaskTypes />
+            ) : activeSubTab === 'worship' ? (
+              <WorshipModule />
+            ) : (
+              <TasksModule key={activeSubTab} audience={activeSubTab === 'tasks-head' ? 'HEAD' : 'CREW'} />
+            ))}
           {activeMenu === 'coaching' && <CoachingModule />}
 
           {/* ========================================================= */}

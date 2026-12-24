@@ -3,7 +3,6 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { addDays, businessDateString } from '../../common/utils/business-date.util';
-import { indonesianZone, kemenagTimes } from './prayer.util';
 import { PrayerScheduleService, cityLabel } from './prayer-schedule.service';
 
 const QURAN_TIMEOUT_MS = 15_000;
@@ -49,25 +48,9 @@ export class ReligionService {
       const { zone, days } = await this.schedule.days(prayerCityId, ymds);
       return { outlet: name, location: cityLabel(prayerCityName ?? city ?? name), zone, method: 'Jadwal resmi Kemenag RI', days };
     }
-    // 0,0 = titik cabang belum diatur: jadwalnya akan jatuh di Teluk Guinea (Subuh 11:30 WIB), jadi jangan ditampilkan
-    if (!latitude && !longitude) throw new NotFoundException('Wilayah jadwal sholat cabang belum diatur');
-    const zone = indonesianZone(longitude);
-    const hhmm = (d: Date) =>
-      new Intl.DateTimeFormat('en-GB', { timeZone: zone.tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
-    const day = (ymd: string) => {
-      const t = kemenagTimes(latitude, longitude, ymd);
-      return {
-        date: ymd,
-        times: Object.entries(t).map(([key, at]) => ({ key, at: at.toISOString(), time: hhmm(at) })),
-      };
-    };
-    return {
-      outlet: name,
-      location: city || name,
-      zone: zone.label,
-      method: 'Kemenag RI (Subuh 20°, Isya 18°)',
-      days: ymds.map(day),
-    };
+    const computed = this.schedule.computed({ latitude, longitude }, ymds);
+    if (!computed) throw new NotFoundException('Wilayah jadwal sholat cabang belum diatur');
+    return { outlet: name, location: city || name, zone: computed.zone, method: 'Kemenag RI (Subuh 20°, Isya 18°)', days: computed.days };
   }
 
   listPrayerCities() {

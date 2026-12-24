@@ -9,6 +9,7 @@ import ModulePage from '@/components/ModulePage';
 import { outletTint } from '@/components/OutletCard';
 import PeriodPicker, { monthName } from '@/components/PeriodPicker';
 import { CELL, GradeBadge, HEAD_ROW, type Grade } from '@/components/kpi/shared';
+import CrewKpiTable, { type CrewKpi } from '@/components/kpi/CrewKpiTable';
 
 interface OutletOption {
   id: string;
@@ -17,7 +18,7 @@ interface OutletOption {
 }
 
 interface KpiRow {
-  employee: { id: string; fullName: string };
+  employee: { id: string; fullName: string; position: string };
   daysPresent: number;
   absentDays: number;
   incentive: number;
@@ -29,6 +30,8 @@ interface KpiRow {
     score: number;
     grade: Grade | null;
     complete: boolean;
+    /** Rumus baru; null bila periode ini masih memakai rumus lama */
+    crew: CrewKpi | null;
   };
 }
 
@@ -94,7 +97,9 @@ export default function KpiModule() {
   }, [load]);
 
   const rows = data?.rows ?? [];
-  const count = (g: Grade | null) => (data ? rows.filter((r) => r.kpi.grade === g).length : '–');
+  const crewRows = rows.flatMap((r) => (r.kpi.crew ? [{ ...r, crew: r.kpi.crew }] : []));
+  const trial = crewRows.length > 0 && !crewRows[0].crew.pays;
+  const count = (g: Grade | null) => (data ? rows.filter((r) => (r.kpi.crew ?? r.kpi).grade === g).length : '–');
   const missing = (r: KpiRow) =>
     `Belum lengkap: ${[r.kpi.disciplineIn === null && 'belum ada hari masuk', r.kpi.attitude === null && 'belum dinilai di survei'].filter(Boolean).join(', ')}`;
   const verdict = (r: KpiRow) =>
@@ -132,6 +137,8 @@ export default function KpiModule() {
       ) : (
         <>
         {data.heads.length > 0 && <p className="bg-sky-100 px-4 py-3 text-ink sm:px-8">{data.heads.join(', ')} tidak ada di daftar ini. Kepala cabang dinilai dari hasil outlet di tab Kepala Cabang.</p>}
+        {trial && <p className="bg-yellow-300 px-4 py-3 font-medium text-ink sm:px-8">Masa percobaan: nilai di bawah memakai rumus baru, tetapi insentif periode ini masih dihitung dengan rumus lama.</p>}
+        {crewRows.length > 0 ? <CrewKpiTable rows={crewRows} /> : (
         <table className="w-full text-left tabular-nums">
           <thead>
             <tr className={HEAD_ROW}>
@@ -164,13 +171,21 @@ export default function KpiModule() {
             ))}
           </tbody>
         </table>
+        )}
         </>
       )}
+      {crewRows.length > 0 ? (
+        <p className="border-t border-slate-200 px-4 py-4 text-xs leading-relaxed text-slate-600 sm:px-8">
+          Indikator yang tidak dihitung bobotnya dibagi ke indikator lain. Nilai huruf muncul bila minimal 70% bobot terisi.
+          Nilai A (90 ke atas) mendapat insentif {data ? rupiah.format(data.incentiveGradeA) : ''}. Klik nama kru untuk melihat asal nilainya.
+        </p>
+      ) : (
       <p className="border-t border-slate-200 px-4 py-4 text-xs leading-relaxed text-slate-600 sm:px-8">
         Skor = disiplin masuk 30% (hari tepat waktu ÷ hari masuk + mangkir) + disiplin istirahat 25% (hari istirahat sesuai batas) + sikap 35%
         (survei 360°) + bebas kasbon 10%. Komponen tanpa data tidak dihitung dan bobotnya dibagi ulang. Nilai A (≥ 90) dengan data disiplin dan
         survei lengkap mendapat insentif {data ? rupiah.format(data.incentiveGradeA) : ''} di gaji periode yang sama.
       </p>
+      )}
     </ModulePage>
   );
 }

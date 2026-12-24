@@ -4,6 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, assertOutletAccess } from '../../common/utils/outlet-scope.util';
 import { businessDateString, toDateOnly, addDays } from '../../common/utils/business-date.util';
 import { payrollPeriod } from '../payroll/payroll.calculator';
+import { surveyPart } from '../crew-kpi/crew-kpi.rules';
 import { SURVEY_360_QUESTIONS } from './survey360.questions';
 import { SubmitSurvey360Dto } from './survey360.dto';
 
@@ -115,11 +116,14 @@ export class Survey360Service {
       rows: employees.map((e) => {
         const mine = responses.filter((r) => r.targetId === e.id);
         const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((n, x) => n + x, 0) / xs.length) * 100) / 100 : null);
+        const by = (role: SurveyRespondentRole) => mine.filter((r) => r.respondentRole === role).map((r) => r.average);
         return {
           employee: e,
           responses: mine.length,
           managerResponses: mine.filter((r) => r.respondentRole === SurveyRespondentRole.MANAGER).length,
           average: avg(mine.map((r) => r.average)),
+          // Nilai yang masuk KPI: rekan 75%, Kepala Cabang 25%, minimal 3 rekan
+          kpi: surveyPart(by(SurveyRespondentRole.PEER), by(SurveyRespondentRole.MANAGER)),
           perQuestion: SURVEY_360_QUESTIONS.map((_, i) => avg(mine.map((r) => r.answers[i]))),
           // Tanpa nama penilai agar tetap anonim
           comments: mine.map((r) => r.comment).filter((c): c is string => !!c),

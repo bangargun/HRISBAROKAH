@@ -7,6 +7,7 @@ import { BUSINESS_TIMEZONE, businessDateString, monthDateRange, toDateOnly, addD
 import { OutletHours, holidaysBetween } from '../../common/utils/work-hours.util';
 import { OPEN_ATTENDANCE_MAX_MS, isOpen } from './kiosk.rules';
 import { LEAVE_TYPES } from '../requests/requests.service';
+import { MUSLIM } from '../worship/worship.service';
 import { BreakRosterService } from '../breaks/break-roster.service';
 
 // Sama dengan employees.service: peran admin bukan kru lapangan
@@ -58,6 +59,8 @@ export interface BootstrapPayload {
     guestDates: string[];
     embeddings: number[][];
     hasPin: boolean;
+    // Tombol Shalat hanya untuk kru Muslim
+    prayer: boolean;
     // Jadwal shift hari ini .. +3 (cabang mana pun). here = bertugas di cabang tablet ini.
     // Tablet memakainya untuk "Belum datang" dan menghitung terlambat seperti punctuality().
     shifts: { date: string; here: boolean }[];
@@ -132,6 +135,7 @@ export class BootstrapService {
         fullName: true,
         outletId: true,
         attendancePinHash: true,
+        religion: true,
         outlet: { select: { name: true } },
         position: { select: { title: true } },
         faceEnrollments: { select: { embedding: true } },
@@ -188,6 +192,7 @@ export class BootstrapService {
           guestDates: isGuest ? (guestDatesByEmployee.get(r.id) ?? []).sort() : [],
           embeddings: r.faceEnrollments.map((f) => f.embedding.map(round5)),
           hasPin: !!r.attendancePinHash,
+          prayer: r.religion === MUSLIM,
           shifts: shiftsByEmployee.get(r.id) ?? [],
         };
       }),

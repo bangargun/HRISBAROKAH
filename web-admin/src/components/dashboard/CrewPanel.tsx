@@ -44,7 +44,7 @@ export default function CrewPanel({ data, onOpen, narrow }: { data: DashboardDat
     >
       {provisional && scored.length > 0 && (
         <p className="mx-4 mb-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 sm:mx-5">
-          Nilai sementara dari kehadiran, istirahat, dan kasbon. Evaluasi 360° belum diisi, jadi peringkat masih bisa berubah.
+          Nilai sementara, data periode ini belum lengkap. Peringkat masih bisa berubah.
         </p>
       )}
       {scored.length === 0 ? (

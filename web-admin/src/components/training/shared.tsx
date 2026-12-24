@@ -79,14 +79,26 @@ export function PositionPicker({ value, onChange, departments }: { value: string
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
   return (
     <fieldset className="space-y-2">
-      <legend className="field-label">Jabatan sasaran</legend>
+      <legend className="field-label">Divisi dan jabatan sasaran</legend>
       <p className="text-xs text-slate-500">Tidak ada yang dicentang berarti untuk semua jabatan.</p>
       <div className="grid max-h-48 gap-3 overflow-y-auto rounded-md border border-slate-200 p-3 sm:grid-cols-2">
         {departments.map((d) => (
           <div key={d.id}>
-            <p className="text-xs font-semibold text-slate-500">{d.name}</p>
+            {/* Centang nama divisi = semua jabatan di dalamnya */}
+            <label className="flex items-center gap-2 py-0.5 text-sm font-semibold text-slate-900">
+              <input
+                type="checkbox"
+                disabled={d.positions.length === 0}
+                checked={d.positions.length > 0 && d.positions.every((p) => value.includes(p.id))}
+                onChange={(e) => {
+                  const ids = d.positions.map((p) => p.id);
+                  onChange([...value.filter((x) => !ids.includes(x)), ...(e.target.checked ? ids : [])]);
+                }}
+              />
+              {d.name}
+            </label>
             {d.positions.map((p) => (
-              <label key={p.id} className="flex items-center gap-2 py-0.5 text-sm text-slate-800">
+              <label key={p.id} className="flex items-center gap-2 py-0.5 pl-6 text-sm text-slate-800">
                 <input type="checkbox" checked={value.includes(p.id)} onChange={() => toggle(p.id)} />
                 {p.title}
               </label>

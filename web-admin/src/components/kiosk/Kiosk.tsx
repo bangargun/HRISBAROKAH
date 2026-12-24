@@ -14,7 +14,7 @@ import { clockInOpensAt, lateMinutesAt, noBreakAfter, personFor, recapFor, type 
 import type { BootstrapPayload, BootstrapTodayRow, DeviceConfig, IdentifyResponse, KioskEventType, KioskMethod, QueuedEvent } from '@/lib/kiosk/types';
 import Board from './Board';
 import Capture, { NotRecognized } from './Capture';
-import Greeting, { Recorded } from './Greeting';
+import Greeting, { PrayerRecorded, Recorded, type PrayerTap } from './Greeting';
 import BreakSwap from './BreakSwap';
 import OutletRecap from './OutletRecap';
 import BreakTimes from './BreakTimes';
@@ -50,6 +50,7 @@ type Step =
   | ({ kind: 'recorded'; person: Person; type: KioskEventType; at: Date; lateMinutes: number | null; canRecap: boolean } & RecapProof)
   | ({ kind: 'recap'; person: Person } & RecapProof)
   | ({ kind: 'request' } & Greet)
+  | { kind: 'prayer'; person: Person; tap: PrayerTap }
   | { kind: 'enroll' }
   | ({ kind: 'swap' } & Greet)
   | { kind: 'outlet-recap' }
@@ -71,6 +72,7 @@ const IDLE_MS: Partial<Record<Step['kind'], number>> = {
   // Cadangan bila permintaan identify tetap menggantung (batas fetch IDENTIFY_TIMEOUT_MS lebih dulu)
   identifying: 20_000,
   recorded: 10_000,
+  prayer: 10_000,
   request: 120_000,
 };
 // Event antre yang dibaca untuk status papan (aturan absen terbuka 16 jam + cadangan)
@@ -302,6 +304,24 @@ export default function Kiosk({ config, sync, bootstrap, onSwitchOutlet }: Kiosk
     [bootstrap, config.offsetMs, refreshQueue, serverNow],
   );
 
+  // Shalat dicatat langsung di server (bukan antrean absen): waktunya memakai jam server
+  const recordPrayer = async (g: Greet) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      const res = await kioskFetch('/kiosk/prayer', { method: 'POST', body: JSON.stringify({ employeeId: g.person.employeeId, method: g.method, photoBase64: g.photoBase64, pin: g.pin }) });
+      const body = await res.json().catch(() => null);
+      if (res.ok) setStep({ kind: 'prayer', person: g.person, tap: body as PrayerTap });
+      else setStep({ kind: 'greeting', ...g, error: typeof body?.message === 'string' ? body.message : 'Shalat belum bisa dicatat. Coba lagi.' });
+    } catch {
+      setStep({ kind: 'greeting', ...g, error: 'Mencatat shalat butuh internet.' });
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  };
+
   if (step.kind === 'break-times') {
     return (
       <BreakTimes
@@ -455,10 +475,13 @@ export default function Kiosk({ config, sync, bootstrap, onSwitchOutlet }: Kiosk
           onAction={(type) => void record(step, type)}
           onNotMe={toBoard}
           onRecap={() => setStep({ kind: 'recap', person: step.person, method: step.method, photoBase64: step.photoBase64, pin: step.pin })}
+          onPrayer={step.day.status === 'IN' && bootstrap.roster.some((r) => r.employeeId === step.person.employeeId && r.prayer) ? () => void recordPrayer(step) : undefined}
           onRequest={() => setStep({ ...step, kind: 'request' })}
           onSwap={bootstrap.breakRoster && bootstrap.breakRoster.sessions.length > 1 ? () => setStep({ ...step, kind: 'swap' }) : undefined}
         />
       );
+    case 'prayer':
+      return <PrayerRecorded person={step.person} tap={step.tap} onDone={toBoard} />;
     case 'request':
       return <RequestForm person={step.person} method={step.method} photoBase64={step.photoBase64} pin={step.pin} onDone={toBoard} />;
     case 'recorded':
