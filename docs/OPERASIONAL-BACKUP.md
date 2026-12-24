@@ -12,7 +12,7 @@ Log: `/var/log/hris-ops.log`. Rahasia ops (token bot, chat, kata sandi backup): 
 
 ## Di mana backup disimpan
 
-1. **VPS**: `/root/backups/hris-app/`, 14 hari terakhir (`hris-db-*.dump`, `hris-files-*.tar.gz`).
+1. **VPS**: `/root/backups/hris-app/`, database 14 hari terakhir (`hris-db-*.dump`), arsip file 3 terbaru (`hris-files-*.tar.gz`, tiap arsip berisi semua foto).
 2. **Telegram (di luar VPS)**: bot HRIS mengirim salinan terenkripsi AES-256 ke chat Owner setiap hari.
    Database selalu dikirim; arsip file hanya bila di bawah 45 MB (batas bot Telegram 50 MB).
 

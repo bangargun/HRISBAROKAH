@@ -64,7 +64,10 @@ checks.push(['tugas: diberi, difoto, dinilai 1-5; kiriman kedua ditolak; milik o
   const board = (await http('GET', `/tasks/board?audience=CREW&outletId=${outlet.id}`, { token: head.token })).body;
   const w = board.waiting.find((x) => x.id === t.id);
   assert.equal(w.outsideOutlet, true, 'foto 11 km dari cabang ditandai');
-  assert.equal((await fetch(API.replace('/api/v1', '') + w.photoUrl)).status, 200);
+  const photoAt = (url) => fetch(API.replace('/api/v1', '') + url).then((r) => r.status);
+  assert.equal(await photoAt(w.photoUrl), 200);
+  assert.equal(await photoAt(w.photoUrl.split('?')[0]), 403, 'foto tanpa tanda tangan ditolak');
+  assert.equal(await photoAt(w.photoUrl.replace(/e=\d+/, 'e=9999999999')), 403, 'masa berlaku tidak bisa diubah')
   assert.equal((await http('POST', `/tasks/${t.id}/rate`, { token: head.token, body: { score: 6 } })).status, 400);
   assert.equal((await http('POST', `/tasks/${t.id}/rate`, { token: a.token, body: { score: 5 } })).status, 403);
   assert.equal((await http('POST', `/tasks/${t.id}/rate`, { token: head.token, body: { score: 4, note: 'Tisu habis' } })).status, 200);

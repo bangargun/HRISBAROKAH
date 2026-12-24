@@ -38,6 +38,7 @@ import { KpiModule } from './modules/kpi/kpi.module';
 import { OutletSalesModule } from './modules/outlet-sales/outlet-sales.module';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { OutletScopeInterceptor } from './common/interceptors/outlet-scope.interceptor';
+import { SignUploadsInterceptor } from './common/interceptors/sign-uploads.interceptor';
 import { StripSecretsInterceptor } from './common/interceptors/strip-secrets.interceptor';
 
 @Module({
@@ -83,6 +84,7 @@ import { StripSecretsInterceptor } from './common/interceptors/strip-secrets.int
   controllers: [],
   providers: [
     { provide: APP_INTERCEPTOR, useClass: StripSecretsInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: SignUploadsInterceptor },
     { provide: APP_INTERCEPTOR, useClass: OutletScopeInterceptor },
   ],
 })

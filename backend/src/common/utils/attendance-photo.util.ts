@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'fs/promises';
 import { join } from 'path';
 import { businessDateString } from './business-date.util';
 
-// Disajikan publik di /uploads (foto selfie absensi)
+// Disajikan di /uploads hanya lewat alamat bertanda tangan (signed-upload.util)
 export const UPLOADS_ROOT = join(process.cwd(), 'uploads');
 // Tidak disajikan publik (foto acuan wajah karyawan)
 export const PRIVATE_STORAGE_ROOT = join(process.cwd(), 'storage');
@@ -40,7 +40,7 @@ export function decodePhoto(photoBase64: string, label = 'Foto selfie'): Decoded
   return { buffer, ext: isJpeg ? 'jpg' : 'png' };
 }
 
-/** Simpan foto publik; mengembalikan path /uploads/<folder>/<tanggal>/<uuid>.jpg */
+/** Simpan foto di /uploads; mengembalikan path /uploads/<folder>/<tanggal>/<uuid>.jpg */
 export async function savePublicPhoto(folder: string, photo: DecodedPhoto): Promise<string> {
   const day = businessDateString();
   const dir = join(UPLOADS_ROOT, folder, day);
@@ -51,7 +51,7 @@ export async function savePublicPhoto(folder: string, photo: DecodedPhoto): Prom
   return `/uploads/${folder}/${day}/${fileName}`;
 }
 
-/** Simpan selfie absensi; mengembalikan path publik /uploads/attendance/<tanggal>/<uuid>.jpg */
+/** Simpan selfie absensi; mengembalikan path /uploads/attendance/<tanggal>/<uuid>.jpg */
 export function saveAttendancePhoto(photo: DecodedPhoto): Promise<string> {
   return savePublicPhoto('attendance', photo);
 }

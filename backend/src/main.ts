@@ -5,6 +5,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { json } from 'express';
 import * as compression from 'compression';
 import { UPLOADS_ROOT } from './common/utils/attendance-photo.util';
+import { requireSignedUpload } from './common/utils/signed-upload.util';
 import { KIOSK_EVENTS_BODY_LIMIT } from './modules/kiosk/kiosk.dto';
 
 async function bootstrap() {
@@ -22,6 +23,7 @@ async function bootstrap() {
   app.use('/api/v1/kiosk/events', json({ limit: KIOSK_EVENTS_BODY_LIMIT }));
   // Foto selfie absensi dikirim sebagai base64 (maks 2 MB)
   app.useBodyParser('json', { limit: '4mb' });
+  app.use('/uploads', requireSignedUpload);
   app.useStaticAssets(UPLOADS_ROOT, { prefix: '/uploads/' });
   app.useGlobalPipes(
     new ValidationPipe({

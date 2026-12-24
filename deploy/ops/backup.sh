@@ -4,7 +4,7 @@
 #
 # Isi: database hris_app (pg_dump format custom) + file pribadi (backend/storage:
 # foto absen, wajah, dokumen karyawan) + backend/uploads.
-#   - Disimpan di VPS: /root/backups/hris-app, 14 hari terakhir.
+#   - Disimpan di VPS: /root/backups/hris-app, database 14 hari, arsip file 3 terbaru.
 #   - Dikirim ke Telegram (bot HRIS): database selalu; file bila < 45 MB. Keduanya
 #     dienkripsi AES-256 dengan HRIS_BACKUP_PASSPHRASE.
 #
@@ -38,8 +38,9 @@ if [ ${#DIRS[@]} -gt 0 ]; then
   tar -czf "$FILES_FILE" -C "$APP_DIR/backend" "${DIRS[@]}"
 fi
 
-# 3. Hapus backup lokal lebih dari 14 hari
-find "$BACKUP_DIR" -maxdepth 1 -type f -name 'hris-*' -mtime +14 -delete
+# 3. Database: 14 hari. Arsip file berisi semua foto setiap hari, jadi cukup 3 yang terbaru agar disk tidak penuh.
+find "$BACKUP_DIR" -maxdepth 1 -type f -name 'hris-db-*' -mtime +14 -delete
+find "$BACKUP_DIR" -maxdepth 1 -type f -name 'hris-files-*.tar.gz' | sort -r | tail -n +4 | xargs -r rm -f --
 
 # 4. Salinan terenkripsi ke Telegram (setelah bot dihubungkan dengan telegram-setup.sh)
 DB_SIZE=$(du -h "$DB_FILE" | cut -f1)
