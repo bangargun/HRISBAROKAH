@@ -17,6 +17,10 @@ const mris = createServer((req, res) => {
   seen.push({ path: url.pathname, key: req.headers['x-hris-token'], method: req.method });
   const [from, to] = [url.searchParams.get('from'), url.searchParams.get('to')];
   const send = (body) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ success: true, today: TODAY, asOf: '2026-12-24T12:40:00.000Z', outlets: [A, B], ...body }));
+  if (url.pathname === '/api/hris/floor') {
+    const floor = (outlet) => ({ outlet, tables: [{ id: 't1', label: '1', seats: 4 }], orders: [{ id: 'b1', table: 't1', since: '2026-12-24T12:00:00.000Z', amount: 90000, portions: 5 }], payments: [{ id: 'p1', table: null, amount: 25000 }], sales: 1000 });
+    return send({ outlets: [floor(A), floor(B)] });
+  }
   if (url.pathname === '/api/hris/prices') {
     return send({ items: [{ name: 'AYAM', unit: 'KG', count: 3, outlets: [{ outlet: A, price: 30000, qty: 5, count: 2 }], weeks: [] }] });
   }
@@ -61,6 +65,19 @@ checks.push(['omzet: hari ini dibanding hari yang sama pekan lalu sampai jam yan
   assert.equal(of('lastMonth', A).current, 3000);
   assert.ok(seen.length && seen.every((s) => s.key === 'e2e-mris-key' && s.method === 'GET'));
   assert.ok(!JSON.stringify(r.body).includes('e2e-mris-key'));
+}]);
+
+checks.push(['ruang makan live: uang hanya untuk yang boleh melihat omzet, kepala cabang hanya cabangnya', async ({ admin, outlet }) => {
+  const get = async (token) => (await http('GET', '/live-attendance/floor', { token })).body.outlets;
+  const mine = (list) => list.find((o) => o.id === outlet.id);
+  const full = await get(admin);
+  assert.ok(full.every((o) => o.id), 'outlet MRIS tanpa pasangan tidak tampil');
+  assert.deepEqual([mine(full).sales, mine(full).orders[0].amount, mine(full).payments[0].amount], [1000, 90000, 25000]);
+  const head = await get(await person(admin, outlet.id, 'STORE_MANAGER'));
+  assert.deepEqual(head.map((o) => o.id), [outlet.id]);
+  const hr = await get(await person(admin, outlet.id, 'HR_ADMIN'));
+  for (const o of [head[0], mine(hr)]) assert.deepEqual([o.sales, o.orders[0].amount, o.payments[0].amount, o.tables.length], [null, null, null, 1]);
+  assert.equal((await http('GET', '/live-attendance/floor', { token: await person(admin, outlet.id, 'EMPLOYEE') })).status, 403);
 }]);
 
 checks.push(['rentang bebas, perbandingan, harga, dan rapor', async ({ admin, outlet }) => {

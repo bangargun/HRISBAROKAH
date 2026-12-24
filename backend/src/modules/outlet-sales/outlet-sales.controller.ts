@@ -1,15 +1,15 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthUser } from '../../common/utils/outlet-scope.util';
 import { OutletSalesService } from './outlet-sales.service';
+import { SALES_ROLES } from './sales-access';
 
 /** Penjualan outlet dari MRIS untuk Dasbor: hanya pimpinan, hanya baca. */
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.SUPER_ADMIN, UserRole.OWNER, UserRole.AREA_MANAGER, UserRole.ASST_SPV_PRODUCTION, UserRole.ASST_SPV_SERVICE)
+@Roles(...SALES_ROLES)
 @Controller('outlet-sales')
 export class OutletSalesController {
   constructor(private service: OutletSalesService) {}

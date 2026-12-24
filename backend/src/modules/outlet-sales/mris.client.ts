@@ -22,8 +22,21 @@ export interface MrisPrices {
     weeks: { start: string; avg: number | null; low: number | null; high: number | null }[];
   }[];
 }
+export interface MrisFloor {
+  outlets: {
+    outlet: string;
+    tables: { id: string; label: string; seats: number }[];
+    /** Belum dibayar; `table` null = bawa pulang */
+    orders: { id: string; table: string | null; since: string; amount: number; portions: number }[];
+    /** Terbaru dulu */
+    payments: { id: string; table: string | null; amount: number }[];
+    sales: number;
+  }[];
+}
 
 const CACHE_MS = 20_000;
+/** Ruang makan ditampilkan live, jadi simpanannya lebih singkat dari jeda muat ulang layar (10 detik). */
+const FLOOR_CACHE_MS = 5_000;
 const TIMEOUT_MS = 20_000;
 
 /** Pembaca data penjualan MRIS (hanya baca). Kuncinya tinggal di server, tidak pernah dikirim ke browser. */
@@ -41,9 +54,13 @@ export class MrisClient {
     return this.get<MrisPrices>(`prices?from=${from}&to=${to}`);
   }
 
-  private get<T>(path: string): Promise<T> {
+  floor() {
+    return this.get<MrisFloor>('floor', FLOOR_CACHE_MS);
+  }
+
+  private get<T>(path: string, ttl = CACHE_MS): Promise<T> {
     const hit = this.cache.get(path);
-    if (hit && Date.now() - hit.at < CACHE_MS) return hit.data as Promise<T>;
+    if (hit && Date.now() - hit.at < ttl) return hit.data as Promise<T>;
     const data = this.fetch<T>(path);
     this.cache.delete(path);
     this.cache.set(path, { at: Date.now(), data });

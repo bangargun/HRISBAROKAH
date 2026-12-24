@@ -6,16 +6,26 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthUser } from '../../common/utils/outlet-scope.util';
 import { LiveAttendanceService } from './live-attendance.service';
+import { LiveFloorService } from './live-floor.service';
 
 /** Live Presensi untuk pimpinan. Kepala cabang hanya cabangnya sendiri. */
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.SUPER_ADMIN, UserRole.OWNER, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.ASST_SPV_PRODUCTION, UserRole.ASST_SPV_SERVICE, UserRole.STORE_MANAGER)
 @Controller('live-attendance')
 export class LiveAttendanceController {
-  constructor(private live: LiveAttendanceService) {}
+  constructor(
+    private live: LiveAttendanceService,
+    private floors: LiveFloorService,
+  ) {}
 
   @Get()
   now(@CurrentUser() user: AuthUser) {
     return this.live.now(user);
+  }
+
+  /** Terpisah dari data kru: MRIS yang sedang mati tidak ikut mematikan presensi. */
+  @Get('floor')
+  floor(@CurrentUser() user: AuthUser) {
+    return this.floors.now(user);
   }
 }

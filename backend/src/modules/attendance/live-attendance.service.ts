@@ -77,7 +77,10 @@ export class LiveAttendanceService {
       outlets.map((o) => {
         const w = workWindow(o, dayType);
         const start = businessDateTime(today, w.start);
-        return [o.id, { ...w, startAt: start, endAt: businessDateTime(w.end <= w.start ? addDays(today, 1) : today, w.end) }];
+        // Jam buka untuk tamu bila diisi; tanpa itu jam kerja kru
+        const open = (dayType === 'HOLIDAY' ? o.holidayOpen : dayType === 'WEEKEND' ? o.weekendOpen : null) ?? o.weekdayOpen ?? w.start;
+        const close = (dayType === 'HOLIDAY' ? o.holidayClose : dayType === 'WEEKEND' ? o.weekendClose : null) ?? o.weekdayClose ?? w.end;
+        return [o.id, { ...w, open, openAt: businessDateTime(today, open), closeAt: businessDateTime(close <= open ? addDays(today, 1) : today, close), startAt: start, endAt: businessDateTime(w.end <= w.start ? addDays(today, 1) : today, w.end) }];
       }),
     );
     const at = (time: string | null, after?: string | null) => (time ? businessDateTime(after && time <= after ? addDays(today, 1) : today, time) : null);
@@ -145,8 +148,8 @@ export class LiveAttendanceService {
     return {
       serverTime: now.toISOString(),
       outlets: outlets.map((o) => {
-        const { start, end, startAt, endAt } = windowOf.get(o.id)!;
-        return { id: o.id, name: o.name, breakLimitMins: o.breakLimitMins, workStart: start, workEnd: end, startAt, endAt, crew: people.filter((p) => p.outletId === o.id).map(({ outletId, ...p }) => p) };
+        const { start, end, startAt, endAt, open, openAt, closeAt } = windowOf.get(o.id)!;
+        return { id: o.id, name: o.name, breakLimitMins: o.breakLimitMins, workStart: start, workEnd: end, startAt, endAt, open, openAt, closeAt, crew: people.filter((p) => p.outletId === o.id).map(({ outletId, ...p }) => p) };
       }),
     };
   }

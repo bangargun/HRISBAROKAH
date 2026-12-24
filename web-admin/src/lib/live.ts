@@ -27,6 +27,10 @@ export interface LiveOutlet {
   workEnd: string;
   startAt: string;
   endAt: string;
+  /** Jam buka untuk tamu */
+  open: string;
+  openAt: string;
+  closeAt: string;
   crew: LiveCrew[];
 }
 
