@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Coffee, ExternalLink, Loader2, Pencil, Plus, Power, RefreshCw, RotateCcw, Search } from 'lucide-react';
+import { Coffee, ExternalLink, FileText, Loader2, Pencil, Plus, Power, RefreshCw, RotateCcw, Search } from 'lucide-react';
 import { BAR, PageHead } from '@/components/ModulePage';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
@@ -11,6 +11,7 @@ import { PeekCard, usePeek } from '@/components/Peek';
 import HolidayList from '@/components/HolidayList';
 import OutletDevicesPanel from '@/components/OutletDevicesPanel';
 import PayrollSettingsModule, { OutletSettings, Settings } from '@/components/PayrollSettingsModule';
+import CompanyRulesDialog from '@/components/sop/CompanyRulesDialog';
 import { BreakRosterDialog, BreakSimulation } from '@/components/BreakRosterPanel';
 
 type DayKey = 'weekday' | 'weekend' | 'holiday';
@@ -544,6 +545,7 @@ export default function OutletMasterModule() {
   const [only, setOnly] = useState<OpsSection[] | null>(null);
   const [payEdit, setPayEdit] = useState<{ title: string; sections: string[] } | null>(null);
   const [pay, setPay] = useState<OutletSettings | null>(null);
+  const [rulesOf, setRulesOf] = useState<Outlet | null>(null);
 
   const shown = outlets.filter((o) => `${o.name} ${o.code} ${o.brand ?? ''} ${o.city ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()));
   // Kepala Cabang hanya punya satu cabang, jadi langsung halaman cabangnya
@@ -581,6 +583,7 @@ export default function OutletMasterModule() {
   const rowActions = (o: Outlet) =>
     [
       canEdit && { label: 'Ubah info', Icon: Pencil, act: () => editOps(o, ['info']), tone: 'hover:bg-slate-200 hover:text-slate-900' },
+      canSetPayroll && { label: 'Peraturan perusahaan', Icon: FileText, act: () => setRulesOf(o), tone: 'hover:bg-slate-200 hover:text-slate-900' },
       canRoster && o.isActive && o.kind !== 'KANTOR' && { label: 'Giliran istirahat hari ini', Icon: Coffee, act: () => setRosterOf(o), tone: 'hover:bg-slate-200 hover:text-slate-900' },
       canChangeStatus && {
         label: o.isActive ? 'Nonaktifkan' : 'Aktifkan',
@@ -617,7 +620,7 @@ export default function OutletMasterModule() {
   const activeCount = outlets.filter((o) => o.isActive).length;
   const items = selected ? todo(selected) : [];
   const outline = 'btn btn-head';
-  const hasActions = canEdit || canRoster || canChangeStatus;
+  const hasActions = canSetPayroll || canEdit || canRoster || canChangeStatus;
 
   return (
     <div ref={rootRef} className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
@@ -681,6 +684,11 @@ export default function OutletMasterModule() {
               }
               actions={selected ? (
                     <>
+                      {canSetPayroll && (
+                        <button type="button" onClick={() => setRulesOf(selected)} className={outline}>
+                          <FileText className="h-4 w-4" aria-hidden /> Peraturan perusahaan
+                        </button>
+                      )}
                       {canRoster && selected.isActive && selected.kind !== 'KANTOR' && (
                         <button type="button" onClick={() => setRosterOf(selected)} className={outline}>
                           <Coffee className="h-4 w-4" aria-hidden /> Giliran istirahat hari ini
@@ -886,6 +894,8 @@ export default function OutletMasterModule() {
           </div>
         )}
       </article>
+
+      {rulesOf && <CompanyRulesDialog outlet={{ ...rulesOf, name: titleCase(rulesOf.name) }} onClose={() => setRulesOf(null)} />}
 
       {peekOutlet && (
         <PeekCard api={peekApi}>

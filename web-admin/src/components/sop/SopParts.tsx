@@ -85,7 +85,7 @@ export const Approval = ({ date, revised }: { date: string; revised?: string }) 
 
 /** Cetak naskah tempat tombol ini berada, tanpa tombol dan tautan lompatnya. */
 export function printSop(e: React.MouseEvent<HTMLElement>) {
-  const paper = e.currentTarget.closest('[data-sop-paper]');
+  const paper = e.currentTarget.closest<HTMLElement>('[data-sop-paper]');
   const w = paper && window.open('', '_blank');
   if (!paper || !w) return;
   const copy = paper.cloneNode(true) as HTMLElement;
@@ -94,7 +94,7 @@ export function printSop(e: React.MouseEvent<HTMLElement>) {
   copy.querySelector('[data-sop-footer]')?.remove();
   copy.querySelectorAll('button').forEach((b) => b.remove());
   const css = Array.from(document.querySelectorAll('link[rel="stylesheet"], style')).map((n) => (n instanceof HTMLLinkElement ? `<link rel="stylesheet" href="${n.href}">` : n.outerHTML)).join('');
-  w.document.write(`<!doctype html><html lang="id" class="${document.documentElement.className}"><head><meta charset="utf-8"><title>SOP Barokah Grup</title>${css}<style>@page{size:A4;margin:14mm}body{background:#fff!important;padding:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}tr,section{break-inside:avoid}</style></head><body>${copy.outerHTML}</body></html>`);
+  w.document.write(`<!doctype html><html lang="id" class="${document.documentElement.className}"><head><meta charset="utf-8"><title>${(paper.dataset.title ?? 'SOP Barokah Grup').replace(/[<&]/g, ' ')}</title>${css}<style>@page{size:A4;margin:14mm}body{background:#fff!important;padding:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}tr,section{break-inside:avoid}</style></head><body>${copy.outerHTML}</body></html>`);
   w.document.close();
   w.addEventListener('load', () => w.print());
 }

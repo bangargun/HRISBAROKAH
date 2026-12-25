@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Approval, OutletTable, printSop } from './SopParts';
+import { CREW_KPI } from './crewKpi';
 
 import {
   Wallet,
@@ -14,18 +15,6 @@ import {
   ShieldCheck,
   Printer,
 } from 'lucide-react';
-
-/** Sama dengan DEFAULT_CREW_WEIGHTS di backend/src/modules/crew-kpi/crew-kpi.rules.ts */
-const CREW_KPI: [string, number, string][] = [
-  ['Tugas berfoto', 30, 'Rata-rata nilai tugas dari atasan'],
-  ['Survei 360°', 20, 'Penilaian rekan dan Kepala Cabang'],
-  ['Disiplin masuk', 15, 'Hari masuk tepat waktu'],
-  ['Disiplin istirahat', 10, 'Kembali istirahat tepat waktu'],
-  ['Kuis mingguan', 10, 'Rata-rata skor kuis'],
-  ["Al-Qur'an", 5, 'Juz selesai dibanding target'],
-  ['Shalat', 5, 'Shalat tercatat di jam kerja'],
-  ['Pelatihan', 5, 'Kehadiran di pelatihan'],
-];
 
 /** Naskah SOP resmi Barokah Grup yang bisa dibuka dari Pustaka SOP dan menu Persetujuan. */
 export type SopDocId = 'SOP-HR-001' | 'SOP-HR-003' | 'SOP-HR-004' | 'SOP-HR-005' | 'SOP-HR-007' | 'SOP-HR-006' | 'SOP-HR-008';
