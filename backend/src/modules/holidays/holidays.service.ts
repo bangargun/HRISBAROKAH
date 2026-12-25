@@ -1,11 +1,38 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
 import { CreateHolidayDto, UpdateHolidayDto } from './holidays.dto';
+import { NATIONAL_HOLIDAYS } from './national-holidays';
 
 @Injectable()
-export class HolidaysService {
+export class HolidaysService implements OnModuleInit {
+  private readonly logger = new Logger(HolidaysService.name);
+
   constructor(private prisma: PrismaService) {}
+
+  async onModuleInit() {
+    try {
+      await this.fillOfficial();
+    } catch (err) {
+      this.logger.warn(`Libur nasional resmi gagal diisi: ${(err as Error).message}`);
+    }
+  }
+
+  /**
+   * Isi libur nasional resmi, sekali per tahun kalender: tanggal yang sudah dicatat HR tidak diubah,
+   * dan yang kemudian dihapus HR tidak muncul lagi saat server dinyalakan ulang.
+   */
+  async fillOfficial() {
+    for (const year of new Set(NATIONAL_HOLIDAYS.map((h) => h.date.slice(0, 4)))) {
+      await this.prisma.$transaction(async (tx) => {
+        const first = await tx.appState.createMany({ data: [{ key: `national-holidays:${year}`, value: 'filled' }], skipDuplicates: true });
+        if (!first.count) return;
+        const data = NATIONAL_HOLIDAYS.filter((h) => h.date.startsWith(year)).map((h) => ({ ...h, date: toDateOnly(h.date) }));
+        const { count } = await tx.publicHoliday.createMany({ data, skipDuplicates: true });
+        this.logger.log(`Libur nasional ${year}: ${count} tanggal ditambahkan`);
+      });
+    }
+  }
 
   async findYear(year: number) {
     if (!Number.isInteger(year) || year < 2000 || year > 2100) {

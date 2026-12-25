@@ -90,6 +90,7 @@ export default function HolidayList() {
           <h2 id="holiday-heading" className="text-xl font-bold tracking-tight text-slate-900">Libur nasional</h2>
           <p className="text-xs text-slate-500">
             Tanggal ini memakai jam kerja &quot;Libur nasional&quot; di semua resto. Staf kantor libur hanya pada tanggal yang ditandai keagamaan.
+            Tahun 2026 dan 2027 terisi otomatis dari keputusan resmi pemerintah, tanpa cuti bersama. Bila Idul Fitri atau Idul Adha bergeser, ubah di sini.
           </p>
         </div>
         <label className="flex items-center gap-2 text-slate-600">
