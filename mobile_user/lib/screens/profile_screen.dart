@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/api_service.dart';
 import '../widgets/photo_request_card.dart';
+import 'contract_screen.dart';
 
 const _ink = Color(0xFF0F172A);
 const _genders = ['Laki-laki', 'Perempuan'];
@@ -47,6 +48,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _religion;
   String? _maritalStatus;
   Map<String, dynamic>? _profile;
+  // Kontrak terakhir yang sudah ditandatangani (null: belum ada)
+  Map<String, dynamic>? _contract;
   String? _loadError;
   bool _saving = false;
 
@@ -89,8 +92,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
     try {
       final p = await ApiService.getMyProfile();
       if (mounted) setState(() => _apply(p));
+      final signed = (await ApiService.getMyContract())['signed'] as Map<String, dynamic>?;
+      if (mounted) setState(() => _contract = signed);
     } catch (e) {
-      if (mounted) setState(() => _loadError = _err(e));
+      // Profil sudah tampil: kontrak yang gagal dimuat tidak menutupinya
+      if (mounted && _profile == null) setState(() => _loadError = _err(e));
+    }
+  }
+
+  Future<void> _openContractFile(String id) async {
+    try {
+      final ok = await launchUrl(Uri.parse(await ApiService.getContractFileUrl(id)), mode: LaunchMode.externalApplication);
+      if (!ok) _snack('Kontrak tidak bisa dibuka di HP ini');
+    } catch (e) {
+      _snack(_err(e));
     }
   }
 
@@ -224,6 +239,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             style: TextStyle(fontSize: 12, color: Colors.black54)),
                       ),
                     ]),
+                    if (_contract != null)
+                      _section('Kontrak kerja', [
+                        _readOnly('Nomor', _contract!['docNumber']),
+                        _readOnly('Jenis', contractOffer(_contract!)),
+                        _readOnly('Berlaku mulai', _longDate(_contract!['effectiveDate'] as String)),
+                        _readOnly('Penanda tangan', _contract!['signatory']),
+                        const SizedBox(height: 8),
+                        for (final (i, f) in (_contract!['files'] as List).indexed)
+                          OutlinedButton.icon(
+                            onPressed: () => _openContractFile((f as Map)['id'] as String),
+                            icon: const Icon(Icons.description_outlined),
+                            label: Text((_contract!['files'] as List).length == 1 ? 'Buka kontrak' : 'Buka kontrak, halaman ${i + 1}'),
+                          ),
+                      ]),
                     _section('Data pribadi', [
                       TextFormField(
                         controller: _phone,

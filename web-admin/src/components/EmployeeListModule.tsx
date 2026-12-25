@@ -10,7 +10,9 @@ import OutletCard, { OutletCards, outletTint } from '@/components/OutletCard';
 import { PeekCard, usePeek } from '@/components/Peek';
 import EmployeeDialog, { EmployeeRecord } from '@/components/EmployeeDialog';
 import ImportEmployeesDialog from '@/components/ImportEmployeesDialog';
+import ContractDialog from '@/components/ContractDialog';
 import EmployeeDocumentsDialog from '@/components/EmployeeDocumentsDialog';
+import { contractKind, type LegalDoc } from '@/lib/legalDoc';
 import EmployeeTransferDialog from '@/components/EmployeeTransferDialog';
 import BankChangePanel, { type BankChange } from '@/components/BankChangePanel';
 import RegistrationsModule, { AcceptedDialog, ReviewDialog, type AcceptResult, type RegistrationRow } from '@/components/RegistrationsModule';
@@ -198,6 +200,7 @@ export default function EmployeeListModule({
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const [contract, setContract] = useState<LegalDoc | null>(null);
   const [docsFor, setDocsFor] = useState<EmployeeRecord | null>(null);
   const [transferFor, setTransferFor] = useState<EmployeeRecord | null>(null);
   // Reset login massal (Super Admin): null = tertutup, 'confirm' = konfirmasi, array = hasil untuk PDF
@@ -432,12 +435,17 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
     w.document.close();
   }
 
+  function openContract(id: string) {
+    apiFetch<LegalDoc>(`/legal-docs/${id}`).then(setContract).catch((e) => showToast((e as Error).message));
+  }
+
   function renderProfile(emp: EmployeeRecord) {
     const isActive = emp.user.isActive;
     const editable = canEdit && !lockedAdmin(emp);
     const seePrivate = canSeePrivate(emp);
     const probationDue = INSIGHTS.PROBATION_DUE.test(emp);
     const missing = missingData(emp);
+    const signed = emp.legalDocuments?.[0];
     const bankChange = bankOf(emp);
     // Server mengurutkan yang terbuka lebih dulu, lalu yang terbaru
     const exit = exits.find((x) => x.employee.id === emp.id);
@@ -522,6 +530,25 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
               ['Username', emp.user.username],
             ]}
           />
+          <section>
+            <Facts
+              title="Kontrak kerja"
+              rows={
+                signed
+                  ? [
+                      ['Kontrak', 'Sudah ditandatangani'],
+                      ['Nomor', signed.docNumber],
+                      ['Jenis', contractKind(signed, emp.joinDate)],
+                      ['Berlaku mulai', longDate(signed.effectiveDate)],
+                      ['Penanda tangan', `${signed.signatoryName}, ${signed.signatoryRole}`],
+                    ]
+                  : [['Kontrak', 'Belum ada kontrak bertanda tangan']]
+              }
+            />
+            {signed && canEdit && (
+              <button type="button" onClick={() => openContract(signed.id)} className="btn btn-secondary mt-3">Buka kontrak dan bukti</button>
+            )}
+          </section>
           <Facts
             title="Kontak"
             rows={[
@@ -764,6 +791,7 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
         />
       )}
 
+      {contract && <ContractDialog doc={contract} onClose={() => setContract(null)} />}
       {docsFor && <EmployeeDocumentsDialog employee={docsFor} onClose={() => setDocsFor(null)} />}
 
       {editing && (

@@ -47,6 +47,8 @@ export default function ActionList({ data, role, waiting, profiles, outletId, on
     ...(todo && PAYERS.includes(role ?? '') ? [{ count: todo.payrollDraft, title: 'Gaji cabang belum difinalkan', sub: 'Periodenya sudah tutup buku', open: go('payroll', 'payroll-calc') }] : []),
     ...(todo
       ? [
+          { count: todo.contractObjections, title: 'Keberatan kontrak belum dijawab', sub: 'Kru menunggu jawaban HR', open: role === 'SUPER_ADMIN' || role === 'HR_ADMIN' ? go('outlets', 'contracts') : undefined },
+          { count: todo.contractsToSign, title: 'Kontrak siap dicetak', sub: 'Sudah disetujui kru di HP', open: role === 'SUPER_ADMIN' || role === 'HR_ADMIN' ? go('outlets', 'contracts') : undefined },
           { count: todo.contractsExpired, title: 'Kontrak kerja sudah habis', sub: 'Perpanjang atau angkat tetap', open: go('outlets', 'letters') },
           { count: todo.contractsEnding, title: 'Kontrak habis dalam 30 hari', sub: 'Siapkan perpanjangannya', open: go('outlets', 'letters') },
         ]

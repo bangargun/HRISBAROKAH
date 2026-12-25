@@ -22,7 +22,9 @@ export interface ContractInput {
   /** Kontrak waktu tertentu */
   end: string;
   reason: string;
-  /** Kontrak karyawan tetap: 0 = tanpa masa percobaan */
+  /** Tanggal masuk pertama: dasar masa kerja dan masa percobaan */
+  joinDate: string;
+  /** Kontrak karyawan tetap: 0 = tanpa masa percobaan; dihitung sejak tanggal masuk */
   probationMonths: number;
   /** Gaji pokok khusus; 0 = mengikuti aturan gaji cabang */
   salary: number;
@@ -45,13 +47,40 @@ export function periodEnd(start: string, months: number) {
   return new Date(Date.UTC(y, m - 1 + months, Math.min(d, last) - 1)).toISOString().slice(0, 10);
 }
 
-export function contractBody(c: ContractInput) {
+/** Bulan penuh bekerja sejak `join` sampai `on`. */
+export function monthsWorked(join: string, on: string) {
+  let n = 0;
+  while (periodEnd(join, n + 1) < on) n++;
+  return n;
+}
+export const tenureText = (months: number) =>
+  months < 1 ? 'Kurang dari 1 bulan' : [months >= 12 && `${Math.floor(months / 12)} tahun`, months % 12 && `${months % 12} bulan`].filter(Boolean).join(' ');
+
+/** Pecahan pasal, sama dengan splitArticles di server. */
+const blocks = (body: string) => body.split(/^(?=Pasal \d+[ \t]*$)/m).map((b) => b.trim()).filter((b) => /^Pasal \d+/.test(b));
+const withoutNumber = (block: string) => block.replace(/^Pasal \d+[ \t]*\n/, '').trim();
+
+/** "Singkatnya" per pasal untuk kru. Pasal yang diubah sendiri oleh HR tidak diberi ringkasan agar tidak bertentangan. */
+export function articleSummaries(body: string, c: ContractInput) {
+  const known = new Map(contractArticles(c).map((a) => [withoutNumber(a.text), a.summary]));
+  return blocks(body).map((b) => known.get(withoutNumber(b)) ?? '');
+}
+
+export const contractBody = (c: ContractInput) => contractArticles(c).map((a) => a.text).join('\n\n');
+
+function contractArticles(c: ContractInput) {
   const { pay } = c;
   const P1 = 'PIHAK PERTAMA';
   const P2 = 'PIHAK KEDUA';
+  const worked = monthsWorked(c.joinDate, c.start);
+  // Sudah lewat gaji percobaan saat kontrak mulai: cukup gaji pokok biasa yang ditulis
+  const staged = pay.probationMonths > worked && pay.basicSalaryProbation !== pay.basicSalaryRegular;
+  const salaryNow = c.salary || (staged ? pay.basicSalaryProbation : pay.basicSalaryRegular);
+  const tenure = `Masa kerja ${P2} dihitung sejak tanggal masuk, ${longDate(c.joinDate)}${worked > 0 ? `, yaitu ${tenureText(worked)} saat perjanjian ini berlaku` : ''}.`;
+  const trial = c.probationMonths > 0 && periodEnd(c.joinDate, c.probationMonths);
   const wage = c.salary
     ? `Gaji pokok ${rp(c.salary)} per bulan.`
-    : pay.probationMonths > 0 && pay.basicSalaryProbation !== pay.basicSalaryRegular
+    : staged
       ? `Gaji pokok ${rp(pay.basicSalaryProbation)} per bulan selama masa kerja kurang dari ${num(pay.probationMonths)} bulan, dan ${rp(pay.basicSalaryRegular)} per bulan sesudahnya.`
       : `Gaji pokok ${rp(pay.basicSalaryRegular)} per bulan.`;
   const allowances = [
@@ -61,58 +90,60 @@ export function contractBody(c: ContractInput) {
     pay.attendanceAllowancePerDay > 0 && `tunjangan hadir penuh ${rp(pay.attendanceAllowancePerDay)} per jatah libur yang tidak diambil`,
   ].filter(Boolean);
 
-  const articles: [string, (string | false)[]][] = [
+  const articles: [string, (string | false)[], string][] = [
     ['Jabatan dan Tempat Kerja', [
       `${P2} bekerja sebagai ${c.position} di unit usaha ${c.outlet}, ${c.outletAddress}.`,
       `${P1} dapat memindahkan ${P2} ke unit usaha lain dengan pemberitahuan tertulis. Masa kerja tetap dihitung sejak tanggal masuk pertama.`,
-    ]],
+    ], `Anda bekerja sebagai ${c.position} di ${c.outlet}. Perusahaan boleh memindahkan Anda ke outlet lain, dan masa kerja Anda tetap dihitung.`],
     c.permanent
       ? ['Mulai Kerja dan Masa Percobaan', [
           `Perjanjian ini berlaku mulai ${longDate(c.start)} untuk waktu yang tidak ditentukan.`,
-          c.probationMonths > 0 && `${P2} menjalani masa percobaan ${num(c.probationMonths)} bulan, sampai dengan ${longDate(periodEnd(c.start, c.probationMonths))}. Masa percobaan dihitung sebagai masa kerja.`,
+          tenure,
+          trial && `${P2} menjalani masa percobaan ${num(c.probationMonths)} bulan sejak tanggal masuk, sampai dengan ${longDate(trial)}. Masa percobaan dihitung sebagai masa kerja.`,
           c.probationMonths > 0 && `${P2} yang memenuhi syarat dan menyelesaikan masa percobaan diangkat menjadi karyawan tetap.`,
-        ]]
+        ], trial ? `Anda karyawan tetap, dengan masa percobaan sampai ${longDate(trial)}.` : `Anda karyawan tetap tanpa masa percobaan. Masa kerja dihitung sejak ${longDate(c.joinDate)}.`]
       : ['Jangka Waktu', [
           `Perjanjian ini berlaku mulai ${longDate(c.start)} sampai dengan ${longDate(c.end)}.`,
+          tenure,
           `Perjanjian dibuat untuk waktu tertentu karena pekerjaan ini bersifat: ${c.reason}.`,
           `Perjanjian dapat diperpanjang paling banyak 2 (dua) kali, masing-masing paling lama 1 (satu) tahun. ${P1} memberi tahu rencana perpanjangan secara tertulis paling lambat 7 (tujuh) hari sebelum perjanjian berakhir.`,
           'Perjanjian ini tidak memakai masa percobaan.',
-        ]],
+        ], `Kontrak ini berlaku dari ${longDate(c.start)} sampai ${longDate(c.end)}, tanpa masa percobaan.`],
     ['Upah dan Tunjangan', [
       wage,
       !c.office && allowances.length > 0 && `Tunjangan menurut aturan gaji unit usaha: ${allowances.join('; ')}.`,
       !c.office && pay.overtimePerDay > 0 && `Uang lembur disepakati ${rp(pay.overtimePerDay)} per hari masuk, paling banyak ${rp(pay.overtimeMaxPerPeriod)} per periode gaji.`,
       `Upah dibayar setiap tanggal ${c.paydayDay} melalui transfer ke rekening ${P2}, disertai slip gaji yang memuat rinciannya.`,
       'Tunjangan Hari Raya diberikan sesuai peraturan perundang-undangan.',
-    ]],
+    ], `Gaji pokok Anda ${rp(salaryNow)} per bulan saat kontrak mulai berlaku, dibayar setiap tanggal ${c.paydayDay}.`],
     ['Kesepakatan Usaha Mikro dan Kecil', [
       `${P1} menjalankan usaha mikro dan kecil. Upah dalam perjanjian ini ditetapkan berdasarkan kesepakatan ${P1} dan ${P2}, sesuai Pasal 144 Undang-Undang Nomor 27 Tahun 2026.`,
       `Upah yang disepakati paling sedikit 50% (lima puluh persen) dari upah minimum yang berlaku.`,
       `${P2} telah menerima penjelasan tentang upah, jam kerja, libur, cuti, dan tata tertib, lalu menyetujuinya dengan sadar dan tanpa paksaan.`,
       `Besaran uang pesangon, uang penghargaan masa kerja, uang penggantian hak, dan uang pisah ditentukan berdasarkan kesepakatan kedua pihak, sesuai Pasal 250 undang-undang tersebut.`,
       'Hal yang tidak dapat diatur lain melalui kesepakatan mengikuti peraturan perundang-undangan.',
-    ]],
+    ], 'Perusahaan ini usaha mikro dan kecil. Upah dan pesangon ditentukan lewat kesepakatan Anda dan perusahaan.'],
     ['Waktu Kerja, Istirahat, Libur dan Cuti', [
       'Jam kerja dan jam istirahat mengikuti jadwal unit usaha.',
       !c.office && `Libur reguler disepakati ${num(pay.offQuota)} hari setiap periode gaji, diatur dalam jadwal unit usaha.`,
       'Cuti tahunan, cuti khusus, serta upah saat sakit atau berhalangan mengikuti Peraturan Perusahaan dan peraturan perundang-undangan.',
-    ]],
+    ], c.office ? 'Jam kerja dan istirahat mengikuti jadwal kantor.' : `Libur Anda ${pay.offQuota} hari setiap periode gaji. Jam kerja dan istirahat mengikuti jadwal outlet.`],
     ['Kewajiban Perusahaan', [
       `Membayar upah tepat waktu dan mendaftarkan ${P2} dalam program jaminan sosial sesuai peraturan.`,
       'Menyediakan tempat kerja, alat, dan perlengkapan kerja yang aman.',
       `Tidak meminta atau menahan ijazah dan dokumen pribadi asli ${P2} sebagai jaminan.`,
-    ]],
+    ], 'Perusahaan membayar gaji tepat waktu, menyediakan alat kerja yang aman, dan tidak menahan ijazah Anda.'],
     ['Kewajiban Karyawan', [
       'Bekerja sesuai jabatan, jadwal, dan SOP yang berlaku.',
       'Mencatat kehadiran dan istirahat sendiri melalui tablet atau aplikasi absen.',
       'Menjaga kebersihan diri, makanan, alat, dan tempat kerja.',
       `Menjaga kerahasiaan resep, bumbu, takaran, dan cara memasak milik ${P1}, selama bekerja maupun sesudahnya.`,
-    ]],
+    ], 'Ikuti jadwal dan SOP, absen sendiri, dan jaga rahasia resep, juga setelah Anda tidak bekerja lagi di sini.'],
     ['Tata Tertib dan Sanksi', [
       `Pelanggaran dikenai pembinaan, surat teguran, surat peringatan, atau denda sesuai Peraturan Perusahaan yang telah dijelaskan kepada ${P2}.`,
       'Satu pelanggaran hanya dikenai satu jenis sanksi.',
       'Kasbon yang disetujui dipotong dari gaji sesuai jadwal cicilan yang disepakati tertulis.',
-    ]],
+    ], 'Pelanggaran bisa kena teguran, surat peringatan, atau denda. Satu pelanggaran hanya satu sanksi. Kasbon dipotong dari gaji.'],
     ['Berakhirnya Perjanjian', [
       c.permanent
         ? `${P2} yang mengundurkan diri memberi tahu secara tertulis paling lambat 30 (tiga puluh) hari sebelumnya dan tetap bekerja sampai tanggal pengunduran diri.`
@@ -121,14 +152,15 @@ export function contractBody(c: ContractInput) {
       !c.permanent && 'Pihak yang mengakhiri perjanjian sebelum waktunya membayar ganti rugi sesuai Pasal 90 Undang-Undang Nomor 27 Tahun 2026.',
       'Upah dan hak lain yang belum diselesaikan saat perjanjian berakhir diselesaikan sesuai peraturan perundang-undangan.',
       `${P2} mengembalikan seragam, kunci, dan barang milik ${P1}, serta melunasi sisa kasbon.`,
-    ]],
+    ], c.permanent ? 'Kalau ingin berhenti, beri tahu tertulis 30 hari sebelumnya. Seragam dikembalikan dan sisa kasbon dilunasi.' : 'Kontrak selesai pada tanggal berakhirnya. Yang mengakhiri sebelum waktunya membayar ganti rugi.'],
     ['Penyelesaian Perselisihan dan Penutup', [
       'Perselisihan diselesaikan dengan musyawarah lebih dahulu, kemudian melalui prosedur penyelesaian perselisihan hubungan industrial.',
       'Perubahan isi perjanjian hanya berlaku dengan persetujuan tertulis kedua pihak.',
       'Perjanjian dibuat 2 (dua) rangkap dengan kekuatan hukum yang sama, masing-masing pihak menyimpan satu.',
-    ]],
+    ], 'Masalah dibicarakan dulu baik-baik. Isi kontrak hanya berubah kalau Anda dan perusahaan sama-sama setuju.'],
   ];
-  return articles
-    .map(([title, items], i) => `Pasal ${i + 1}\n${title}\n${items.filter(Boolean).map((t, n) => `${n + 1}. ${t}`).join('\n')}`)
-    .join('\n\n');
+  return articles.map(([title, items, summary], i) => ({
+    text: `Pasal ${i + 1}\n${title}\n${items.filter(Boolean).map((t, n) => `${n + 1}. ${t}`).join('\n')}`,
+    summary,
+  }));
 }

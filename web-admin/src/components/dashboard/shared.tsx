@@ -51,7 +51,7 @@ export interface DashboardData {
   /** Tugas dalam rentang: dilaporkan dari yang sudah jatuh tempo */
   tasks: { done: number; total: number };
   /** Keadaan hari ini, tidak ikut rentang */
-  todo: { contractsExpired: number; contractsEnding: number; warned: number; payrollDraft: number };
+  todo: { contractObjections: number; contractsToSign: number; contractsExpired: number; contractsEnding: number; warned: number; payrollDraft: number };
   daily: ({ date: string; breaksLate: number } & DayCounts)[];
   byOutlet: {
     outletId: string;

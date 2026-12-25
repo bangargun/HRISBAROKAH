@@ -61,6 +61,7 @@ export const NAV_ITEMS: NavItem[] = [
     tabs: [
       { id: 'outlet-master', label: 'Daftar Cabang' },
       { id: 'letters', label: 'Surat & Kontrak' },
+      { id: 'contracts', label: 'Persetujuan Kontrak', only: ['SUPER_ADMIN', 'HR_ADMIN'] },
     ],
   },
   {
@@ -219,6 +220,7 @@ export const TAB_MODULES: Record<string, string> = {
   'tablet-monitor': 'kiosk-monitor',
   'outlet-master': 'outlets',
   letters: 'legal-docs',
+  contracts: 'legal-docs',
   'tasks-crew': 'tasks',
   'tasks-head': 'tasks',
   'task-types': 'tasks',

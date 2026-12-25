@@ -7,6 +7,7 @@ import type { PayFilter } from '@/lib/payFilter';
 import { apiFetch } from '@/lib/api';
 import AccessRightsModule from '@/components/AccessRightsModule';
 import CoachingModule from '@/components/CoachingModule';
+import ContractApprovalModule from '@/components/ContractApprovalModule';
 import LegalDocsModule from '@/components/LegalDocsModule';
 import TrainingModule from '@/components/training/TrainingModule';
 import { useAdminRequests } from '@/lib/requests';
@@ -1536,6 +1537,7 @@ export default function AdminDashboard() {
           {/* ========================================================= */}
           {activeMenu === 'outlets' && activeSubTab === 'outlet-master' && <OutletMasterModule />}
           {activeMenu === 'outlets' && activeSubTab === 'letters' && <LegalDocsModule clause={draftClause} onClauseUsed={clearDraftClause} />}
+          {activeMenu === 'outlets' && activeSubTab === 'contracts' && <ContractApprovalModule />}
 
         </main>
 

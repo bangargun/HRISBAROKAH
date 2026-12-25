@@ -2,71 +2,18 @@
 
 import { todayYmd } from '@/lib/ymd';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Ban, Check, Copy, Eye, Loader2, Pencil, Plus, Printer, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { Ban, Check, Copy, Eye, FileSignature, Loader2, Pencil, Plus, Printer, RefreshCw, Search, Send, Trash2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
-import { contractBody, longDate, periodEnd, type PayRules } from '@/lib/contract';
+import { articleSummaries, contractBody, longDate, periodEnd, type ContractInput, type PayRules } from '@/lib/contract';
+import { docHtml, isContract as isContractType, printDoc, stageLabel, type Category, type DocType, type LegalDoc } from '@/lib/legalDoc';
 import { EDARAN_TEMPLATES, LEGAL_CLAUSES } from '@/lib/legalTemplates';
+import ContractDialog from '@/components/ContractDialog';
 import Dialog from '@/components/Dialog';
 import ModulePage, { BAR, PageHead } from '@/components/ModulePage';
 import { PeekCard, usePeek } from '@/components/Peek';
 import type { EmployeeRecord } from '@/components/EmployeeDialog';
 
-type Category = 'SK' | 'PKWT' | 'EDARAN';
-type DocType =
-  | 'SK_PENGANGKATAN'
-  | 'SK_PROMOSI'
-  | 'SK_MUTASI'
-  | 'SK_PENYESUAIAN_GAJI'
-  | 'PKWT_KRU'
-  | 'PKWTT_TETAP'
-  | 'SE_LIBUR_OPERASIONAL'
-  | 'SE_KUOTA_LIBUR'
-  | 'SE_CUTI_TAHUNAN'
-  | 'SE_CUSTOM';
-
-interface ContractParty {
-  birthPlace: string | null;
-  birthDate: string;
-  gender: string;
-  address: string;
-  outletAddress: string;
-  outletCity: string | null;
-}
-
-interface LegalDoc {
-  id: string;
-  docNumber: string;
-  docType: DocType;
-  category: Category;
-  employeeId: string | null;
-  employeeName: string | null;
-  employeeNik: string | null;
-  positionTitle: string | null;
-  outletId: string | null;
-  outletName: string | null;
-  targetPosition: { id: string; title: string } | null;
-  targetOutlet: { id: string; name: string } | null;
-  salaryAmount: string | null;
-  audience: string | null;
-  subject: string | null;
-  title: string;
-  effectiveDate: string;
-  expiredDate: string | null;
-  signatoryName: string;
-  signatoryRole: string;
-  contentBody: string;
-  considerations: string[];
-  decisions: string[];
-  /** Kontrak kerja: data para pihak saat terbit; kosong pada kontrak lama */
-  party: ContractParty | null;
-  probationMonths: number | null;
-  status: 'ISSUED' | 'CANCELLED';
-  cancelReason: string | null;
-  appliedAt: string | null;
-  editedAt: string | null;
-  createdAt: string;
-}
 interface OutletOption { id: string; name: string; kind?: 'RESTO' | 'KANTOR'; address: string; city: string | null; paydayDay: number }
 interface Department { id: string; name: string; positions: { id: string; title: string }[] }
 
@@ -87,13 +34,6 @@ const APPLY_EFFECT: Partial<Record<DocType, string>> = {
   SK_MUTASI: 'cabang karyawan diganti ke cabang tujuan',
   SK_PROMOSI: 'jabatan karyawan diganti ke jabatan baru',
   SK_PENGANGKATAN: 'status kerja karyawan menjadi Tetap',
-  PKWTT_TETAP: 'status kerja karyawan menjadi Tetap, atau Masa percobaan selama masa percobaannya belum lewat',
-  PKWT_KRU: 'status kerja karyawan menjadi Kontrak',
-};
-const DOC_HEADING: Record<Category, string> = {
-  SK: 'SURAT KEPUTUSAN',
-  PKWT: 'PERJANJIAN KERJA',
-  EDARAN: 'SURAT EDARAN',
 };
 const DEFAULT_BODY: Record<Category, string> = {
   SK: 'Keputusan ini berlaku sejak tanggal yang ditetapkan. Apabila di kemudian hari terdapat kekeliruan, akan diadakan perbaikan sebagaimana mestinya.',
@@ -104,15 +44,14 @@ const SIGNATORY_KEY = 'hris-legal-signatory';
 // Penanda tangan semua kontrak kerja (keputusan pemilik 25 Desember 2026); tetap bisa diganti di formulir
 const CONTRACT_SIGNATORY = { name: 'Arif Gunawan Panggabean', role: 'Manager' };
 
-const rupiah = (v: string | number) => `Rp ${Number(v).toLocaleString('id-ID')}`;
 const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-
 const CATEGORY_LABEL: Record<Category, string> = { SK: 'Surat keputusan', PKWT: 'Kontrak kerja', EDARAN: 'Surat edaran' };
 const CATEGORY_TINT: Record<Category, string> = { SK: 'bg-blue-100 text-blue-900', PKWT: 'bg-violet-100 text-violet-900', EDARAN: 'bg-emerald-100 text-emerald-900' };
 type Status = 'active' | 'pending' | 'cancelled';
-const statusOf = (d: LegalDoc): Status => (d.status === 'CANCELLED' ? 'cancelled' : APPLY_EFFECT[d.docType] && !d.appliedAt ? 'pending' : 'active');
-const STATUS_LABEL: Record<Status, string> = { active: 'Berlaku', pending: 'Belum diterapkan', cancelled: 'Dibatalkan' };
+// Kontrak selesai setelah ditandatangani; SK selesai setelah diterapkan
+const statusOf = (d: LegalDoc): Status =>
+  d.status === 'CANCELLED' ? 'cancelled' : (isContractType(d.docType) ? !d.signedAt && !d.appliedAt : APPLY_EFFECT[d.docType] && !d.appliedAt) ? 'pending' : 'active';
+const STATUS_LABEL: Record<Status, string> = { active: 'Berlaku', pending: 'Belum selesai', cancelled: 'Dibatalkan' };
 const ICON = 'inline-flex h-11 w-11 items-center justify-center rounded-md text-slate-600 hover:bg-slate-200 hover:text-slate-900 sm:h-9 sm:w-9';
 const CELL = 'hidden px-2 py-3 md:table-cell xl:px-3';
 
@@ -139,6 +78,7 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
   const [viewing, setViewing] = useState<LegalDoc | null>(null);
   const [applying, setApplying] = useState<LegalDoc | null>(null);
   const [cancelling, setCancelling] = useState<LegalDoc | null>(null);
+  const [approving, setApproving] = useState<LegalDoc | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -187,7 +127,8 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
           setCreating(false);
           setEditing(null);
           setNotice(`Surat ${doc.docNumber} ${editing ? 'diubah' : 'diterbitkan'}.`);
-          setViewing(doc);
+          if (doc.approval) setApproving(doc);
+          else setViewing(doc);
           load();
         }}
       />
@@ -196,12 +137,13 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
 
   const actions = (d: LegalDoc) => {
     const effective = d.effectiveDate.slice(0, 10);
-    const open = canManage && d.status === 'ISSUED' && !d.appliedAt;
+    const open = canManage && d.status === 'ISSUED' && !d.appliedAt && !d.signedAt;
+    const locked = d.signedAt ? 'Sudah ditandatangani' : 'Sudah diterapkan';
     const early = effective > today;
     return [
       { label: 'Review & cetak', Icon: Eye, act: () => setViewing(d), tone: 'hover:bg-slate-200 hover:text-slate-900' },
       canManage && {
-        label: d.appliedAt ? 'Sudah diterapkan, tidak bisa diubah' : d.status === 'CANCELLED' ? 'Sudah dibatalkan, tidak bisa diubah' : 'Edit',
+        label: d.appliedAt || d.signedAt ? `${locked}, tidak bisa diubah` : d.status === 'CANCELLED' ? 'Sudah dibatalkan, tidak bisa diubah' : 'Edit',
         Icon: Pencil,
         act: () => setEditing(d),
         disabled: !open,
@@ -214,12 +156,18 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
         disabled: early,
         tone: 'hover:bg-emerald-100 hover:text-emerald-800',
       },
+      canManage && d.approval && d.status === 'ISSUED' && (d.signedAt || !d.appliedAt) && {
+        label: d.approval.stage === 'DRAFT' ? 'Kirim ke kru' : 'Persetujuan kru',
+        Icon: d.approval.stage === 'DRAFT' ? Send : FileSignature,
+        act: () => setApproving(d),
+        tone: 'hover:bg-emerald-100 hover:text-emerald-800',
+      },
       open && { label: 'Batalkan surat', Icon: Ban, act: () => setCancelling(d), tone: 'hover:bg-rose-100 hover:text-rose-700' },
       canManage && {
-        label: d.appliedAt ? 'Sudah diterapkan, tidak bisa dihapus' : 'Hapus',
+        label: d.appliedAt || d.signedAt ? `${locked}, tidak bisa dihapus` : 'Hapus',
         Icon: Trash2,
         act: () => setDeleting(d),
-        disabled: !!d.appliedAt,
+        disabled: !!(d.appliedAt || d.signedAt),
         tone: 'hover:bg-rose-100 hover:text-rose-700',
       },
     ].flatMap((a) =>
@@ -245,6 +193,10 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
   };
   const statusTag = (d: LegalDoc) => {
     const st = statusOf(d);
+    if (d.approval && st !== 'cancelled' && (d.signedAt || !d.appliedAt)) {
+      const { text, tint } = stageLabel(d);
+      return <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${tint}`}>{text}</span>;
+    }
     const tint = st === 'pending' ? 'bg-yellow-300 text-ink' : st === 'cancelled' ? 'bg-slate-200 text-slate-800' : 'bg-emerald-100 text-emerald-900';
     return (
       <>
@@ -309,7 +261,7 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
           title="Surat & kontrak"
           subtitle={outlets.find((o) => o.id === outletId)?.name ?? (isStoreManager ? 'Cabang Anda' : 'Semua outlet')}
           total={['surat', docs ? inOutlet.length : '–']}
-          figures={([['Surat keputusan', count('SK')], ['Kontrak kerja', count('PKWT')], ['Surat edaran', count('EDARAN')], ['Belum diterapkan', pending]] as [string, number][]).map(([label, n]) => [label, docs ? n : '–'])}
+          figures={([['Surat keputusan', count('SK')], ['Kontrak kerja', count('PKWT')], ['Surat edaran', count('EDARAN')], ['Belum selesai', pending]] as [string, number][]).map(([label, n]) => [label, docs ? n : '–'])}
           actions={canManage && (
             <button
               type="button"
@@ -378,6 +330,21 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
       </article>
 
       {viewing && <DocViewer doc={viewing} onClose={() => setViewing(null)} />}
+      {approving && (
+        <ContractDialog
+          doc={approving}
+          onClose={() => setApproving(null)}
+          onChanged={(d, message) => {
+            setApproving(d);
+            setNotice(message);
+            load();
+          }}
+          onEdit={() => {
+            setEditing(approving);
+            setApproving(null);
+          }}
+        />
+      )}
       {deleting && (
         <DeleteDialog
           doc={deleting}
@@ -525,7 +492,7 @@ function readSignatory(): { name: string; role: string } {
   return { name: '', role: '' };
 }
 
-function IssueForm({
+export function IssueForm({
   editing,
   pendingClause,
   onClauseUsed,
@@ -603,7 +570,7 @@ function IssueForm({
   const employee = employees.find((e) => e.id === form.employeeId);
   const isContract = type.category === 'PKWT';
   const permanent = form.docType === 'PKWTT_TETAP';
-  const outletOf = isContract ? outlets.find((o) => o.id === (editing?.outletId ?? employee?.outletId)) : undefined;
+  const outletOf = isContract ? outlets.find((o) => o.id === employee?.outletId) : undefined;
   const payOutlet = outletOf?.id;
   useEffect(() => {
     if (!payOutlet) return;
@@ -617,23 +584,29 @@ function IssueForm({
   }, [payOutlet]);
   const office = outletOf?.kind === 'KANTOR';
   const missing = isContract && employee ? [!employee.birthDate && 'tanggal lahir', !employee.gender && 'jenis kelamin', !employee.address?.trim() && 'alamat KTP'].filter(Boolean) : [];
-  const generated =
+  const joinDate = employee?.joinDate.slice(0, 10) ?? '';
+  // Masa percobaan dihitung dari tanggal masuk: yang sudah lewat saat kontrak berlaku tidak bisa dipilih
+  const trialLeft = (months: number) => !!employee && employee.status !== 'PERMANENT' && !!form.effectiveDate && periodEnd(joinDate, months) >= form.effectiveDate;
+  const probation = trialLeft(Number(form.probationMonths)) ? Number(form.probationMonths) : 0;
+  const input: ContractInput | null =
     isContract && employee && outletOf && pay?.outletId === outletOf.id && form.effectiveDate && (permanent || form.expiredDate)
-      ? contractBody({
+      ? {
           permanent,
-          position: editing?.positionTitle ?? employee.position.title,
+          joinDate,
+          position: employee.position.title,
           outlet: outletOf.name,
           outletAddress: outletOf.address,
           start: form.effectiveDate,
           end: form.expiredDate,
           reason: form.subject.trim() || '…',
-          probationMonths: Number(form.probationMonths),
+          probationMonths: probation,
           salary: Number(form.salaryAmount),
           office,
           paydayDay: outletOf.paydayDay,
           pay: pay.settings,
-        })
-      : '';
+        }
+      : null;
+  const generated = input ? contractBody(input) : '';
   const body = isContract && !customBody ? generated : form.contentBody;
   const editBody = (contentBody: string) => {
     setCustomBody(true);
@@ -643,15 +616,17 @@ function IssueForm({
   const preview: LegalDoc | null =
     isContract && employee
       ? {
-          ...(editing ?? { id: '', docNumber: 'nomor dibuat saat terbit', createdAt: todayYmd(), status: 'ISSUED', cancelReason: null, appliedAt: null, editedAt: null }),
+          ...(editing ?? { id: '', docNumber: 'nomor dibuat saat terbit', createdAt: todayYmd(), status: 'ISSUED', cancelReason: null, appliedAt: null, editedAt: null, sentAt: null, signedAt: null }),
+          approval: null,
+          crewSignedAt: null,
           docType: form.docType,
           category: 'PKWT',
           employeeId: employee.id,
-          employeeName: editing?.employeeName ?? employee.fullName,
-          employeeNik: editing?.employeeNik ?? employee.nik,
-          positionTitle: editing?.positionTitle ?? employee.position.title,
+          employeeName: employee.fullName,
+          employeeNik: employee.nik,
+          positionTitle: employee.position.title,
           outletId: employee.outletId,
-          outletName: editing?.outletName ?? employee.outlet.name,
+          outletName: employee.outlet.name,
           targetPosition: null,
           targetOutlet: null,
           salaryAmount: form.salaryAmount || null,
@@ -665,7 +640,7 @@ function IssueForm({
           contentBody: body,
           considerations: [],
           decisions: [],
-          probationMonths: Number(form.probationMonths),
+          probationMonths: probation,
           party: {
             birthPlace: employee.birthPlace,
             birthDate: employee.birthDate?.slice(0, 10) ?? '',
@@ -673,14 +648,17 @@ function IssueForm({
             address: employee.address ?? '',
             outletAddress: outletOf?.address ?? '',
             outletCity: outletOf?.city ?? null,
+            joinDate,
           },
         }
       : null;
 
+  // Penanda tangan kontrak: Manager, kecuali pada kontrak Manager itu sendiri
+  const signatoryFor = (name: string | undefined) => (name?.trim().toLowerCase() === CONTRACT_SIGNATORY.name.toLowerCase() ? { name: '', role: '' } : CONTRACT_SIGNATORY);
+
   function pickEmployee(id: string) {
-    const e = employees.find((x) => x.id === id);
-    // Karyawan yang sudah lewat 3 bulan tidak perlu masa percobaan lagi
-    setForm((f) => ({ ...f, employeeId: id, probationMonths: e && periodEnd(e.joinDate.slice(0, 10), 3) < f.effectiveDate ? '0' : '3' }));
+    const sig = signatoryFor(employees.find((x) => x.id === id)?.fullName);
+    setForm((f) => ({ ...f, employeeId: id, probationMonths: '3', ...(isContract && { signatoryName: sig.name, signatoryRole: sig.role }) }));
   }
 
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
@@ -689,7 +667,7 @@ function IssueForm({
   function changeType(docType: DocType) {
     const next = TYPE_BY[docType];
     const wasContract = isContract;
-    const sig = next.category === 'PKWT' ? CONTRACT_SIGNATORY : readSignatory();
+    const sig = next.category === 'PKWT' ? signatoryFor(employee?.fullName) : readSignatory();
     setCustomBody(false);
     setForm((f) => ({
       ...f,
@@ -717,7 +695,8 @@ function IssueForm({
         considerations: isContract ? [] : lines(form.considerations),
         decisions: isContract ? [] : lines(form.decisions),
         ...(form.docType === 'PKWT_KRU' && { subject: form.subject }),
-        ...(permanent && { probationMonths: Number(form.probationMonths) }),
+        ...(permanent && { probationMonths: probation }),
+        ...(input && { articleSummaries: articleSummaries(body, input) }),
         ...(isEdaran
           ? { audience: form.audience, subject: form.subject }
           : {
@@ -749,7 +728,9 @@ function IssueForm({
         <h2 className="text-base font-semibold text-slate-900">{editing ? `Edit surat ${editing.docNumber}` : 'Buat surat'}</h2>
         <p className="text-sm text-slate-600">
           {editing
-            ? 'Nomor, jenis surat, dan karyawannya tetap. Kalau surat sudah dicetak, cetak ulang setelah disimpan.'
+            ? editing.sentAt
+              ? 'Kontrak ini sudah dikirim ke kru. Bagian yang Anda ubah perlu dibaca dan disetujui lagi oleh kru, lalu ditandatangani ulang di HP.'
+              : 'Nomor, jenis surat, dan karyawannya tetap. Kalau surat sudah dicetak, cetak ulang setelah disimpan.'
             : 'Nomor surat dibuat otomatis saat diterbitkan. Surat masih bisa diedit selama belum diterapkan ke data karyawan.'}
         </p>
       </div>
@@ -799,7 +780,7 @@ function IssueForm({
                   <option key={e.id} value={e.id}>{e.fullName} · {e.position.title} · {e.outlet.name}</option>
                 ))}
               </select>
-              {employee && <span className="text-xs text-slate-500">Sekarang: {employee.position.title} di {employee.outlet.name}, NIK {employee.nik}</span>}
+              {employee && <span className="text-xs text-slate-500">Sekarang: {employee.position.title} di {employee.outlet.name}, NIK {employee.nik}, masuk {longDate(employee.joinDate)}</span>}
               {missing.length > 0 && (
                 <p role="alert" className="alert-error">
                   Data belum lengkap: {missing.join(', ')}. Kontrak belum bisa {editing ? 'disimpan' : 'diterbitkan'}. Lengkapi dulu di Data Karyawan.
@@ -869,12 +850,17 @@ function IssueForm({
         {permanent && (
           <label className="block space-y-1">
             <span className="field-label">Masa percobaan</span>
-            <select value={form.probationMonths} onChange={set('probationMonths')} className="input">
+            <select value={probation} onChange={set('probationMonths')} className="input">
               <option value="0">Tanpa masa percobaan</option>
-              {[1, 2, 3].map((n) => (
-                <option key={n} value={n}>{n} bulan{form.effectiveDate && `, sampai ${longDate(periodEnd(form.effectiveDate, n))}`}</option>
+              {[1, 2, 3].filter(trialLeft).map((n) => (
+                <option key={n} value={n}>{n} bulan sejak masuk, sampai {longDate(periodEnd(joinDate, n))}</option>
               ))}
             </select>
+            {employee && !trialLeft(3) && (
+              <span className="text-xs text-slate-600">
+                {employee.status === 'PERMANENT' ? 'Sudah berstatus Tetap, jadi tanpa masa percobaan.' : `Masuk ${longDate(joinDate)}: masa percobaan 3 bulan sudah lewat.`}
+              </span>
+            )}
           </label>
         )}
         <label className="block space-y-1">
@@ -931,7 +917,7 @@ function IssueForm({
       <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
         <button type="button" disabled={saving} onClick={onClose} className="btn btn-ghost">Batal</button>
         <button type="submit" disabled={saving || missing.length > 0} className="btn btn-primary">
-          {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} {editing ? 'Simpan perubahan' : isContract ? 'Terbitkan kontrak' : 'Terbitkan surat'}
+          {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} {editing ? 'Simpan perubahan' : isContract ? 'Simpan kontrak' : 'Terbitkan surat'}
         </button>
       </div>
     </div>
@@ -1048,110 +1034,10 @@ export function ClauseLibrary({ onUse }: { onUse: (text: string) => void }) {
   );
 }
 
-/** Umur genap pada tanggal `on` */
-function ageOn(birth: string, on: string) {
-  return Number(on.slice(0, 4)) - Number(birth.slice(0, 4)) - (on.slice(5) < birth.slice(5) ? 1 : 0);
-}
-
-/** Cetakan kontrak kerja: para pihak, pasal bernomor, dua tanda tangan. */
-function contractHtml(d: LegalDoc, p: ContractParty, origin: string): string {
-  const row = (k: string, v: string) => `<tr><td class="k">${k}</td><td>:</td><td>${esc(v || '-')}</td></tr>`;
-  // Tanggal WIB, bukan UTC: surat yang terbit dini hari tetap bertanggal hari itu
-  const signed = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date(d.createdAt));
-  const day = new Intl.DateTimeFormat('id-ID', { weekday: 'long', timeZone: 'UTC' }).format(new Date(signed));
-  const articles = d.contentBody
-    .split(/\n{2,}/)
-    .map((block) => {
-      const [first, second, ...rest] = block.split('\n');
-      const isArticle = /^Pasal \d+$/.test(first.trim());
-      const text = (isArticle ? rest : block.split('\n'))
-        .map((l) => {
-          const m = l.match(/^(\d+)\.\s+(.*)$/);
-          return m ? `<p class="n"><span>${m[1]}.</span>${esc(m[2])}</p>` : `<p>${esc(l)}</p>`;
-        })
-        .join('');
-      return isArticle ? `<h2>${esc(first)}<br>${esc(second ?? '')}</h2>${text}` : text;
-    })
-    .join('');
-  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${esc(d.docNumber)}</title>
-<style>
-@page { size: A4; margin: 16mm 20mm 20mm; @bottom-left { content: "Paraf: ______ / ______"; font: 8pt Arial; } @bottom-right { content: "Halaman " counter(page) " dari " counter(pages); font: 8pt Arial; } }
-body { font: 11pt/1.5 'Times New Roman', serif; color: #111; margin: 0; }
-@media screen { body { padding: 20px; } }
-img.kop { width: 100%; display: block; margin-bottom: 12px; }
-h1 { text-align: center; font-size: 14pt; margin: 4px 0 0; } .no { text-align: center; margin: 0 0 12px; }
-h2 { font-size: 11pt; text-align: center; margin: 13px 0 3px; break-after: avoid; }
-p { margin: 0 0 5px; text-align: justify; orphans: 2; widows: 2; } p.n { padding-left: 24px; position: relative; break-inside: avoid; } p.n span { position: absolute; left: 0; }
-table { border-collapse: collapse; margin: 2px 0 8px 12px; } td { padding: 1px 4px; vertical-align: top; } td.k { width: 140px; }
-.ttd { display: grid; grid-template-columns: 1fr 1fr; text-align: center; margin-top: 22px; break-inside: avoid; } .space { height: 78px; display: flex; align-items: center; justify-content: center; } .space span { border: 1px dashed #777; padding: 12px 8px; font: 8pt Arial; color: #666; }
-.void { border: 2px solid #b91c1c; color: #b91c1c; padding: 6px 10px; text-align: center; font-weight: bold; margin-bottom: 12px; }
-</style></head><body>
-<img class="kop" src="${origin}/kop-surat-barokah.jpg" alt="Kop surat Barokah Grup">
-${d.status === 'CANCELLED' ? `<div class="void">DIBATALKAN: ${esc(d.cancelReason ?? '')}</div>` : ''}
-<h1>${d.docType === 'PKWTT_TETAP' ? 'PERJANJIAN KERJA WAKTU TIDAK TERTENTU' : 'PERJANJIAN KERJA WAKTU TERTENTU'}</h1>
-<p class="no">Nomor: ${esc(d.docNumber)}</p>
-<p>Pada hari ini, ${day}, ${longDate(signed)}, bertempat di ${esc(p.outletCity || 'Tebing Tinggi')}, dibuat perjanjian kerja antara:</p>
-<table>${row('Nama', d.signatoryName)}${row('Jabatan', d.signatoryRole)}${row('Perusahaan', `Barokah Grup, unit usaha ${d.outletName ?? '-'}`)}${row('Jenis usaha', 'Restoran')}${row('Alamat', 'Jl. Pahlawan No. 10J, Ps. Gambir, Kec. Tebing Tinggi Kota, Kota Tebing Tinggi, Sumatera Utara 20631')}${row('Alamat unit usaha', p.outletAddress)}</table>
-<p>selanjutnya disebut <b>PIHAK PERTAMA</b>, dan</p>
-<table>${row('Nama', d.employeeName ?? '')}${row('NIK', d.employeeNik ?? '')}${row('Tempat, tanggal lahir', p.birthDate && `${p.birthPlace ? `${p.birthPlace}, ` : ''}${longDate(p.birthDate)} (${ageOn(p.birthDate, signed)} tahun)`)}${row('Jenis kelamin', p.gender)}${row('Alamat', p.address)}</table>
-<p>selanjutnya disebut <b>PIHAK KEDUA</b>. Kedua pihak sepakat mengikatkan diri dengan ketentuan berikut.</p>
-${articles}
-<div class="ttd"><div>PIHAK PERTAMA<br>${esc(d.signatoryRole)}<div class="space"><span>Meterai</span></div><b><u>${esc(d.signatoryName)}</u></b></div><div>PIHAK KEDUA<br>${esc(d.positionTitle ?? 'Karyawan')}<div class="space"></div><b><u>${esc(d.employeeName ?? '')}</u></b></div></div>
-</body></html>`;
-}
-
-function docHtml(d: LegalDoc, origin: string): string {
-  if (d.category === 'PKWT' && d.party) return contractHtml(d, d.party, origin);
-  const row = (k: string, v: string) => `<tr><td class="k">${esc(k)}</td><td>: ${esc(v)}</td></tr>`;
-  const list = (items: string[]) => `<ol>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ol>`;
-  const rows =
-    d.category === 'EDARAN'
-      ? [row('Perihal', d.subject || d.title), row('Ditujukan kepada', d.audience || 'Seluruh karyawan'), row('Berlaku', longDate(d.effectiveDate))]
-      : [
-          row('Nama', d.employeeName ?? '-'),
-          row('NIK', d.employeeNik ?? '-'),
-          row('Jabatan', d.targetPosition ? `${d.targetPosition.title} (sebelumnya ${d.positionTitle})` : d.positionTitle ?? '-'),
-          row('Penempatan', d.targetOutlet ? `${d.targetOutlet.name} (sebelumnya ${d.outletName})` : d.outletName ?? '-'),
-          ...(d.salaryAmount ? [row('Gaji pokok', `${rupiah(d.salaryAmount)} per bulan`)] : []),
-          row('Berlaku', d.expiredDate ? `${longDate(d.effectiveDate)} s.d. ${longDate(d.expiredDate)}` : longDate(d.effectiveDate)),
-        ];
-  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${esc(d.docNumber)}</title>
-<style>
-@page { size: A4; margin: 18mm 18mm 20mm; }
-body { font-family: 'Times New Roman', serif; color: #111; font-size: 12pt; line-height: 1.55; margin: 0; }
-img.kop { width: 100%; display: block; margin-bottom: 14px; }
-h1 { text-align: center; font-size: 14pt; margin: 6px 0 0; letter-spacing: .5px; }
-.no { text-align: center; margin: 0 0 14px; }
-.tentang { text-align: center; font-weight: bold; margin-bottom: 14px; }
-table { border-collapse: collapse; margin: 6px 0 12px; } td { padding: 2px 6px; vertical-align: top; } td.k { width: 150px; }
-.body { white-space: pre-wrap; text-align: justify; }
-.ttd { margin-top: 36px; width: 260px; margin-left: auto; text-align: center; }
-.ttd .space { height: 70px; }
-.void { border: 2px solid #b91c1c; color: #b91c1c; padding: 6px 10px; text-align: center; font-weight: bold; margin-bottom: 12px; }
-</style></head><body>
-<img class="kop" src="${origin}/kop-surat-barokah.jpg" alt="Kop surat Barokah Grup">
-${d.status === 'CANCELLED' ? `<div class="void">DIBATALKAN: ${esc(d.cancelReason ?? '')}</div>` : ''}
-<h1>${DOC_HEADING[d.category]}</h1>
-<p class="no">Nomor: ${esc(d.docNumber)}</p>
-<p class="tentang">Tentang: ${esc(d.title)}</p>
-${d.considerations.length ? `<p><b>Menimbang:</b></p>${list(d.considerations)}` : ''}
-<p>${d.category === 'EDARAN' ? 'Disampaikan kepada seluruh pihak terkait:' : 'Dengan ini menetapkan kepada:'}</p>
-<table>${rows.join('')}</table>
-${d.decisions.length ? `<p><b>Memutuskan:</b></p>${list(d.decisions)}` : ''}
-<div class="body">${esc(d.contentBody)}</div>
-<div class="ttd">Ditetapkan pada ${esc(longDate(d.createdAt.slice(0, 10)))}<br>${esc(d.signatoryRole)}<div class="space"></div><b><u>${esc(d.signatoryName)}</u></b></div>
-</body></html>`;
-}
-
 function DocViewer({ doc, onClose }: { doc: LegalDoc; onClose: () => void }) {
   const html = useMemo(() => docHtml(doc, typeof window === 'undefined' ? '' : window.location.origin), [doc]);
-  function print() {
-    const w = window.open('', '_blank');
-    if (!w) return;
-    w.document.write(html);
-    w.document.close();
-    w.addEventListener('load', () => w.print());
-  }
+  // Kontrak baru dicetak setelah kru menyetujui semua pasal dan menandatangani di HP
+  const waiting = isContractType(doc.docType) && !doc.crewSignedAt && !doc.appliedAt;
   return (
     <Dialog wide title={`${TYPE_BY[doc.docType]?.label ?? 'Surat'} · ${doc.docNumber}`} onClose={onClose}>
       <div className="space-y-3">
@@ -1161,7 +1047,8 @@ function DocViewer({ doc, onClose }: { doc: LegalDoc; onClose: () => void }) {
         <iframe title="Pratinjau surat" srcDoc={html} className="h-[60vh] w-full rounded-md border border-slate-200 bg-white" />
         <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
           <button type="button" onClick={onClose} className="btn btn-ghost">Tutup</button>
-          <button type="button" onClick={print} className="btn btn-primary">
+          {waiting && <p className="mr-auto self-center text-sm text-slate-700">Bisa dicetak setelah kru menyetujui semua pasal di HP.</p>}
+          <button type="button" disabled={waiting} onClick={() => printDoc(doc)} className="btn btn-primary">
             <Printer className="h-4 w-4" aria-hidden /> Cetak
           </button>
         </div>

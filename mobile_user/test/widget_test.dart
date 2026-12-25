@@ -4,6 +4,6 @@ import 'package:mobile_user/main.dart';
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
     await tester.pumpWidget(const HrisMobileApp(isLoggedIn: false));
-    expect(find.text('HRIS RESTORAN'), findsOneWidget);
+    expect(find.text('BAROKAH GRUP'), findsOneWidget);
   });
 }

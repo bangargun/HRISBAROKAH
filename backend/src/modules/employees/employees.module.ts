@@ -20,6 +20,6 @@ import { RegistrationsService } from './registrations.service';
     RegistrationsController,
   ],
   providers: [EmployeesService, EmployeeDocumentsService, ProfileService, RegistrationsService],
-  exports: [EmployeesService],
+  exports: [EmployeesService, EmployeeDocumentsService],
 })
 export class EmployeesModule {}

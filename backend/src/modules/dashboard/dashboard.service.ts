@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { CoachingStatus, ExitStatus, LegalDocCategory, LegalDocStatus, OutletKind, PayrollStatus, SanctionType, TrainingSessionStatus } from '@prisma/client';
 import { roleAccess } from '../../common/guards/role-access.store';
+import { contractApproval } from '../legal-docs/contract-approval';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, scopedOutletId } from '../../common/utils/outlet-scope.util';
 import { addDays, businessDateString, parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
@@ -137,13 +138,17 @@ export class DashboardService {
   private async todo(outletIds: string[]) {
     const today = businessDateString();
     const active = { outletId: { in: outletIds }, user: { isActive: true } };
-    const [contracts, warnings, drafts] = await Promise.all([
+    const [contracts, inApproval, warnings, drafts] = await Promise.all([
       // Kontrak terbaru tiap karyawan: yang sudah diperpanjang atau diangkat tetap tidak dihitung lagi
       this.prisma.legalDocument.findMany({
-        where: { category: LegalDocCategory.PKWT, status: LegalDocStatus.ISSUED, employee: active },
+        where: { category: LegalDocCategory.PKWT, status: LegalDocStatus.ISSUED, employee: active, NOT: { sentAt: { not: null }, signedAt: null } },
         orderBy: [{ effectiveDate: 'desc' }, { createdAt: 'desc' }],
         distinct: ['employeeId'],
         select: { expiredDate: true },
+      }),
+      this.prisma.legalDocument.findMany({
+        where: { sentAt: { not: null }, signedAt: null, status: LegalDocStatus.ISSUED, employee: active },
+        include: { answers: true },
       }),
       this.prisma.sanction.findMany({
         where: { type: { not: SanctionType.TEGURAN_LISAN }, createdAt: { gte: new Date(`${today.slice(0, 7)}-01T00:00:00+07:00`) }, employee: active },
@@ -153,7 +158,10 @@ export class DashboardService {
       this.prisma.payroll.findMany({ where: { outletId: { in: outletIds }, status: PayrollStatus.DRAFT, periodEnd: { lt: toDateOnly(today) } }, distinct: ['outletId'], select: { id: true } }),
     ]);
     const ends = contracts.flatMap((c) => (c.expiredDate ? [c.expiredDate.toISOString().slice(0, 10)] : []));
+    const stages = inApproval.map((d) => contractApproval(d, d.answers).stage);
     return {
+      contractObjections: stages.filter((s) => s === 'OBJECTION').length,
+      contractsToSign: stages.filter((s) => s === 'READY').length,
       contractsExpired: ends.filter((d) => d < today).length,
       contractsEnding: ends.filter((d) => d >= today && d <= addDays(today, CONTRACT_NOTICE_DAYS)).length,
       warned: warnings.length,

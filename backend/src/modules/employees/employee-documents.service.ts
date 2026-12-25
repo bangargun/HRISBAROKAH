@@ -83,6 +83,7 @@ export class EmployeeDocumentsService {
   async remove(actor: AuthUser, employeeId: string, documentId: string) {
     await this.employeeFor(actor, employeeId);
     const doc = await this.getDoc(employeeId, documentId);
+    if (doc.legalDocId) throw new BadRequestException('Kontrak bertanda tangan tidak bisa dihapus');
     await this.prisma.employeeDocument.delete({ where: { id: doc.id } });
     await rm(join(PRIVATE_STORAGE_ROOT, doc.storagePath), { force: true });
     return { id: doc.id };

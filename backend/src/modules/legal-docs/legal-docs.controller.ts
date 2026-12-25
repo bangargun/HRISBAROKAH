@@ -1,11 +1,13 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { LegalDocsService } from './legal-docs.service';
-import { CancelLegalDocDto, CreateLegalDocDto } from './legal-docs.dto';
+import { MAX_DOCUMENT_BYTES, UploadedDocumentFile } from '../employees/employee-documents.service';
+import { CancelLegalDocDto, CreateLegalDocDto, ReplyObjectionDto } from './legal-docs.dto';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('legal-docs')
@@ -16,6 +18,38 @@ export class LegalDocsController {
   @Get()
   list(@CurrentUser() user, @Query('category') category?: string, @Query('outletId') outletId?: string) {
     return this.service.list(user, category, outletId);
+  }
+
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN)
+  @Get(':id')
+  one(@Param('id') id: string) {
+    return this.service.one(id);
+  }
+
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN)
+  @Post(':id/send')
+  send(@Param('id') id: string) {
+    return this.service.send(id);
+  }
+
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN)
+  @Post(':id/remind')
+  remind(@Param('id') id: string) {
+    return this.service.remind(id);
+  }
+
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN)
+  @Post(':id/reply')
+  reply(@Param('id') id: string, @Body() dto: ReplyObjectionDto) {
+    return this.service.reply(id, dto);
+  }
+
+  /** Foto atau PDF semua halaman kontrak yang sudah ditandatangani di kertas. */
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN)
+  @Post(':id/signed')
+  @UseInterceptors(FilesInterceptor('files', 10, { limits: { fileSize: MAX_DOCUMENT_BYTES + 1 } }))
+  uploadSigned(@CurrentUser() user, @Param('id') id: string, @UploadedFiles() files: UploadedDocumentFile[] = []) {
+    return this.service.uploadSigned(user, id, files);
   }
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN)

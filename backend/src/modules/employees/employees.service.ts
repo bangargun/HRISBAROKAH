@@ -123,6 +123,13 @@ export class EmployeesService {
             department: { select: { id: true, name: true } },
           },
         },
+        // Kontrak bertanda tangan terbaru (profil karyawan)
+        legalDocuments: {
+          where: { signedAt: { not: null } },
+          orderBy: { signedAt: 'desc' },
+          take: 1,
+          select: { id: true, docNumber: true, docType: true, effectiveDate: true, expiredDate: true, probationMonths: true, signatoryName: true, signatoryRole: true, signedAt: true },
+        },
       },
       orderBy: { fullName: 'asc' },
     });

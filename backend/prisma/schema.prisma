@@ -1169,8 +1169,12 @@ model EmployeeDocument {
   uploadedById String
   uploadedBy   User                 @relation(fields: [uploadedById], references: [id])
   createdAt    DateTime             @default(now())
+  // Halaman kontrak bertanda tangan basah (tidak bisa dihapus)
+  legalDocId   String?
+  legalDoc     LegalDocument?       @relation(fields: [legalDocId], references: [id])
 
   @@index([employeeId])
+  @@index([legalDocId])
 }
 
 // -------------------------------------------------------------
@@ -1383,6 +1387,17 @@ model LegalDocument {
   appliedBy        User?             @relation("LegalDocAppliedBy", fields: [appliedById], references: [id])
   // Terakhir diubah setelah terbit (kosong = belum pernah)
   editedAt         DateTime?
+  // Persetujuan kontrak: dikirim ke HP kru, disetujui per pasal, ditandatangani di HP, lalu cetakan
+  // bertanda tangan basah diunggah (signedAt). Sejak signedAt surat terkunci.
+  sentAt           DateTime?
+  // "Singkatnya" per pasal, urut sesuai contentBody; kosong bila pasalnya diubah HR
+  articleSummaries String[]          @default([])
+  answers          ContractAnswer[]
+  crewSignedAt     DateTime?
+  crewSignatureUrl String?
+  crewSelfieUrl    String?
+  signedAt         DateTime?
+  signedFiles      EmployeeDocument[]
   createdById      String
   createdBy        User              @relation("LegalDocCreatedBy", fields: [createdById], references: [id])
   createdAt        DateTime          @default(now())
@@ -1390,6 +1405,23 @@ model LegalDocument {
 
   @@index([category, createdAt])
   @@index([employeeId])
+}
+
+// Jawaban kru per pasal. Terikat ke isi pasal (hash): pasal yang diubah HR otomatis perlu disetujui lagi.
+model ContractAnswer {
+  id        String        @id @default(uuid())
+  docId     String
+  doc       LegalDocument @relation(fields: [docId], references: [id], onDelete: Cascade)
+  hash      String
+  agreed    Boolean
+  reason    String?
+  // Jawaban HR atas keberatan
+  reply     String?
+  repliedAt DateTime?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@unique([docId, hash])
 }
 
 // Nomor urut surat per kode jenis per tahun

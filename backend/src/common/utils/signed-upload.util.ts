@@ -22,6 +22,12 @@ export function signUploadPath(path: string, now = Date.now()): string {
   return `${path}?e=${exp}&s=${signature(path, exp)}`;
 }
 
+/** Tautan singkat (10 menit) untuk berkas privat (diperiksa dengan verifyUpload); `path` milik modul masing-masing. */
+export function signShortPath(path: string, seconds = 600): string {
+  const exp = Math.floor(Date.now() / 1000) + seconds;
+  return `${path}?e=${exp}&s=${signature(path, exp)}`;
+}
+
 export function verifyUpload(path: string, e: unknown, s: unknown, now = Date.now()): boolean {
   if (typeof e !== 'string' || typeof s !== 'string' || !/^\d{1,12}$/.test(e) || Number(e) * 1000 < now) return false;
   const expected = Buffer.from(signature(path, Number(e)));

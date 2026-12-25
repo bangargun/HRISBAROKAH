@@ -167,6 +167,19 @@ class ApiService {
       '$baseUrl${(await _postJson('/sop/$id/link', 'Gagal membuka SOP'))['path']}';
   static Future<void> markSopRead(String id) async => _postJson('/sop/$id/read', 'Gagal menyimpan tanda baca');
 
+  // Kontrak kerja: { pending, signed }. Setiap jawaban mengembalikan keadaan terbaru.
+  static Future<Map<String, dynamic>> getMyContract() async =>
+      (await _getJson('/me/contract', 'Gagal memuat kontrak')) as Map<String, dynamic>;
+  static Future<Map<String, dynamic>> answerContract(String id, String hash, {String? reason}) async =>
+      (await _postBody('/me/contract/$id/answer', {'hash': hash, 'agreed': reason == null, 'reason': ?reason}, 'Gagal menyimpan jawaban'))
+          as Map<String, dynamic>;
+  static Future<Map<String, dynamic>> signContract(String id,
+          {required String code, required String selfieBase64, required String signatureBase64}) async =>
+      (await _postBody('/me/contract/$id/sign', {'code': code, 'selfieBase64': selfieBase64, 'signatureBase64': signatureBase64}, 'Gagal mengirim tanda tangan'))
+          as Map<String, dynamic>;
+  static Future<String> getContractFileUrl(String fileId) async =>
+      '$baseUrl${(await _postJson('/me/contract/files/$fileId/link', 'Gagal membuka kontrak'))['path']}';
+
   // Kotak masuk: pesan dan pengumuman; ringkasan = { unread, ticker: [{id, title}] }
   static Future<List<dynamic>> getInbox() async => (await _getJson('/inbox/my', 'Gagal memuat kotak masuk')) as List<dynamic>;
   static Future<Map<String, dynamic>> getInboxSummary() async =>

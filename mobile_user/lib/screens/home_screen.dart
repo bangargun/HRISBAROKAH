@@ -25,6 +25,7 @@ import 'quran_screen.dart';
 import '../widgets/ticker_bar.dart';
 import '../widgets/today_card.dart';
 import '../widgets/photo_request_card.dart';
+import '../widgets/contract_card.dart';
 import 'break_swap_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -53,6 +54,19 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     _askForMissingProfile();
     _loadInboxSummary();
+    _loadContract();
+  }
+
+  // Kontrak kerja yang menunggu dibaca atau ditandatangani (null: tidak ada)
+  Map<String, dynamic>? _contract;
+
+  Future<void> _loadContract() async {
+    try {
+      final c = await ApiService.getMyContract();
+      if (mounted) setState(() => _contract = c['pending'] as Map<String, dynamic>?);
+    } catch (_) {
+      // Offline: beranda tetap jalan tanpa kartu kontrak
+    }
   }
 
   Future<void> _loadInboxSummary() async {
@@ -332,7 +346,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Expanded(
                   child: RefreshIndicator(
                     onRefresh: () async {
-                      await Future.wait([_loadTodayAttendance(), _loadInboxSummary()]);
+                      await Future.wait([_loadTodayAttendance(), _loadInboxSummary(), _loadContract()]);
                     },
                     child: SingleChildScrollView(
                       physics: const AlwaysScrollableScrollPhysics(),
@@ -340,6 +354,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (_contract != null) ...[
+                            ContractCard(contract: _contract!, onClosed: _loadContract),
+                            const SizedBox(height: 12),
+                          ],
                           if (_photoRequest != null) ...[
                             PhotoRequestCard(
                               note: _photoRequest!['note'] as String?,

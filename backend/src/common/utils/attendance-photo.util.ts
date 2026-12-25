@@ -21,7 +21,7 @@ export interface DecodedPhoto {
  * Mengubah foto base64 (boleh dengan awalan data URI) menjadi buffer,
  * dan memastikan isinya benar-benar JPEG/PNG berukuran wajar.
  */
-export function decodePhoto(photoBase64: string, label = 'Foto selfie'): DecodedPhoto {
+export function decodePhoto(photoBase64: string, label = 'Foto selfie', minBytes = MIN_BYTES): DecodedPhoto {
   const data = photoBase64.includes('base64,') ? photoBase64.split('base64,')[1] : photoBase64;
   const buffer = Buffer.from(data, 'base64');
 
@@ -31,7 +31,7 @@ export function decodePhoto(photoBase64: string, label = 'Foto selfie'): Decoded
   if (!isJpeg && !isPng) {
     throw new BadRequestException(`${label} harus berupa gambar JPEG atau PNG`);
   }
-  if (buffer.length < MIN_BYTES) {
+  if (buffer.length < minBytes) {
     throw new BadRequestException(`${label} terlalu kecil atau rusak`);
   }
   if (buffer.length > MAX_BYTES) {

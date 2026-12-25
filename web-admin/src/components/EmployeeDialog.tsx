@@ -6,6 +6,7 @@ import { apiBlob, apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
 import { ROLE_LABEL } from '@/lib/navigation';
 import Dialog from '@/components/Dialog';
+import type { LegalDoc } from '@/lib/legalDoc';
 
 export interface OutletOption {
   id: string;
@@ -51,6 +52,8 @@ export interface EmployeeRecord {
   photoRequestedAt?: string | null;
   photoRequestNote?: string | null;
   hasAttendancePin?: boolean;
+  /** Kontrak bertanda tangan terbaru (paling banyak satu) */
+  legalDocuments?: (Pick<LegalDoc, 'id' | 'docNumber' | 'docType' | 'effectiveDate' | 'expiredDate' | 'probationMonths' | 'signatoryName' | 'signatoryRole'>)[];
   user: { id: string; username: string; email: string | null; role: string; isActive: boolean };
   outlet: { id: string; name: string };
   position: { id: string; title: string; department: { name: string } };
