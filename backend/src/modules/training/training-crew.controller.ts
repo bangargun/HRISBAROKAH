@@ -2,13 +2,32 @@ import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { TrainingCrewService } from './crew.service';
-import { SubmitAnswersDto } from './training.dto';
+import { BondsService } from './bonds.service';
+import { ReasonDto, SignBondDto, SubmitAnswersDto } from './training.dto';
 
 /** Pelatihan untuk akun yang login di aplikasi HP: hanya data miliknya sendiri. */
 @UseGuards(JwtAuthGuard)
 @Controller('training/my')
 export class TrainingCrewController {
-  constructor(private crew: TrainingCrewService) {}
+  constructor(
+    private crew: TrainingCrewService,
+    private bonds: BondsService,
+  ) {}
+
+  @Get('bonds')
+  myBonds(@CurrentUser('id') userId: string) {
+    return this.bonds.mine(userId);
+  }
+
+  @Post('bonds/:id/sign')
+  signBond(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() dto: SignBondDto) {
+    return this.bonds.sign(userId, id, dto.signatureBase64);
+  }
+
+  @Post('bonds/:id/decline')
+  declineBond(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() dto: ReasonDto) {
+    return this.bonds.decline(userId, id, dto.reason);
+  }
 
   @Get('modules')
   modules(@CurrentUser('id') userId: string) {

@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { CoachingStatus, ExitStatus, LegalDocCategory, LegalDocStatus, OutletKind, PayrollStatus, SanctionType, TrainingSessionStatus } from '@prisma/client';
+import { CoachingStatus, ExitStatus, LegalDocCategory, LegalDocStatus, OutletKind, PayrollStatus, SanctionType, TrainingBondStatus, TrainingSessionStatus } from '@prisma/client';
 import { roleAccess } from '../../common/guards/role-access.store';
 import { contractApproval } from '../legal-docs/contract-approval';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -138,7 +138,7 @@ export class DashboardService {
   private async todo(outletIds: string[]) {
     const today = businessDateString();
     const active = { outletId: { in: outletIds }, user: { isActive: true } };
-    const [contracts, inApproval, warnings, drafts] = await Promise.all([
+    const [contracts, inApproval, warnings, drafts, letters] = await Promise.all([
       // Kontrak terbaru tiap karyawan: yang sudah diperpanjang atau diangkat tetap tidak dihitung lagi
       this.prisma.legalDocument.findMany({
         where: { category: LegalDocCategory.PKWT, status: LegalDocStatus.ISSUED, employee: active, NOT: { sentAt: { not: null }, signedAt: null } },
@@ -156,6 +156,12 @@ export class DashboardService {
         select: { id: true },
       }),
       this.prisma.payroll.findMany({ where: { outletId: { in: outletIds }, status: PayrollStatus.DRAFT, periodEnd: { lt: toDateOnly(today) } }, distinct: ['outletId'], select: { id: true } }),
+      this.prisma.trainingBond.findMany({
+        where: { employee: active, session: { status: TrainingSessionStatus.PLANNED } },
+        orderBy: { createdAt: 'desc' },
+        distinct: ['sessionId', 'employeeId'],
+        select: { status: true, employeeId: true, session: { select: { participants: { select: { employeeId: true } } } } },
+      }),
     ]);
     const ends = contracts.flatMap((c) => (c.expiredDate ? [c.expiredDate.toISOString().slice(0, 10)] : []));
     const stages = inApproval.map((d) => contractApproval(d, d.answers).stage);
@@ -166,6 +172,8 @@ export class DashboardService {
       contractsEnding: ends.filter((d) => d >= today && d <= addDays(today, CONTRACT_NOTICE_DAYS)).length,
       warned: warnings.length,
       payrollDraft: drafts.length,
+      // Surat terakhir untuk training yang belum berjalan; hilang bila dikirim ulang atau krunya dikeluarkan dari sesi
+      trainingDeclined: letters.filter((l) => l.status === TrainingBondStatus.DECLINED && l.session!.participants.some((p) => p.employeeId === l.employeeId)).length,
     };
   }
 

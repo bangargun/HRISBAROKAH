@@ -18,7 +18,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { TrainingCategory, TrainingSessionMode, TrainingSessionStatus } from '@prisma/client';
+import { TrainingCategory, TrainingSessionKind, TrainingSessionMode, TrainingSessionStatus } from '@prisma/client';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
@@ -126,7 +126,52 @@ export class SubmitAnswersDto {
   answers: number[];
 }
 
+export class CreateBondsDto {
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Pilih minimal satu kru' })
+  @ArrayMaxSize(200)
+  @IsUUID('4', { each: true, message: 'Peserta tidak valid' })
+  employeeIds: string[];
+}
+
+export class ReasonDto {
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty({ message: 'Alasan wajib diisi' })
+  @MaxLength(500)
+  reason: string;
+}
+
+export class SignBondDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Tanda tangani dulu' })
+  @MaxLength(500_000, { message: 'Ukuran tanda tangan terlalu besar' })
+  signatureBase64: string;
+}
+
+export class SettleBondDto {
+  @IsBoolean()
+  paid: boolean;
+}
+
 export class SaveSessionDto {
+  @IsEnum(TrainingSessionKind, { message: 'Jenis training tidak valid' })
+  @IsOptional()
+  kind?: TrainingSessionKind;
+
+  @Transform(trim)
+  @IsString()
+  @MaxLength(150)
+  @IsOptional()
+  provider?: string;
+
+  @IsInt({ message: 'Biaya harus angka bulat' })
+  @Min(1, { message: 'Biaya training harus lebih dari 0' })
+  @Max(200_000_000, { message: 'Biaya training per orang maksimal Rp 200.000.000' })
+  @IsOptional()
+  costPerPerson?: number;
+
+
   @Transform(trim)
   @IsString()
   @IsNotEmpty({ message: 'Judul sesi wajib diisi' })

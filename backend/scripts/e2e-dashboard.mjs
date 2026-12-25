@@ -83,7 +83,7 @@ checks.push(['dashboard: ideal per jabatan, tidak hadir, turnover, istirahat lew
   assert.equal(d.attendance.current.rate, 50);
 
   assert.deepEqual(d.tasks, { done: 1, total: 2 });
-  assert.deepEqual(d.todo, { contractObjections: 0, contractsToSign: 0, contractsExpired: 1, contractsEnding: 1, warned: 0, payrollDraft: 0 });
+  assert.deepEqual(d.todo, { contractObjections: 0, contractsToSign: 0, contractsExpired: 1, contractsEnding: 1, warned: 0, payrollDraft: 0, trainingDeclined: 0 });
 
   // Hadir pada hari terakhir rentang, untuk kolom "Hadir hari ini"
   assert.deepEqual([d.lastDay, row.lastDay.present, row.lastDay.absent], [yesterday, 1, 1]);

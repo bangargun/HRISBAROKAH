@@ -3,6 +3,7 @@ import { ExitReason, ExitStatus, ExitType, PayrollStatus, Prisma, RequestStatus,
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, assertOutletAccess, scopedOutletId, type OutletFilter } from '../../common/utils/outlet-scope.util';
 import { businessToday, parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
+import { BondsService } from '../training/bonds.service';
 import { CreateExitDto, UpdateExitDto } from './exits.dto';
 
 const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.OWNER];
@@ -47,7 +48,10 @@ type ExitRow = Prisma.EmployeeExitGetPayload<{ include: typeof INCLUDE }>;
 
 @Injectable()
 export class ExitsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private bonds: BondsService,
+  ) {}
 
   async list(actor: AuthUser, outletId?: OutletFilter) {
     outletId = scopedOutletId(actor, outletId);
@@ -56,7 +60,7 @@ export class ExitsService {
       include: INCLUDE,
       orderBy: [{ status: 'asc' }, { lastWorkingDate: 'desc' }],
     });
-    return this.withKasbon(rows);
+    return this.withDebts(rows);
   }
 
   async create(actor: AuthUser, dto: CreateExitDto) {
@@ -77,6 +81,14 @@ export class ExitsService {
     if (submittedDate > businessToday()) throw new BadRequestException('Tanggal pengajuan tidak boleh di masa depan');
     const lastWorkingDate = await this.validLastDay(employee, dto.lastWorkingDate, submittedDate);
     this.assertReason(dto.type, dto.reason, dto.notice);
+    if (dto.type === ExitType.RESIGN && !dto.bondAcknowledged) {
+      const bond = await this.bonds.dueOn(employee.id, dto.lastWorkingDate);
+      if (bond) {
+        throw new BadRequestException(
+          `${employee.fullName} masih terikat ${bond.title}. Beri tahu dulu soal ganti rugi Rp ${bond.penalty.toLocaleString('id-ID')}, lalu centang pernyataannya`,
+        );
+      }
+    }
 
     const row = await this.prisma.employeeExit.create({
       data: {
@@ -92,7 +104,7 @@ export class ExitsService {
       },
       include: INCLUDE,
     });
-    return (await this.withKasbon([row]))[0];
+    return (await this.withDebts([row]))[0];
   }
 
   async update(actor: AuthUser, id: string, dto: UpdateExitDto) {
@@ -123,7 +135,7 @@ export class ExitsService {
       },
       include: INCLUDE,
     });
-    return (await this.withKasbon([row]))[0];
+    return (await this.withDebts([row]))[0];
   }
 
   /** Menutup proses keluar: akun dinonaktifkan dan tanggal keluar dicatat. */
@@ -198,8 +210,8 @@ export class ExitsService {
     }
   }
 
-  /** Sisa kasbon yang belum lunas, untuk diselesaikan saat serah terima. */
-  private async withKasbon(rows: ExitRow[]) {
+  /** Sisa kasbon dan ganti rugi training, untuk diselesaikan saat serah terima. */
+  private async withDebts(rows: ExitRow[]) {
     const ids = Array.from(new Set(rows.map((r) => r.employeeId)));
     const loans = ids.length
       ? await this.prisma.kasbonLoan.groupBy({
@@ -209,7 +221,8 @@ export class ExitsService {
         })
       : [];
     const remaining = new Map(loans.map((l) => [l.employeeId, Number(l._sum.remainingAmount ?? 0)]));
-    return rows.map((r) => ({ ...r, kasbonRemaining: remaining.get(r.employeeId) ?? 0 }));
+    const owed = await this.bonds.owedByExit(rows.filter((r) => r.type === ExitType.RESIGN).map((r) => r.employeeId));
+    return rows.map((r) => ({ ...r, kasbonRemaining: remaining.get(r.employeeId) ?? 0, trainingBond: owed.get(r.id) ?? null }));
   }
 }
 

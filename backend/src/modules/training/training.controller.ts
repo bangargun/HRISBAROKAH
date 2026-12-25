@@ -7,7 +7,8 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { TrainingModulesService } from './modules.service';
 import { WeeklyQuizzesService } from './quizzes.service';
 import { TrainingSessionsService } from './sessions.service';
-import { AttendanceDto, PublishDto, SaveModuleDto, SaveSessionDto, SaveWeeklyQuizDto, SessionStatusDto } from './training.dto';
+import { BondsService } from './bonds.service';
+import { AttendanceDto, CreateBondsDto, PublishDto, ReasonDto, SaveModuleDto, SaveSessionDto, SaveWeeklyQuizDto, SessionStatusDto, SettleBondDto } from './training.dto';
 
 const MANAGE = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN];
 const VIEW = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER];
@@ -20,6 +21,7 @@ export class TrainingController {
     private modules: TrainingModulesService,
     private quizzes: WeeklyQuizzesService,
     private sessions: TrainingSessionsService,
+    private bonds: BondsService,
   ) {}
 
   @Roles(...VIEW)
@@ -140,6 +142,44 @@ export class TrainingController {
   @Patch('sessions/:id/attendance')
   sessionAttendance(@CurrentUser() user, @Param('id') id: string, @Body() dto: AttendanceDto) {
     return this.sessions.attendance(user, id, dto);
+  }
+
+  // ---------- surat training eksternal dan ikatannya ----------
+
+  @Roles(...MANAGE)
+  @Get('sessions/:id/bonds')
+  sessionBonds(@Param('id') id: string) {
+    return this.bonds.forSession(id);
+  }
+
+  @Roles(...MANAGE)
+  @Post('sessions/:id/bonds')
+  createBonds(@CurrentUser() user, @Param('id') id: string, @Body() dto: CreateBondsDto) {
+    return this.bonds.create(user, id, dto.employeeIds);
+  }
+
+  @Roles(...VIEW)
+  @Get('bonds')
+  listBonds(@CurrentUser() user, @Query('outletId') outletId?: string, @Query('employeeId') employeeId?: string) {
+    return this.bonds.list(user, outletId, employeeId);
+  }
+
+  @Roles(...VIEW)
+  @Get('bonds/due')
+  dueBond(@CurrentUser() user, @Query('employeeId') employeeId: string, @Query('lastWorkingDate') lastWorkingDate: string) {
+    return this.bonds.check(user, employeeId, lastWorkingDate);
+  }
+
+  @Roles(...MANAGE)
+  @Post('bonds/:id/cancel')
+  cancelBond(@Param('id') id: string, @Body() dto: ReasonDto) {
+    return this.bonds.cancel(id, dto.reason);
+  }
+
+  @Roles(...MANAGE)
+  @Post('bonds/:id/settle')
+  settleBond(@Param('id') id: string, @Body() dto: SettleBondDto) {
+    return this.bonds.settle(id, dto.paid);
   }
 
   @Roles(...MANAGE)

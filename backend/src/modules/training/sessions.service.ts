@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, TrainingSessionStatus, UserRole } from '@prisma/client';
+import { Prisma, TrainingBondStatus, TrainingSessionKind, TrainingSessionStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, scopedOutletId } from '../../common/utils/outlet-scope.util';
 import { parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
@@ -49,7 +49,14 @@ export class TrainingSessionsService {
     if (session.status !== TrainingSessionStatus.PLANNED) throw new BadRequestException('Sesi yang selesai atau batal tidak bisa diubah');
     const data = await this.fields(dto);
     const wanted = new Set(dto.participantIds);
+    const printed = (s: typeof data) => JSON.stringify([s.kind, s.title, s.provider, s.costPerPerson, s.date]);
     return this.prisma.$transaction(async (tx) => {
+      // Kunci yang sama dengan pembuatan surat: isi sesi tidak berubah selagi suratnya dibuat
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${id}))`;
+      if (printed(data) !== printed(session)) {
+        const letters = await tx.trainingBond.count({ where: { sessionId: id, status: { in: [TrainingBondStatus.PENDING, TrainingBondStatus.SIGNED] } } });
+        if (letters) throw new BadRequestException(`Sesi ini sudah punya ${letters} surat training. Batalkan suratnya dulu untuk mengubah jenis, judul, tanggal, penyelenggara, atau biaya`);
+      }
       await tx.trainingSessionParticipant.deleteMany({ where: { sessionId: id, employeeId: { notIn: [...wanted] } } });
       const existing = new Set(
         (await tx.trainingSessionParticipant.findMany({ where: { sessionId: id }, select: { employeeId: true } })).map((p) => p.employeeId),
@@ -120,6 +127,9 @@ export class TrainingSessionsService {
     if (dto.endTime <= dto.startTime) throw new BadRequestException('Jam selesai harus setelah jam mulai');
     if (dto.mode === 'ONLINE' && !dto.meetingUrl) throw new BadRequestException('Sesi online wajib punya tautan rapat');
     if (dto.mode === 'OFFLINE' && !dto.location) throw new BadRequestException('Sesi tatap muka wajib punya lokasi');
+    const external = dto.kind === TrainingSessionKind.EXTERNAL;
+    if (external && !dto.provider) throw new BadRequestException('Training eksternal wajib punya nama penyelenggara');
+    if (external && !dto.costPerPerson) throw new BadRequestException('Training eksternal wajib punya biaya per orang');
     if (dto.moduleId) {
       const m = await this.prisma.trainingModule.findUnique({ where: { id: dto.moduleId } });
       if (!m) throw new BadRequestException('Modul tidak ditemukan');
@@ -139,6 +149,9 @@ export class TrainingSessionsService {
       location: dto.mode === 'OFFLINE' ? dto.location : null,
       meetingUrl: dto.mode === 'ONLINE' ? dto.meetingUrl : null,
       trainerName: dto.trainerName,
+      kind: dto.kind ?? TrainingSessionKind.INTERNAL,
+      provider: external ? dto.provider! : null,
+      costPerPerson: external ? dto.costPerPerson! : null,
       notes: dto.notes ?? null,
     };
   }

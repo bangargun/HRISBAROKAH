@@ -26,6 +26,7 @@ import '../widgets/ticker_bar.dart';
 import '../widgets/today_card.dart';
 import '../widgets/photo_request_card.dart';
 import '../widgets/contract_card.dart';
+import 'training_bond_screen.dart';
 import 'break_swap_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -55,6 +56,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _askForMissingProfile();
     _loadInboxSummary();
     _loadContract();
+    _loadBonds();
   }
 
   // Kontrak kerja yang menunggu dibaca atau ditandatangani (null: tidak ada)
@@ -66,6 +68,18 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) setState(() => _contract = c['pending'] as Map<String, dynamic>?);
     } catch (_) {
       // Offline: beranda tetap jalan tanpa kartu kontrak
+    }
+  }
+
+  // Surat training eksternal yang menunggu jawaban
+  List<Map<String, dynamic>> _bonds = [];
+
+  Future<void> _loadBonds() async {
+    try {
+      final rows = (await ApiService.getMyTrainingBonds()).cast<Map<String, dynamic>>();
+      if (mounted) setState(() => _bonds = rows.where((b) => b['state'] == 'PENDING').toList());
+    } catch (_) {
+      // Offline: beranda tetap jalan tanpa kartu surat
     }
   }
 
@@ -346,7 +360,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Expanded(
                   child: RefreshIndicator(
                     onRefresh: () async {
-                      await Future.wait([_loadTodayAttendance(), _loadInboxSummary(), _loadContract()]);
+                      await Future.wait([_loadTodayAttendance(), _loadInboxSummary(), _loadContract(), _loadBonds()]);
                     },
                     child: SingleChildScrollView(
                       physics: const AlwaysScrollableScrollPhysics(),
@@ -356,6 +370,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         children: [
                           if (_contract != null) ...[
                             ContractCard(contract: _contract!, onClosed: _loadContract),
+                            const SizedBox(height: 12),
+                          ],
+                          for (final b in _bonds) ...[
+                            TrainingBondCard(bond: b, onClosed: _loadBonds),
                             const SizedBox(height: 12),
                           ],
                           if (_photoRequest != null) ...[

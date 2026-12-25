@@ -414,6 +414,7 @@ class _SessionsTab extends StatelessWidget {
               const SizedBox(height: 4),
               Text('${_date(s['date'])} · ${s['startTime']}–${s['endTime']}'),
               Text(online ? 'Online · pelatih ${s['trainerName']}' : '${s['location']} · pelatih ${s['trainerName']}'),
+              if (s['kind'] == 'EXTERNAL') const Text('Training eksternal, dibayar perusahaan'),
               if (s['status'] == 'DONE')
                 Text(attended == true ? 'Hadir' : attended == false ? 'Tidak hadir' : 'Selesai',
                     style: TextStyle(color: attended == false ? Colors.red.shade700 : const Color(0xFF166534))),

@@ -1,5 +1,6 @@
 // Uji API Pelatihan. Jalankan seperti e2e-kiosk.mjs (E2E_API, E2E_ADMIN_USER, E2E_ADMIN_PASS, E2E_DATABASE_URL).
 import assert from 'node:assert/strict';
+import sharp from 'sharp';
 import { createOutlet, http, sql } from './e2e-kiosk.mjs';
 
 const positions = sql(`select id from "Position" order by title`).split('\n');
@@ -157,6 +158,98 @@ checks.push(['jadwal: validasi, Kepala Cabang catat hadir hanya kru cabangnya, s
   const mine = await http('GET', '/training/my/sessions', { token: a.token });
   const row = mine.body.find((x) => x.id === s.id);
   assert.deepEqual([row.attended, row.status], [true, 'DONE']);
+}]);
+
+const day = (n) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date(Date.now() + n * 86400_000));
+const SIGNATURE = (await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="120"><path d="M20 90 Q60 10 90 80 T170 60 T280 50" fill="none" stroke="navy" stroke-width="4"/></svg>')).png().toBuffer()).toString('base64');
+const external = (ids, extra = {}) => ({ title: 'Barista', date: today, startTime: '09:00', endTime: '11:00', mode: 'OFFLINE', location: 'Medan', trainerName: 'Coach', kind: 'EXTERNAL', provider: 'Lembaga Uji', costPerPerson: 4_000_000, participantIds: ids, ...extra });
+const session = async (admin, body) => {
+  const r = await http('POST', '/training/sessions', { token: admin, body });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  return r.body;
+};
+const send = (token, s, ids) => http('POST', `/training/sessions/${s.id}/bonds`, { token, body: { employeeIds: ids } });
+const myBonds = async (p) => (await http('GET', '/training/my/bonds', { token: p.token })).body;
+const signBond = (p, id) => http('POST', `/training/my/bonds/${id}/sign`, { token: p.token, body: { signatureBase64: SIGNATURE } });
+const bondOf = async (token, id) => (await http('GET', '/training/bonds', { token })).body.find((b) => b.id === id);
+
+checks.push(['surat training: hanya eksternal, sekali per kru, tanda tangan atau tolak di HP, isi sesi terkunci', async ({ admin, outlet }) => {
+  const other = await createOutlet(admin, `${Date.now().toString(36).toUpperCase()}TB`);
+  const [a, b, c] = [await person(admin, outlet.id), await person(admin, outlet.id), await person(admin, other.id)];
+  const sm = await person(admin, outlet.id, { role: 'STORE_MANAGER', name: 'SM' });
+  for (const bad of [{ provider: ' ' }, { costPerPerson: undefined }, { costPerPerson: 0 }]) {
+    assert.equal((await http('POST', '/training/sessions', { token: admin, body: external([a.id], bad) })).status, 400, JSON.stringify(bad));
+  }
+  const inside = await session(admin, external([a.id], { kind: 'INTERNAL' }));
+  assert.deepEqual([inside.kind, inside.provider, inside.costPerPerson], ['INTERNAL', null, null]);
+  assert.equal((await send(admin, inside, [a.id])).status, 400, 'internal tanpa surat');
+
+  const s = await session(admin, external([a.id, b.id, c.id]));
+  assert.equal((await send(sm.token, s, [a.id])).status, 403);
+  assert.equal((await send(admin, s, [sm.id])).status, 400, 'bukan peserta');
+  const twice = await Promise.all([send(admin, s, [a.id, b.id, c.id]), send(admin, s, [a.id])]);
+  assert.deepEqual(twice.map((r) => r.status).sort(), [201, 409], 'tidak ada surat ganda');
+  if (twice[1].status === 201) assert.equal((await send(admin, s, [b.id, c.id])).status, 201);
+  assert.equal(new Set(sql(`select "docNumber" from "TrainingBond" where "sessionId"='${s.id}'`).split('\n')).size, 3);
+
+  const [letter] = await myBonds(a);
+  assert.deepEqual([letter.state, letter.cost, letter.penalty, letter.date, letter.points.length], ['PENDING', 4_000_000, 12_000_000, today, 7]);
+  assert.equal((await signBond(b, letter.id)).status, 404, 'surat orang lain');
+  assert.equal((await http('POST', `/training/my/bonds/${letter.id}/sign`, { token: a.token, body: { signatureBase64: 'bukan gambar' } })).status, 400);
+  assert.equal((await signBond(a, letter.id)).status, 201);
+  assert.equal((await signBond(a, letter.id)).status, 400, 'sudah ditandatangani');
+  assert.ok((await bondOf(admin, letter.id)).signatureUrl.includes('?e='), 'tanda tangan lewat alamat bertanda');
+  assert.equal((await bondOf(sm.token, letter.id)).signatureUrl, undefined);
+
+  const [bLetter] = await myBonds(b);
+  assert.equal((await http('POST', `/training/my/bonds/${bLetter.id}/decline`, { token: b.token, body: { reason: ' ' } })).status, 400);
+  assert.equal((await http('POST', `/training/my/bonds/${bLetter.id}/decline`, { token: b.token, body: { reason: 'Terlalu lama' } })).status, 201);
+  assert.deepEqual(await myBonds(b), []);
+  assert.deepEqual([(await bondOf(admin, bLetter.id)).state, (await bondOf(admin, bLetter.id)).declineReason], ['DECLINED', 'Terlalu lama']);
+  assert.equal((await send(admin, s, [b.id])).status, 201, 'boleh dikirim lagi setelah ditolak');
+  assert.ok((await http('GET', '/training/bonds', { token: sm.token })).body.every((x) => x.employeeId !== c.id), 'kepala cabang hanya krunya');
+
+  const put = (extra) => http('PUT', `/training/sessions/${s.id}`, { token: admin, body: external([a.id, b.id, c.id], extra) });
+  assert.equal((await put({ costPerPerson: 1 })).status, 400, 'biaya terkunci');
+  assert.equal((await put({ kind: 'INTERNAL' })).status, 400, 'jenis terkunci');
+  assert.equal((await put({ location: 'Tebing Tinggi' })).status, 200);
+  await http('PATCH', `/training/sessions/${s.id}/attendance`, { token: admin, body: { entries: [{ employeeId: a.id, attended: false }] } });
+  assert.equal((await bondOf(admin, letter.id)).state, 'VOID', 'tidak hadir');
+}]);
+
+checks.push(['ikatan training saat keluar: mundur wajib pernyataan, PHK tidak ditagih, bayar dan batal tercatat', async ({ admin, outlet }) => {
+  const [a, b] = [await person(admin, outlet.id), await person(admin, outlet.id)];
+  const far = await createOutlet(admin, `${Date.now().toString(36).toUpperCase()}TC`);
+  const smFar = await person(admin, far.id, { role: 'STORE_MANAGER', name: 'SM' });
+  const s = await session(admin, external([a.id, b.id]));
+  assert.equal((await send(admin, s, [a.id, b.id])).status, 201);
+  const ids = [];
+  for (const p of [a, b]) {
+    const [l] = await myBonds(p);
+    ids.push(l.id);
+    assert.equal((await signBond(p, l.id)).status, 201);
+  }
+  const due = (token, p, d) => http('GET', `/training/bonds/due?employeeId=${p.id}&lastWorkingDate=${d}`, { token });
+  assert.equal((await due(admin, a, day(5))).body.bond.penalty, 12_000_000);
+  assert.equal((await due(admin, a, day(800))).body.bond, null, 'ikatan sudah selesai');
+  assert.equal((await due(smFar.token, a, today)).status, 403);
+
+  const leave = (p, extra) => http('POST', '/employee-exits', { token: admin, body: { employeeId: p.id, type: 'RESIGN', notice: 'STANDARD', reason: 'HEALTH', submittedDate: today, lastWorkingDate: day(5), reasonNotes: 'uji', rehire: 'CONDITIONAL', ...extra } });
+  assert.equal((await leave(a)).status, 400, 'belum diberi tahu');
+  const exit = await leave(a, { bondAcknowledged: true });
+  assert.deepEqual([exit.status, exit.body.trainingBond.id, exit.body.trainingBond.state], [201, ids[0], 'DUE']);
+  assert.equal((await leave(b, { type: 'TERMINATION', reason: 'MISCONDUCT', notice: undefined })).status, 201);
+  assert.equal((await bondOf(admin, ids[1])).state, 'CLOSED');
+
+  const settle = (paid) => http('POST', `/training/bonds/${ids[0]}/settle`, { token: admin, body: { paid } });
+  assert.equal((await settle(true)).body.state, 'PAID');
+  assert.equal((await settle(true)).status, 400);
+  assert.equal((await http('POST', `/training/bonds/${ids[0]}/cancel`, { token: admin, body: { reason: 'x' } })).status, 400, 'sudah dibayar');
+  assert.equal((await settle(false)).body.state, 'DUE');
+  await http('POST', `/employee-exits/${exit.body.id}/cancel`, { token: admin });
+  assert.equal((await bondOf(admin, ids[0])).state, 'ACTIVE', 'proses keluar dibatalkan');
+  assert.equal((await http('POST', `/training/bonds/${ids[0]}/cancel`, { token: admin, body: { reason: 'Dibebaskan' } })).body.state, 'CANCELLED');
+  assert.equal((await leave(a)).status, 201, 'tanpa ikatan tidak perlu pernyataan');
 }]);
 
 const login = await http('POST', '/auth/login', { body: { username: process.env.E2E_ADMIN_USER, password: process.env.E2E_ADMIN_PASS } });

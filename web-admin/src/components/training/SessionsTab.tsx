@@ -4,12 +4,15 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, Plus } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
+import { rp } from '@/lib/trainingBond';
 import Dialog from '@/components/Dialog';
 import ModulePage from '@/components/ModulePage';
 import OutletCard, { CardFact, OutletCards } from '@/components/OutletCard';
 import type { EmployeeRecord } from '@/components/EmployeeDialog';
+import BondLettersDialog from './BondLettersDialog';
 import { CARD_ACTIONS, LIVE, ListBody, OutletOption, QUIET, Reload, longDate, todayYmd } from './shared';
 
+type Kind = 'INTERNAL' | 'EXTERNAL';
 interface Participant {
   id: string;
   employeeId: string;
@@ -26,6 +29,9 @@ interface Session {
   location: string | null;
   meetingUrl: string | null;
   trainerName: string;
+  kind: Kind;
+  provider: string | null;
+  costPerPerson: number | null;
   notes: string | null;
   status: 'PLANNED' | 'DONE' | 'CANCELLED';
   module: { id: string; code: string; title: string } | null;
@@ -33,6 +39,7 @@ interface Session {
 }
 interface ModuleOption { id: string; code: string; title: string }
 
+const KIND: Record<Kind, string> = { INTERNAL: 'Internal', EXTERNAL: 'Eksternal berbayar' };
 const STATUS: Record<Session['status'], string> = { PLANNED: 'Terjadwal', DONE: 'Selesai', CANCELLED: 'Dibatalkan' };
 
 /** Jadwal pelatihan tatap muka / online: peserta dan daftar hadir. */
@@ -41,9 +48,11 @@ export default function SessionsTab({ canManage, outlets }: { canManage: boolean
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Session | 'new' | null>(null);
   const [attending, setAttending] = useState<Session | null>(null);
+  const [lettersFor, setLettersFor] = useState<Session | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const [filter, setFilter] = useState('');
+  const [kind, setKind] = useState<Kind | ''>('');
 
   const load = useCallback(() => {
     apiFetch<Session[]>('/training/sessions').then(setRows).catch((e) => setError((e as Error).message));
@@ -65,14 +74,20 @@ export default function SessionsTab({ canManage, outlets }: { canManage: boolean
 
   const today = todayYmd();
   const overdue = (s: Session) => s.status === 'PLANNED' && s.date.slice(0, 10) < today;
-  const count = (st: Session['status']) => (rows ? rows.filter((s) => s.status === st).length : '–');
-  const shown = (rows ?? []).filter((s) => !filter || s.status === filter);
+  const ofKind = (rows ?? []).filter((s) => !kind || s.kind === kind);
+  const count = (st: Session['status']) => (rows ? ofKind.filter((s) => s.status === st).length : '–');
+  const shown = ofKind.filter((s) => !filter || s.status === filter);
 
   return (
     <>
       <ModulePage
         bar={
           <>
+            <div className="segmented" role="group" aria-label="Jenis training">
+              {([['', 'Semua'], ['INTERNAL', 'Internal'], ['EXTERNAL', 'Eksternal berbayar']] as const).map(([v, l]) => (
+                <button key={l} type="button" aria-pressed={kind === v} onClick={() => setKind(v)} className="segmented-item">{l}</button>
+              ))}
+            </div>
             <select aria-label="Status sesi" value={filter} onChange={(e) => setFilter(e.target.value)} className="input min-w-0 flex-1 font-medium sm:w-auto sm:min-w-[16rem] sm:flex-none">
               <option value="">Semua sesi</option>
               {Object.entries(STATUS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -106,6 +121,7 @@ export default function SessionsTab({ canManage, outlets }: { canManage: boolean
                   s.status !== 'CANCELLED' && (
                     <div className={CARD_ACTIONS}>
                       {s.mode === 'ONLINE' && s.meetingUrl && <a href={s.meetingUrl} target="_blank" rel="noreferrer" className="btn btn-sm btn-ghost">Buka tautan</a>}
+                      {canManage && s.kind === 'EXTERNAL' && <button type="button" onClick={() => setLettersFor(s)} className="btn btn-sm btn-ghost">Surat training</button>}
                       <button type="button" onClick={() => setAttending(s)} className="btn btn-sm btn-ghost">Daftar hadir</button>
                       {canManage && s.status === 'PLANNED' && (
                         <>
@@ -118,6 +134,8 @@ export default function SessionsTab({ canManage, outlets }: { canManage: boolean
                   )
                 }
               >
+                <CardFact label="Jenis">{KIND[s.kind]}</CardFact>
+                {s.kind === 'EXTERNAL' && <CardFact label="Biaya per orang">{rp(s.costPerPerson ?? 0)}</CardFact>}
                 <CardFact label="Pelatih">{s.trainerName}</CardFact>
                 <CardFact label="Tempat">{s.mode === 'ONLINE' ? 'Online' : s.location}</CardFact>
                 {s.module && <CardFact label="Modul">{s.module.code}</CardFact>}
@@ -138,6 +156,7 @@ export default function SessionsTab({ canManage, outlets }: { canManage: boolean
           }}
         />
       )}
+      {lettersFor && <BondLettersDialog session={lettersFor} onClose={() => setLettersFor(null)} />}
       {attending && (
         <AttendanceDialog
           session={attending}
@@ -166,6 +185,9 @@ function SessionEditor({ session, outlets, onClose, onSaved }: { session: Sessio
     meetingUrl: session?.meetingUrl ?? '',
     trainerName: session?.trainerName ?? '',
     notes: session?.notes ?? '',
+    kind: session?.kind ?? ('INTERNAL' as Kind),
+    provider: session?.provider ?? '',
+    costPerPerson: session?.costPerPerson ? String(session.costPerPerson) : '',
   });
   const [participants, setParticipants] = useState<string[]>(session?.participants.map((p) => p.employeeId) ?? []);
   const [filterOutlet, setFilterOutlet] = useState('');
@@ -192,6 +214,8 @@ function SessionEditor({ session, outlets, onClose, onSaved }: { session: Sessio
         location: form.mode === 'OFFLINE' ? form.location : undefined,
         meetingUrl: form.mode === 'ONLINE' ? form.meetingUrl : null,
         participantIds: participants,
+        provider: form.kind === 'EXTERNAL' ? form.provider : undefined,
+        costPerPerson: form.kind === 'EXTERNAL' ? Number(form.costPerPerson) : undefined,
       };
       await apiFetch(session ? `/training/sessions/${session.id}` : '/training/sessions', { method: session ? 'PUT' : 'POST', body: JSON.stringify(body) });
       onSaved();
@@ -205,6 +229,35 @@ function SessionEditor({ session, outlets, onClose, onSaved }: { session: Sessio
   return (
     <Dialog wide title={session ? 'Ubah sesi' : 'Sesi baru'} onClose={() => !saving && onClose()}>
       <form onSubmit={save} className="space-y-4">
+        <fieldset className="space-y-2">
+          <legend className="field-label">Jenis training</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {([
+              ['INTERNAL', 'Dilatih sendiri. Tanpa biaya, tanpa surat, tanpa ikatan.'],
+              ['EXTERNAL', 'Dibayar perusahaan ke pihak luar. Memakai surat dan ikatan 2 tahun.'],
+            ] as const).map(([v, text]) => (
+              <label key={v} className={`flex cursor-pointer gap-3 rounded-md border-2 p-3 ${form.kind === v ? 'border-ink bg-white' : 'border-slate-300'}`}>
+                <input type="radio" name="kind" checked={form.kind === v} onChange={() => setForm({ ...form, kind: v })} className="mt-1" />
+                <span>
+                  <span className="block font-semibold text-slate-900">{KIND[v]}</span>
+                  <span className="block text-sm text-slate-700">{text}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          {form.kind === 'EXTERNAL' && (
+            <div className="grid gap-3 pt-1 sm:grid-cols-2">
+              <label className="block space-y-1">
+                <span className="field-label">Penyelenggara</span>
+                <input required maxLength={150} value={form.provider} onChange={set('provider')} className="input" />
+              </label>
+              <label className="block space-y-1">
+                <span className="field-label">Biaya per orang (Rp)</span>
+                <input required inputMode="numeric" value={form.costPerPerson && Number(form.costPerPerson).toLocaleString('id-ID')} onChange={(e) => setForm({ ...form, costPerPerson: e.target.value.replace(/\D/g, '').slice(0, 9) })} className="input tabular-nums" />
+              </label>
+            </div>
+          )}
+        </fieldset>
         <div className="grid gap-3 md:grid-cols-4">
           <label className="block space-y-1 md:col-span-2">
             <span className="field-label">Judul</span>

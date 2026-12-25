@@ -48,6 +48,7 @@ export default function ActionList({ data, role, waiting, profiles, outletId, on
     ...(todo
       ? [
           { count: todo.contractObjections, title: 'Keberatan kontrak belum dijawab', sub: 'Kru menunggu jawaban HR', open: role === 'SUPER_ADMIN' || role === 'HR_ADMIN' ? go('outlets', 'contracts') : undefined },
+          { count: todo.trainingDeclined, title: 'Surat training tidak disetujui', sub: 'Bicarakan dengan krunya sebelum training', open: go('development', 'training-bonds') },
           { count: todo.contractsToSign, title: 'Kontrak siap dicetak', sub: 'Sudah disetujui kru di HP', open: role === 'SUPER_ADMIN' || role === 'HR_ADMIN' ? go('outlets', 'contracts') : undefined },
           { count: todo.contractsExpired, title: 'Kontrak kerja sudah habis', sub: 'Perpanjang atau angkat tetap', open: go('outlets', 'letters') },
           { count: todo.contractsEnding, title: 'Kontrak habis dalam 30 hari', sub: 'Siapkan perpanjangannya', open: go('outlets', 'letters') },

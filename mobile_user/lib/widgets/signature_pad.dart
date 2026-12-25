@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:ui' as ui;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 /// Kotak tanda tangan dengan jari. Hasilnya PNG base64 lewat [SignaturePadState.toPngBase64].
@@ -44,13 +45,28 @@ class SignaturePadState extends State<SignaturePad> {
   @override
   Widget build(BuildContext context) => Semantics(
         label: 'Kotak tanda tangan',
-        child: GestureDetector(
-          onPanStart: (d) => setState(() => _strokes.add([d.localPosition])),
-          onPanUpdate: (d) => setState(() => _strokes.last.add(d.localPosition)),
-          onPanEnd: (_) => _changed(),
+        child: RawGestureDetector(
+          gestures: {
+            _InkRecognizer: GestureRecognizerFactoryWithHandlers<_InkRecognizer>(
+              _InkRecognizer.new,
+              (r) => r
+                ..onStart = ((d) => setState(() => _strokes.add([d.localPosition])))
+                ..onUpdate = ((d) => setState(() => _strokes.last.add(d.localPosition)))
+                ..onEnd = ((_) => _changed()),
+            ),
+          },
           child: ClipRect(child: CustomPaint(painter: _SignaturePainter(_strokes), child: const SizedBox.expand())),
         ),
       );
+}
+
+/// Langsung menang atas gulir halaman: coretan naik-turun tidak menggeser layar di belakangnya.
+class _InkRecognizer extends PanGestureRecognizer {
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolve(GestureDisposition.accepted);
+  }
 }
 
 class _SignaturePainter extends CustomPainter {

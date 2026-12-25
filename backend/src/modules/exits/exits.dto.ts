@@ -45,6 +45,11 @@ export class CreateExitDto {
 
   @IsEnum(RehireRecommendation)
   rehire: RehireRecommendation;
+
+  /** Kru yang mundur saat masih terikat training sudah diberi tahu soal ganti ruginya */
+  @IsBoolean()
+  @IsOptional()
+  bondAcknowledged?: boolean;
 }
 
 /** Perubahan selama proses keluar masih berjalan: serah terima, exit interview, koreksi data. */

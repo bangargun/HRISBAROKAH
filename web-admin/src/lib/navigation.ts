@@ -112,6 +112,7 @@ export const NAV_ITEMS: NavItem[] = [
       { id: 'weekly-quizzes', label: 'Kuis Mingguan' },
       { id: 'certification-tracker', label: 'Sertifikasi' },
       { id: 'training-schedules', label: 'Jadwal Pelatihan' },
+      { id: 'training-bonds', label: 'Ikatan Training' },
       { id: 'survey-360', label: 'Evaluasi 360°' },
     ],
   },

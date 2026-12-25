@@ -10,6 +10,7 @@ import OutletCard, { OutletCards, outletTint } from '@/components/OutletCard';
 import { PeekCard, usePeek } from '@/components/Peek';
 import EmployeeDialog, { EmployeeRecord } from '@/components/EmployeeDialog';
 import ImportEmployeesDialog from '@/components/ImportEmployeesDialog';
+import TrainingLetters from '@/components/training/TrainingLetters';
 import ContractDialog from '@/components/ContractDialog';
 import EmployeeDocumentsDialog from '@/components/EmployeeDocumentsDialog';
 import { contractKind, type LegalDoc } from '@/lib/legalDoc';
@@ -548,6 +549,7 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
             {signed && canEdit && (
               <button type="button" onClick={() => openContract(signed.id)} className="btn btn-secondary mt-3">Buka kontrak dan bukti</button>
             )}
+            {canEdit && <TrainingLetters key={emp.id} employeeId={emp.id} />}
           </section>
           <Facts
             title="Kontak"

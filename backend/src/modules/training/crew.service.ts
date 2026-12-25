@@ -160,6 +160,7 @@ export class TrainingCrewService {
       location: s.location,
       meetingUrl: s.meetingUrl,
       trainerName: s.trainerName,
+      kind: s.kind,
       status: s.status,
       attended,
     }));

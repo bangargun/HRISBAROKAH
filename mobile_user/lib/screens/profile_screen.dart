@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/api_service.dart';
 import '../widgets/photo_request_card.dart';
 import 'contract_screen.dart';
+import 'training_bond_screen.dart';
 
 const _ink = Color(0xFF0F172A);
 const _genders = ['Laki-laki', 'Perempuan'];
@@ -50,6 +51,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Map<String, dynamic>? _profile;
   // Kontrak terakhir yang sudah ditandatangani (null: belum ada)
   Map<String, dynamic>? _contract;
+  List<Map<String, dynamic>> _bonds = [];
   String? _loadError;
   bool _saving = false;
 
@@ -94,6 +96,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (mounted) setState(() => _apply(p));
       final signed = (await ApiService.getMyContract())['signed'] as Map<String, dynamic>?;
       if (mounted) setState(() => _contract = signed);
+      final bonds = (await ApiService.getMyTrainingBonds()).cast<Map<String, dynamic>>().where((b) => b['state'] != 'PENDING').toList();
+      if (mounted) setState(() => _bonds = bonds);
     } catch (e) {
       // Profil sudah tampil: kontrak yang gagal dimuat tidak menutupinya
       if (mounted && _profile == null) setState(() => _loadError = _err(e));
@@ -252,6 +256,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             icon: const Icon(Icons.description_outlined),
                             label: Text((_contract!['files'] as List).length == 1 ? 'Buka kontrak' : 'Buka kontrak, halaman ${i + 1}'),
                           ),
+                      ]),
+                    if (_bonds.isNotEmpty)
+                      _section('Surat training', [
+                        for (final b in _bonds) ...[
+                          _readOnly('Training', b['title']),
+                          _readOnly('Terikat sampai', _longDate(b['endDate'] as String)),
+                          OutlinedButton.icon(
+                            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TrainingBondScreen(bond: b))),
+                            icon: const Icon(Icons.description_outlined),
+                            label: const Text('Buka surat'),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
                       ]),
                     _section('Data pribadi', [
                       TextFormField(

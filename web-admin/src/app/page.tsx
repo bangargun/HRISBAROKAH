@@ -1473,7 +1473,7 @@ export default function AdminDashboard() {
               <Survey360Module />
             ) : (
               <TrainingModule
-                tab={(['training-lms', 'weekly-quizzes', 'certification-tracker', 'training-schedules'] as const).find((t) => t === activeSubTab) ?? 'training-lms'}
+                tab={(['training-lms', 'weekly-quizzes', 'certification-tracker', 'training-schedules', 'training-bonds'] as const).find((t) => t === activeSubTab) ?? 'training-lms'}
               />
             ))}
 

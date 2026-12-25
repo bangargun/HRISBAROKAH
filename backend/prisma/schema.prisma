@@ -249,6 +249,7 @@ model User {
   trainingModulesCreated  TrainingModule[]          @relation("TrainingModuleCreatedBy")
   weeklyQuizzesCreated    WeeklyQuiz[]              @relation("WeeklyQuizCreatedBy")
   trainingSessionsCreated TrainingSession[]         @relation("TrainingSessionCreatedBy")
+  trainingBondsCreated TrainingBond[] @relation("TrainingBondCreatedBy")
   bankChangesReviewed     BankAccountChange[]       @relation("BankChangeReviewedBy")
   registrationsReviewed   EmployeeRegistration[]    @relation("RegistrationReviewedBy")
   knowledgeWritten        KnowledgeArticle[]        @relation("KnowledgeCreatedBy")
@@ -352,6 +353,7 @@ model EmployeeProfile {
   trainingResults    TrainingResult[]
   weeklyQuizAttempts WeeklyQuizAttempt[]
   trainingSessions   TrainingSessionParticipant[]
+  trainingBonds      TrainingBond[]
   bankChanges        BankAccountChange[]
   registrations      EmployeeRegistration[]
   breakRosters       BreakRoster[]
@@ -1452,6 +1454,12 @@ enum TrainingSessionMode {
   ONLINE
 }
 
+/// INTERNAL: dilatih sendiri, tanpa biaya dan tanpa ikatan. EXTERNAL: dibayar perusahaan ke pihak luar, memakai surat training.
+enum TrainingSessionKind {
+  INTERNAL
+  EXTERNAL
+}
+
 enum TrainingSessionStatus {
   PLANNED
   DONE
@@ -1556,12 +1564,17 @@ model TrainingSession {
   location     String?
   meetingUrl   String?
   trainerName  String
+  kind         TrainingSessionKind          @default(INTERNAL)
+  // Hanya untuk EXTERNAL
+  provider     String?
+  costPerPerson Int?
   notes        String?
   status       TrainingSessionStatus        @default(PLANNED)
   createdById  String
   createdBy    User                         @relation("TrainingSessionCreatedBy", fields: [createdById], references: [id])
   createdAt    DateTime                     @default(now())
   participants TrainingSessionParticipant[]
+  bonds        TrainingBond[]
 
   @@index([date])
 }
@@ -1576,6 +1589,50 @@ model TrainingSessionParticipant {
   attended   Boolean?
 
   @@unique([sessionId, employeeId])
+}
+
+enum TrainingBondStatus {
+  PENDING
+  SIGNED
+  DECLINED
+  CANCELLED
+}
+
+/// Surat training eksternal berbayar dan ikatan dinasnya. Isinya salinan saat dikirim, jadi tidak ikut berubah.
+/// Tidak hadir, sesi batal, dan karyawan keluar dihitung saat dibaca (bond.util.ts), tidak disimpan di sini.
+model TrainingBond {
+  id            String             @id @default(uuid())
+  docNumber     String             @unique
+  sessionId     String?
+  session       TrainingSession?   @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  employeeId    String
+  employee      EmployeeProfile    @relation(fields: [employeeId], references: [id])
+  employeeName  String
+  positionTitle String
+  outletName    String
+  title         String
+  provider      String
+  date          DateTime           @db.Date
+  cost          Int
+  endDate       DateTime           @db.Date
+  penalty       Int
+  points        String[]
+  signatoryName String
+  signatoryRole String
+  status        TrainingBondStatus @default(PENDING)
+  signedAt      DateTime?
+  signatureUrl  String?
+  declineReason String?
+  cancelReason  String?
+  // Ganti rugi sudah dibayar, untuk proses keluar yang mana
+  settledAt     DateTime?
+  settledExitId String?
+  createdById   String
+  createdBy     User               @relation("TrainingBondCreatedBy", fields: [createdById], references: [id])
+  createdAt     DateTime           @default(now())
+
+  @@index([employeeId])
+  @@index([sessionId])
 }
 
 // ==========================================

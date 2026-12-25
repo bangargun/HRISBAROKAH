@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Loader2, Plus, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
+import { longDate } from '@/lib/contract';
+import { BOND_STATE, openBond, rp, timeLeft, type TrainingBond } from '@/lib/trainingBond';
 import Dialog from '@/components/Dialog';
 import type { EmployeeRecord } from '@/components/EmployeeDialog';
 
@@ -33,6 +35,8 @@ export interface ExitRow {
   wouldRecommend: boolean | null;
   status: Status;
   kasbonRemaining: number;
+  /** Ganti rugi training yang jatuh tempo karena mundur */
+  trainingBond: TrainingBond | null;
   closedAt: string | null;
   employee: {
     id: string;
@@ -92,6 +96,28 @@ function localYmd(d = new Date()) {
 }
 const field = 'input';
 
+/** Kru masih terikat training eksternal: sampai kapan, sisa waktunya, dan ganti ruginya. */
+function BondWarning({ bond, lastDay, children }: { bond: TrainingBond; lastDay: string; children?: React.ReactNode }) {
+  return (
+    <section aria-label="Masih terikat training" className="space-y-3 rounded-md border-2 border-rose-600 bg-rose-50 p-4">
+      <div>
+        <p className="text-base font-bold text-rose-800">Masih terikat training</p>
+        <p className="text-slate-900">{bond.title}, surat nomor {bond.docNumber}</p>
+      </div>
+      <dl className="grid gap-3 sm:grid-cols-3">
+        {[['Terikat sampai', longDate(bond.endDate)], ['Sisa waktu', timeLeft(lastDay, bond.endDate)], ['Ganti rugi', rp(bond.penalty)]].map(([k, v]) => (
+          <div key={k}>
+            <dt className="text-sm text-slate-700">{k}</dt>
+            <dd className="font-bold tabular-nums text-slate-900">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {children}
+      <button type="button" onClick={() => openBond(bond)} className="btn btn-secondary">Lihat surat</button>
+    </section>
+  );
+}
+
 /** Catat pengunduran diri atau PHK seorang karyawan. */
 export function CreateExitDialog({ employee, isHr, onClose, onSaved }: { employee: EmployeeRecord; isHr: boolean; onClose: () => void; onSaved: (name: string) => void }) {
   const today = localYmd();
@@ -110,6 +136,26 @@ export function CreateExitDialog({ employee, isHr, onClose, onSaved }: { employe
 
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm({ ...form, [key]: e.target.value });
+  // undefined: belum selesai diperiksa. Server tetap menolak bila pernyataannya belum dicentang.
+  const [bond, setBond] = useState<TrainingBond | null | undefined>();
+  const [told, setTold] = useState(false);
+  useEffect(() => {
+    if (form.type !== 'RESIGN' || !form.lastWorkingDate) return setBond(null);
+    let stale = false;
+    setBond(undefined);
+    apiFetch<{ bond: TrainingBond | null }>(`/training/bonds/due?employeeId=${employee.id}&lastWorkingDate=${form.lastWorkingDate}`)
+      .then((r) => !stale && setBond(r.bond))
+      .catch((e) => {
+        if (stale) return;
+        setBond(null);
+        setError(`Ikatan training gagal diperiksa: ${(e as Error).message}`);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [employee.id, form.type, form.lastWorkingDate]);
+  useEffect(() => setTold(false), [bond?.id]);
+
   const setType = (type: ExitType) => setForm({ ...form, type, reason: REASONS[type][0][0] });
 
   async function submit(e: React.FormEvent) {
@@ -120,7 +166,7 @@ export function CreateExitDialog({ employee, isHr, onClose, onSaved }: { employe
     try {
       await apiFetch('/employee-exits', {
         method: 'POST',
-        body: JSON.stringify(form.type === 'RESIGN' ? form : rest),
+        body: JSON.stringify(form.type === 'RESIGN' ? { ...form, bondAcknowledged: told } : rest),
       });
       onSaved(employee.fullName);
     } catch (err) {
@@ -180,6 +226,14 @@ export function CreateExitDialog({ employee, isHr, onClose, onSaved }: { employe
               </select>
             </label>
           </div>
+          {bond && (
+            <BondWarning bond={bond} lastDay={form.lastWorkingDate}>
+              <label className="flex items-start gap-3 text-slate-900">
+                <input required type="checkbox" checked={told} onChange={(e) => setTold(e.target.checked)} className="mt-0.5 h-5 w-5" />
+                <span className="font-semibold">{employee.fullName} sudah diberi tahu soal ganti rugi ini</span>
+              </label>
+            </BondWarning>
+          )}
           <label className="block space-y-1">
             <span className="font-medium text-slate-700">Keterangan</span>
             <textarea required maxLength={2000} rows={3} value={form.reasonNotes} onChange={set('reasonNotes')} className={field} />
@@ -191,7 +245,7 @@ export function CreateExitDialog({ employee, isHr, onClose, onSaved }: { employe
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || bond === undefined}
               className="btn btn-primary px-4"
             >
               {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
@@ -322,6 +376,11 @@ export function ManageExitDialog({
               ? `Sisa kasbon belum lunas: ${rupiah.format(exit.kasbonRemaining)}. Selesaikan sebelum karyawan keluar.`
               : 'Tidak ada sisa kasbon.'}
           </p>
+          {exit.trainingBond && (
+            <BondWarning bond={exit.trainingBond} lastDay={exit.lastWorkingDate}>
+              <p className="text-slate-900">{BOND_STATE[exit.trainingBond.state].text}. Catat pembayarannya di Pelatihan, Ikatan Training.</p>
+            </BondWarning>
+          )}
           <textarea
             disabled={!editable}
             maxLength={1000}

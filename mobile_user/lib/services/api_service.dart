@@ -180,6 +180,13 @@ class ApiService {
   static Future<String> getContractFileUrl(String fileId) async =>
       '$baseUrl${(await _postJson('/me/contract/files/$fileId/link', 'Gagal membuka kontrak'))['path']}';
 
+  // Surat training eksternal: yang menunggu jawaban (PENDING) dan yang sudah disetujui
+  static Future<List<dynamic>> getMyTrainingBonds() async => (await _getJson('/training/my/bonds', 'Gagal memuat surat training')) as List<dynamic>;
+  static Future<void> signTrainingBond(String id, String signatureBase64) async =>
+      _postBody('/training/my/bonds/$id/sign', {'signatureBase64': signatureBase64}, 'Gagal mengirim tanda tangan');
+  static Future<void> declineTrainingBond(String id, String reason) async =>
+      _postBody('/training/my/bonds/$id/decline', {'reason': reason}, 'Gagal mengirim alasan');
+
   // Kotak masuk: pesan dan pengumuman; ringkasan = { unread, ticker: [{id, title}] }
   static Future<List<dynamic>> getInbox() async => (await _getJson('/inbox/my', 'Gagal memuat kotak masuk')) as List<dynamic>;
   static Future<Map<String, dynamic>> getInboxSummary() async =>
