@@ -3,11 +3,11 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { ConfigService } from '@nestjs/config';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { renderPayslips } from './payslip-pdf';
-import { SlipRow, buildSlip, maskedAccount } from './payslip-view';
+import { SlipRow, buildSlip, maskedAccount, rp } from './payslip-view';
 import { AttendanceStatus, OutletKind, Payroll, Prisma, PayrollStatus, RequestStatus, RequestType, ExitReason, ExitStatus, ExitType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { businessDateString, businessDateTime, toDateOnly } from '../../common/utils/business-date.util';
-import { KpiResult, PayrollRules, SOP_FINES, SopFineCode, addMonths, calculatePayroll, capKasbon, withManualDays, completedMonths, kasbonWindow, payrollPeriod } from './payroll.calculator';
+import { KpiResult, OVERRIDE_KEYS, Overrides, PayrollInput, PayrollRules, SOP_FINES, SopFineCode, addMonths, allocateKasbon, calculatePayroll, capKasbon, withManualDays, completedMonths, kasbonWindow, overrideNet, payrollPeriod } from './payroll.calculator';
 import { BUSINESS_TIMEZONE } from '../../common/utils/business-date.util';
 import { holidaysBetween } from '../../common/utils/work-hours.util';
 import { breakLateMinutes, effectiveBreakEnd } from '../breaks/break-late.util';
@@ -338,6 +338,26 @@ export class PayrollService {
     return payroll;
   }
 
+  /** Kasbon berjalan yang sudah cair paling lambat `end`. */
+  private activeLoans(end: string) {
+    return {
+      isFullyPaid: false,
+      remainingAmount: { gt: 0 },
+      disbursedAt: { not: null, lte: businessDateTime(end, '23:59') },
+      request: { status: RequestStatus.DISBURSED },
+    };
+  }
+
+  private parseOverrides(raw: Record<string, unknown>): Overrides {
+    return Object.fromEntries(
+      Object.entries(raw).map(([k, v]) => {
+        if (!(OVERRIDE_KEYS as string[]).includes(k)) throw new BadRequestException('Bagian gaji tidak dikenal');
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1_000_000_000) throw new BadRequestException('Nominal harus angka 0 atau lebih');
+        return [k, Math.round(v)];
+      }),
+    );
+  }
+
   /** Simpan penyesuaian manual satu draf; gaji bersih dihitung dari angka otomatis + penyesuaian. */
   async adjust(actor: AuthUser, id: string, dto: PayrollAdjustmentDto) {
     const row = await this.draftOrThrow(id, actor);
@@ -364,16 +384,31 @@ export class PayrollService {
       otherDeduction: dto.otherDeduction,
     };
     const extras = { monthlyBonus: dto.monthlyBonus ?? 0, dailyBonus: dto.dailyBonus ?? 0 };
-    if ([...Object.values(amounts), ...Object.values(extras)].some((v) => v > 0) && !note) {
+    const before = row.overrides as Overrides;
+    const overrides = dto.overrides ? this.parseOverrides(dto.overrides) : before;
+    if (([...Object.values(amounts), ...Object.values(extras)].some((v) => v > 0) || Object.keys(overrides).length) && !note) {
       throw new BadRequestException('Isi catatan penyesuaian, misalnya "lembur 17 Agustus"');
     }
-    const net = Number(row.netSalary) - manualNet(row) + manualNet(amounts);
+    if (overrides.kasbonDeduction != null && overrides.kasbonDeduction !== before.kasbonDeduction) {
+      const loans = await this.prisma.kasbonLoan.aggregate({ where: { employeeId: row.employeeId, ...this.activeLoans(ymd(row.periodEnd)) }, _sum: { remainingAmount: true } });
+      const left = Number(loans._sum.remainingAmount ?? 0);
+      if (overrides.kasbonDeduction > left) throw new BadRequestException(left ? `Cicilan kasbon paling banyak sisa kasbonnya, ${rp(left)}` : 'Karyawan ini tidak punya kasbon yang berjalan');
+    }
+    // Angka otomatis = hasil hitung asli, bukan angka yang sedang diganti
+    const auto = { ...row, ...(row.breakdown as { auto?: Overrides } | null)?.auto };
+    const kasbon = overrides.kasbonDeduction ?? Number(auto.kasbonDeduction);
+    const net =
+      Number(row.netSalary) + Number(row.kasbonDeduction) - manualNet(row) - overrideNet(auto, before) + manualNet(amounts) + overrideNet(auto, overrides) - kasbon;
     if (net < 0) throw new BadRequestException('Potongan melebihi gaji: gaji bersih akan minus');
     const res = await this.prisma.payroll.updateMany({
       where: { id, status: PayrollStatus.DRAFT, updatedAt: row.updatedAt },
-      data: { ...amounts, ...extras, sopFines, adjustmentNote: note, netSalary: net },
+      data: { ...amounts, ...extras, sopFines, adjustmentNote: note, netSalary: net, overrides },
     });
     if (res.count === 0) throw new ConflictException('Draf berubah saat disimpan. Muat ulang lalu coba lagi.');
+    // Angka pengganti dan pembagian kasbonnya masuk ke kolom gaji lewat hitung ulang
+    if (Object.keys(overrides).length || Object.keys(before).length) {
+      await this.recalculate(await this.outletOrThrow(row.outletId), { outletId: row.outletId, year: row.periodYear, month: row.periodMonth });
+    }
     return this.read({ outletId: row.outletId, year: row.periodYear, month: row.periodMonth });
   }
 
@@ -778,10 +813,7 @@ export class PayrollService {
       this.prisma.kasbonLoan.findMany({
         where: {
           employeeId: { in: ids },
-          isFullyPaid: false,
-          remainingAmount: { gt: 0 },
-          disbursedAt: { not: null, lte: businessDateTime(period.end, '23:59') },
-          request: { status: RequestStatus.DISBURSED },
+          ...this.activeLoans(period.end),
         },
         orderBy: { disbursedAt: 'asc' },
         select: { id: true, employeeId: true, monthlyDeduction: true, remainingAmount: true, amount: true, disbursedAt: true },
@@ -824,12 +856,19 @@ export class PayrollService {
           orderBy: { score: 'desc' },
         })
       : [];
-    const results: { employee: (typeof employees)[number]; isHead: boolean; result: ReturnType<typeof calculatePayroll> }[] = [];
+    const results: { employee: (typeof employees)[number]; isHead: boolean; kasbons: PayrollInput['kasbons']; result: ReturnType<typeof calculatePayroll> }[] = [];
     for (const e of employees) {
       if (finalizedElsewhere.has(e.id)) continue;
       const exit = e.exits[0];
       if (exit && noFinalPay(exit)) continue;
       const headSheet = headSheets.find((h) => h.headIds.includes(e.id));
+      const loans = (kasbonsBy.get(e.id) ?? []).map((k) => ({
+        id: k.id,
+        monthlyDeduction: Number(k.monthlyDeduction),
+        remainingAmount: Number(k.remainingAmount),
+        amount: Number(k.amount),
+        disbursedAt: k.disbursedAt ? businessDateString(k.disbursedAt) : null,
+      }));
       const r = calculatePayroll(rules, withManualDays({
         joinDate: ymd(e.joinDate),
         endDate: exit ? ymd(exit.lastWorkingDate) : null,
@@ -880,15 +919,9 @@ export class PayrollService {
             start: businessDateString(l.startDate!),
             end: businessDateString(l.endDate ?? l.startDate!),
           })),
-        kasbons: (kasbonsBy.get(e.id) ?? []).map((k) => ({
-          id: k.id,
-          monthlyDeduction: Number(k.monthlyDeduction),
-          remainingAmount: Number(k.remainingAmount),
-          amount: Number(k.amount),
-          disbursedAt: k.disbursedAt ? businessDateString(k.disbursedAt) : null,
-        })),
+        kasbons: loans,
       }, manualDays.autoStart, manualDays.byEmployee.get(e.id) ?? []));
-      results.push({ employee: e, isHead: heads.has(e.id), result: r });
+      results.push({ employee: e, isHead: heads.has(e.id), kasbons: loans, result: r });
     }
     return { period, start, end, today, employees, finalizedElsewhere, results };
   }
@@ -936,6 +969,7 @@ export class PayrollService {
         previous.map((p) => [
           p.employeeId,
           {
+            overrides: p.overrides as Overrides,
             ...(Object.fromEntries([...MANUAL_EARNINGS, ...MANUAL_DEDUCTIONS, ...OUTSIDE_SALARY].map((k) => [k, Number(p[k])])) as Record<ManualKey | (typeof OUTSIDE_SALARY)[number], number>),
             sopFines: p.sopFines as Prisma.InputJsonValue,
             adjustmentNote: p.adjustmentNote,
@@ -947,11 +981,18 @@ export class PayrollService {
         const { kasbonAllocations, breakdown, ...amounts } = this.payrollAmounts(row, dto.year);
         const manual = manualOf.get(e.id);
         // Kasbon dipotong paling akhir: hanya sebesar gaji yang tersisa setelah penyesuaian manual
-        const beforeKasbon = Math.max(0, amounts.netSalary + amounts.kasbonDeduction + (manual ? manualNet(manual) : 0));
-        const kasbon = capKasbon(kasbonAllocations, beforeKasbon);
+        const overrides = manual?.overrides ?? {};
+        const beforeKasbon = Math.max(0, amounts.netSalary + amounts.kasbonDeduction + (manual ? manualNet(manual) : 0) + overrideNet(amounts, overrides));
+        const auto = capKasbon(kasbonAllocations, beforeKasbon);
+        const kasbon = overrides.kasbonDeduction == null ? auto : capKasbon(allocateKasbon(row.kasbons, overrides.kasbonDeduction), beforeKasbon);
+        const replaced = OVERRIDE_KEYS.filter((k) => overrides[k] != null);
         return {
           ...amounts,
-          breakdown: breakdown as unknown as Prisma.InputJsonValue,
+          ...overrides,
+          breakdown: {
+            ...breakdown,
+            ...(replaced.length && { auto: Object.fromEntries(replaced.map((k) => [k, k === 'kasbonDeduction' ? auto.total : amounts[k]])) }),
+          } as unknown as Prisma.InputJsonValue,
           ...manual,
           kasbonDeduction: kasbon.total,
           netSalary: beforeKasbon - kasbon.total,

@@ -2,7 +2,7 @@
  * Isi slip gaji siap tampil (fungsi murni): kalender kehadiran, pendapatan dan potongan beserta cara
  * hitungnya. Dipakai bersama oleh PDF, web admin dan aplikasi kru agar isinya selalu sama.
  */
-import { KasbonAllocation, MissedKind, PayrollBreakdown, SOP_FINES, SopFineCode } from './payroll.calculator';
+import { KasbonAllocation, MissedKind, OverrideKey, PayrollBreakdown, SOP_FINES, SopFineCode } from './payroll.calculator';
 
 /** HADIR tepat waktu; ABSEN = tidak dibayar; CUTI = tidak masuk tetapi dibayar; KOSONG = belum ada catatan. */
 export type SlipTone = 'HADIR' | 'TELAT' | 'ISTIRAHAT' | 'OFF' | 'CUTI' | 'ABSEN' | 'KOSONG';
@@ -70,7 +70,10 @@ export function buildSlip(row: SlipRow): SlipView {
   const present = new Set([...(b.presentDates ?? []), ...late.keys(), ...breakLate.keys()]);
   const noMeal = b.mealDays != null && b.mealDays < n('daysPresent');
   const latePerDay = late.size ? n('latePenalty') / late.size : 0;
-  const breakRate = n('breakLateCharged') ? n('breakLatePenalty') / n('breakLateCharged') : 0;
+  const auto = b.auto ?? {};
+  /** Keterangan angka yang diganti HR; null bila dihitung otomatis. */
+  const changed = (k: OverrideKey) => (auto[k] == null ? null : `Diubah HR, hitungan otomatis ${rp(auto[k])}`);
+  const breakRate = n('breakLateCharged') ? (auto.breakLatePenalty ?? n('breakLatePenalty')) / n('breakLateCharged') : 0;
   const absentRate = office ? (n('absentDays') ? n('officeAbsentDeduction') / n('absentDays') : 0) : (b.dailyRate ?? 0);
 
   const days: SlipDay[] = [];
@@ -106,7 +109,9 @@ export function buildSlip(row: SlipRow): SlipView {
   /** Baris nol hanya tampil bila ada sebab yang berguna diketahui karyawan. */
   const earn = (label: string, key: string, note: string | null, zeroNote: string | null = null) => {
     const amount = n(key);
-    if (amount) earnings.push({ label, amount, note });
+    const edited = changed(key as OverrideKey);
+    if (edited) earnings.push({ label, amount, note: edited });
+    else if (amount) earnings.push({ label, amount, note });
     else if (zeroNote && !office) earnings.push({ label, amount, note: zeroNote });
   };
   const daily = b.dailyRate ? rp(b.dailyRate) : null;
@@ -114,13 +119,14 @@ export function buildSlip(row: SlipRow): SlipView {
     label: 'Gaji pokok',
     amount: n('basicSalary'),
     note:
-      office || !daily
+      changed('basicSalary') ??
+      (office || !daily
         ? null
         : b.basicDays != null
           ? `${b.basicDays} hari berjalan × ${daily}, digenapkan di akhir periode`
           : n('daysEmployed') < periodDays
             ? `Bekerja ${n('daysEmployed')} hari di periode ini, gaji harian ${daily}`
-            : `Satu periode penuh, gaji harian ${daily}`,
+            : `Satu periode penuh, gaji harian ${daily}`),
   });
   earn('Uang makan', 'mealAllowance', b.mealDays == null ? null : times(b.mealDays, 'hari masuk tepat waktu', n('mealAllowance')), b.mealDays === 0 ? 'Belum ada hari masuk tepat waktu' : null);
   earn('Tunjangan masa kerja', 'tenureAllowance', `Bulan kerja ke-${tenureNth}`, tenureNth <= 6 ? `Bulan kerja ke-${tenureNth}, mulai diberikan di bulan ke-7` : null);
@@ -162,12 +168,13 @@ export function buildSlip(row: SlipRow): SlipView {
     n('offExcessDays') && `${n('offExcessDays')} off lewat jatah`,
   ];
   const deductions: SlipLine[] = [
-    { label: 'Hari tanpa gaji', amount: n('unpaidDeduction'), note: `${unpaidDays} hari${Math.abs(n('unpaidDeduction') - unpaidDays * (b.dailyRate ?? 0)) <= unpaidDays ? ` × ${daily}` : ''} (${list(unpaidParts)})` },
+    { label: 'Hari tanpa gaji', key: 'unpaidDeduction' as const, amount: n('unpaidDeduction'), note: `${unpaidDays} hari${Math.abs(n('unpaidDeduction') - unpaidDays * (b.dailyRate ?? 0)) <= unpaidDays ? ` × ${daily}` : ''} (${list(unpaidParts)})` },
     { label: 'Tidak masuk tanpa keterangan', amount: n('officeAbsentDeduction'), note: times(n('absentDays'), 'hari', n('officeAbsentDeduction')) },
     { label: 'Terlambat masuk', amount: n('latePenalty'), note: late.size ? times(late.size, 'hari', n('latePenalty')) : null },
-    { label: 'Terlambat istirahat', amount: n('breakLatePenalty'), note: times(n('breakLateCharged'), 'menit lewat toleransi', n('breakLatePenalty')) },
+    { label: 'Terlambat istirahat', key: 'breakLatePenalty' as const, amount: n('breakLatePenalty'), note: times(n('breakLateCharged'), 'menit lewat toleransi', n('breakLatePenalty')) },
     {
       label: 'Denda off',
+      key: 'offFine' as const,
       amount: n('offFine'),
       note: list([b.weekendOffDays && `${b.weekendOffDays} hari akhir pekan`, b.holidayOffDays && `${b.holidayOffDays} hari libur nasional`, b.offExcessDays && `${b.offExcessDays} hari lewat jatah`]) || null,
     },
@@ -176,6 +183,7 @@ export function buildSlip(row: SlipRow): SlipView {
     { label: 'Denda atau sanksi lain', amount: n('sanctionDeduction'), note: null },
     {
       label: 'Cicilan kasbon',
+      key: 'kasbonDeduction' as const,
       amount: n('kasbonDeduction'),
       note:
         kasbons
@@ -191,7 +199,12 @@ export function buildSlip(row: SlipRow): SlipView {
     { label: 'BPJS Kesehatan', amount: n('bpjsKesehatan'), note: null },
     { label: 'BPJS Ketenagakerjaan', amount: n('bpjsKetenagakerjaan'), note: null },
     { label: 'Potongan lain', amount: n('otherDeduction'), note: null },
-  ].filter((d) => d.amount > 0);
+  ]
+    .map(({ key, ...d }: SlipLine & { key?: OverrideKey }) => {
+      const edited = key && changed(key);
+      return edited ? { ...d, note: key === 'kasbonDeduction' ? list([edited, d.note]) : edited } : d;
+    })
+    .filter((d) => d.amount > 0 || d.note?.startsWith('Diubah HR'));
 
   const empty = days.some((d) => d.tone === 'KOSONG');
   const lateMinutes = n('lateMinutes');

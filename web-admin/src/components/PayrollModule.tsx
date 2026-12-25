@@ -519,6 +519,10 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
           <AdjustDialog<PayrollList>
             row={editing}
             onClose={() => setEditing(null)}
+            onRecalculated={(list) => {
+              applyData(list);
+              setEditing((cur) => list.rows.find((r) => r.id === cur?.id) ?? null);
+            }}
             onSaved={(list) => {
               applyData(list);
               setNotice({ kind: 'ok', text: `Gaji ${editing.employee.fullName} diperbarui.` });

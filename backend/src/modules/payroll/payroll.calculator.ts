@@ -81,7 +81,32 @@ export type SopFineCode = keyof typeof SOP_FINES;
 /** Jenis hari tidak masuk di rincian slip. */
 export type MissedKind = 'OFF' | 'SAKIT' | 'IZIN' | 'CUTI_TAHUNAN' | 'CUTI_KHUSUS' | 'MANGKIR';
 
+/** Angka hasil hitung yang boleh diganti HR di slip: 1 = pendapatan, -1 = potongan. Kasbon dihitung terpisah, paling akhir. */
+export const OVERRIDABLE = {
+  basicSalary: 1,
+  mealAllowance: 1,
+  tenureAllowance: 1,
+  familyAllowance: 1,
+  attendanceAllowance: 1,
+  bonusIncentive: 1,
+  overtimePay: 1,
+  unpaidDeduction: -1,
+  breakLatePenalty: -1,
+  offFine: -1,
+  kasbonDeduction: 0,
+} as const;
+export type OverrideKey = keyof typeof OVERRIDABLE;
+export type Overrides = Partial<Record<OverrideKey, number>>;
+export const OVERRIDE_KEYS = Object.keys(OVERRIDABLE) as OverrideKey[];
+
+/** Selisih gaji sebelum kasbon akibat angka yang diganti HR. */
+export function overrideNet(auto: Record<string, unknown>, overrides: Overrides) {
+  return OVERRIDE_KEYS.reduce((n, k) => n + (overrides[k] == null ? 0 : OVERRIDABLE[k] * (overrides[k]! - Number(auto[k] ?? 0))), 0);
+}
+
 export interface PayrollBreakdown {
+  /** Hasil hitung asli dari angka yang diganti HR, untuk slip dan tombol kembali ke otomatis */
+  auto?: Overrides;
   /** Karyawan punya jadwal di periode ini; tanpa jadwal, aturan off dilewati. */
   hasRoster: boolean;
   offQuota: number;
@@ -391,6 +416,21 @@ export function addMonths(ymd: string, n: number) {
   return utcToYmd(Date.UTC(ny, nm - 1, Math.min(d, daysInMonth(ny, nm))));
 }
 
+/** Bagi `budget` ke kasbon dari yang paling lama; `max` = cicilan bulanannya, tanpa `max` sampai sisa kasbonnya. */
+export function allocateKasbon(kasbons: (PayrollInput['kasbons'][number] & { max?: number })[], budget: number) {
+  let left = budget;
+  const out: KasbonAllocation[] = [];
+  for (const k of kasbons) {
+    if (left <= 0) break;
+    const remaining = Math.round(k.remainingAmount);
+    const amount = Math.min(Math.round(k.max ?? remaining), remaining, left);
+    if (amount <= 0) continue;
+    out.push({ kasbonId: k.id, amount, remainingAfter: remaining - amount, ...(k.amount != null && { loanAmount: Math.round(k.amount) }), ...(k.disbursedAt && { disbursedAt: k.disbursedAt }) });
+    left -= amount;
+  }
+  return out;
+}
+
 /** Batasi cicilan kasbon ke `budget`; yang tidak terpotong tetap tercatat sebagai sisa kasbon. */
 export function capKasbon(allocations: KasbonAllocation[], budget: number) {
   let left = budget;
@@ -599,16 +639,10 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
   const beforeKasbon = Math.max(0, gross - unpaidDeduction - latePenalty - offFine - breakLatePenalty);
 
   // Cicilan kasbon: maks persentase gaji pokok dan tidak membuat gaji minus
-  let kasbonBudget = Math.min(Math.round((fullBasic * rules.kasbonMaxPercent) / 100), beforeKasbon);
-  const kasbonAllocations: KasbonAllocation[] = [];
-  for (const k of input.kasbons) {
-    if (kasbonBudget <= 0) break;
-    const amount = Math.min(Math.round(k.monthlyDeduction), Math.round(k.remainingAmount), kasbonBudget);
-    if (amount > 0) {
-      kasbonAllocations.push({ kasbonId: k.id, amount, remainingAfter: Math.round(k.remainingAmount) - amount, ...(k.amount != null && { loanAmount: Math.round(k.amount) }), ...(k.disbursedAt && { disbursedAt: k.disbursedAt }) });
-      kasbonBudget -= amount;
-    }
-  }
+  const kasbonAllocations = allocateKasbon(
+    input.kasbons.map((k) => ({ ...k, max: k.monthlyDeduction })),
+    Math.min(Math.round((fullBasic * rules.kasbonMaxPercent) / 100), beforeKasbon),
+  );
   const kasbonDeduction = kasbonAllocations.reduce((n, a) => n + a.amount, 0);
 
   return {

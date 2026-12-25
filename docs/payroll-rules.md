@@ -140,7 +140,12 @@ Gaji bersih = (gaji pokok + uang makan + tunjangan masa kerja + tunjangan keluar
 
 Penyesuaian manual HR di draf (tombol **Ubah**): service charge dan bonus lain ditambahkan;
 denda stok, denda/sanksi, BPJS Kesehatan, BPJS Ketenagakerjaan dan potongan lain dikurangkan, dengan catatan wajib.
-Gaji bersih tidak boleh minus. Penyesuaian bertahan saat hitung ulang. Karyawan yang **dihapus** dari
+Gaji bersih tidak boleh minus. Penyesuaian bertahan saat hitung ulang.
+
+Tombol yang sama bisa **mengganti angka otomatis** (gaji pokok, uang makan, semua tunjangan, lembur, hari tanpa gaji,
+telat istirahat, denda off, cicilan kasbon). Angka yang diganti tidak ikut dihitung otomatis lagi sampai dikembalikan;
+slip menulis "Diubah HR" beserta hitungan aslinya. Cicilan kasbon paling banyak sebesar sisa kasbonnya. Hari kehadiran
+di dialog itu diubah lewat isian manual yang sama dengan Penggajian → Kehadiran, lalu gaji dihitung ulang. Karyawan yang **dihapus** dari
 draf tidak ikut dihitung ulang sampai dikembalikan.
 
 ## Alur kerja

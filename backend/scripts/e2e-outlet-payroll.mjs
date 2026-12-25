@@ -274,6 +274,59 @@ checks.push(['kasbon saat final: dipotong sekali, sisa berkurang atau lunas, gag
   assert.deepEqual([state(k1), state(k2), state(k3)], ['0|true|1|100000', '200000|false|1|300000', '150000|false|1|50000']);
 }]);
 
+checks.push(['HR mengganti angka otomatis: bertahan saat hitung ulang, tampil di slip, bisa dikembalikan; kasbon dibatasi sisanya', async ({ admin }) => {
+  const outlet = await createOutlet(admin, `${Date.now().toString(36).toUpperCase()}OV`);
+  const a = await person(admin, outlet);
+  const cur = (await http('GET', '/payroll/my/current', { token: a.token })).body;
+  const period = { outletId: outlet.id, year: cur.periodYear, month: cur.periodMonth };
+  const generate = async () => (await http('POST', '/payroll/generate', { token: admin, body: period })).body.rows[0];
+  const base = await generate();
+  const net = Number(base.netSalary);
+  const basic = Number(base.basicSalary);
+  assert.deepEqual([base.overrides, base.breakdown.auto], [{}, undefined]);
+  const none = { serviceCharge: 0, otherEarning: 0, sanctionDeduction: 0, bpjsKesehatan: 0, bpjsKetenagakerjaan: 0, otherDeduction: 0, adjustmentNote: 'uji ganti' };
+  const put = (body) => http('PUT', `/payroll/${base.id}/adjustments`, { token: admin, body: { ...none, ...body } });
+
+  assert.equal((await put({ overrides: { mealAllowance: 90000 }, adjustmentNote: null })).status, 400, 'catatan wajib');
+  assert.equal((await put({ overrides: { netSalary: 1 } })).status, 400, 'kolom lain ditolak');
+  assert.equal((await put({ overrides: { mealAllowance: -1 } })).status, 400, 'minus ditolak');
+  assert.equal((await put({ overrides: { mealAllowance: 'x' } })).status, 400, 'bukan angka ditolak');
+  assert.equal((await put({ overrides: { kasbonDeduction: 1000 } })).status, 400, 'tidak punya kasbon');
+  assert.equal((await put({ overrides: { unpaidDeduction: net + 5_000_000 } })).status, 400, 'gaji minus ditolak');
+
+  const auto = (k) => Number(base[k]);
+  let r = await put({ otherEarning: 10_000, overrides: { basicSalary: basic + 100_000, mealAllowance: 90_000, offFine: 30_000 } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const want = net + 100_000 + (90_000 - auto('mealAllowance')) - (30_000 - auto('offFine')) + 10_000;
+  const check = (row, label) => assert.deepEqual([Number(row.basicSalary), Number(row.mealAllowance), Number(row.offFine), Number(row.netSalary), row.breakdown.auto.basicSalary], [basic + 100_000, 90_000, 30_000, want, basic], label);
+  check(r.body.rows[0], 'tersimpan');
+  check(await generate(), 'bertahan saat hitung ulang');
+  const slip = r.body.rows[0].slip;
+  assert.equal(slip.gross - slip.totalDeductions, slip.net, 'rincian slip sama dengan gaji bersih');
+  assert.match(slip.earnings[0].note, /Diubah HR, hitungan otomatis/);
+
+  // Layar lama yang tidak mengirim overrides tidak menghapusnya
+  r = await put({ otherEarning: 20_000 });
+  check({ ...r.body.rows[0], netSalary: Number(r.body.rows[0].netSalary) - 10_000 }, 'tetap ada');
+
+  // Kasbon: cicilan 100 rb, HR menaikkan jadi 250 rb; lebih dari sisa ditolak; saat final sisa berkurang 250 rb
+  const loan = sql(`with r as (insert into "EmployeeRequest"(id,"employeeId",type,status,reason,"updatedAt") values (gen_random_uuid(),'${a.id}','KASBON','DISBURSED','uji',now()) returning id)
+    insert into "KasbonLoan"(id,"requestId","employeeId",amount,"monthlyDeduction","remainingAmount","disbursedAt") select gen_random_uuid(), id, '${a.id}', 300000, 100000, 300000, now() - interval '1 day' from r returning id`).split('\n')[0];
+  assert.equal((await put({ overrides: { basicSalary: 1_000_000, kasbonDeduction: 300_001 } })).status, 400, 'lebih dari sisa kasbon');
+  r = await put({ overrides: { basicSalary: 1_000_000, kasbonDeduction: 250_000 } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual([Number(r.body.rows[0].kasbonDeduction), r.body.rows[0].kasbonAllocations.map((x) => x.amount)], [250_000, [250_000]]);
+
+  // Semua dikembalikan: sama dengan hitungan otomatis
+  r = await put({ overrides: {} });
+  assert.deepEqual([Number(r.body.rows[0].basicSalary), Number(r.body.rows[0].mealAllowance), r.body.rows[0].breakdown.auto, r.body.rows[0].overrides], [basic, auto('mealAllowance'), undefined, {}]);
+  r = await put({ overrides: { basicSalary: 1_000_000, kasbonDeduction: 250_000 } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  endPeriod(period);
+  assert.equal((await http('POST', '/payroll/finalize', { token: admin, body: period })).status, 201);
+  assert.equal(sql(`select "remainingAmount"::int from "KasbonLoan" where id='${loan}'`), '50000');
+}]);
+
 checks.push(['slip PDF, denda SOP, bonus di luar gaji, denda off weekend dan tunjangan kehadiran', async ({ admin }) => {
   const outlet = await createOutlet(admin, `${Date.now().toString(36).toUpperCase()}SL`);
   const a = await person(admin, outlet);

@@ -702,6 +702,8 @@ model Payroll {
   breakdown             Json?
   // Catatan penyesuaian manual (lembur, service charge, bonus/potongan lain, denda, BPJS)
   adjustmentNote        String?
+  // Angka otomatis yang diganti HR ({ kolom: nominal }); bertahan saat hitung ulang. Angka asli ada di breakdown.auto
+  overrides             Json    @default("{}")
 
   // KPI periode ini (bonusIncentive = insentif KPI nilai A)
   kpiScore Float?

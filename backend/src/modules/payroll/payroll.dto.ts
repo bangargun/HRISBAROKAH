@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 
 export class PayrollPeriodDto {
   @IsUUID('4', { message: 'Cabang tidak valid' })
@@ -73,6 +73,8 @@ export class PayrollAdjustmentDto {
   @IsOptional() @IsNumber() @Min(0, money) monthlyBonus?: number;
   @IsOptional() @IsNumber() @Min(0, money) dailyBonus?: number;
   @IsOptional() @IsArray() @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => SopFineDto) sopFines?: SopFineDto[];
+  /** Angka otomatis yang diganti ({ kolom: nominal }); kolom yang tidak disebut kembali otomatis. Kosong = tidak diubah. */
+  @IsOptional() @IsObject() overrides?: Record<string, number>;
   @IsOptional() @IsString() @MaxLength(500) adjustmentNote?: string | null;
 }
 

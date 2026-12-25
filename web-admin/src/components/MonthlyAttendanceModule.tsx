@@ -153,6 +153,24 @@ const weekday = dateFmt({ weekday: 'narrow' });
 const keyOf = (employeeId: string, date: string) => `${employeeId}|${date}`;
 type Target = [EmployeeMonth, string];
 
+/** Kode satu hari dari absen, isian manual dan jadwal. */
+function dayCode(cell: DayCell | undefined, manual: ManualDay | null, d: string, autoStart: string | null, joinDate: string): Code {
+  const byKind = cell?.kind ? CODE_OF[cell.kind] : 'N';
+  // Cuti, izin, dan sakit yang disetujui tetap berlaku di atas isian alpa
+  if (manual) return LEAVE_CODES.includes(byKind) ? byKind : CODE_OF[manual.kind];
+  if (autoStart && d < autoStart) return d < joinDate ? 'N' : 'K';
+  if (cell?.awayOutlet && cell.kind !== 'HADIR' && cell.kind !== 'TELAT') return 'B';
+  if (cell?.pendingLeave && (byKind === 'J' || byKind === 'N')) return 'P';
+  return byKind;
+}
+
+/** Sebab satu hari tidak bisa diisi manual; null = bisa. */
+function dayLock(info: ManualGrid['employees'][number] | undefined, d: string) {
+  if (!info) return 'Isian manual tidak tersedia untuk karyawan ini.';
+  if (d < info.joinDate) return 'Karyawan belum bergabung di tanggal ini.';
+  return info.lockedDates.includes(d) ? 'Gaji periode ini sudah final, jadi tidak bisa diedit.' : null;
+}
+
 /**
  * Satu periode gaji per cabang dalam satu tabel: absen, isian manual, dan jadwal hari mendatang, dengan
  * istirahat yang lewat batas. Klik kotak untuk rincian dan edit, tanggal untuk daftar hari itu.
@@ -261,23 +279,8 @@ export default function MonthlyAttendanceModule({ filter, onFilter, onLeaveAdded
     return [...data.employees, ...left].sort((a, b) => a.fullName.localeCompare(b.fullName));
   }, [data, grid]);
 
-  const codeOf = (emp: EmployeeMonth, d: string): Code => {
-    const cell = emp.days[d];
-    const byKind = cell?.kind ? CODE_OF[cell.kind] : 'N';
-    const manual = manualOf(emp, d);
-    // Cuti, izin, dan sakit yang disetujui tetap berlaku di atas isian alpa
-    if (manual) return LEAVE_CODES.includes(byKind) ? byKind : CODE_OF[manual.kind];
-    if (autoStart && d < autoStart) return d < (infoOf.get(emp.id)?.joinDate ?? '') ? 'N' : 'K';
-    if (cell?.awayOutlet && cell.kind !== 'HADIR' && cell.kind !== 'TELAT') return 'B';
-    if (cell?.pendingLeave && (byKind === 'J' || byKind === 'N')) return 'P';
-    return byKind;
-  };
-  const lockReason = (emp: EmployeeMonth, d: string) => {
-    const info = infoOf.get(emp.id);
-    if (!info) return 'Isian manual tidak tersedia untuk karyawan ini.';
-    if (d < info.joinDate) return 'Karyawan belum bergabung di tanggal ini.';
-    return info.lockedDates.includes(d) ? 'Gaji periode ini sudah final, jadi tidak bisa diedit.' : null;
-  };
+  const codeOf = (emp: EmployeeMonth, d: string) => dayCode(emp.days[d], manualOf(emp, d), d, autoStart, infoOf.get(emp.id)?.joinDate ?? '');
+  const lockReason = (emp: EmployeeMonth, d: string) => dayLock(infoOf.get(emp.id), d);
 
   const days = data?.days ?? [];
   const today = data?.today ?? todayYmd();
@@ -611,6 +614,45 @@ export default function MonthlyAttendanceModule({ filter, onFilter, onLeaveAdded
         />
       )}
     </div>
+  );
+}
+
+/** Rincian dan edit satu hari milik satu karyawan, dibuka dari luar tabel Kehadiran (dialog Ubah gaji). Khusus HR. */
+export function EmployeeDayDialog({ outletId, month, employee, date, onClose, onChanged }: { outletId: string; month: string; employee: { id: string; fullName: string; nik: string }; date: string; onClose: () => void; onChanged: (notice: string) => void }) {
+  const [loaded, setLoaded] = useState<[MonthData, ManualGrid] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    const q = `outletId=${outletId}&by=period&month=${month}`;
+    Promise.all([apiFetch<MonthData>(`/attendance/admin/monthly?${q}`), apiFetch<ManualGrid>(`/attendance-manual?${q}`)])
+      .then(setLoaded)
+      .catch((e) => setError((e as Error).message));
+  }, [outletId, month]);
+  if (!loaded) {
+    return (
+      <Dialog title={`${employee.fullName}, ${dayLabel(date)}`} onClose={onClose}>
+        {error ? <p role="alert" className="alert-error">{error}</p> : <p className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat absen hari ini…</p>}
+        <div className="flex justify-end"><button type="button" onClick={onClose} className="btn btn-secondary px-4">Tutup</button></div>
+      </Dialog>
+    );
+  }
+  const [data, grid] = loaded;
+  const emp = data.employees.find((e) => e.id === employee.id) ?? { ...employee, position: null, days: {} };
+  const info = grid.employees.find((e) => e.id === employee.id);
+  const manual = grid.entries.find((e) => e.employeeId === employee.id && e.date === date) ?? emp.days[date]?.manual ?? null;
+  return (
+    <DayDialog
+      outletId={outletId}
+      cells={[[emp, date]]}
+      anchor={null}
+      code={dayCode(emp.days[date], manual, date, data.autoStart ?? null, info?.joinDate ?? '')}
+      manual={manual}
+      today={data.today}
+      isHr
+      canCorrect
+      locked={dayLock(info, date)}
+      onClose={onClose}
+      onChanged={onChanged}
+    />
   );
 }
 

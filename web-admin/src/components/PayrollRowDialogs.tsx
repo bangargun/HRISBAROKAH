@@ -3,10 +3,15 @@
 import React, { useEffect, useState } from 'react';
 import { Download, Loader2 } from 'lucide-react';
 import { apiBlob, apiFetch } from '@/lib/api';
+import { getSessionUser } from '@/lib/auth';
+import { todayYmd } from '@/lib/ymd';
 import Dialog from '@/components/Dialog';
+import { EmployeeDayDialog } from '@/components/MonthlyAttendanceModule';
 
 /** Rincian yang disimpan saat gaji dihitung; hanya bagian yang dipakai di layar daftar. */
 export interface PayrollBreakdown {
+  /** Hasil hitung asli dari angka yang diganti HR */
+  auto?: Record<string, number>;
   hasRoster?: boolean;
   offQuota?: number;
   offTaken?: number;
@@ -79,6 +84,8 @@ export interface PayrollRow {
   monthlyBonus: string;
   dailyBonus: string;
   adjustmentNote: string | null;
+  /** Angka otomatis yang diganti HR ({ kolom: nominal }) */
+  overrides?: Record<string, number>;
   breakdown: PayrollBreakdown | null;
   slip: SlipView;
   netSalary: string;
@@ -153,9 +160,24 @@ const OUTSIDE: { key: 'monthlyBonus' | 'dailyBonus'; label: string }[] = [
   { key: 'dailyBonus', label: 'Bonus harian (total periode)' },
 ];
 
+/** Hasil hitung otomatis yang boleh diganti HR (sama dengan OVERRIDABLE di backend). */
+const AUTO: { key: keyof PayrollRow; label: string; minus?: boolean }[] = [
+  { key: 'basicSalary', label: 'Gaji pokok' },
+  { key: 'mealAllowance', label: 'Uang makan' },
+  { key: 'tenureAllowance', label: 'Tunjangan masa kerja' },
+  { key: 'familyAllowance', label: 'Tunjangan keluarga' },
+  { key: 'attendanceAllowance', label: 'Tunjangan full hadir' },
+  { key: 'bonusIncentive', label: 'Tunjangan prestasi (KPI)' },
+  { key: 'overtimePay', label: 'Lembur' },
+  { key: 'unpaidDeduction', label: 'Hari tanpa gaji', minus: true },
+  { key: 'breakLatePenalty', label: 'Terlambat istirahat', minus: true },
+  { key: 'offFine', label: 'Denda off', minus: true },
+  { key: 'kasbonDeduction', label: 'Cicilan kasbon', minus: true },
+];
+
 /** Baris yang punya penyesuaian manual HR. */
 export function hasAdjustment(r: PayrollRow) {
-  return Boolean(r.adjustmentNote) || [...ADJUSTABLE.map((a) => a.key), 'sopFineDeduction', 'monthlyBonus', 'dailyBonus'].some((k) => Number(r[k as keyof PayrollRow]));
+  return Boolean(r.adjustmentNote) || Object.keys(r.overrides ?? {}).length > 0 || [...ADJUSTABLE.map((a) => a.key), 'sopFineDeduction', 'monthlyBonus', 'dailyBonus'].some((k) => Number(r[k as keyof PayrollRow]));
 }
 
 /** Simpan Blob sebagai berkas unduhan. */
@@ -205,10 +227,55 @@ function SlipLines({ title, total, lines, less = false }: { title: string; total
   );
 }
 
+/** Kalender kehadiran satu periode; dengan `onPick`, hari yang sudah lewat bisa diklik untuk diubah. */
+function SlipCalendar({ days, onPick }: { days: SlipView['days']; onPick?: (date: string) => void }) {
+  const lead = (new Date(`${days[0].date}T00:00:00Z`).getUTCDay() + 6) % 7;
+  const today = todayYmd();
+  return (
+    <>
+      <div aria-hidden className="mt-2 grid grid-cols-7 gap-1 text-xs text-slate-600">
+        {['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'].map((d) => (
+          <span key={d}>
+            <span className="sm:hidden">{d.slice(0, 3)}</span>
+            <span className="hidden sm:inline">{d}</span>
+          </span>
+        ))}
+      </div>
+      <ol className="mt-1 grid grid-cols-7 gap-1">
+        {days.map((d, i) => {
+          const style = i === 0 ? { gridColumnStart: lead + 1 } : undefined;
+          const box = `rounded p-1.5 text-xs leading-tight sm:min-h-[3.75rem] ${TONE[d.tone]}`;
+          const body = (
+            <>
+              <span className="font-bold">{i === 0 || d.date.endsWith('-01') ? monthDay.format(new Date(`${d.date}T00:00:00Z`)) : Number(d.date.slice(8))}</span>
+              <span className="sr-only sm:not-sr-only sm:mt-0.5 sm:block">
+                <span className="block font-semibold">{d.label}</span>
+                {d.notes.map((x) => (
+                  <span key={x} className="block text-[12px]">{x}</span>
+                ))}
+              </span>
+            </>
+          );
+          return onPick && d.date < today ? (
+            <li key={d.date} style={style} className="flex">
+              <button type="button" title="Ubah hari ini" onClick={() => onPick(d.date)} className={`min-h-11 w-full text-left align-top outline-offset-1 hover:outline hover:outline-2 hover:outline-ink ${box} flex flex-col`}>
+                {body}
+              </button>
+            </li>
+          ) : (
+            <li key={d.date} style={style} className={`min-h-9 ${box}`}>
+              {body}
+            </li>
+          );
+        })}
+      </ol>
+    </>
+  );
+}
+
 /** Isi slip: dipakai dialog slip dan pratinjau saat nama karyawan disorot. */
 export function SlipBody({ row, outletName }: { row: PayrollRow; outletName: string }) {
   const { slip } = row;
-  const lead = (new Date(`${slip.days[0].date}T00:00:00Z`).getUTCDay() + 6) % 7;
   const special = slip.days.filter((d) => d.tone !== 'HADIR' && d.tone !== 'KOSONG');
   return (
     <>
@@ -233,27 +300,7 @@ export function SlipBody({ row, outletName }: { row: PayrollRow; outletName: str
         <h3 className="text-base font-bold text-slate-900">
           Kehadiran {fmtDate(row.periodStart)} sampai {fmtDate(row.periodEnd)}
         </h3>
-        <div aria-hidden className="mt-2 grid grid-cols-7 gap-1 text-xs text-slate-600">
-          {['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'].map((d) => (
-            <span key={d}>
-              <span className="sm:hidden">{d.slice(0, 3)}</span>
-              <span className="hidden sm:inline">{d}</span>
-            </span>
-          ))}
-        </div>
-        <ol className="mt-1 grid grid-cols-7 gap-1">
-          {slip.days.map((d, i) => (
-            <li key={d.date} style={i === 0 ? { gridColumnStart: lead + 1 } : undefined} className={`min-h-9 rounded p-1.5 text-xs leading-tight sm:min-h-[3.75rem] ${TONE[d.tone]}`}>
-              <span className="font-bold">{i === 0 || d.date.endsWith('-01') ? monthDay.format(new Date(`${d.date}T00:00:00Z`)) : Number(d.date.slice(8))}</span>
-              <span className="sr-only sm:not-sr-only sm:mt-0.5 sm:block">
-                <span className="block font-semibold">{d.label}</span>
-                {d.notes.map((x) => (
-                  <span key={x} className="block text-[12px]">{x}</span>
-                ))}
-              </span>
-            </li>
-          ))}
-        </ol>
+        <SlipCalendar days={slip.days} />
         {/* Di HP kotak kalender terlalu sempit untuk tulisan, jadi hari yang bukan hadir biasa ditulis di bawahnya */}
         <ul aria-hidden className="mt-2 sm:hidden">
           {special.map((d) => (
@@ -329,7 +376,18 @@ export function PayslipDialog({ row, outletName, onClose }: { row: PayrollRow; o
 }
 
 /** Ubah penyesuaian manual satu draf gaji. Mengembalikan daftar gaji terbaru lewat onSaved. */
-export function AdjustDialog<T>({ row, onClose, onSaved }: { row: PayrollRow; onClose: () => void; onSaved: (list: T) => void }) {
+export function AdjustDialog<T>({ row, onClose, onSaved, onRecalculated }: { row: PayrollRow; onClose: () => void; onSaved: (list: T) => void; /** Kehadiran diubah: daftar terbaru, dialog tetap terbuka */ onRecalculated: (list: T) => void }) {
+  // Sama dengan @Roles PUT /attendance-manual
+  const canEditDays = ['SUPER_ADMIN', 'HR_ADMIN'].includes(getSessionUser()?.role ?? '');
+  const [day, setDay] = useState<string | null>(null);
+  const [recalculating, setRecalculating] = useState(false);
+  // Hanya angka yang diganti; selain itu mengikuti hitungan otomatis terbaru
+  const [over, setOver] = useState<Record<string, string>>(Object.fromEntries(Object.entries(row.overrides ?? {}).map(([k, v]) => [k, String(v)])));
+  const autoOf = (k: keyof PayrollRow) => row.breakdown?.auto?.[k] ?? Number(row[k] ?? 0);
+  const changed = (k: string) => over[k] !== undefined && over[k].trim() !== '' && Number(over[k]) !== autoOf(k as keyof PayrollRow);
+  const valueOf = (k: keyof PayrollRow) => (changed(k) ? Math.max(0, Number(over[k]) || 0) : autoOf(k));
+  const resetOver = (k: string) => setOver(({ [k]: _, ...rest }) => rest);
+
   const [values, setValues] = useState<Record<string, string>>(
     Object.fromEntries([...ADJUSTABLE, ...OUTSIDE].map((a) => [a.key, String(Number(row[a.key] ?? 0))])),
   );
@@ -350,9 +408,11 @@ export function AdjustDialog<T>({ row, onClose, onSaved }: { row: PayrollRow; on
   const amount = (k: string) => Math.max(0, Number(values[k]) || 0);
   const qty = (code: string) => Math.max(0, Math.floor(Number(fines[code]) || 0));
   const fineTotal = fineRates ? SOP_FINES.reduce((n, f) => n + qty(f.code) * (fineRates[f.rule] ?? 0), 0) : Number(row.sopFineDeduction);
-  const oldManual = ADJUSTABLE.reduce((n, a) => n + (a.minus ? -1 : 1) * Number(row[a.key]), 0) - Number(row.sopFineDeduction);
   const newManual = ADJUSTABLE.reduce((n, a) => n + (a.minus ? -1 : 1) * amount(a.key), 0) - fineTotal;
-  const net = Number(row.netSalary) - oldManual + newManual;
+  // Sama dengan backend: hasil hitung tidak pernah minus sebelum isian HR
+  const diff = AUTO.reduce((n, a) => n + (a.key === 'kasbonDeduction' ? 0 : (a.minus ? -1 : 1) * (valueOf(a.key) - autoOf(a.key))), 0);
+  const autoNet = Math.max(0, AUTO.reduce((n, a) => n + (a.key === 'kasbonDeduction' ? 0 : (a.minus ? -1 : 1) * autoOf(a.key)), 0) - Number(row.latePenalty));
+  const net = autoNet + diff + newManual - valueOf('kasbonDeduction');
   const outside = OUTSIDE.reduce((n, o) => n + amount(o.key), 0);
 
   async function save(e: React.FormEvent) {
@@ -362,6 +422,7 @@ export function AdjustDialog<T>({ row, onClose, onSaved }: { row: PayrollRow; on
     try {
       const body = {
         ...Object.fromEntries([...ADJUSTABLE, ...OUTSIDE].map((a) => [a.key, amount(a.key)])),
+        overrides: Object.fromEntries(AUTO.filter((a) => changed(a.key)).map((a) => [a.key, valueOf(a.key)])),
         sopFines: SOP_FINES.map((f) => ({ code: f.code, qty: qty(f.code) })).filter((f) => f.qty > 0),
         adjustmentNote: note.trim() || null,
       };
@@ -371,6 +432,46 @@ export function AdjustDialog<T>({ row, onClose, onSaved }: { row: PayrollRow; on
       setBusy(false);
     }
   }
+
+  async function dayChanged() {
+    setDay(null);
+    setRecalculating(true);
+    setError(null);
+    try {
+      onRecalculated(await apiFetch<T>('/payroll/generate', { method: 'POST', body: JSON.stringify({ outletId: row.outletId, year: row.periodYear, month: row.periodMonth }) }));
+    } catch (err) {
+      setError(`Kehadiran tersimpan, tetapi gaji belum dihitung ulang: ${(err as Error).message}`);
+    } finally {
+      setRecalculating(false);
+    }
+  }
+
+  const autoMoney = (a: (typeof AUTO)[number]) => (
+    <div key={a.key} className={`rounded-md px-2.5 py-2 ${changed(a.key) ? 'bg-cyan-300 text-ink' : ''}`}>
+      <label className="block">
+        <span className={changed(a.key) ? 'font-semibold' : 'text-slate-700'}>{a.label}</span>
+        <div className="relative mt-1">
+          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">Rp</span>
+          <input
+            type="number"
+            min={0}
+            step="any"
+            inputMode="numeric"
+            aria-label={a.label}
+            value={over[a.key] ?? String(autoOf(a.key))}
+            onChange={(e) => setOver({ ...over, [a.key]: e.target.value })}
+            onBlur={() => !changed(a.key) && resetOver(a.key)}
+            className="input pl-9 tabular-nums"
+          />
+        </div>
+      </label>
+      {changed(a.key) && (
+        <button type="button" onClick={() => resetOver(a.key)} className="mt-1 min-h-9 text-left text-xs font-semibold underline underline-offset-4 sm:min-h-0">
+          Kembalikan ke hitungan otomatis, {rp(autoOf(a.key))}
+        </button>
+      )}
+    </div>
+  );
 
   const money = (a: { key: string; label: string }) => (
     <label key={a.key} className="block">
@@ -394,13 +495,29 @@ export function AdjustDialog<T>({ row, onClose, onSaved }: { row: PayrollRow; on
   return (
     <Dialog title={`Ubah gaji ${row.employee.fullName}`} onClose={onClose} wide>
       <form onSubmit={save} className="space-y-4 text-sm">
-        <p className="text-slate-600">
-          Gaji pokok, uang makan, tunjangan, KPI, hari tanpa gaji, terlambat, denda off dan kasbon dihitung otomatis dari data. Isian di
-          sini tetap tersimpan saat gaji dihitung ulang.
+        <section>
+          <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
+            Kehadiran {recalculating && <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /><span className="text-xs font-medium">Menghitung ulang gaji…</span></>}
+          </h3>
+          <p className="text-slate-700">
+            {canEditDays
+              ? 'Klik tanggal yang sudah lewat untuk mengubahnya. Gaji langsung dihitung ulang.'
+              : 'Kehadiran hanya bisa diubah Super Admin atau Admin HR.'}
+          </p>
+          <SlipCalendar days={row.slip.days} onPick={canEditDays && !recalculating ? setDay : undefined} />
+        </section>
+        <p className="rounded-md bg-slate-100 px-3 py-2 text-slate-900">
+          Angka di bawah dihitung otomatis. Angka yang Anda ganti berhenti ikut absen terbaru sampai dikembalikan ke hitungan otomatis.
         </p>
         <fieldset>
-          <legend className="font-semibold text-slate-900">Tambahan pendapatan (ditransfer)</legend>
-          <div className="mt-2 grid gap-3 sm:grid-cols-3">{ADJUSTABLE.filter((a) => !a.minus).map(money)}</div>
+          <legend className="text-base font-bold text-emerald-800">Pendapatan</legend>
+          <div className="-mx-2.5 mt-1 grid gap-x-1 gap-y-1 sm:grid-cols-2">{AUTO.filter((a) => !a.minus).map(autoMoney)}</div>
+          <div className="mt-2 grid gap-x-6 gap-y-3 sm:grid-cols-2">{ADJUSTABLE.filter((a) => !a.minus).map(money)}</div>
+        </fieldset>
+        <fieldset>
+          <legend className="text-base font-bold text-rose-700">Potongan</legend>
+          <div className="-mx-2.5 mt-1 grid gap-x-1 gap-y-1 sm:grid-cols-2">{AUTO.filter((a) => a.minus).map(autoMoney)}</div>
+          <div className="mt-2 grid gap-x-6 gap-y-3 sm:grid-cols-2">{ADJUSTABLE.filter((a) => a.minus).map(money)}</div>
         </fieldset>
         <fieldset>
           <legend className="font-semibold text-slate-900">Denda SOP (jumlah kejadian)</legend>
@@ -426,10 +543,6 @@ export function AdjustDialog<T>({ row, onClose, onSaved }: { row: PayrollRow; on
           </div>
         </fieldset>
         <fieldset>
-          <legend className="font-semibold text-slate-900">Potongan lain</legend>
-          <div className="mt-2 grid gap-3 sm:grid-cols-2">{ADJUSTABLE.filter((a) => a.minus).map(money)}</div>
-        </fieldset>
-        <fieldset>
           <legend className="font-semibold text-slate-900">Pendapatan di luar gaji (tidak ditransfer bersama gaji)</legend>
           <div className="mt-2 grid gap-3 sm:grid-cols-2">{OUTSIDE.map(money)}</div>
         </fieldset>
@@ -443,7 +556,7 @@ export function AdjustDialog<T>({ row, onClose, onSaved }: { row: PayrollRow; on
             placeholder="Misalnya: lembur 17 Agustus 6 jam"
             className="input mt-1"
           />
-          <span className="text-xs text-slate-500">Wajib diisi bila ada penyesuaian; tampil di slip gaji.</span>
+          <span className="text-xs text-slate-600">Wajib diisi bila ada angka yang diganti atau ditambah; tampil di slip gaji.</span>
         </label>
         <div className="rounded-md bg-slate-50 px-3 py-2">
           <p className="flex justify-between">
@@ -464,11 +577,21 @@ export function AdjustDialog<T>({ row, onClose, onSaved }: { row: PayrollRow; on
           <button type="button" onClick={onClose} className="btn btn-ghost px-4">
             Batal
           </button>
-          <button type="submit" disabled={busy} className="btn btn-primary px-4">
+          <button type="submit" disabled={busy || recalculating} className="btn btn-primary px-4">
             {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Simpan
           </button>
         </div>
       </form>
+      {day && (
+        <EmployeeDayDialog
+          outletId={row.outletId}
+          month={`${row.periodYear}-${String(row.periodMonth).padStart(2, '0')}`}
+          employee={row.employee}
+          date={day}
+          onClose={() => setDay(null)}
+          onChanged={dayChanged}
+        />
+      )}
     </Dialog>
   );
 }
