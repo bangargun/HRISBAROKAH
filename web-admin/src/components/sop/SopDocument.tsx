@@ -36,6 +36,10 @@ export default function SopDocument({
     case 'SOP-HR-002':
     case 'SOP-HR-009':
     case 'SOP-HR-010':
+    case 'SOP-OPS-001':
+    case 'SOP-OPS-002':
+    case 'SOP-OPS-003':
+    case 'SOP-OPS-004':
       return <HrSop doc={doc} onClose={onClose} />;
     case 'SOP-HR-001':
       return (

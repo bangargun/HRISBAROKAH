@@ -33,6 +33,10 @@ const CATEGORIES = ['SDM & Penggajian', 'Presensi & Jam Kerja', 'Pelayanan (FOH)
 
 /** Naskah SOP resmi yang tertanam di aplikasi (SopDocument). */
 const OFFICIAL: { id: SopDocId; title: string; about: string }[] = [
+  { id: 'SOP-OPS-004', title: 'SOP Terima Barang & Stok', about: 'Memeriksa barang dari pemasok, barang kurang atau rusak, kiriman antar outlet, dan hitung stok.' },
+  { id: 'SOP-OPS-003', title: 'SOP Kebersihan & Keamanan Makanan', about: 'Kebersihan diri, suhu penyimpanan, cara memasak, jadwal bersih, dan keluhan soal makanan.' },
+  { id: 'SOP-OPS-002', title: 'SOP Buka & Tutup Outlet', about: 'Persiapan sebelum buka, pengarahan singkat, pemeriksaan selama buka, dan urutan tutup.' },
+  { id: 'SOP-OPS-001', title: 'SOP Kasir', about: 'Uang modal, pembayaran, pembatalan struk, tutup kasir, dan uang yang selisih.' },
   { id: 'SOP-HR-010', title: 'SOP Disiplin & Surat Peringatan', about: 'Tingkat sanksi, pelanggaran dan sanksinya, langkah menerbitkan surat, dan hak karyawan menjelaskan.' },
   { id: 'SOP-HR-009', title: 'SOP Pengunduran Diri & PHK', about: 'Pemberitahuan 30 hari, gaji terakhir, serah terima barang, sampai akun ditutup.' },
   { id: 'SOP-HR-008', title: 'SOP Lupa Absen', about: 'Mengajukan koreksi absen dalam 24 jam, pemeriksaan dua lapis, jatah per bulan, dan sanksi kecurangan.' },

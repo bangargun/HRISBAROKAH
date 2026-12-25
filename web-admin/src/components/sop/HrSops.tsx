@@ -1,14 +1,16 @@
 import React from 'react';
 import { Printer, X } from 'lucide-react';
 import { Approval, printSop } from './SopParts';
+import { OPS_SOPS, type OpsSopId } from './OpsSops';
 
 /** Naskah yang disetujui pemilik 25 Desember 2026; isinya mengikuti cara kerja aplikasi, kontrak dan peraturan perusahaan. */
-export type HrSopId = 'SOP-HR-002' | 'SOP-HR-009' | 'SOP-HR-010';
+export type HrSopId = 'SOP-HR-002' | 'SOP-HR-009' | 'SOP-HR-010' | OpsSopId;
 
 type Block = { list: string[]; bullet?: boolean } | { table: string[][] } | { text: string };
-type Sop = { title: string; lead: string; parts: [string, ...Block[]][] };
+export type Sop = { title: string; lead: string; parts: [string, ...Block[]][] };
 
 const SOPS: Record<HrSopId, Sop> = {
+  ...OPS_SOPS,
   'SOP-HR-002': {
     title: 'SOP Kasbon',
     lead: 'Cara karyawan meminjam uang dari gaji berikutnya, dan cara kasbon itu dilunasi.',
