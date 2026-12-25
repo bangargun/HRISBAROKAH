@@ -14,7 +14,9 @@ Log: `/var/log/hris-ops.log`. Rahasia ops (token bot, chat, kata sandi backup): 
 
 1. **VPS**: `/root/backups/hris-app/`, database 14 hari terakhir (`hris-db-*.dump`), arsip file 3 terbaru (`hris-files-*.tar.gz`, tiap arsip berisi semua foto).
 2. **Telegram (di luar VPS)**: bot HRIS mengirim salinan terenkripsi AES-256 ke chat Owner setiap hari.
-   Database selalu dikirim; arsip file hanya bila di bawah 45 MB (batas bot Telegram 50 MB).
+   Database selalu dikirim lengkap. File: kiriman pertama berisi semuanya, berikutnya hanya file baru,
+   dipotong per 45 MB (batas bot Telegram 50 MB). **Jangan hapus kiriman file lama di chat itu**:
+   pemulihan memerlukan semuanya. Untuk mengirim ulang semua file, hapus `/var/lib/hris-ops/tg-files*`.
 
 Kata sandi enkripsi dibuat pada backup pertama setelah bot terhubung dan dikirim **sekali** ke chat
 Telegram. Simpan di pengelola kata sandi atau kertas di tempat aman, lalu hapus pesannya. Tanpa kata
@@ -62,6 +64,12 @@ Dari Telegram: unduh file `.enc`, lalu buka dengan kata sandi backup:
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in hris-db-YYYYMMDD-HHMM.dump.enc -out hris-db.dump
 ```
 
-lalu `pg_restore` seperti di atas. Arsip file: dekripsi dengan perintah yang sama, lalu `tar -xzf`.
+lalu `pg_restore` seperti di atas. File: unduh semua bagian dari semua kiriman, lalu untuk tiap kiriman,
+dari tanggal terlama ke terbaru:
+
+```sh
+cat hris-files-YYYYMMDD-HHMM.tar.gz.enc.* | openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -out f.tar.gz
+tar -xzf f.tar.gz -C /var/www/hris-app/backend
+```
 
 Uji pemulihan sesekali ke database percobaan (bukan `hris_app`) agar yakin backup bisa dipakai.
