@@ -139,6 +139,9 @@ export const PRESET_SOP_PROMPTS = [
   },
 ];
 
+const longDate = (ymd: string) => new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(ymd));
+const todayYmd = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+
 export function synthesizeSopWithAi(params: {
   category: string;
   station: string;
@@ -147,8 +150,12 @@ export function synthesizeSopWithAi(params: {
   references: string[];
   targetRoles: string[];
   customNotes?: string;
+  /** Nomor urut dari HR; kosong = garis untuk diisi tangan */
+  docNumber?: string;
+  /** Tanggal mulai berlaku, YYYY-MM-DD */
+  effectiveFrom: string;
 }): GeneratedSopDocument {
-  const year = '2026';
+  const year = params.effectiveFrom.slice(0, 4);
   const prefix = params.category.includes('KITCHEN')
     ? 'BOH'
     : params.category.includes('SERVICE')
@@ -157,9 +164,9 @@ export function synthesizeSopWithAi(params: {
     ? 'CAS'
     : 'HR';
 
-  const randomNum = Math.floor(100 + Math.random() * 900);
-  const docId = `SOP-${prefix}-${year}-${randomNum}`;
-  const skNumber = `SK-${randomNum}/${prefix}/${year}/DIR-BAROKAH`;
+  const number = params.docNumber?.trim().padStart(3, '0') || '____';
+  const docId = `SOP-${prefix}-${year}-${number}`;
+  const skNumber = `SK-${number}/${prefix}/${year}/DIR-BAROKAH`;
 
   const titleClean = params.topic.trim().length > 0 ? params.topic.trim() : 'SOP Standar Operasional Baku';
 
@@ -173,7 +180,7 @@ export function synthesizeSopWithAi(params: {
         number: '1.0',
         title: 'TUJUAN & DASAR KEBIJAKAN HIGIENE MUTU (HACCP)',
         content: [
-          `Standar Operasional Prosedur (SOP) ini diterbitkan sebagai panduan baku seluruh staf ${params.station} di 4 cabang Barokah Grup (Senopati, Kemang, PIK, dan BSD) guna menjamin kebersihan, keselamatan pangan (Food Safety), dan konsistensi cita rasa sesuai resep baku perusahaan.`,
+          `Standar Operasional Prosedur (SOP) ini diterbitkan sebagai panduan baku seluruh staf ${params.station} di semua cabang Barokah Grup guna menjamin kebersihan, keselamatan pangan (Food Safety), dan konsistensi cita rasa sesuai resep baku perusahaan.`,
           'Seluruh tahapan kerja tunduk pada standar Good Manufacturing Practices (GMP) dan rujukan sertifikasi Halal LPPOM-MUI serta ISO 22000.',
         ],
         callout: {
@@ -382,7 +389,7 @@ export function synthesizeSopWithAi(params: {
         callout: {
           type: 'info',
           title: 'KEPATUHAN MENGIKAT SELURUH CABANG',
-          text: 'SOP ini berlaku mengikat seluruh kru tetap (PKWTT), kontrak (PKWT), maupun harian lepas di Outlet Senopati, Kemang, PIK, dan BSD tanpa terkecuali.',
+          text: 'SOP ini berlaku mengikat seluruh kru tetap (PKWTT), kontrak (PKWT), maupun harian lepas di semua cabang Barokah Grup tanpa terkecuali.',
         },
       },
       {
@@ -463,12 +470,12 @@ export function synthesizeSopWithAi(params: {
     category: params.category,
     station: params.station,
     riskLevel: params.riskLevel,
-    effectiveDate: '20 Oktober 2026',
-    revision: 'Rev. 01 (Edisi Standar Operasional 2026)',
+    effectiveDate: longDate(params.effectiveFrom),
+    revision: 'Rev. 01',
     author: 'SPV Operasional',
     reviewedBy: 'Operations Manager Barokah Grup',
     approvedBy: 'Arif Gunawan Panggabean (Direktur Utama)',
-    scope: 'Seluruh Outlet Barokah Grup (Senopati, Kemang, PIK, BSD)',
+    scope: 'Semua cabang Barokah Grup',
     targetRoles: params.targetRoles.length > 0 ? params.targetRoles : ['Seluruh Kru Terkait'],
     legalReferences: params.references.length > 0 ? params.references : ['SK No. 001/V/2025/ADM-APS', 'SK No. 003/IV/2026/SOP-BAROKAH', 'Standar HACCP & ISO 22000'],
     summary: `SOP operasional baku untuk station ${params.station} mencakup standar prosedur, batasan toleransi KPI, protokol penanganan deviasi, dan matriks sanksi disiplin resmi.`,
@@ -490,6 +497,8 @@ export function AiSopStudio({ onSaveSop, showToast, employeesCount }: AiSopStudi
   const [topicInput, setTopicInput] = useState<string>('Prosedur Penggantian Minyak Goreng & Uji TPM Dapur');
   const [riskLevel, setRiskLevel] = useState<'KRITIS (HACCP/FINANCE)' | 'SEDANG (OPERASIONAL)' | 'STANDAR (RUTIN)'>('KRITIS (HACCP/FINANCE)');
   const [customNotes, setCustomNotes] = useState<string>('');
+  const [docNumber, setDocNumber] = useState('');
+  const [effectiveFrom, setEffectiveFrom] = useState(todayYmd);
   const [selectedRoles, setSelectedRoles] = useState<string[]>(['Cook / Koki', 'Station SPV', 'Kitchen Helper']);
   const [selectedRefs, setSelectedRefs] = useState<string[]>([
     'SK No. 003/IV/2026/SOP-BAROKAH (Jam Kerja, Libur & Denda)',
@@ -506,6 +515,7 @@ export function AiSopStudio({ onSaveSop, showToast, employeesCount }: AiSopStudi
       riskLevel: 'KRITIS (HACCP/FINANCE)',
       references: ['SK No. 003/IV/2026/SOP-BAROKAH', 'Standar HACCP & ISO 22000'],
       targetRoles: ['Cook / Koki', 'Station SPV', 'Kitchen Helper'],
+      effectiveFrom,
     });
   });
 
@@ -537,6 +547,8 @@ export function AiSopStudio({ onSaveSop, showToast, employeesCount }: AiSopStudi
         references: selectedRefs,
         targetRoles: selectedRoles,
         customNotes,
+        docNumber,
+        effectiveFrom,
       });
       setGeneratedDoc(doc);
       setIsGenerating(false);
@@ -716,6 +728,19 @@ DISETUJUI OLEH:
                 placeholder="Misal: Standar Kebersihan Chiller & Suhu Unggas"
                 className="input"
               />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label htmlFor="sop-number" className="field-label">Nomor urut</label>
+                <input id="sop-number" inputMode="numeric" maxLength={4} value={docNumber} onChange={(e) => setDocNumber(e.target.value.replace(/\D/g, ''))} placeholder="Misal: 12" className="input" />
+                <p className="text-xs text-slate-500">Kosong: disediakan garis isian</p>
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="sop-date" className="field-label">Berlaku mulai</label>
+                <input id="sop-date" type="date" value={effectiveFrom} onChange={(e) => e.target.value && setEffectiveFrom(e.target.value)} className="input" />
+                <p className="text-xs text-slate-500">Tahun nomor mengikuti tanggal ini</p>
+              </div>
             </div>
 
             {/* Risk Level Selector */}

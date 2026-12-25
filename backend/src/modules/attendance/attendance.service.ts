@@ -109,8 +109,14 @@ export class AttendanceService {
       status: lateMinutes > 0 ? AttendanceStatus.LATE : AttendanceStatus.PRESENT,
       source: AttendanceSource.MOBILE,
     };
-    if (existing) return this.prisma.attendance.update({ where: { id: existing.id }, data });
-    return this.prisma.attendance.create({ data: { ...data, employeeId: profile.id, outletId: profile.outletId, date: today } });
+    // Kunci yang sama dengan absen tablet; dibaca ulang supaya tombol yang ditekan dua kali tidak membuat dua absen
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${profile.id}))`;
+      const row = await tx.attendance.findFirst({ where: { employeeId: profile.id, date: today } });
+      if (row?.clockInTime) throw new BadRequestException('Anda sudah absen masuk hari ini');
+      if (row) return tx.attendance.update({ where: { id: row.id }, data });
+      return tx.attendance.create({ data: { ...data, employeeId: profile.id, outletId: profile.outletId, date: today } });
+    });
   }
 
   async officeClockOut(userId: string, dto: OfficeClockDto) {

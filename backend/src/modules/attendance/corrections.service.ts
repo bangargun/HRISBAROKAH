@@ -100,15 +100,17 @@ export class CorrectionsService {
 
     const { employee, date, type } = correction;
     const ymd = date.toISOString().slice(0, 10);
-    const existing = await this.assertApplicable(employee.id, date, type);
-
-    const clockIn = type === CorrectionType.BOTH ? businessDateTime(ymd, correction.clockIn!) : existing!.clockInTime!;
-    let clockOut = businessDateTime(ymd, correction.clockOut);
-    // Jam pulang sebelum jam masuk berarti pulang lewat tengah malam
-    if (clockOut <= clockIn) clockOut = new Date(clockOut.getTime() + 24 * 60 * 60_000);
-    const note = `Koreksi presensi (${type === CorrectionType.BOTH ? 'lupa absen masuk & pulang' : 'lupa absen pulang'})`;
-
     return this.prisma.$transaction(async (tx) => {
+      // Kunci yang sama dengan absen tablet: absen yang masuk bersamaan tidak menjadi dua baris
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${employee.id}))`;
+      const existing = await this.assertApplicable(employee.id, date, type, tx);
+
+      const clockIn = type === CorrectionType.BOTH ? businessDateTime(ymd, correction.clockIn!) : existing!.clockInTime!;
+      let clockOut = businessDateTime(ymd, correction.clockOut);
+      // Jam pulang sebelum jam masuk berarti pulang lewat tengah malam
+      if (clockOut <= clockIn) clockOut = new Date(clockOut.getTime() + 24 * 60 * 60_000);
+      const note = `Koreksi presensi (${type === CorrectionType.BOTH ? 'lupa absen masuk & pulang' : 'lupa absen pulang'})`;
+
       const updated = await this.transition(id, { status: CorrectionStatus.APPROVED, ...decided }, tx);
       if (type === CorrectionType.CLOCK_OUT) {
         await tx.attendance.update({
@@ -142,13 +144,13 @@ export class CorrectionsService {
    * Koreksi hanya masuk akal bila absen hari itu cocok dengan jenisnya, dan
    * gaji periode itu belum difinalkan. Mengembalikan absen yang ada (bila ada).
    */
-  private async assertApplicable(employeeId: string, date: Date, type: CorrectionType) {
-    const locked = await this.prisma.payroll.findFirst({
+  private async assertApplicable(employeeId: string, date: Date, type: CorrectionType, tx: Prisma.TransactionClient = this.prisma) {
+    const locked = await tx.payroll.findFirst({
       where: { employeeId, status: PayrollStatus.FINALIZED, periodStart: { lte: date }, periodEnd: { gte: date } },
     });
     if (locked) throw new BadRequestException('Gaji periode tanggal ini sudah difinalkan, presensinya tidak bisa dikoreksi');
 
-    const existing = await this.prisma.attendance.findFirst({ where: { employeeId, date } });
+    const existing = await tx.attendance.findFirst({ where: { employeeId, date } });
     if (type === CorrectionType.CLOCK_OUT) {
       if (!existing?.clockInTime) throw new BadRequestException('Belum ada absen masuk di tanggal ini. Pilih "Lupa absen masuk & pulang".');
       if (existing.clockOutTime) throw new BadRequestException('Absen pulang di tanggal ini sudah tercatat');

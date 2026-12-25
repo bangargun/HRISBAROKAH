@@ -87,8 +87,10 @@ checks.push(['staf kantor: foto tanpa wajah ditolak, absen tanpa lokasi dan tanp
   assert.match(noPhoto.body.message, /selfie/);
 
   // Lokasi tidak diperiksa: tanpa lokasi pun tercatat
-  const cin = await http('POST', '/attendance/clock-in', { token: staff.token, body: { photoBase64: FACE_A } });
-  assert.equal(cin.status, 201, JSON.stringify(cin.body));
+  // Tombol tertekan dua kali bersamaan: tetap satu absen
+  const both = await Promise.all([1, 2].map(() => http('POST', '/attendance/clock-in', { token: staff.token, body: { photoBase64: FACE_A } })));
+  assert.deepEqual(both.map((r) => r.status).sort(), [201, 400], JSON.stringify(both.map((r) => r.body)));
+  assert.equal(sql(`select count(*) from "Attendance" where "employeeId"='${staff.id}'`), '1');
   const twice = await http('POST', '/attendance/clock-in', { token: staff.token, body: { ...AT_OFFICE, photoBase64: FACE_A } });
   assert.equal(twice.status, 400, 'tidak bisa absen masuk dua kali');
   const cout = await http('POST', '/attendance/clock-out', { token: staff.token, body: { ...FAR, photoBase64: FACE_A } });
