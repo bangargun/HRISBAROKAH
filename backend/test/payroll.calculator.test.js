@@ -1,7 +1,7 @@
 // Uji aturan gaji (docs/payroll-rules.md). Jalankan: npm test (build lalu node --test).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { calculatePayroll, classifyDays, withManualDays, payrollPeriod, payrollMonthOf, completedMonths, tenureAllowance, breakLateCharges } = require('../dist/modules/payroll/payroll.calculator');
+const { calculatePayroll, classifyDays, withManualDays, payrollPeriod, payrollMonthOf, completedMonths, tenureAllowance, breakLateCharges, employeePeriod, addDays } = require('../dist/modules/payroll/payroll.calculator');
 
 const rules = {
   basicSalaryProbation: 1_000_000,
@@ -27,6 +27,8 @@ const rules = {
   // Lembur otomatis dimatikan di uji lama; diuji tersendiri
   overtimePerDay: 0,
   overtimeMaxPerPeriod: 0,
+  cashOvertimePerHour: 0,
+  cashOvertimeHours: 1,
   fineShortNotice: 50_000,
   fineSickNoLetter: 50_000,
   fineHalfDay: 100_000,
@@ -520,4 +522,53 @@ test('lembur otomatis per hari masuk dengan batas per periode; 0 = tanpa lembur'
 test('rincian kasbon menyimpan tanggal dan jumlah pinjaman', () => {
   const r = calculatePayroll(rules, { ...base, kasbons: [{ id: 'k', monthlyDeduction: 100_000, remainingAmount: 300_000, amount: 300_000, disbursedAt: '2026-10-20' }] });
   assert.deepEqual(r.kasbonAllocations, [{ kasbonId: 'k', amount: 100_000, remainingAfter: 200_000, loanAmount: 300_000, disbursedAt: '2026-10-20' }]);
+});
+
+test('gaji pertama genap 1 bulan sejak masuk, gaji kedua sampai tutup buku, lalu ikut outlet', () => {
+  // Contoh pemilik: masuk 5 Mei, gajian 5 Juni; outlet tutup buku tanggal 25
+  assert.deepEqual(employeePeriod('2027-05-05', 2027, 5, 25), { start: '2027-05-05', end: '2027-06-04', stage: 'FIRST' });
+  assert.deepEqual(employeePeriod('2027-05-05', 2027, 6, 25), { start: '2027-06-05', end: '2027-06-25', stage: 'SECOND' });
+  assert.deepEqual(employeePeriod('2027-05-05', 2027, 7, 25), { start: '2027-06-26', end: '2027-07-25' });
+  // Contoh SOP-HR-004: masuk 10 Mei, tutup buku tanggal 5
+  assert.deepEqual(employeePeriod('2027-05-10', 2027, 6, 5), { start: '2027-05-10', end: '2027-06-09', stage: 'FIRST' });
+  assert.deepEqual(employeePeriod('2027-05-10', 2027, 7, 5), { start: '2027-06-10', end: '2027-07-05', stage: 'SECOND' });
+  // Karyawan yang masuk sebelum aturan ini tidak berubah
+  assert.deepEqual(employeePeriod('2026-12-24', 2027, 1, 8), payrollPeriod(2027, 1, 8));
+});
+
+test('gaji karyawan baru menyambung tanpa hari terlewat atau dobel, untuk semua tanggal masuk dan tutup buku', () => {
+  for (let cutoff = 1; cutoff <= 31; cutoff++) {
+    for (let join = '2026-12-25'; join < '2028-03-02'; join = addDays(join, 1)) {
+      let { year, month } = payrollMonthOf(join, cutoff);
+      let next = join;
+      for (let i = 0; i < 4; i++) {
+        const p = employeePeriod(join, year, month, cutoff);
+        assert.ok(p.start === next && p.end >= p.start, `masuk ${join}, tutup buku ${cutoff}, bulan ${year}-${month}: ${JSON.stringify(p)}`);
+        next = addDays(p.end, 1);
+        [year, month] = month === 12 ? [year + 1, 1] : [year, month + 1];
+      }
+    }
+  }
+});
+
+test('gaji pertama penuh, gaji kedua sebanding hari', () => {
+  const run = (month, today) => {
+    const { stage, ...period } = employeePeriod('2027-05-05', 2027, month, 25);
+    return calculatePayroll(rules, { ...base, joinDate: '2027-05-05', maritalStatus: 'Menikah', period, stage, today });
+  };
+  const first = run(5, '2027-06-05');
+  assert.deepEqual([first.basicSalary, first.familyAllowance, first.breakdown.stage], [1_000_000, 0, 'FIRST']);
+  // 5 sampai 25 Juni = 21 hari
+  const second = run(6, '2027-06-26');
+  assert.deepEqual([second.basicSalary, second.familyAllowance, second.breakdown.stage], [700_000, 140_000, 'SECOND']);
+  assert.deepEqual([run(7, '2027-07-26').basicSalary, run(7, '2027-07-26').breakdown.stage], [1_000_000, undefined]);
+});
+
+test('lembur akhir pekan dan libur nasional: tunai, di luar gaji bersih', () => {
+  const surabaya = { ...rules, cashOvertimePerHour: 5_000, cashOvertimeHours: 1 };
+  // 6 Nov 2026 Jumat, 7 Sabtu, 8 Minggu; 10 Selasa libur nasional
+  const input = { ...base, holidays: ['2026-11-10'], attendance: days(6, 5).map((date) => ({ date, lateMinutes: 0 })) };
+  const r = calculatePayroll(surabaya, input);
+  assert.deepEqual([r.cashOvertime, r.breakdown.cashOvertimeDays, r.overtimePay], [15_000, 3, 0]);
+  assert.equal(r.netSalary, calculatePayroll(rules, input).netSalary, 'gaji bersih tidak berubah');
 });

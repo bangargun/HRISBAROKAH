@@ -9,7 +9,7 @@ Keputusan pemilik (15 November 2026):
 - Periode gaji mengikuti tanggal tutup buku masing-masing cabang.
 - Menit terlambat memotong gaji per menit dengan tarif yang diisi HR.
 - Hari izin dan hari mangkir memotong gaji pokok.
-- Karyawan yang mulai bekerja di tengah periode mendapat gaji pokok prorata.
+- Karyawan yang mulai bekerja di tengah periode mendapat gaji pokok prorata (yang masuk mulai 25 Desember 2026: lihat Gaji pertama dan kedua).
 
 Keputusan pemilik (17 November 2026), karyawan keluar:
 
@@ -26,6 +26,22 @@ Setiap cabang punya **tanggal tutup buku** (1–31). Periode bulan M berjalan da
 | 25 | 26 Okt – 25 Nov |
 
 Bila tanggal tutup buku melebihi jumlah hari dalam bulan (misalnya 31 di bulan Februari), dipakai hari terakhir bulan tersebut.
+
+### Gaji pertama dan kedua karyawan baru
+
+Keputusan pemilik 25 Desember 2026 (SOP-HR-004). Berlaku untuk kru resto yang **masuk mulai 25 Desember 2026**
+(`FIRST_SALARY_FROM`); yang masuk sebelumnya tetap ikut tutup buku sejak awal, agar gaji yang sudah berjalan tidak berubah.
+Staf kantor tidak ikut karena gajinya diisi manual.
+
+1. **Gaji pertama**: tanggal masuk sampai genap 1 bulan, gaji pokok penuh, dibayar hari berikutnya (masuk 5 Mei, dibayar 5 Juni).
+   Dicatat di bulan gaji tempat tanggal masuknya jatuh.
+2. **Gaji kedua**: hari berikutnya sampai tutup buku outlet. Gaji pokok dan tunjangan keluarga = nominal ÷ 30 × jumlah hari
+   (maksimal penuh), tanpa tunjangan full hadir, dibayar di tanggal gajian outlet.
+3. Selanjutnya ikut periode outlet.
+
+Outlet boleh difinalkan lebih dulu: draf gaji pertama yang belum genap 1 bulan tetap terbuka dan terus dihitung, lalu
+difinalkan (dan ditandai dibayar) menyusul di bulan gaji yang sama. Dasbor mengingatkan begitu periodenya selesai.
+Gaji kedua selalu menyambung dari gaji pertama yang sudah final.
 
 ## Komponen
 
@@ -77,6 +93,13 @@ sebelum 22 Desember 2026 tidak menyimpan tanggal hadir, jadi hari hadirnya koson
 
 Bonus bulanan dan bonus harian (total periode) diisi HR di tombol **Ubah**. Tidak ikut gaji bersih yang
 ditransfer; slip menampilkan A. gaji ditransfer, B. di luar gaji, dan total A + B.
+
+### Lembur akhir pekan dan libur nasional (tunai, di luar gaji)
+
+Keputusan pemilik 25 Desember 2026 untuk Ayam Bakar Surabaya: Rp 5.000 per jam, diserahkan tunai di hari itu. Nominal = hari
+masuk di Sabtu, Minggu atau libur nasional × jam per hari × tarif per jam. Diatur per cabang di kartu Lembur (bawaan Rp 0 =
+tidak berlaku). Dihitung otomatis dan tampil di Penggajian dan slip pada bagian **di luar gaji**; tidak pernah menambah gaji
+bersih. Aplikasi tidak mencatat siapa yang sudah menerima uangnya.
 
 ### Lembur tanpa istirahat (tunai, di luar gaji)
 

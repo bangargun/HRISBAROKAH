@@ -200,7 +200,8 @@ export function companyRules(o: RulesOutlet, p: Settings, weights: CrewWeights):
           title: 'Periode dan tanggal gajian',
           items: keep([
             `Gaji dihitung dari ${period}, lalu dibayar setiap ${on(o.paydayDay)} lewat transfer ke rekening karyawan, disertai slip gaji.`,
-            !office && 'Karyawan yang masuk di tengah periode menerima gaji pokok sebanding jumlah harinya. Satu hari dihitung gaji pokok dibagi 30.',
+            !office && 'Gaji pertama karyawan baru dihitung sejak tanggal masuk sampai genap satu bulan, dibayar penuh pada hari berikutnya. Contoh: masuk 5 Mei, gaji pertama dibayar 5 Juni.',
+            !office && 'Gaji kedua dihitung sejak genap satu bulan itu sampai tutup buku outlet, sebanding jumlah harinya. Satu hari dihitung gaji pokok dibagi 30. Setelah itu gaji mengikuti periode outlet.',
           ]),
         },
         office
@@ -209,6 +210,7 @@ export function companyRules(o: RulesOutlet, p: Settings, weights: CrewWeights):
               title: 'Komponen gaji kru',
               items: keep([
                 'Jabatan pimpinan mengikuti gaji pokok dalam perjanjian kerjanya.',
+                money(p.cashOvertimePerHour) && `Kru yang masuk pada Sabtu, Minggu atau libur nasional menerima uang lembur ${rp(Number(p.cashOvertimePerHour))} per jam selama ${p.cashOvertimeHours} jam, dibayar tunai pada hari itu. Uang ini di luar gaji yang ditransfer.`,
                 money(p.skipBreakPerHour) && `Kru yang diperintah bekerja tanpa istirahat menerima ${rp(Number(p.skipBreakPerHour))} per jam, dibayar tunai oleh kasir pada hari itu.`,
               ]),
               table: {

@@ -7,7 +7,7 @@ import { SlipRow, buildSlip, maskedAccount, rp } from './payslip-view';
 import { AttendanceStatus, OutletKind, Payroll, Prisma, PayrollStatus, RequestStatus, RequestType, ExitReason, ExitStatus, ExitType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { businessDateString, businessDateTime, toDateOnly } from '../../common/utils/business-date.util';
-import { KpiResult, OVERRIDE_KEYS, Overrides, PayrollInput, PayrollRules, SOP_FINES, SopFineCode, addMonths, allocateKasbon, calculatePayroll, capKasbon, withManualDays, completedMonths, kasbonWindow, overrideNet, payrollPeriod } from './payroll.calculator';
+import { KpiResult, OVERRIDE_KEYS, Overrides, PayrollInput, PayrollRules, SOP_FINES, SopFineCode, PayStage, FIRST_SALARY_FROM, addDays, addMonths, allocateKasbon, calculatePayroll, capKasbon, withManualDays, completedMonths, employeePeriod, kasbonWindow, overrideNet, payrollPeriod } from './payroll.calculator';
 import { BUSINESS_TIMEZONE } from '../../common/utils/business-date.util';
 import { holidaysBetween } from '../../common/utils/work-hours.util';
 import { breakLateMinutes, effectiveBreakEnd } from '../breaks/break-late.util';
@@ -55,9 +55,20 @@ function manualNet(row: Amounts) {
 export function payrollTotals(r: Record<string, unknown>) {
   const gross = ['basicSalary', 'mealAllowance', 'tenureAllowance', 'familyAllowance', 'attendanceAllowance', 'overtimePay', 'bonusIncentive', 'transportAllowance', ...MANUAL_EARNINGS].reduce((n, k) => n + num(r[k]), 0);
   const deductions = ['unpaidDeduction', 'latePenalty', 'breakLatePenalty', 'offFine', 'officeAbsentDeduction', ...MANUAL_DEDUCTIONS].reduce((n, k) => n + num(r[k]), 0);
-  const outside = OUTSIDE_SALARY.reduce((n, k) => n + num(r[k]), 0);
+  // Lembur tunai dihitung otomatis, jadi tidak ikut daftar isian HR di atas
+  const outside = [...OUTSIDE_SALARY, 'cashOvertime'].reduce((n, k) => n + num(r[k]), 0);
   return { gross, deductions, kasbon: num(r.kasbonDeduction), net: num(r.netSalary), outside };
 }
+
+const stageOfRow = (r: { breakdown: Prisma.JsonValue }) => (r.breakdown as { stage?: PayStage } | null)?.stage;
+/** Periode outlet dari baris gajinya; gaji pertama/kedua karyawan baru punya tanggal sendiri, jadi dilewati. */
+function periodOf(rows: Payroll[], year: number, month: number, cutoffDay: number) {
+  const row = rows.find((r) => !stageOfRow(r));
+  return row ? { start: ymd(row.periodStart), end: ymd(row.periodEnd) } : payrollPeriod(year, month, cutoffDay);
+}
+/** Baris yang menentukan status periode: sesudah outlet final, gaji pertama yang belum genap 1 bulan tidak dihitung. */
+const countedRows = (rows: Payroll[]) =>
+  rows.some((r) => r.status === PayrollStatus.FINALIZED) ? rows.filter((r) => r.status === PayrollStatus.FINALIZED || ymd(r.periodEnd) < businessDateString()) : rows;
 
 const pickPersonal = (k: KpiResult) => ({ disciplineIn: k.disciplineIn, disciplineBreak: k.disciplineBreak, attitude: k.attitude });
 
@@ -252,7 +263,7 @@ export class PayrollService {
       if (outlet.kind === OutletKind.KANTOR) return;
       if (payrollPeriod(dto.year, dto.month, outlet.payrollCutoffDay).start > businessDateString()) return;
       const where = { outletId: outlet.id, periodYear: dto.year, periodMonth: dto.month };
-      if (await this.prisma.payroll.count({ where: { ...where, status: PayrollStatus.FINALIZED } })) return;
+      if ((await this.prisma.payroll.count({ where: { ...where, status: PayrollStatus.FINALIZED } })) && !(await this.hasOpenFirstPay(outlet, dto))) return;
       await this.recalculate(outlet, dto);
     })().catch((e) => {
       // Gagal hitung ulang tidak menghalangi membaca draf terakhir; dicoba lagi di permintaan berikutnya
@@ -263,6 +274,22 @@ export class PayrollService {
     return run;
   }
 
+  /** Masih ada karyawan baru yang gaji pertamanya (genap 1 bulan) belum final, walau periode outletnya sudah. */
+  private async hasOpenFirstPay(outlet: { id: string; kind: OutletKind; payrollCutoffDay: number }, dto: PayrollPeriodDto) {
+    if (outlet.kind === OutletKind.KANTOR) return false;
+    const { start, end } = payrollPeriod(dto.year, dto.month, outlet.payrollCutoffDay);
+    const from = start > FIRST_SALARY_FROM ? start : FIRST_SALARY_FROM;
+    return (
+      (await this.prisma.employeeProfile.count({
+        where: {
+          outletId: outlet.id,
+          joinDate: { gte: toDateOnly(from), lte: businessDateTime(end, '23:59') },
+          payrolls: { none: { periodYear: dto.year, periodMonth: dto.month, status: PayrollStatus.FINALIZED } },
+        },
+      })) > 0
+    );
+  }
+
   private async read(dto: PayrollPeriodDto) {
     const outlet = await this.outletOrThrow(dto.outletId);
     const rows = await this.prisma.payroll.findMany({
@@ -271,9 +298,7 @@ export class PayrollService {
       orderBy: { employee: { fullName: 'asc' } },
     });
     // Gaji yang sudah dihitung memakai periode saat itu, walau tanggal tutup buku kemudian diubah
-    const period = rows.length
-      ? { start: ymd(rows[0].periodStart), end: ymd(rows[0].periodEnd) }
-      : payrollPeriod(dto.year, dto.month, outlet.payrollCutoffDay);
+    const period = periodOf(rows, dto.year, dto.month, outlet.payrollCutoffDay);
     const excluded = await this.prisma.payrollExclusion.findMany({
       where: { outletId: dto.outletId, periodYear: dto.year, periodMonth: dto.month },
       include: { employee: { select: { fullName: true } } },
@@ -316,11 +341,10 @@ export class PayrollService {
         sum.outside += t.outside;
       }
       for (const k of Object.keys(total) as (keyof typeof total)[]) total[k] += sum[k];
+      const counted = countedRows(mine);
       const status =
-        mine.length === 0 ? 'NONE' : mine.some((r) => r.status === PayrollStatus.DRAFT) ? 'DRAFT' : mine.every((r) => r.isPaid) ? 'PAID' : 'FINALIZED';
-      const period = mine.length
-        ? { start: ymd(mine[0].periodStart), end: ymd(mine[0].periodEnd) }
-        : payrollPeriod(dto.year, dto.month, o.payrollCutoffDay);
+        mine.length === 0 ? 'NONE' : counted.some((r) => r.status === PayrollStatus.DRAFT) ? 'DRAFT' : counted.every((r) => r.isPaid) ? 'PAID' : 'FINALIZED';
+      const period = periodOf(mine, dto.year, dto.month, o.payrollCutoffDay);
       result.push({ outlet: { id: o.id, name: o.name }, period, status, ...sum });
     }
     return { year: dto.year, month: dto.month, total, outlets: result };
@@ -542,9 +566,14 @@ export class PayrollService {
         ranking: [],
       };
     }
-    const { period, results } = await this.computePeriod(profile.outlet, year, month);
+    // Karyawan baru: selama gaji pertamanya (genap 1 bulan) masih berjalan, itulah yang ditampilkan
+    if (employeePeriod(ymd(profile.joinDate), year, month, profile.outlet.payrollCutoffDay).start > today) {
+      [year, month] = month === 1 ? [year - 1, 12] : [year, month - 1];
+    }
+    const { period: outletPeriod, results } = await this.computePeriod(profile.outlet, year, month);
     const me = results.find((r) => r.employee.id === profile.id);
     const mine = me?.result ?? null;
+    const period = me?.employee.period ?? outletPeriod;
     const sorted = results.filter((r) => !r.isHead).sort(
       (a, b) => Number(b.result.kpi.complete) - Number(a.result.kpi.complete) || b.result.kpi.score - a.result.kpi.score,
     );
@@ -585,11 +614,14 @@ export class PayrollService {
   }
 
   /** Karyawan yang digaji cabang ini untuk satu periode, dan yang gajinya sudah final di cabang lain. */
-  private async periodEmployees(outletId: string, period: { start: string; end: string }, year: number, month: number) {
+  private async periodEmployees(outlet: { id: string; payrollCutoffDay: number }, period: { start: string; end: string }, year: number, month: number, office = false) {
+    const outletId = outlet.id;
     const start = toDateOnly(period.start);
-    const end = toDateOnly(period.end);
+    // Gaji pertama karyawan baru bisa melewati tutup buku, paling jauh sampai periode berikutnya
+    const [nextYear, nextMonth] = month === 12 ? [year + 1, 1] : [year, month + 1];
+    const end = toDateOnly(office ? period.end : payrollPeriod(nextYear, nextMonth, outlet.payrollCutoffDay).end);
     const exitInPeriod = { status: { not: ExitStatus.CANCELLED }, lastWorkingDate: { gte: start, lte: end } };
-    const employees = await this.prisma.employeeProfile.findMany({
+    const found = await this.prisma.employeeProfile.findMany({
       // Karyawan aktif, plus yang hari terakhir kerjanya jatuh di periode ini (sudah atau belum ditutup HR)
       where: {
         outletId,
@@ -604,9 +636,28 @@ export class PayrollService {
         religion: true,
         positionId: true,
         position: { select: { title: true } },
-        user: { select: { role: true } },
-        exits: { where: exitInPeriod, orderBy: { lastWorkingDate: 'asc' }, take: 1, select: { type: true, reason: true, lastWorkingDate: true } },
+        user: { select: { role: true, isActive: true } },
+        exits: { where: exitInPeriod, orderBy: { lastWorkingDate: 'asc' }, select: { type: true, reason: true, lastWorkingDate: true } },
       },
+    });
+    // Gaji kedua menyambung dari gaji pertama yang sudah final, walau tanggal masuk atau tutup buku diubah sesudahnya
+    const [prevYear, prevMonth] = month === 1 ? [year - 1, 12] : [year, month - 1];
+    const paidBefore = new Map(
+      (
+        await this.prisma.payroll.findMany({
+          where: { employeeId: { in: found.map((e) => e.id) }, periodYear: prevYear, periodMonth: prevMonth, status: PayrollStatus.FINALIZED },
+          select: { employeeId: true, periodEnd: true },
+        })
+      ).map((p) => [p.employeeId, addDays(ymd(p.periodEnd), 1)]),
+    );
+    const employees = found.flatMap((e) => {
+      const own: ReturnType<typeof employeePeriod> = office ? period : employeePeriod(ymd(e.joinDate), year, month, outlet.payrollCutoffDay);
+      if (own.stage === 'SECOND') own.start = paidBefore.get(e.id) ?? own.start;
+      const exits = e.exits.filter((x) => ymd(x.lastWorkingDate) <= own.end).slice(0, 1);
+      if (!exits.length && !e.user?.isActive) return [];
+      // Keluar sebelum gaji keduanya mulai: tidak ada lagi yang dihitung di periode ini
+      if (own.stage && exits.length && ymd(exits[0].lastWorkingDate) < own.start) return [];
+      return [{ ...e, exits, period: { start: own.start, end: own.end }, stage: own.stage }];
     });
     const ids = employees.map((e) => e.id);
 
@@ -631,7 +682,7 @@ export class PayrollService {
     const start = toDateOnly(period.start);
     const end = toDateOnly(period.end);
     const today = businessDateString();
-    const { employees, ids, finalizedElsewhere } = await this.periodEmployees(outlet.id, period, year, month);
+    const { employees, ids, finalizedElsewhere } = await this.periodEmployees(outlet, period, year, month, true);
     const [rules, attendance, leaves, holidays, excluded, drafts, earlier] = await Promise.all([
       this.rulesFor(outlet.id),
       this.prisma.attendance.findMany({
@@ -767,9 +818,11 @@ export class PayrollService {
   private async computePeriod(outlet: { id: string; payrollCutoffDay: number }, year: number, month: number) {
     const period = payrollPeriod(year, month, outlet.payrollCutoffDay);
     const today = businessDateString();
+    const { employees, ids, finalizedElsewhere } = await this.periodEmployees(outlet, period, year, month);
+    // Data diambil sampai akhir periode terpanjang; tiap karyawan dihitung menurut periodenya sendiri
+    const until = employees.reduce((d, e) => (e.period.end > d ? e.period.end : d), period.end);
     const start = toDateOnly(period.start);
-    const end = toDateOnly(period.end);
-    const { employees, ids, finalizedElsewhere } = await this.periodEmployees(outlet.id, period, year, month);
+    const end = toDateOnly(until);
 
     const [rules, attendance, schedules, leaves, kasbons, surveys, holidays] = await Promise.all([
       this.rulesFor(outlet.id),
@@ -813,7 +866,7 @@ export class PayrollService {
       this.prisma.kasbonLoan.findMany({
         where: {
           employeeId: { in: ids },
-          ...this.activeLoans(period.end),
+          ...this.activeLoans(until),
         },
         orderBy: { disbursedAt: 'asc' },
         select: { id: true, employeeId: true, monthlyDeduction: true, remainingAmount: true, amount: true, disbursedAt: true },
@@ -823,7 +876,7 @@ export class PayrollService {
         where: { targetId: { in: ids }, periodYear: year, periodMonth: month },
         _avg: { average: true },
       }),
-      holidaysBetween(this.prisma, period.start, period.end),
+      holidaysBetween(this.prisma, period.start, until),
     ]);
 
     const group = <T extends { employeeId: string }>(rows: T[]) => {
@@ -839,12 +892,15 @@ export class PayrollService {
     // Tanggal yang jadwal cabangnya sudah disusun (ada kru cabang ini yang dijadwalkan)
     const rosterDates = Array.from(new Set(schedules.map((x) => ymd(x.date))));
     const surveyOf = new Map(surveys.map((s) => [s.targetId, s._avg.average]));
-    const manualDays = await manualDaysFor(this.prisma, employees.map((e) => e.id), period.start, period.end);
+    const manualDays = await manualDaysFor(this.prisma, employees.map((e) => e.id), period.start, until);
     const heads = new Set((await headsOf(this.prisma, [outlet.id])).get(outlet.id)?.map((h) => h.id));
     const crewRule = await this.crewKpi.ruleFor(year, month);
-    const crewParts = crewRule
-      ? await this.crewKpi.collect(outlet.id, employees.filter((e) => !heads.has(e.id) && !finalizedElsewhere.has(e.id)), period, year, month, crewRule.minTasks)
-      : null;
+    const crewParts: Awaited<ReturnType<CrewKpiService['collect']>> = new Map();
+    if (crewRule) {
+      const groups = new Map<string, typeof employees>();
+      for (const e of employees) if (!heads.has(e.id) && !finalizedElsewhere.has(e.id)) groups.set(e.period.start + e.period.end, [...(groups.get(e.period.start + e.period.end) ?? []), e]);
+      for (const crew of groups.values()) for (const [id, parts] of await this.crewKpi.collect(outlet.id, crew, crew[0].period, year, month, crewRule.minTasks)) crewParts.set(id, parts);
+    }
     const headRule = headRuleApplies(year);
     const [headYear, headMonth] = month === 1 ? [year - 1, 12] : [year, month - 1];
     const headLabel = MONTH_LABEL.format(Date.UTC(headYear, headMonth - 1, 1));
@@ -859,6 +915,8 @@ export class PayrollService {
     const results: { employee: (typeof employees)[number]; isHead: boolean; kasbons: PayrollInput['kasbons']; result: ReturnType<typeof calculatePayroll> }[] = [];
     for (const e of employees) {
       if (finalizedElsewhere.has(e.id)) continue;
+      // Gaji keduanya belum mulai: gaji pertama masih berjalan di bulan gaji sebelumnya
+      if (e.stage === 'SECOND' && e.period.start > today) continue;
       const exit = e.exits[0];
       if (exit && noFinalPay(exit)) continue;
       const headSheet = headSheets.find((h) => h.headIds.includes(e.id));
@@ -868,7 +926,7 @@ export class PayrollService {
         remainingAmount: Number(k.remainingAmount),
         amount: Number(k.amount),
         disbursedAt: k.disbursedAt ? businessDateString(k.disbursedAt) : null,
-      }));
+      })).filter((k) => !k.disbursedAt || k.disbursedAt <= e.period.end);
       const r = calculatePayroll(rules, withManualDays({
         joinDate: ymd(e.joinDate),
         endDate: exit ? ymd(exit.lastWorkingDate) : null,
@@ -880,7 +938,8 @@ export class PayrollService {
           headScore: headSheet ? { label: headLabel, score: headSheet.score, grade: headSheet.grade } : null,
         }),
         holidays: Array.from(holidays),
-        period,
+        period: e.period,
+        stage: e.stage,
         today,
         attendance: (attendanceBy.get(e.id) ?? []).map((a) => ({
           date: ymd(a.date),
@@ -908,7 +967,7 @@ export class PayrollService {
           .filter((a) => a.breaks.length > 0)
           .map((a) => ({ date: ymd(a.date), overLimit: a.breaks.some((b) => b.isOverLimit) })),
         surveyAverage: surveyOf.get(e.id) ?? null,
-        ...(crewRule && crewParts?.has(e.id) && { crewKpi: { ...crewRule, parts: crewParts.get(e.id)! } }),
+        ...(crewRule && crewParts.has(e.id) && { crewKpi: { ...crewRule, parts: crewParts.get(e.id)! } }),
         scheduledDates: (schedulesBy.get(e.id) ?? []).map((s) => ymd(s.date)),
         rosterDates,
         approvedLeaves: (leavesBy.get(e.id) ?? [])
@@ -923,7 +982,7 @@ export class PayrollService {
       }, manualDays.autoStart, manualDays.byEmployee.get(e.id) ?? []));
       results.push({ employee: e, isHead: heads.has(e.id), kasbons: loans, result: r });
     }
-    return { period, start, end, today, employees, finalizedElsewhere, results };
+    return { period, employees, finalizedElsewhere, results };
   }
 
   async generate(dto: PayrollPeriodDto) {
@@ -933,7 +992,7 @@ export class PayrollService {
       throw new BadRequestException(`Periode ${period.start} s.d. ${period.end} belum dimulai`);
     }
     const where = { outletId: outlet.id, periodYear: dto.year, periodMonth: dto.month };
-    if (await this.prisma.payroll.count({ where: { ...where, status: PayrollStatus.FINALIZED } })) {
+    if ((await this.prisma.payroll.count({ where: { ...where, status: PayrollStatus.FINALIZED } })) && !(await this.hasOpenFirstPay(outlet, dto))) {
       throw new ConflictException('Gaji periode ini sudah difinalkan dan tidak bisa dihitung ulang');
     }
     const skipped = await this.recalculate(outlet, dto);
@@ -956,8 +1015,13 @@ export class PayrollService {
       return office.skipped;
     }
 
-    const { start, end, employees, finalizedElsewhere, results } = await this.computePeriod(outlet, dto.year, dto.month);
-    const ids = employees.map((e) => e.id);
+    const { employees, finalizedElsewhere, results: all } = await this.computePeriod(outlet, dto.year, dto.month);
+    // Outlet sudah final: yang masih boleh dihitung hanya gaji pertama karyawan baru yang belum final
+    const finals = await this.prisma.payroll.findMany({ where: { outletId: outlet.id, periodYear: dto.year, periodMonth: dto.month, status: PayrollStatus.FINALIZED }, select: { employeeId: true } });
+    const done = new Set(finals.map((f) => f.employeeId));
+    const closed = done.size > 0;
+    const results = closed ? all.filter(({ employee: e }) => e.stage === 'FIRST' && !done.has(e.id)) : all;
+    const ids = (closed ? results.map((r) => r.employee) : employees).map((e) => e.id);
     const excluded = await this.prisma.payrollExclusion.findMany({
       where: { employeeId: { in: ids }, periodYear: dto.year, periodMonth: dto.month },
       select: { employeeId: true },
@@ -1000,12 +1064,12 @@ export class PayrollService {
           outletId: outlet.id,
           periodYear: dto.year,
           periodMonth: dto.month,
-          periodStart: start,
-          periodEnd: end,
+          periodStart: toDateOnly(e.period.start),
+          periodEnd: toDateOnly(e.period.end),
           kasbonAllocations: kasbon.allocations,
         };
       });
-    });
+    }, closed);
 
     return employees.filter((e) => finalizedElsewhere.has(e.id)).map((e) => e.fullName);
   }
@@ -1014,12 +1078,12 @@ export class PayrollService {
    * Simpan hasil hitung ulang di baris draf yang sama, agar layar yang sedang terbuka tetap bisa menyimpan.
    * Draf dikunci dulu; `build` menerima isinya yang terbaru sehingga isian manual yang baru disimpan tidak tertimpa.
    */
-  private async saveDrafts(dto: PayrollPeriodDto, ids: string[], build: (rows: Payroll[]) => Prisma.PayrollCreateManyInput[]) {
+  private async saveDrafts(dto: PayrollPeriodDto, ids: string[], build: (rows: Payroll[]) => Prisma.PayrollCreateManyInput[], onlyIds = false) {
     const period = { periodYear: dto.year, periodMonth: dto.month };
     await this.prisma.$transaction(async (tx) => {
       await this.lockDrafts(tx, dto, ids);
       const rows = await tx.payroll.findMany({
-        where: { ...period, status: PayrollStatus.DRAFT, OR: [{ outletId: dto.outletId }, { employeeId: { in: ids } }] },
+        where: { ...period, status: PayrollStatus.DRAFT, OR: [...(onlyIds ? [] : [{ outletId: dto.outletId }]), { employeeId: { in: ids } }] },
       });
       const data = build(rows);
       const kept = new Set<string>();
@@ -1119,15 +1183,17 @@ export class PayrollService {
   async finalize(actor: AuthUser, dto: PayrollPeriodDto) {
     const actorId = actor.id;
     const where = { outletId: dto.outletId, periodYear: dto.year, periodMonth: dto.month };
-    const own = await this.prisma.payroll.findFirst({ where: { ...where, status: PayrollStatus.DRAFT, employee: { userId: actorId } }, select: { id: true } });
-    if (own) assertNotOwn(actor, actorId, 'Periode ini memuat gaji Anda sendiri; finalisasi harus dilakukan admin lain');
+    // Gaji pertama karyawan baru yang belum genap 1 bulan tetap draf, difinalkan belakangan
+    const ended = { periodEnd: { lt: toDateOnly(businessDateString()) } };
+    const own = await this.prisma.payroll.findFirst({ where: { ...where, status: PayrollStatus.DRAFT, employee: { userId: actorId } }, select: { periodEnd: true, breakdown: true } });
+    if (own && (stageOfRow(own) !== 'FIRST' || own.periodEnd < ended.periodEnd.lt)) assertNotOwn(actor, actorId, 'Periode ini memuat gaji Anda sendiri; finalisasi harus dilakukan admin lain');
     await this.prisma.$transaction(async (tx) => {
       await this.lockDrafts(tx, dto);
-      const drafts = await tx.payroll.findMany({ where: { ...where, status: PayrollStatus.DRAFT }, orderBy: { periodEnd: 'desc' } });
-      if (drafts.length === 0) throw new ConflictException('Tidak ada draf gaji yang bisa difinalkan untuk periode ini');
-      const end = ymd(drafts[0].periodEnd);
-      if (end >= businessDateString()) {
-        throw new ConflictException(`Periode ini baru berakhir ${DATE_LABEL.format(drafts[0].periodEnd)}. Gaji bisa difinalkan mulai hari berikutnya.`);
+      const open = await tx.payroll.findMany({ where: { ...where, status: PayrollStatus.DRAFT }, orderBy: { periodEnd: 'asc' } });
+      if (open.length === 0) throw new ConflictException('Tidak ada draf gaji yang bisa difinalkan untuk periode ini');
+      const drafts = open.filter((d) => d.periodEnd < ended.periodEnd.lt);
+      if (drafts.length === 0) {
+        throw new ConflictException(`Periode ini baru berakhir ${DATE_LABEL.format(open[0].periodEnd)}. Gaji bisa difinalkan mulai hari berikutnya.`);
       }
 
       const locked = await tx.payroll.updateMany({
@@ -1157,7 +1223,7 @@ export class PayrollService {
 
   async markPaid(dto: PayrollPeriodDto) {
     const where = { outletId: dto.outletId, periodYear: dto.year, periodMonth: dto.month };
-    if (await this.prisma.payroll.count({ where: { ...where, status: PayrollStatus.DRAFT } })) {
+    if (await this.prisma.payroll.count({ where: { ...where, status: PayrollStatus.DRAFT, periodEnd: { lt: toDateOnly(businessDateString()) } } })) {
       throw new ConflictException('Masih ada draf. Finalkan gaji sebelum menandai sudah dibayar.');
     }
     const res = await this.prisma.payroll.updateMany({
@@ -1219,6 +1285,8 @@ export class PayrollService {
       officeAbsentFine: Number(row.officeAbsentFine),
       overtimePerDay: Number(row.overtimePerDay),
       overtimeMaxPerPeriod: Number(row.overtimeMaxPerPeriod),
+      cashOvertimePerHour: Number(row.cashOvertimePerHour),
+      cashOvertimeHours: row.cashOvertimeHours,
       skipBreakPerHour: Number(row.skipBreakPerHour),
       updatedAt: row.updatedAt,
     };

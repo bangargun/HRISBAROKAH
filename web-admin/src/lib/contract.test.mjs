@@ -4,7 +4,7 @@ import { articleSummaries, contractBody, monthsWorked, periodEnd } from './contr
 
 const pay = {
   basicSalaryProbation: 1000000, basicSalaryRegular: 1200000, probationMonths: 3, mealAllowancePerDay: 20000, familyAllowance: 0,
-  attendanceAllowancePerDay: 75000, offQuota: 2, overtimePerDay: 0, overtimeMaxPerPeriod: 0, tenureAllowanceMonth7: 100000,
+  attendanceAllowancePerDay: 75000, offQuota: 2, overtimePerDay: 0, overtimeMaxPerPeriod: 0, cashOvertimePerHour: 0, cashOvertimeHours: 1, tenureAllowanceMonth7: 100000,
 };
 const base = {
   permanent: true, position: 'Cook', outlet: 'Outlet Uji', outletAddress: 'Jl. Uji', joinDate: '2027-01-04', start: '2027-01-04', end: '', reason: '',

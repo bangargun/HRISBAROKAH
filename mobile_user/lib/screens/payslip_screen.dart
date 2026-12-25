@@ -309,7 +309,12 @@ class _PayslipDetail extends StatelessWidget {
           if (outside.isNotEmpty || skips.isNotEmpty)
             section([
               const Text('Di luar gaji ini', style: heading),
-              for (final o in outside) ruled(Row(children: [Expanded(child: Text(o['label'])), Text(rp(n(o['amount'])))])),
+              for (final o in outside)
+                ruled(Row(children: [
+                  Expanded(child: Text([o['label'], ?o['note']].join('\n'))),
+                  const SizedBox(width: 12),
+                  Text(rp(n(o['amount']))),
+                ])),
               for (final s in skips)
                 ruled(Row(children: [
                   Expanded(child: Text('Lembur tanpa istirahat ${date(s['date'])}')),

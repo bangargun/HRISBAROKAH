@@ -382,6 +382,53 @@ checks.push(['slip PDF, denda SOP, bonus di luar gaji, denda off weekend dan tun
   assert.equal((await pdf(link.body.path.replace(/sig=[^&]+/, 'sig=palsu'))).status, 403);
 }]);
 
+checks.push(['karyawan baru: gaji pertama tetap terbuka setelah outlet final, difinalkan dan dibayar menyusul; lembur tunai di luar gaji', async ({ admin }) => {
+  const outlet = await createOutlet(admin, `${Date.now().toString(36).toUpperCase()}GP`);
+  const old = await person(admin, outlet);
+  const fresh = await person(admin, outlet);
+  sql(`update "EmployeeProfile" set "joinDate"='${today}' where id='${fresh.id}'`);
+  await http('PUT', `/payroll/settings/outlets/${outlet.id}`, { token: admin, body: { cashOvertimePerHour: 5000, cashOvertimeHours: 1 } });
+  sql(`insert into "PublicHoliday"(id,date,name) select gen_random_uuid(),'${today}','Libur uji' where not exists (select 1 from "PublicHoliday" where date='${today}')`);
+  sql(`insert into "Attendance"(id,"employeeId","outletId",date,"clockInTime",status) values (gen_random_uuid(),'${old.id}','${outlet.id}','${today}',now(),'PRESENT')`);
+
+  const cur = (await http('GET', '/payroll/my/current', { token: fresh.token })).body;
+  assert.equal(cur.period.start, today, 'periode gaji pertama mulai di tanggal masuk');
+  const period = { outletId: outlet.id, year: cur.periodYear, month: cur.periodMonth };
+  const get = async () => (await http('GET', `/payroll?outletId=${outlet.id}&year=${period.year}&month=${period.month}`, { token: admin })).body;
+  const status = async () => (await http('GET', `/payroll/overview?year=${period.year}&month=${period.month}`, { token: admin })).body.outlets.find((o) => o.outlet.id === outlet.id);
+  const post = (path) => http('POST', `/payroll/${path}`, { token: admin, body: period });
+  const rowOf = (l, p) => l.rows.find((r) => r.employeeId === p.id);
+
+  let list = (await post('generate')).body;
+  assert.equal(rowOf(list, fresh).breakdown.stage, 'FIRST');
+  assert.equal(list.period.end < rowOf(list, fresh).periodEnd.slice(0, 10) || list.period.start === today, true);
+  const cash = rowOf(list, old);
+  assert.deepEqual([Number(cash.cashOvertime), cash.slip.outside.map((o) => o.amount)], [5000, [5000]]);
+  assert.equal(Number(cash.netSalary), cash.slip.gross - cash.slip.totalDeductions, 'lembur tunai tidak masuk gaji bersih');
+  assert.equal((await status()).outside, 5000);
+  sql(`delete from "PublicHoliday" where name='Libur uji'`);
+
+  // Outlet tutup buku: hanya karyawan lama yang final
+  const end = (p) => sql(`update "Payroll" set "periodEnd"=date '${today}' - 1 where "employeeId"='${p.id}'`);
+  end(old);
+  assert.equal((await post('finalize')).status, 201);
+  list = await get();
+  assert.deepEqual([rowOf(list, old).status, rowOf(list, fresh).status], ['FINALIZED', 'DRAFT']);
+  assert.equal((await status()).status, 'FINALIZED', 'gaji pertama yang belum genap 1 bulan tidak menahan status outlet');
+  assert.equal((await post('finalize')).status, 409, 'gaji pertama belum genap 1 bulan');
+  assert.equal((await post('generate')).status, 201, 'gaji pertama masih bisa dihitung');
+  assert.equal((await post('mark-paid')).status, 201);
+  assert.deepEqual([(await status()).status, rowOf(await get(), fresh).isPaid], ['PAID', false]);
+
+  // Genap 1 bulan
+  end(fresh);
+  assert.equal((await status()).status, 'DRAFT');
+  assert.equal((await post('finalize')).status, 201);
+  assert.equal((await post('mark-paid')).status, 201);
+  assert.ok((await get()).rows.every((r) => r.status === 'FINALIZED' && r.isPaid));
+  assert.equal((await post('generate')).status, 409, 'semua sudah final');
+}]);
+
 checks.push(['karyawan keluar: resign dan tindak pidana tanpa gaji terakhir, PHK lain tetap digaji', async ({ admin }) => {
   const outlet = await createOutlet(admin, `${Date.now().toString(36).toUpperCase()}EX`);
   const cases = [['RESIGN', 'HEALTH', false], ['TERMINATION', 'CRIME', false], ['TERMINATION', 'MISCONDUCT', true]];

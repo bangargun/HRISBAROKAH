@@ -10,7 +10,7 @@ import OutletCard, { CardFact, OutletCards, outletTint } from '@/components/Outl
 import { PeekCard, usePeek } from '@/components/Peek';
 import PeriodPicker, { monthName } from '@/components/PeriodPicker';
 import { MONTHS, runningMonth, shiftMonth, type PayFilterProps } from '@/lib/payFilter';
-import { AdjustDialog, OfficeAdjustDialog, PayrollRow, PayslipDialog, SlipBody, hasAdjustment, rowTotals, saveBlob } from '@/components/PayrollRowDialogs';
+import { AdjustDialog, OfficeAdjustDialog, PayrollRow, PayslipDialog, SlipBody, countedRows, hasAdjustment, rowTotals, saveBlob } from '@/components/PayrollRowDialogs';
 
 interface PayrollList {
   outlet: { id: string; name: string; payrollCutoffDay: number };
@@ -42,6 +42,7 @@ interface Branch {
   outside: number;
 }
 const fmtDate = (ymd: string) => dateFmt.format(new Date(`${ymd}T00:00:00Z`));
+const nextDay = (iso: string) => new Date(Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 const minus = (v: number) => (v ? `−${rp(v)}` : '-');
 const today = () => {
   const d = new Date();
@@ -71,7 +72,8 @@ function summarize(data: PayrollList): Branch {
     sum.net += t.net;
     sum.outside += t.outside;
   }
-  const status = !data.rows.length ? 'NONE' : data.rows.some((x) => x.status === 'DRAFT') ? 'DRAFT' : data.rows.every((x) => x.isPaid) ? 'PAID' : 'FINALIZED';
+  const counted = countedRows(data.rows, today());
+  const status = !data.rows.length ? 'NONE' : counted.some((x) => x.status === 'DRAFT') ? 'DRAFT' : counted.every((x) => x.isPaid) ? 'PAID' : 'FINALIZED';
   return { outlet: data.outlet, period: data.period, status, ...sum };
 }
 
@@ -174,13 +176,18 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
   }, [notice]);
 
   const rows = data?.rows ?? [];
-  const hasDraft = rows.some((r) => r.status === 'DRAFT');
+  const counted = countedRows(rows, today());
+  const hasDraft = counted.some((r) => r.status === 'DRAFT');
+  // Yang ikut difinalkan / dibayar sekarang; gaji pertama yang belum genap 1 bulan menyusul
+  const closing = rows.filter((r) => r.status === 'DRAFT' && (r.isOffice || r.periodEnd.slice(0, 10) < today()));
+  const unpaid = rows.filter((r) => r.status === 'FINALIZED' && !r.isPaid);
+  const sumNet = (list: PayrollRow[]) => rp(list.reduce((n, r) => n + Number(r.netSalary), 0));
   // Gaji sendiri tidak boleh diubah, dikeluarkan, atau difinalkan sendiri (kecuali Super Admin), sama dengan backend
   const myId = getSessionUser()?.id;
   const isMine = (r: PayrollRow) => role !== 'SUPER_ADMIN' && Boolean(myId) && r.employee.userId === myId;
-  const ownDraft = rows.some((r) => r.status === 'DRAFT' && isMine(r));
+  const ownDraft = closing.some(isMine);
   const finalized = rows.length > 0 && !hasDraft;
-  const paid = finalized && rows.every((r) => r.isPaid);
+  const paid = finalized && counted.every((r) => r.isPaid);
 
   async function downloadAll() {
     setBusy('pdf');
@@ -443,6 +450,11 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
                             <span className="block font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 group-hover:decoration-slate-900">{r.employee.fullName}</span>
                             <span className="mt-0.5 block text-xs text-slate-600">{r.employee.position.title}</span>
                             <span className="block text-xs text-slate-600">Hadir {r.isOffice ? `${r.daysPresent} dari ${r.daysEmployed}` : r.daysPresent} hari</span>
+                            {r.breakdown?.stage && (
+                              <span className="mt-1 inline-block rounded bg-violet-800 px-1.5 py-0.5 text-xs font-medium text-white">
+                                {r.breakdown.stage === 'FIRST' ? `Gaji pertama, dibayar ${fmtDate(nextDay(r.periodEnd))}` : `Gaji kedua, sejak ${fmtDate(r.periodStart.slice(0, 10))}`}
+                              </span>
+                            )}
                           </button>
                           {editable(r) && <div className="-ml-3 flex sm:hidden">{actionsFor(r)}</div>}
                         </td>
@@ -452,6 +464,7 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
                         <td className={`${WIDE} ${t.kasbon ? 'text-rose-700' : 'text-slate-500'}`}>{minus(t.kasbon)}</td>
                         <td className={`whitespace-nowrap py-2.5 pl-2 pr-4 text-right text-base font-bold text-slate-900 ${rows.some(editable) ? '' : 'sm:pr-8'}`}>
                           {rp(t.net)}
+                          {t.outside > 0 && <span className="block text-xs font-normal text-slate-600">{rp(t.outside)} di luar gaji</span>}
                           {hasAdjustment(r) && <span className="block text-xs font-normal text-slate-600">ada penyesuaian</span>}
                         </td>
                         {rows.some(editable) && (
@@ -468,7 +481,7 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
           {rows.length > 0 && (
             <p className="border-t border-slate-200 px-4 py-4 text-xs text-slate-600 sm:px-8">
               {finalized
-                ? `Difinalkan ${stampFmt.format(new Date(rows[0].finalizedAt!))}${paid ? `, dibayar ${stampFmt.format(new Date(rows[0].paidAt!))}` : ''}.`
+                ? `Difinalkan ${stampFmt.format(new Date(counted[0].finalizedAt!))}${paid ? `, dibayar ${stampFmt.format(new Date(counted[0].paidAt!))}` : ''}.`
                 : rows[0].isOffice
                   ? `Terakhir dihitung ${stampFmt.format(new Date(rows[0].updatedAt))}.`
                   : `Dihitung ulang otomatis setiap halaman dibuka, terakhir ${stampFmt.format(new Date(rows[0].updatedAt))}. Isian manual HR tetap tersimpan.`}{' '}
@@ -554,12 +567,12 @@ export default function PayrollModule({ filter, onFilter }: PayFilterProps) {
         >
           <p className="text-slate-600">
             {confirm === 'finalize'
-              ? `${rows.length} karyawan, total gaji bersih ${rp(branch.net)}. Setelah final, gaji tidak bisa dihitung ulang dan cicilan kasbon ${rp(branch.kasbon)} langsung dipotong dari sisa kasbon karyawan.`
-              : `Total ${rp(branch.net)} untuk ${rows.length} karyawan akan ditandai sudah ditransfer.`}
+              ? `${closing.length} karyawan, total gaji bersih ${sumNet(closing)}. Setelah final, gaji tidak bisa dihitung ulang dan cicilan kasbon ${rp(closing.reduce((n, r) => n + Number(r.kasbonDeduction), 0))} langsung dipotong dari sisa kasbon karyawan.${closing.length < rows.filter((r) => r.status === 'DRAFT').length ? ' Karyawan baru yang belum genap 1 bulan difinalkan menyusul.' : ''}`
+              : `Total ${sumNet(unpaid)} untuk ${unpaid.length} karyawan akan ditandai sudah ditransfer.`}
           </p>
-          {confirm === 'finalize' && rows.some((x) => !x.isOffice && x.daysPresent === 0) && (
+          {confirm === 'finalize' && closing.some((x) => !x.isOffice && x.daysPresent === 0) && (
             <p className="alert-error">
-              {rows.filter((x) => !x.isOffice && x.daysPresent === 0).length} karyawan tercatat 0 hari hadir. Periksa dulu periode ini di tab Kehadiran.
+              {closing.filter((x) => !x.isOffice && x.daysPresent === 0).length} karyawan tercatat 0 hari hadir. Periksa dulu periode ini di tab Kehadiran.
             </p>
           )}
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
@@ -585,7 +598,7 @@ const figuresOf = (sum: Pick<Branch, 'employees' | 'gross' | 'deductions' | 'kas
   ['Pendapatan', rp(sum.gross)],
   ['Potongan', minus(sum.deductions)],
   ['Kasbon', minus(sum.kasbon)],
-  ...(sum.outside ? [['Di luar gaji (bonus)', rp(sum.outside)] as [string, string]] : []),
+  ...(sum.outside ? [['Di luar gaji', rp(sum.outside)] as [string, string]] : []),
 ];
 
 /** Kolom yang disembunyikan di layar sempit; angkanya tetap ada di rincian baris. */

@@ -5,7 +5,6 @@ import { AuthUser, OutletFilter, assertOutletAccess } from '../../common/utils/o
 import { activeManualDays, attendanceAutoStart } from '../../common/utils/manual-attendance.util';
 import { businessDateString, monthDateRange, toDateOnly } from '../../common/utils/business-date.util';
 import { BreakRecapService, type DayBreak } from '../breaks/break-recap.service';
-import { payrollPeriod } from '../payroll/payroll.calculator';
 import { periodDays } from './period-days.util';
 import { SaveManualDaysDto } from './manual-attendance.dto';
 
@@ -128,11 +127,10 @@ export class ManualAttendanceService {
     if (!employeeIds.length || !dates.length) return out;
     const finals = await this.prisma.payroll.findMany({
       where: { employeeId: { in: employeeIds }, status: PayrollStatus.FINALIZED },
-      select: { employeeId: true, periodYear: true, periodMonth: true, outlet: { select: { payrollCutoffDay: true } } },
+      select: { employeeId: true, periodStart: true, periodEnd: true },
     });
     for (const p of finals) {
-      const period = payrollPeriod(p.periodYear, p.periodMonth, p.outlet.payrollCutoffDay);
-      const hit = dates.filter((d) => d >= period.start && d <= period.end);
+      const hit = dates.filter((d) => d >= ymd(p.periodStart) && d <= ymd(p.periodEnd));
       if (hit.length) out.set(p.employeeId, [...(out.get(p.employeeId) ?? []), ...hit]);
     }
     return out;

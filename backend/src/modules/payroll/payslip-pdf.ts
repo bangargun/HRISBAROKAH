@@ -198,7 +198,7 @@ function slipPage(doc: Doc, s: SlipData) {
   header(doc, s);
   calendar(doc, s);
   amounts(doc, s.slip);
-  if (s.slip.outside.length) note(doc, `Di luar gaji ini: ${s.slip.outside.map((o) => `${o.label.toLowerCase()} ${rp(o.amount)}`).join(', ')}.`);
+  if (s.slip.outside.length) note(doc, `Di luar gaji ini: ${s.slip.outside.map((o) => `${o.label.toLowerCase()} ${rp(o.amount)}${o.note ? ` (${o.note})` : ''}`).join(', ')}.`);
   if (s.row.adjustmentNote) note(doc, `Catatan HR: ${s.row.adjustmentNote}`);
   note(doc, `Dibuat otomatis oleh HRIS Barokah Grup.${s.row.isOffice ? '' : ' Penjelasan jenis potongan ada di halaman terakhir.'} Ada yang tidak cocok? Hubungi HR.`);
 }

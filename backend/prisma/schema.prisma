@@ -699,6 +699,8 @@ model Payroll {
   // Pendapatan di luar gaji (tidak ditransfer bersama gaji)
   monthlyBonus          Decimal @default(0) @db.Decimal(12, 2)
   dailyBonus            Decimal @default(0) @db.Decimal(12, 2)
+  // Lembur akhir pekan & libur nasional, dihitung otomatis dan dibayar tunai di hari itu
+  cashOvertime          Decimal @default(0) @db.Decimal(12, 2)
   // Rincian off / tidak masuk dan terlambat saat dihitung (untuk slip)
   breakdown             Json?
   // Catatan penyesuaian manual (lembur, service charge, bonus/potongan lain, denda, BPJS)
@@ -772,6 +774,9 @@ model PayrollSetting {
   // Lembur otomatis per hari masuk, dibatasi per periode (0 = tanpa lembur)
   overtimePerDay            Decimal   @default(7000) @db.Decimal(12, 2)
   overtimeMaxPerPeriod      Decimal   @default(200000) @db.Decimal(12, 2)
+  // Lembur akhir pekan & libur nasional per jam, dibayar tunai di luar gaji; 0 = tidak berlaku
+  cashOvertimePerHour       Decimal   @default(0) @db.Decimal(12, 2)
+  cashOvertimeHours         Int       @default(1)
   // Lembur tanpa istirahat per jam, dibayar tunai kasir (di luar gaji); 0 = tidak berlaku
   skipBreakPerHour          Decimal   @default(5000) @db.Decimal(12, 2)
   // Absensi dihitung otomatis sejak tanggal ini; sebelumnya diisi manual (ManualAttendanceDay). Kosong = semua otomatis
@@ -821,6 +826,9 @@ model OutletPayrollSetting {
   officeAbsentFine          Decimal  @default(50000) @db.Decimal(12, 2)
   overtimePerDay            Decimal  @default(7000) @db.Decimal(12, 2)
   overtimeMaxPerPeriod      Decimal  @default(200000) @db.Decimal(12, 2)
+  // Lembur akhir pekan & libur nasional per jam, dibayar tunai di luar gaji; 0 = tidak berlaku
+  cashOvertimePerHour       Decimal  @default(0) @db.Decimal(12, 2)
+  cashOvertimeHours         Int      @default(1)
   // Lembur tanpa istirahat per jam, dibayar tunai kasir (di luar gaji); 0 = tidak berlaku
   skipBreakPerHour          Decimal  @default(5000) @db.Decimal(12, 2)
   updatedAt                 DateTime @updatedAt

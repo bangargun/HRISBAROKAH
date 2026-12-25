@@ -122,6 +122,10 @@ export function buildSlip(row: SlipRow): SlipView {
       changed('basicSalary') ??
       (office || !daily
         ? null
+        : b.stage === 'SECOND'
+          ? `Gaji kedua, sampai tutup buku outlet: ${b.basicDays ?? n('daysEmployed')} hari × ${daily}`
+        : b.stage === 'FIRST'
+          ? `Gaji pertama, genap 1 bulan sejak masuk, dibayar ${dateFmt.format(new Date(end + DAY))}${b.basicDays != null ? `. Sejauh ini ${b.basicDays} hari × ${daily}` : ''}`
         : b.basicDays != null
           ? `${b.basicDays} hari berjalan × ${daily}, digenapkan di akhir periode`
           : n('daysEmployed') < periodDays
@@ -131,7 +135,7 @@ export function buildSlip(row: SlipRow): SlipView {
   earn('Uang makan', 'mealAllowance', b.mealDays == null ? null : times(b.mealDays, 'hari masuk tepat waktu', n('mealAllowance')), b.mealDays === 0 ? 'Belum ada hari masuk tepat waktu' : null);
   earn('Tunjangan masa kerja', 'tenureAllowance', `Bulan kerja ke-${tenureNth}`, tenureNth <= 6 ? `Bulan kerja ke-${tenureNth}, mulai diberikan di bulan ke-7` : null);
   earn('Tunjangan transportasi', 'transportAllowance', null);
-  earn('Tunjangan keluarga', 'familyAllowance', 'Status menikah', b.familyZeroNote);
+  earn('Tunjangan keluarga', 'familyAllowance', b.stage === 'SECOND' ? 'Status menikah, sebanding hari di gaji kedua' : 'Status menikah', b.familyZeroNote);
   const used = new Map<string, number>();
   for (const d of b.days ?? []) used.set(KIND_LABEL[d.kind].toLowerCase(), (used.get(KIND_LABEL[d.kind].toLowerCase()) ?? 0) + 1);
   earn(
@@ -142,7 +146,7 @@ export function buildSlip(row: SlipRow): SlipView {
       ? null
       : !b.hasRoster
         ? 'Jadwal kerja periode ini belum dibuat'
-        : n('daysEmployed') < periodDays
+        : b.stage === 'SECOND' || n('daysEmployed') < periodDays
           ? 'Hanya untuk yang bekerja satu periode penuh'
           : `Jatah ${b.offQuota} hari sudah terpakai: ${list(Array.from(used, ([k, c]) => `${c} ${k}`))}`,
   );
@@ -154,7 +158,7 @@ export function buildSlip(row: SlipRow): SlipView {
     b.headNote && row.kpiScore == null ? b.headNote : row.kpiScore == null ? null : grade ? `KPI ${row.kpiScore}, ${grade}. Diberikan untuk nilai A` : 'Penilaian KPI periode ini belum lengkap',
   );
   // Ada hari masuk tetapi nol = tarif atau batas lembur cabang diisi 0
-  earn('Lembur', 'overtimePay', times(n('daysPresent'), 'hari masuk', n('overtimePay')), n('daysPresent') ? 'Tarif lembur cabang ini Rp 0' : 'Belum ada hari masuk');
+  earn('Lembur', 'overtimePay', times(n('daysPresent'), 'hari masuk', n('overtimePay')), n('cashOvertime') ? 'Di outlet ini dibayar tunai, lihat di luar gaji' : n('daysPresent') ? 'Tarif lembur cabang ini Rp 0' : 'Belum ada hari masuk');
   earn('Service charge', 'serviceCharge', null);
   earn('Bonus lain', 'otherEarning', null);
 
@@ -229,6 +233,11 @@ export function buildSlip(row: SlipRow): SlipView {
     outside: [
       { label: 'Bonus bulanan', amount: n('monthlyBonus'), note: null },
       { label: 'Bonus harian', amount: n('dailyBonus'), note: null },
+      {
+        label: 'Lembur akhir pekan & libur nasional (tunai)',
+        amount: n('cashOvertime'),
+        note: b.cashOvertimeDays ? `${b.cashOvertimeDays} hari masuk × ${b.cashOvertimeHours} jam × ${rp(n('cashOvertime') / b.cashOvertimeDays / (b.cashOvertimeHours ?? 1))}, dibayar di hari itu` : null,
+      },
     ].filter((x) => x.amount > 0),
     gross: earnings.reduce((s, e) => s + e.amount, 0),
     totalDeductions: deductions.reduce((s, d) => s + d.amount, 0),

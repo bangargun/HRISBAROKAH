@@ -327,7 +327,7 @@ export default function SopDocument({
                   <h4 className="font-semibold text-slate-950 text-sm uppercase">KETENTUAN JAM KERJA, ISTIRAHAT &amp; LEMBUR</h4>
                 </div>
                 <OutletTable show="work" />
-                <p className="text-sm text-slate-900"><b>Lembur Ayam Bakar Surabaya:</b> Senin–Jumat tidak ada lembur; akhir pekan dan libur nasional lembur 1 jam.</p>
+                <p className="text-sm text-slate-900"><b>Lembur Ayam Bakar Surabaya:</b> Senin–Jumat tidak ada lembur; akhir pekan dan libur nasional lembur 1 jam, Rp 5.000 per jam. Dibayar tunai pada hari itu, di luar gaji yang ditransfer.</p>
                 <p className="text-sm text-slate-900"><b>Lembur Ayam Pecak 2001 Seafood dan Pecel Lele Pak Haji:</b> Rp 7.000 per hari, paling banyak Rp 200.000 per bulan.</p>
               </section>
 
@@ -775,10 +775,10 @@ export default function SopDocument({
                   <div className="p-3 bg-white rounded-xl border border-slate-200 space-y-2">
                     <h5 className="font-bold text-slate-900 text-xs">4.1. Formula Perhitungan Prorata Bulan 2:</h5>
                     <div className="p-2.5 bg-slate-900 text-amber-300 font-mono text-xs rounded-lg">
-                      Gaji Bulan 2 = (Jumlah Hari Kerja Riil / Hari Kerja Standar) × (Gaji Pokok + Tunjangan Tetap)
+                      Gaji Bulan 2 = (Jumlah Hari / 30) × (Gaji Pokok + Tunjangan Keluarga)
                     </div>
                     <p className="text-xs text-slate-600 leading-relaxed">
-                      Pada contoh di Pasal 3, hari kerja riil dihitung dari tanggal 10 Juni sampai dengan 5 Juli (dikurangi hari libur resmi mingguan). Tunjangan kehadiran dan transport dihitung berdasarkan absensi clock-in aktual.
+                      Pada contoh di Pasal 3, jumlah hari dihitung dari 10 Juni sampai 5 Juli, yaitu 26 hari kalender, paling banyak satu gaji penuh. Uang makan dan lembur mengikuti hari masuk. Tunjangan full hadir belum berlaku di gaji kedua.
                     </p>
                   </div>
 

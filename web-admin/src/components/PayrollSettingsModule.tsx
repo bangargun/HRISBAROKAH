@@ -37,13 +37,15 @@ export interface Settings {
   officeAbsentFine: number;
   overtimePerDay: number;
   overtimeMaxPerPeriod: number;
+  cashOvertimePerHour: number;
+  cashOvertimeHours: number;
   skipBreakPerHour: number;
   updatedAt: string;
 }
 
 type Key = Exclude<keyof Settings, 'updatedAt'>;
 
-export const PAY_SECTIONS: { id: string; title: string; fields: { key: Key; label: string; unit: 'rp' | 'bulan' | '%' | 'hari' | 'menit'; hint?: string }[] }[] = [
+export const PAY_SECTIONS: { id: string; title: string; fields: { key: Key; label: string; unit: 'rp' | 'bulan' | '%' | 'hari' | 'menit' | 'jam'; hint?: string }[] }[] = [
   {
     id: 'off',
     title: 'Libur & off (SOP-HR-001/003/006)',
@@ -81,6 +83,8 @@ export const PAY_SECTIONS: { id: string; title: string; fields: { key: Key; labe
     fields: [
       { key: 'overtimePerDay', label: 'Lembur per hari masuk', unit: 'rp', hint: 'Isi 0 untuk cabang tanpa lembur (mis. Ayam Bakar Surabaya)' },
       { key: 'overtimeMaxPerPeriod', label: 'Batas lembur per periode', unit: 'rp', hint: 'Lembur satu karyawan tidak lebih dari angka ini, berapa pun hari masuknya' },
+      { key: 'cashOvertimePerHour', label: 'Lembur akhir pekan & libur nasional, per jam', unit: 'rp', hint: 'Dibayar tunai di hari itu, di luar gaji (mis. Ayam Bakar Surabaya Rp5.000); isi 0 bila tidak berlaku' },
+      { key: 'cashOvertimeHours', label: 'Jam lembur akhir pekan & libur nasional, per hari masuk', unit: 'jam', hint: 'Dihitung otomatis untuk setiap kru yang masuk Sabtu, Minggu, atau libur nasional' },
       { key: 'skipBreakPerHour', label: 'Lembur tanpa istirahat per jam', unit: 'rp', hint: 'Dibayar tunai oleh kasir, tidak masuk gaji; isi 0 bila tidak berlaku' },
     ],
   },

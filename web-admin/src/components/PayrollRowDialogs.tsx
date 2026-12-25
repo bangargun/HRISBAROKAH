@@ -15,6 +15,8 @@ export interface PayrollBreakdown {
   hasRoster?: boolean;
   offQuota?: number;
   offTaken?: number;
+  /** Gaji pertama (genap 1 bulan) atau kedua (sampai tutup buku) karyawan baru */
+  stage?: 'FIRST' | 'SECOND';
 }
 
 interface SlipLine {
@@ -65,6 +67,7 @@ export interface PayrollRow {
   attendanceAllowance: string;
   bonusIncentive: string;
   overtimePay: string;
+  cashOvertime: string;
   serviceCharge: string;
   otherEarning: string;
   kpiScore: number | null;
@@ -142,8 +145,13 @@ const DEDUCTIONS: [keyof PayrollRow, string][] = [
 export function rowTotals(r: PayrollRow) {
   const gross = EARNINGS.reduce((n, [k]) => n + Number(r[k] ?? 0), 0);
   const deductions = DEDUCTIONS.filter(([k]) => k !== 'kasbonDeduction').reduce((n, [k]) => n + Number(r[k] ?? 0), 0);
-  const outside = Number(r.monthlyBonus ?? 0) + Number(r.dailyBonus ?? 0);
+  const outside = Number(r.monthlyBonus ?? 0) + Number(r.dailyBonus ?? 0) + Number(r.cashOvertime ?? 0);
   return { gross, deductions, kasbon: Number(r.kasbonDeduction), net: Number(r.netSalary), outside };
+}
+
+/** Baris yang menentukan status periode: sesudah outlet final, gaji pertama yang belum genap 1 bulan tidak dihitung (sama dengan backend). */
+export function countedRows(rows: PayrollRow[], today: string) {
+  return rows.some((r) => r.status === 'FINALIZED') ? rows.filter((r) => r.status === 'FINALIZED' || r.periodEnd.slice(0, 10) < today) : rows;
 }
 
 const ADJUSTABLE: { key: keyof PayrollRow; label: string; minus?: boolean }[] = [
@@ -328,7 +336,7 @@ export function SlipBody({ row, outletName }: { row: PayrollRow; outletName: str
         <SlipLines title="Pendapatan" total={slip.gross} lines={slip.earnings} />
         <SlipLines title="Potongan" total={slip.totalDeductions} lines={slip.deductions} less />
       </section>
-      {slip.outside.length > 0 && <p>Di luar gaji ini: {slip.outside.map((o) => `${o.label.toLowerCase()} ${rp(o.amount)}`).join(', ')}.</p>}
+      {slip.outside.length > 0 && <SlipLines title="Di luar gaji, tidak ditransfer" total={slip.outside.reduce((n, o) => n + o.amount, 0)} lines={slip.outside} />}
       {row.adjustmentNote && <p>Catatan HR: {row.adjustmentNote}</p>}
     </>
   );
@@ -413,7 +421,7 @@ export function AdjustDialog<T>({ row, onClose, onSaved, onRecalculated }: { row
   const diff = AUTO.reduce((n, a) => n + (a.key === 'kasbonDeduction' ? 0 : (a.minus ? -1 : 1) * (valueOf(a.key) - autoOf(a.key))), 0);
   const autoNet = Math.max(0, AUTO.reduce((n, a) => n + (a.key === 'kasbonDeduction' ? 0 : (a.minus ? -1 : 1) * autoOf(a.key)), 0) - Number(row.latePenalty));
   const net = autoNet + diff + newManual - valueOf('kasbonDeduction');
-  const outside = OUTSIDE.reduce((n, o) => n + amount(o.key), 0);
+  const outside = OUTSIDE.reduce((n, o) => n + amount(o.key), 0) + Number(row.cashOvertime ?? 0);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();

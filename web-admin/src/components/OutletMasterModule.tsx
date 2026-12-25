@@ -265,6 +265,7 @@ export const PAY_CARDS: { title: string; sections: string[]; office: boolean; bo
       ['Per hari masuk', (v) => (v.overtimePerDay > 0 ? rp(v.overtimePerDay) : 'Tidak ada lembur')],
       ['Batas per periode', (v) => (v.overtimePerDay > 0 ? rp(v.overtimeMaxPerPeriod) : '-')],
       ['Tercapai setelah', (v) => (v.overtimePerDay > 0 ? `${Math.ceil(v.overtimeMaxPerPeriod / v.overtimePerDay)} hari masuk` : '-')],
+      ['Akhir pekan & libur nasional', (v) => (v.cashOvertimePerHour > 0 ? `${rp(v.cashOvertimePerHour)}/jam × ${v.cashOvertimeHours} jam, tunai di luar gaji` : 'Tidak berlaku')],
       ['Kerja tanpa istirahat', (v) => (v.skipBreakPerHour > 0 ? `${rp(v.skipBreakPerHour)}/jam, tunai dari kasir` : 'Tidak berlaku')],
     ],
   },

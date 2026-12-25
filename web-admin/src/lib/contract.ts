@@ -10,6 +10,8 @@ export interface PayRules {
   offQuota: number;
   overtimePerDay: number;
   overtimeMaxPerPeriod: number;
+  cashOvertimePerHour: number;
+  cashOvertimeHours: number;
   tenureAllowanceMonth7: number;
 }
 
@@ -113,9 +115,11 @@ function contractArticles(c: ContractInput) {
       wage,
       !c.office && allowances.length > 0 && `Tunjangan menurut aturan gaji unit usaha: ${allowances.join('; ')}.`,
       !c.office && pay.overtimePerDay > 0 && `Uang lembur disepakati ${rp(pay.overtimePerDay)} per hari masuk, paling banyak ${rp(pay.overtimeMaxPerPeriod)} per periode gaji.`,
+      !c.office && pay.cashOvertimePerHour > 0 && `Uang lembur pada akhir pekan dan libur nasional disepakati ${rp(pay.cashOvertimePerHour)} per jam, dibayar tunai pada hari itu dan tidak termasuk gaji yang ditransfer.`,
+      !c.office && worked === 0 && `Upah pertama dihitung sejak tanggal masuk sampai genap satu bulan dan dibayar pada hari berikutnya. Upah kedua dihitung sebanding jumlah hari sampai tutup buku unit usaha, lalu upah selanjutnya mengikuti periode unit usaha.`,
       `Upah dibayar setiap tanggal ${c.paydayDay} melalui transfer ke rekening ${P2}, disertai slip gaji yang memuat rinciannya.`,
       'Tunjangan Hari Raya diberikan sesuai peraturan perundang-undangan.',
-    ], `Gaji pokok Anda ${rp(salaryNow)} per bulan saat kontrak mulai berlaku, dibayar setiap tanggal ${c.paydayDay}.`],
+    ], `Gaji pokok Anda ${rp(salaryNow)} per bulan saat kontrak mulai berlaku, dibayar setiap tanggal ${c.paydayDay}.${!c.office && worked === 0 ? ' Gaji pertama dibayar setelah genap satu bulan bekerja.' : ''}`],
     ['Kesepakatan Usaha Mikro dan Kecil', [
       `${P1} menjalankan usaha mikro dan kecil. Upah dalam perjanjian ini ditetapkan berdasarkan kesepakatan ${P1} dan ${P2}, sesuai Pasal 144 Undang-Undang Nomor 27 Tahun 2026.`,
       `Upah yang disepakati paling sedikit 50% (lima puluh persen) dari upah minimum yang berlaku.`,

@@ -15,7 +15,7 @@ const pct = (part: number, whole: number) => (whole > 0 ? round1((part / whole) 
 
 /** Gaji kotor: semua pendapatan dikurangi potongan tidak masuk (bukan kasbon/denda, itu bukan biaya perusahaan). */
 const EARNINGS = ['basicSalary', 'mealAllowance', 'tenureAllowance', 'familyAllowance', 'attendanceAllowance', 'serviceCharge', 'overtimePay',
-  'bonusIncentive', 'otherEarning', 'transportAllowance', 'monthlyBonus', 'dailyBonus'] as const;
+  'bonusIncentive', 'otherEarning', 'transportAllowance', 'monthlyBonus', 'dailyBonus', 'cashOvertime'] as const;
 const NOT_PAID = ['unpaidDeduction', 'officeAbsentDeduction'] as const;
 
 /**

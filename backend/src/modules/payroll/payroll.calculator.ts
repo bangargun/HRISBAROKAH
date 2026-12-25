@@ -49,6 +49,9 @@ export interface PayrollRules {
   /** Lembur per hari masuk dan batasnya per periode (0 = cabang tanpa lembur) */
   overtimePerDay: number;
   overtimeMaxPerPeriod: number;
+  /** Lembur akhir pekan & libur nasional: tarif per jam × jam per hari masuk, dibayar tunai di luar gaji (0 = tidak berlaku) */
+  cashOvertimePerHour: number;
+  cashOvertimeHours: number;
   /** Lembur tanpa istirahat per jam, dibayar tunai kasir; tidak dipakai hitung gaji */
   skipBreakPerHour?: number;
 }
@@ -126,6 +129,11 @@ export interface PayrollBreakdown {
   basicDays: number | null;
   /** Hari masuk tepat waktu (dapat uang makan) */
   mealDays: number;
+  /** Gaji pertama (genap 1 bulan sejak masuk) atau gaji kedua (sisa hari sampai tutup buku) karyawan baru */
+  stage?: PayStage;
+  /** Hari masuk di akhir pekan / libur nasional yang dapat lembur tunai, dan jam per harinya */
+  cashOvertimeDays?: number;
+  cashOvertimeHours?: number;
   /** Tanggal masuk, untuk kalender slip (tidak ada di gaji yang dihitung sebelum 22 Desember 2026) */
   presentDates?: string[];
   /** Sebab tunjangan keluarga nol, untuk slip (tidak ada di gaji yang dihitung sebelum 24 Desember 2026) */
@@ -138,6 +146,7 @@ export interface PayrollPeriod {
   start: string; // YYYY-MM-DD, inklusif
   end: string; // YYYY-MM-DD, inklusif
 }
+export type PayStage = 'FIRST' | 'SECOND';
 
 export interface PayrollInput {
   joinDate: string; // YYYY-MM-DD
@@ -160,6 +169,8 @@ export interface PayrollInput {
   /** Status perkawinan di data karyawan; hanya "Menikah" yang mendapat tunjangan keluarga. */
   maritalStatus?: string | null;
   period: PayrollPeriod;
+  /** Gaji pertama / kedua karyawan baru (lihat employeePeriod); gaji kedua dihitung sebanding harinya. */
+  stage?: PayStage;
   /** Tanggal hari ini (zona bisnis); hari mangkir hanya dihitung sampai tanggal ini. */
   today: string;
   /** Tanggal-tanggal ada absen masuk, beserta menit terlambatnya (late = melewati toleransi). */
@@ -196,6 +207,8 @@ export interface PayrollResult {
   familyAllowance: number;
   attendanceAllowance: number;
   overtimePay: number;
+  /** Dibayar tunai di hari lembur, di luar gaji bersih */
+  cashOvertime: number;
   unpaidDeduction: number;
   offFine: number;
   offExcessDays: number;
@@ -407,6 +420,28 @@ export function payrollMonthOf(ymd: string, cutoffDay: number) {
   return month === 12 ? { year: year + 1, month: 1 } : { year, month: month + 1 };
 }
 
+/** Gaji pertama genap 1 bulan berlaku untuk yang masuk mulai tanggal ini; yang lebih dulu masuk tetap ikut tutup buku sejak awal. */
+export const FIRST_SALARY_FROM = '2026-12-25';
+
+/**
+ * Periode gaji satu karyawan (SOP-HR-004). Gaji pertama = tanggal masuk sampai genap 1 bulan, dicatat di bulan
+ * gaji tempat tanggal masuknya jatuh; gaji kedua = hari berikutnya sampai tutup buku outlet; lalu ikut outlet.
+ */
+export function employeePeriod(joinDate: string, year: number, month: number, cutoffDay: number): PayrollPeriod & { stage?: PayStage } {
+  const regular = payrollPeriod(year, month, cutoffDay);
+  if (joinDate < FIRST_SALARY_FROM || joinDate > regular.end) return regular;
+  const first = payrollMonthOf(joinDate, cutoffDay);
+  const cutoff = payrollPeriod(first.year, first.month, cutoffDay).end;
+  const monthEnd = addDays(addMonths(joinDate, 1), -1);
+  const firstEnd = monthEnd > cutoff ? monthEnd : cutoff;
+  if (first.year === year && first.month === month) return { start: joinDate, end: firstEnd, stage: 'FIRST' };
+  return firstEnd >= regular.start ? { start: addDays(firstEnd, 1), end: regular.end, stage: 'SECOND' } : regular;
+}
+
+export function addDays(ymd: string, n: number) {
+  return utcToYmd(ymdToUtc(ymd) + n * 86_400_000);
+}
+
 /** Tanggal `ymd` ditambah n bulan; tanggal dipotong ke akhir bulan bila tidak ada (31 Jan + 1 = 28/29 Feb). */
 export function addMonths(ymd: string, n: number) {
   const [y, m, d] = ymd.split('-').map(Number);
@@ -495,7 +530,8 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
   const employedFrom = input.joinDate > period.start ? input.joinDate : period.start;
   const employedTo = input.endDate && input.endDate < period.end ? input.endDate : period.end;
   const daysEmployed = employedFrom > employedTo ? 0 : daysInclusive(employedFrom, employedTo);
-  const partial = employedFrom !== period.start || employedTo !== period.end;
+  const second = input.stage === 'SECOND';
+  const partial = second || employedFrom !== period.start || employedTo !== period.end;
   const prorate = (monthly: number) => (partial ? Math.min(monthly, Math.round((monthly / 30) * daysEmployed)) : monthly);
   // Periode berjalan: gaji harian × hari yang sudah lewat (termasuk hari ini); selesai = digenapkan penuh.
   // Hari tanpa gaji (mangkir, izin, off lewat jatah) tetap dipotong lewat unpaidDeduction.
@@ -572,12 +608,15 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
   const mealDays = input.exemptLatePenalty ? daysPresent : Math.max(0, daysPresent - new Set(lateList.map((l) => l.date)).size);
   const mealAllowance = Math.round(rules.mealAllowancePerDay * mealDays);
   const overtimePay = Math.min(Math.round(rules.overtimeMaxPerPeriod), Math.round(rules.overtimePerDay * daysPresent));
+  // Lembur akhir pekan & libur nasional: diserahkan tunai di hari itu, tidak masuk gaji bersih
+  const cashOvertimeDays = Array.from(present.keys()).filter((d) => dayTypeOf(d) !== 'WEEKDAY').length;
+  const cashOvertime = Math.round(rules.cashOvertimePerHour * rules.cashOvertimeHours * cashOvertimeDays);
   // Tunjangan masa kerja ikut prorata hanya untuk yang keluar di tengah periode (karyawan baru belum mendapatkannya)
   const fullTenure = Math.round(tenureAllowance(rules, tenureMonths));
   const tenure = employedTo !== period.end ? prorate(fullTenure) : daysEmployed > 0 ? fullTenure : 0;
   // Tunjangan keluarga: berstatus Menikah dan bukan gajian pertama (sudah bekerja sebelum periode ini mulai)
   const fullFamily = input.maritalStatus === MARRIED && input.joinDate < period.start ? Math.round(rules.familyAllowance) : 0;
-  const family = employedTo !== period.end ? prorate(fullFamily) : daysEmployed > 0 ? fullFamily : 0;
+  const family = second || employedTo !== period.end ? prorate(fullFamily) : daysEmployed > 0 ? fullFamily : 0;
   const familyZeroNote = family
     ? null
     : !input.maritalStatus
@@ -658,6 +697,7 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
     familyAllowance: family,
     attendanceAllowance,
     overtimePay,
+    cashOvertime,
     unpaidDeduction,
     offFine,
     offExcessDays,
@@ -679,6 +719,8 @@ export function calculatePayroll(rules: PayrollRules, input: PayrollInput): Payr
       dailyRate: Math.round(dailyRate),
       basicDays,
       mealDays,
+      ...(input.stage && { stage: input.stage }),
+      ...(cashOvertime > 0 && { cashOvertimeDays, cashOvertimeHours: rules.cashOvertimeHours }),
       presentDates: Array.from(present.keys()).sort(),
       familyZeroNote,
       ...(headNote && { headNote }),
