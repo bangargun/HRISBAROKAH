@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
+import { businessDate } from '@/lib/kiosk/status';
 import type { Person } from '@/lib/kiosk/today';
 import type { BootstrapPayload } from '@/lib/kiosk/types';
 import { btnQuiet } from './ui';
@@ -25,20 +26,23 @@ export default function GuestPicker({
 }) {
   const [tab, setTab] = useState<PickerTab>(initialTab);
   const [query, setQuery] = useState('');
+  const q = norm(query.trim());
 
   const people = useMemo<Person[]>(() => {
-    const homeIds = new Set(bootstrap.roster.filter((r) => !r.isGuest).map((r) => r.employeeId));
-    if (tab === 'home') {
-      return bootstrap.roster
-        .filter((r) => !r.isGuest)
-        .map((r) => ({ employeeId: r.employeeId, fullName: r.fullName, homeOutletName: r.homeOutletName, isHome: true }));
-    }
-    return bootstrap.directory
-      .filter((d) => !homeIds.has(d.employeeId))
+    // Kru cabang lain yang bertugas di sini hari ini ikut daftar utama
+    const today = businessDate(new Date(bootstrap.serverTime));
+    const here = bootstrap.roster
+      .filter((r) => !r.isGuest || r.guestDates.includes(today))
+      .map((r) => ({ employeeId: r.employeeId, fullName: r.fullName, homeOutletName: r.homeOutletName, isHome: !r.isGuest }));
+    const hereIds = new Set(here.map((p) => p.employeeId));
+    const other = bootstrap.directory
+      .filter((d) => !hereIds.has(d.employeeId))
       .map((d) => ({ employeeId: d.employeeId, fullName: d.fullName, homeOutletName: d.homeOutletName, isHome: false }));
-  }, [bootstrap, tab]);
+    if (tab === 'other') return other;
+    // Nama yang diketik dicari di semua cabang, jadi kru yang membantu tidak perlu pindah tab dulu
+    return q ? [...here, ...other] : here;
+  }, [bootstrap, tab, q]);
 
-  const q = norm(query.trim());
   const matches = q ? people.filter((p) => norm(p.fullName).includes(q)) : people;
   const shown = matches.slice(0, MAX_SHOWN);
 
@@ -54,7 +58,7 @@ export default function GuestPicker({
       <div className="grid grid-cols-2 gap-1 rounded-lg border border-ink-700 bg-ink-800 p-1" role="group" aria-label="Asal kru">
         {(
           [
-            ['home', 'Kru cabang ini'],
+            ['home', 'Bertugas di sini'],
             ['other', 'Kru cabang lain'],
           ] as const
         ).map(([key, label]) => (

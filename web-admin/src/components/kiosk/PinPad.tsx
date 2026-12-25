@@ -5,6 +5,7 @@ import { syncNow } from '@/lib/kiosk/sync';
 import { checkPinOnline } from '@/lib/kiosk/api';
 import { Delete } from 'lucide-react';
 import type { Person } from '@/lib/kiosk/today';
+import type { BootstrapTodayRow } from '@/lib/kiosk/types';
 import { btnPrimary, btnQuiet } from './ui';
 
 const PIN_LENGTH = 6;
@@ -23,7 +24,8 @@ export default function PinPad({
   person: Person;
   // false = roster menyatakan kru ini belum punya PIN; undefined = tidak diketahui (kru cabang lain)
   hasPin: boolean | undefined;
-  onSubmit: (pin: string) => void;
+  // today = absen kru itu menurut server (tidak ada bila offline)
+  onSubmit: (pin: string, today?: BootstrapTodayRow[]) => void;
   onCancel: () => void;
 }) {
   const [pin, setPin] = useState('');
@@ -33,19 +35,21 @@ export default function PinPad({
   const submit = async () => {
     setChecking(true);
     setError(null);
+    let today: BootstrapTodayRow[] | undefined;
     try {
-      const problem = await checkPinOnline(person.employeeId, pin);
+      const { problem, today: rows } = await checkPinOnline(person.employeeId, pin);
       if (problem) {
         setError(problem);
         setPin('');
         return;
       }
+      today = rows;
     } catch {
       return; // perangkat dicabut: halaman sudah dialihkan
     } finally {
       setChecking(false);
     }
-    onSubmit(pin);
+    onSubmit(pin, today);
   };
   // PIN yang baru dibuat HR belum ada di data tablet: minta data terbaru sekarang
   useEffect(() => {

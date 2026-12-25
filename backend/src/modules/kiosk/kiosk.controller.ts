@@ -126,8 +126,11 @@ export class KioskController {
   @UseGuards(DeviceAuthGuard)
   @Post('pin-check')
   @HttpCode(200)
-  pinCheck(@CurrentDevice() device: DeviceContext, @Body() dto: KioskPinCheckDto) {
-    return this.requestsService.pinCheck(device, dto);
+  async pinCheck(@CurrentDevice() device: DeviceContext, @Body() dto: KioskPinCheckDto) {
+    const result = await this.requestsService.pinCheck(device, dto);
+    // Sama dengan identify: kru yang sudah masuk di cabang lain langsung ditawari Istirahat / Pulang
+    const today = await this.bootstrapService.todayRows(device.outletId, [dto.employeeId], { includeOutlet: false });
+    return { ...result, today };
   }
 
   /** Kru mendaftarkan wajahnya sendiri (PIN absen sebagai bukti; hanya bila belum punya wajah). */

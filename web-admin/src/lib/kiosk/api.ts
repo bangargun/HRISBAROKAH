@@ -1,7 +1,7 @@
 // Panggilan API tablet absen. Memakai token perangkat, bukan sesi admin.
 import { BACKEND_API } from '@/lib/auth';
 import { getConfig, wipeAll } from './db';
-import type { PairResponse } from './types';
+import type { BootstrapTodayRow, PairResponse } from './types';
 
 export const ABSEN_PATH = '/absen';
 
@@ -89,18 +89,20 @@ export async function pairDevice(code: string): Promise<PairResponse> {
 }
 
 /**
- * Periksa PIN absen ke server saat itu juga. null = PIN benar, atau server tidak terjangkau
- * (tablet offline: absen tetap diantrekan dan PIN diperiksa saat sinkron). Selain itu: pesan galat.
+ * Periksa PIN absen ke server saat itu juga. problem null = PIN benar, atau server tidak
+ * terjangkau (tablet offline: absen tetap diantrekan dan PIN diperiksa saat sinkron). today = absen kru
+ * itu di cabang mana pun, supaya kru yang pindah cabang ditawari Istirahat / Pulang, bukan Masuk.
  */
-export async function checkPinOnline(employeeId: string, pin: string): Promise<string | null> {
+export async function checkPinOnline(employeeId: string, pin: string): Promise<{ problem: string | null; today?: BootstrapTodayRow[] }> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 8_000);
   try {
     const res = await kioskFetch('/kiosk/pin-check', { method: 'POST', body: JSON.stringify({ employeeId, pin }), signal: ctrl.signal });
-    if (res.ok || res.status >= 500) return null;
-    return await errorMessage(res, 'PIN tidak bisa diperiksa');
+    if (res.ok) return { problem: null, today: (await res.json().catch(() => null))?.today };
+    if (res.status >= 500) return { problem: null };
+    return { problem: await errorMessage(res, 'PIN tidak bisa diperiksa') };
   } catch (err) {
-    if (err instanceof KioskNetworkError) return null;
+    if (err instanceof KioskNetworkError) return { problem: null };
     throw err;
   } finally {
     clearTimeout(timer);

@@ -758,6 +758,39 @@ checks.push(['events: kru tamu tidak terjadwal di cabang ini -> GUEST + UNSCHEDU
   for (const f of ['GUEST', 'UNSCHEDULED', 'PENDING_REVIEW']) assert.ok(flags.split(',').includes(f), flags);
 }]);
 
+checks.push(['kru membantu cabang lain langsung absen di sana: tugas hari itu ikut pindah, absen berikutnya tanpa tinjauan, ditolak HR -> kembali', async (ctx) => {
+  const { out: a, dev: devA } = await tabletOutlet(ctx, 'LA');
+  const { out: b, dev: devB } = await tabletOutlet(ctx, 'LB');
+  const [crew, second] = [await enrolledCrew(ctx.admin, a.id), await enrolledCrew(ctx.admin, a.id)];
+  const today = jakartaYmd(0);
+  for (const c of [crew, second]) {
+    setPin(c.id, '123456');
+    assert.equal((await schedule(ctx.admin, [{ employeeId: c.id, date: today, working: true }])).status, 200);
+  }
+  sql(`insert into "BreakRoster"(id,"outletId",date,"employeeId","startAt","endAt","updatedAt") values (gen_random_uuid(),'${a.id}','${today}','${crew.id}',now(),now(),now())`);
+  const placed = (id) => sql(`select coalesce("outletId",'-') from "ShiftSchedule" where "employeeId"='${id}' and date='${today}'`).trim();
+
+  const cin = ev(crew.id, 'CLOCK_IN', { agoMin: 60 });
+  assert.equal((await postEvents(devB.token, [cin])).body.results[0].status, 'NEEDS_REVIEW');
+  assert.equal(placed(crew.id), b.id, 'tugas pindah ke cabang yang dibantu');
+  assert.equal(sql(`select count(*) from "BreakRoster" where "employeeId"='${crew.id}' and "outletId"='${a.id}'`).trim(), '0', 'giliran di cabang asal dilepas');
+  const brk = await postEvents(devB.token, [ev(crew.id, 'BREAK_START', { agoMin: 30 })]);
+  assert.equal(brk.body.results[0].status, 'APPLIED', JSON.stringify(brk.body));
+
+  // PIN di tablet asal: absen terbuka dari cabang lain ikut terbaca
+  const pin = await http('POST', '/kiosk/pin-check', { token: devA.token, body: { employeeId: crew.id, pin: '123456' } });
+  assert.equal(pin.body.today.length, 1);
+  assert.equal(pin.body.today[0].here, false);
+  assert.ok(pin.body.today[0].openBreakStart, 'sedang istirahat');
+
+  const cin2 = ev(second.id, 'CLOCK_IN');
+  await postEvents(devB.token, [cin2]);
+  assert.equal(placed(second.id), b.id);
+  const no = await http('POST', `/attendance-review/${cin2.id}/reject`, { token: ctx.admin });
+  assert.ok(no.status < 300, JSON.stringify(no.body));
+  assert.equal(placed(second.id), '-', 'ditolak HR: kembali ke cabang asal');
+}]);
+
 checks.push(['events: validasi batch (kosong, >50, PIN bukan 6 digit, tanpa token)', async (ctx) => {
   const { out, dev } = await tabletOutlet(ctx, 'EV');
   const crew = await createCrew(ctx.admin, out.id);

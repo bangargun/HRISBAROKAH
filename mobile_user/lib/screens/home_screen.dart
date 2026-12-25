@@ -272,7 +272,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ]),
         const SizedBox(height: 6),
         Text(
-          _officeBusy ? 'Memproses…' : 'Absen lewat HP dengan selfie, atau lewat tablet cabang.',
+          _officeBusy ? 'Memproses…' : 'Absen lewat HP dengan selfie, atau lewat tablet cabang. Sedang membantu cabang lain? Langsung absen di tablet cabang itu.',
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 12, color: Colors.black54),
         ),
@@ -294,7 +294,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              'Absen di tablet cabang $outletName',
+              'Absen di tablet cabang $outletName. Sedang membantu cabang lain? Langsung absen di tablet cabang itu.',
               style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.blue.shade900),
             ),
           ),

@@ -410,6 +410,13 @@ export class EventsService {
         ? await tx.attendance.update({ where: { id: row.id }, data: { ...data, flags: mergedFlags(row.flags) } })
         : await tx.attendance.create({ data: { ...data, employeeId: e.employeeId, date, flags: mergedFlags() } });
       attendanceId = saved.id;
+      if (flags.has(FLAG_UNSCHEDULED)) {
+        // Kru langsung absen di cabang yang dibantu: tugas hari itu ikut pindah, supaya giliran istirahat,
+        // aplikasi HP dan absen berikutnya memakai cabang ini (dikembalikan bila HR menolak absen masuknya)
+        const day = { employeeId: e.employeeId, date };
+        await tx.shiftSchedule.updateMany({ where: day, data: { outletId: device.outletId } });
+        await tx.breakRoster.deleteMany({ where: { ...day, outletId: { not: device.outletId } } });
+      }
       createdAttendance = !row;
     } else {
       // checkTransition ok untuk selain CLOCK_IN berarti ada absen terbuka

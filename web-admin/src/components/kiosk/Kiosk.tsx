@@ -45,7 +45,7 @@ type Step =
   | { kind: 'not-recognized'; reason: string }
   | { kind: 'picker'; tab: PickerTab }
   | { kind: 'pin'; person: Person }
-  | { kind: 'capture-pin'; person: Person; pin: string }
+  | { kind: 'capture-pin'; person: Person; pin: string; today?: BootstrapTodayRow[] }
   | ({ kind: 'greeting' } & Greet)
   | ({ kind: 'recorded'; person: Person; type: KioskEventType; at: Date; lateMinutes: number | null; canRecap: boolean } & RecapProof)
   | ({ kind: 'recap'; person: Person } & RecapProof)
@@ -440,7 +440,7 @@ export default function Kiosk({ config, sync, bootstrap, onSwitchOutlet }: Kiosk
         <PinPad
           person={step.person}
           hasPin={entry ? entry.hasPin : undefined}
-          onSubmit={(pin) => setStep({ kind: 'capture-pin', person: step.person, pin })}
+          onSubmit={(pin, today) => setStep({ kind: 'capture-pin', person: step.person, pin, today })}
           onCancel={toBoard}
         />
       );
@@ -450,7 +450,7 @@ export default function Kiosk({ config, sync, bootstrap, onSwitchOutlet }: Kiosk
         <Capture
           title="Foto selfie untuk absen"
           requireLive={false}
-          onCaptured={(c) => void greet({ person: step.person, method: 'PIN', photoBase64: c.jpegBase64, pin: step.pin }, 'capture-pin')}
+          onCaptured={(c) => void greet({ person: step.person, method: 'PIN', photoBase64: c.jpegBase64, pin: step.pin }, 'capture-pin', step.today)}
           onCancel={toBoard}
         />
       );

@@ -5,7 +5,7 @@ import { join } from 'path';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PRIVATE_STORAGE_ROOT } from '../../common/utils/attendance-photo.util';
 import { AuthUser, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
-import { FLAG_BREAK_AUTO_CLOSED, FLAG_PENDING_REVIEW } from './kiosk.rules';
+import { FLAG_BREAK_AUTO_CLOSED, FLAG_PENDING_REVIEW, FLAG_UNSCHEDULED } from './kiosk.rules';
 
 export const REASON_CLOCK_IN_REJECTED = 'Absen masuk ditolak';
 export const REASON_BREAK_START_REJECTED = 'Mulai istirahat ditolak';
@@ -108,8 +108,12 @@ export class ReviewService {
       const stamp = { reviewedById: actor.id, reviewedAt };
 
       if (event.type === KioskEventType.CLOCK_IN) {
-        const att = await tx.attendance.findUnique({ where: { id: attendanceId }, select: { source: true } });
+        const att = await tx.attendance.findUnique({ where: { id: attendanceId }, select: { source: true, employeeId: true, date: true, outletId: true } });
         if (!att) return;
+        // Absen langsung di cabang lain memindahkan tugas hari itu (EventsService): kembali ke cabang asal
+        if (event.flags.includes(FLAG_UNSCHEDULED)) {
+          await tx.shiftSchedule.updateMany({ where: { employeeId: att.employeeId, date: att.date, outletId: att.outletId }, data: { outletId: null } });
+        }
         // Semua event lain pada absen ini ikut ditolak
         await tx.attendanceEvent.updateMany({
           where: { attendanceId, id: { not: event.id }, status: { not: AttendanceEventStatus.REJECTED } },
