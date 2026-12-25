@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Eye, Loader2, Power, RefreshCw, RotateCcw, Search, Upload, Users } from 'lucide-react';
+import { Eye, Loader2, RefreshCw, Search, Upload } from 'lucide-react';
 import { BACKEND_API, getSessionUser } from '@/lib/auth';
 import { apiFetch, apiUpload } from '@/lib/api';
 import Dialog from '@/components/Dialog';
 import ModulePage from '@/components/ModulePage';
+import OutletCard, { CardFact, OutletCards } from '@/components/OutletCard';
+import { CARD_ACTIONS, LIVE, Progress, QUIET } from '@/components/training/shared';
 import type { SopDocId } from './SopDocument';
 
 interface SopRow {
@@ -30,17 +32,15 @@ const dateFmt = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short
 const CATEGORIES = ['SDM & Penggajian', 'Presensi & Jam Kerja', 'Pelayanan (FOH)', 'Dapur (BOH)', 'Keamanan & Kebersihan'];
 
 /** Naskah SOP resmi yang tertanam di aplikasi (SopDocument). */
-const OFFICIAL: { id: SopDocId; title: string }[] = [
-  { id: 'SOP-HR-008', title: 'SOP Lupa Absen' },
-  { id: 'SOP-HR-007', title: 'SOP Cuti Tahunan' },
-  { id: 'SOP-HR-006', title: 'SOP Cuti & Sakit' },
-  { id: 'SOP-HR-005', title: 'SOP Tunjangan Lama Bekerja' },
-  { id: 'SOP-HR-004', title: 'SOP Gaji Kru Baru (Onboarding)' },
-  { id: 'SOP-HR-003', title: 'SOP Jam Kerja 2026' },
-  { id: 'SOP-HR-001', title: 'Juknis Libur No. 001/V/2025' },
+const OFFICIAL: { id: SopDocId; title: string; about: string }[] = [
+  { id: 'SOP-HR-008', title: 'SOP Lupa Absen', about: 'Mengajukan koreksi absen dalam 24 jam, pemeriksaan dua lapis, jatah per bulan, dan sanksi kecurangan.' },
+  { id: 'SOP-HR-007', title: 'SOP Cuti Tahunan', about: 'Hitungan hak cuti tahunan, upah selama cuti, hari yang tidak boleh diambil, dan cara mengajukan.' },
+  { id: 'SOP-HR-006', title: 'SOP Cuti & Sakit', about: 'Libur reguler, cuti khusus keluarga, sakit rawat inap, cuti tidak dibayar, dan rumus potongan gaji.' },
+  { id: 'SOP-HR-005', title: 'SOP Tunjangan Lama Bekerja', about: 'Gaji pokok menurut masa kerja, tunjangan tiap 6 bulan, dan kapan tunjangan mulai dibayar.' },
+  { id: 'SOP-HR-004', title: 'SOP Gaji Kru Baru (Onboarding)', about: 'Siklus penggajian, gaji 3 bulan pertama, batas kasbon kru baru, dan insentif KPI.' },
+  { id: 'SOP-HR-003', title: 'SOP Jam Kerja 2026', about: 'Jam kerja, istirahat, lembur, sakit, masuk setengah hari, dan libur tambahan.' },
+  { id: 'SOP-HR-001', title: 'Juknis Libur No. 001/V/2025', about: 'Aturan mengambil off, cara mengajukan, serta pelanggaran dan sanksinya.' },
 ];
-const ICON = 'inline-flex h-11 w-11 items-center justify-center rounded-md text-slate-600 hover:bg-slate-200 hover:text-slate-900 disabled:opacity-40 sm:h-9 sm:w-9';
-const WIDE = 'hidden px-2 py-3 md:table-cell xl:px-3';
 
 /** Pustaka SOP: naskah resmi, dan PDF yang dibaca kru dari aplikasi HP beserta jumlah pembacanya. */
 export default function SopLibrary({
@@ -99,27 +99,9 @@ export default function SopLibrary({
   }
 
   const match = (text: string) => text.toLowerCase().includes(query.trim().toLowerCase());
-  const official = kind === 'pdf' ? [] : OFFICIAL.filter((d) => match(`${d.title} ${d.id}`));
+  const official = kind === 'pdf' ? [] : OFFICIAL.filter((d) => match(`${d.title} ${d.id} ${d.about}`));
   const pdfs = kind === 'official' ? [] : (data?.rows ?? []).filter((r) => match(`${r.title} ${r.category}`));
   const rows = data?.rows ?? [];
-  const name = 'text-left font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900';
-  const read = (r: SopRow) => {
-    const pct = data?.totalCrew ? Math.round((r.readCount / data.totalCrew) * 100) : 0;
-    return (
-      <>
-        <span className="tabular-nums text-slate-900">{r.readCount} dari {data?.totalCrew} kru</span>
-        <span className="mt-1 block h-1.5 w-32 overflow-hidden rounded-full bg-slate-200" aria-hidden>
-          <span className="block h-1.5 rounded-full bg-emerald-600" style={{ width: `${pct}%` }} />
-        </span>
-      </>
-    );
-  };
-  const kindTag = (pdf: boolean) => (
-    <span className={`whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium ${pdf ? 'bg-emerald-100 text-emerald-900' : 'bg-blue-100 text-blue-900'}`}>{pdf ? 'PDF untuk kru' : 'Naskah resmi'}</span>
-  );
-  const statusTag = (r: SopRow) => (
-    <span className={`whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium ${r.isActive ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-200 text-slate-800'}`}>{r.isActive ? 'Tampil di aplikasi' : 'Disembunyikan'}</span>
-  );
 
   return (
     <>
@@ -175,59 +157,35 @@ export default function SopLibrary({
         {official.length + pdfs.length === 0 ? (
           <p className="p-10 text-center text-slate-600">Tidak ada SOP yang cocok.</p>
         ) : (
-          <table className="w-full text-left">
-            <thead>
-              <tr className="border-b-2 border-ink text-xs text-slate-700">
-                <th scope="col" className="py-3 pl-4 pr-2 font-medium sm:pl-8">SOP</th>
-                <th scope="col" className={`${WIDE} font-medium`}>Jenis</th>
-                {canManage && <th scope="col" className={`${WIDE} font-medium`}>Sudah dibaca</th>}
-                {canManage && <th scope="col" className={`${WIDE} font-medium`}>Status</th>}
-                <th scope="col" className="py-3 pl-2 pr-4 text-right font-medium sm:pr-8">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              {pdfs.map((r) => (
-                <tr key={r.id} className="align-top hover:bg-slate-50">
-                  <td className="py-3 pl-4 pr-2 sm:pl-8">
-                    <button type="button" onClick={() => open(r)} className={name}>{r.title}</button>
-                    <span className="mt-0.5 block text-xs text-slate-600">{r.category}, diunggah {dateFmt.format(new Date(r.createdAt))}</span>
-                    <span className="mt-2 block space-y-1.5 md:hidden">{read(r)}{statusTag(r)}</span>
-                  </td>
-                  <td className={WIDE}>{kindTag(true)}</td>
-                  <td className={WIDE}>{read(r)}</td>
-                  <td className={WIDE}>{statusTag(r)}</td>
-                  <td className="whitespace-nowrap py-1.5 pl-2 pr-2 text-right sm:pr-6">
-                    <button type="button" title="Buka PDF" aria-label={`Buka: ${r.title}`} onClick={() => open(r)} className={ICON}><Eye className="h-4 w-4" aria-hidden /></button>
-                    <button type="button" title="Siapa yang sudah membaca" aria-label={`Pembaca: ${r.title}`} onClick={() => setReadersOf(r)} className={ICON}><Users className="h-4 w-4" aria-hidden /></button>
-                    <button
-                      type="button"
-                      disabled={busyId === r.id}
-                      title={r.isActive ? 'Sembunyikan dari aplikasi kru' : 'Tampilkan di aplikasi kru'}
-                      aria-label={`${r.isActive ? 'Sembunyikan' : 'Tampilkan'}: ${r.title}`}
-                      onClick={() => toggle(r)}
-                      className={ICON}
-                    >
-                      {r.isActive ? <Power className="h-4 w-4" aria-hidden /> : <RotateCcw className="h-4 w-4" aria-hidden />}
+          <OutletCards>
+            {pdfs.map((r) => (
+              <OutletCard
+                key={r.id}
+                tint={r.isActive ? LIVE : QUIET}
+                name={r.title}
+                sub={`PDF untuk kru, ${r.category}`}
+                total={[r.readCount, `dibaca dari ${data?.totalCrew} kru`]}
+                footer={r.isActive ? 'Tampil di aplikasi kru' : 'Disembunyikan dari aplikasi kru'}
+                onOpen={() => open(r)}
+                actions={
+                  <div className={CARD_ACTIONS}>
+                    <button type="button" aria-label={`Pembaca: ${r.title}`} onClick={() => setReadersOf(r)} className="btn btn-sm btn-ghost">Pembaca</button>
+                    <button type="button" disabled={busyId === r.id} aria-label={`${r.isActive ? 'Sembunyikan' : 'Tampilkan'}: ${r.title}`} onClick={() => toggle(r)} className="btn btn-sm btn-ghost">
+                      {r.isActive ? 'Sembunyikan' : 'Tampilkan'}
                     </button>
-                  </td>
-                </tr>
-              ))}
-              {official.map((d) => (
-                <tr key={d.id} className="align-top hover:bg-slate-50">
-                  <td className="py-3 pl-4 pr-2 sm:pl-8">
-                    <button type="button" onClick={() => onOpenDoc(d.id)} className={name}>{d.title}</button>
-                    <span className="mt-0.5 block text-xs text-slate-600">{d.id}</span>
-                  </td>
-                  <td className={WIDE}>{kindTag(false)}</td>
-                  {canManage && <td className={`${WIDE} text-slate-500`}>-</td>}
-                  {canManage && <td className={`${WIDE} text-slate-500`}>-</td>}
-                  <td className="whitespace-nowrap py-1.5 pl-2 pr-2 text-right sm:pr-6">
-                    <button type="button" title="Baca naskah" aria-label={`Baca: ${d.title}`} onClick={() => onOpenDoc(d.id)} className={ICON}><Eye className="h-4 w-4" aria-hidden /></button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </div>
+                }
+              >
+                <Progress done={r.readCount} total={data?.totalCrew ?? 0} />
+                <CardFact label="Diunggah">{dateFmt.format(new Date(r.createdAt))}</CardFact>
+              </OutletCard>
+            ))}
+            {official.map((d) => (
+              <OutletCard key={d.id} tint={LIVE} name={d.title} sub="Naskah resmi" total={[d.id.slice(-3), d.id.slice(0, -4)]} footer="Baca naskah" onOpen={() => onOpenDoc(d.id)}>
+                <span className="block leading-relaxed text-slate-800">{d.about}</span>
+              </OutletCard>
+            ))}
+          </OutletCards>
         )}
       </ModulePage>
 
