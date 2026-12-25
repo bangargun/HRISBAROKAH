@@ -12,6 +12,7 @@ async function createPerson(admin, outletId, role, name) {
     body: { username, password: 'lg-pass-1234', role, nik: `L${tag}`, fullName: `${name} ${tag}`, phone: '0800', outletId, positionId, joinDate: '2026-01-01' },
   });
   assert.equal(r.status, 201, `buat akun gagal: ${JSON.stringify(r.body)}`);
+  sql(`update "EmployeeProfile" set "birthDate"='2000-02-01', gender='Perempuan', address='Jl. Uji 1' where id='${r.body.id}'`);
   const login = await http('POST', '/auth/login', { body: { username, password: 'lg-pass-1234' } });
   return { profileId: r.body.id, positionId, token: login.body.accessToken };
 }
@@ -19,7 +20,7 @@ async function createPerson(admin, outletId, role, name) {
 const jakarta = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(d);
 const today = jakarta();
 const future = jakarta(new Date(Date.now() + 10 * 86400_000));
-const base = { title: 'Uji', effectiveDate: today, signatoryName: 'Direktur', signatoryRole: 'Direktur Operasional', contentBody: 'Isi surat uji.' };
+const base = { title: 'Uji', effectiveDate: today, signatoryName: 'Direktur', signatoryRole: 'Direktur Operasional', contentBody: 'Isi surat uji.', subject: 'outlet baru' };
 const issue = (token, body) => http('POST', '/legal-docs', { token, body: { ...base, ...body } });
 const profile = (id) => sql(`select "outletId"||'|'||"positionId"||'|'||status from "EmployeeProfile" where id='${id}'`);
 
@@ -61,6 +62,29 @@ checks.push(['tanggal berlaku di masa depan belum bisa diterapkan; PKWT wajib ta
   const now = (await issue(admin, { docType: 'PKWT_KRU', employeeId: crew.profileId, expiredDate: '2027-12-31' })).body;
   assert.equal((await http('POST', `/legal-docs/${now.id}/apply`, { token: admin })).status, 201);
   assert.equal(profile(crew.profileId).split('|')[2], 'CONTRACT');
+}]);
+
+checks.push(['kontrak: data karyawan wajib lengkap dan tersalin, PKWT maks 2 tahun + alasan, percobaan maks 3 bulan', async ({ admin, outlet }) => {
+  const crew = await createPerson(admin, outlet.id, 'EMPLOYEE', 'Kru');
+  const pkwt = { docType: 'PKWT_KRU', employeeId: crew.profileId, effectiveDate: '2026-03-10' };
+  assert.equal((await issue(admin, { ...pkwt, expiredDate: '2028-03-10' })).status, 400, 'lebih dari 2 tahun ditolak');
+  assert.equal((await issue(admin, { ...pkwt, expiredDate: '2028-03-09', subject: '' })).status, 400, 'tanpa alasan ditolak');
+  const ok = await issue(admin, { ...pkwt, expiredDate: '2028-03-09' });
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  assert.deepEqual([ok.body.subject, ok.body.party.birthDate, ok.body.party.gender, ok.body.party.address], ['outlet baru', '2000-02-01', 'Perempuan', 'Jl. Uji 1']);
+  const tetap = { docType: 'PKWTT_TETAP', employeeId: crew.profileId };
+  assert.equal((await issue(admin, { ...tetap, probationMonths: 4 })).status, 400);
+  const trial = (await issue(admin, { ...tetap, probationMonths: 3 })).body;
+  assert.equal((await http('POST', `/legal-docs/${trial.id}/apply`, { token: admin })).status, 201);
+  assert.equal(profile(crew.profileId).split('|')[2], 'PROBATION', 'masih percobaan');
+  const passed = (await issue(admin, { ...tetap, probationMonths: 3, effectiveDate: '2026-01-01' })).body;
+  await http('POST', `/legal-docs/${passed.id}/apply`, { token: admin });
+  assert.equal(profile(crew.profileId).split('|')[2], 'PERMANENT', 'percobaan sudah lewat');
+  sql(`update "EmployeeProfile" set address=null where id='${crew.profileId}'`);
+  const bad = await issue(admin, tetap);
+  assert.equal(bad.status, 400);
+  assert.match(bad.body.message, /alamat KTP/);
+  assert.equal((await issue(admin, { docType: 'SK_PENGANGKATAN', employeeId: crew.profileId })).status, 201, 'SK tidak butuh alamat');
 }]);
 
 checks.push(['batalkan wajib alasan; surat batal tidak bisa diterapkan; edaran tanpa karyawan', async ({ admin, outlet }) => {

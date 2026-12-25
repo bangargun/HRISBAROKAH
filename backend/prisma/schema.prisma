@@ -1370,6 +1370,9 @@ model LegalDocument {
   contentBody      String
   considerations   String[]          @default([])
   decisions        String[]          @default([])
+  // Khusus kontrak: data para pihak saat terbit (Pasal 77 UU 27/2026), dan lama masa percobaan (0-3 bulan)
+  party            Json?
+  probationMonths  Int?
   status           LegalDocStatus    @default(ISSUED)
   cancelReason     String?
   cancelledById    String?

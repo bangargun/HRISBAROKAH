@@ -9,6 +9,7 @@ import {
   IsString,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -63,6 +64,13 @@ export class CreateLegalDocDto {
   @Matches(YMD, { message: 'Tanggal berakhir harus berformat YYYY-MM-DD' })
   @IsOptional()
   expiredDate?: string;
+
+  /** Khusus kontrak karyawan tetap */
+  @IsInt()
+  @Min(0)
+  @Max(3, { message: 'Masa percobaan paling lama 3 bulan' })
+  @IsOptional()
+  probationMonths?: number;
 
   @Transform(trim)
   @IsString()

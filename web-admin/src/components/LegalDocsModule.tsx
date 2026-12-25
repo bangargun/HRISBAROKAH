@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Ban, Check, Copy, Eye, Loader2, Pencil, Plus, Printer, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSessionUser } from '@/lib/auth';
+import { contractBody, longDate, periodEnd, type PayRules } from '@/lib/contract';
 import { EDARAN_TEMPLATES, LEGAL_CLAUSES } from '@/lib/legalTemplates';
 import Dialog from '@/components/Dialog';
 import ModulePage, { BAR, PageHead } from '@/components/ModulePage';
@@ -23,6 +24,15 @@ type DocType =
   | 'SE_KUOTA_LIBUR'
   | 'SE_CUTI_TAHUNAN'
   | 'SE_CUSTOM';
+
+interface ContractParty {
+  birthPlace: string | null;
+  birthDate: string;
+  gender: string;
+  address: string;
+  outletAddress: string;
+  outletCity: string | null;
+}
 
 interface LegalDoc {
   id: string;
@@ -48,13 +58,16 @@ interface LegalDoc {
   contentBody: string;
   considerations: string[];
   decisions: string[];
+  /** Kontrak kerja: data para pihak saat terbit; kosong pada kontrak lama */
+  party: ContractParty | null;
+  probationMonths: number | null;
   status: 'ISSUED' | 'CANCELLED';
   cancelReason: string | null;
   appliedAt: string | null;
   editedAt: string | null;
   createdAt: string;
 }
-interface OutletOption { id: string; name: string }
+interface OutletOption { id: string; name: string; kind?: 'RESTO' | 'KANTOR'; address: string; city: string | null; paydayDay: number }
 interface Department { id: string; name: string; positions: { id: string; title: string }[] }
 
 const TYPES: { value: DocType; label: string; category: Category; title: string }[] = [
@@ -74,7 +87,7 @@ const APPLY_EFFECT: Partial<Record<DocType, string>> = {
   SK_MUTASI: 'cabang karyawan diganti ke cabang tujuan',
   SK_PROMOSI: 'jabatan karyawan diganti ke jabatan baru',
   SK_PENGANGKATAN: 'status kerja karyawan menjadi Tetap',
-  PKWTT_TETAP: 'status kerja karyawan menjadi Tetap',
+  PKWTT_TETAP: 'status kerja karyawan menjadi Tetap, atau Masa percobaan selama masa percobaannya belum lewat',
   PKWT_KRU: 'status kerja karyawan menjadi Kontrak',
 };
 const DOC_HEADING: Record<Category, string> = {
@@ -84,13 +97,13 @@ const DOC_HEADING: Record<Category, string> = {
 };
 const DEFAULT_BODY: Record<Category, string> = {
   SK: 'Keputusan ini berlaku sejak tanggal yang ditetapkan. Apabila di kemudian hari terdapat kekeliruan, akan diadakan perbaikan sebagaimana mestinya.',
-  PKWT: 'Karyawan wajib mematuhi peraturan perusahaan, SOP operasional dan tata tertib kerja Barokah Grup selama masa perjanjian ini.',
+  PKWT: '',
   EDARAN: '',
 };
 const SIGNATORY_KEY = 'hris-legal-signatory';
+// Penanda tangan semua kontrak kerja (keputusan pemilik 25 Desember 2026); tetap bisa diganti di formulir
+const CONTRACT_SIGNATORY = { name: 'Arif Gunawan Panggabean', role: 'Manager' };
 
-const longDate = (ymd: string) =>
-  new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(ymd.slice(0, 10)));
 const rupiah = (v: string | number) => `Rp ${Number(v).toLocaleString('id-ID')}`;
 const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -547,6 +560,7 @@ function IssueForm({
         considerations: editing.considerations.join('\n'),
         decisions: editing.decisions.join('\n'),
         contentBody: editing.contentBody,
+        probationMonths: String(editing.probationMonths ?? 0),
       };
     }
     const sig = readSignatory();
@@ -566,8 +580,12 @@ function IssueForm({
       considerations: '',
       decisions: '',
       contentBody: pendingClause ? `${DEFAULT_BODY.SK}\n\n${pendingClause}` : DEFAULT_BODY.SK,
+      probationMonths: '3',
     };
   });
+  // Pasal kontrak mengikuti isian sampai HR mengubahnya sendiri
+  const [customBody, setCustomBody] = useState(!!editing);
+  const [pay, setPay] = useState<{ outletId: string; settings: PayRules } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -577,24 +595,109 @@ function IssueForm({
     apiFetch<Department[]>('/departments').then(setDepartments).catch(() => setDepartments([]));
   }, []);
 
-  const addClause = (text: string) => setForm((f) => ({ ...f, contentBody: f.contentBody ? `${f.contentBody}\n\n${text}` : text }));
   // Klausulnya sudah masuk ke isi awal formulir di atas
   useEffect(onClauseUsed, [onClauseUsed]);
 
   const type = TYPE_BY[form.docType];
   const isEdaran = type.category === 'EDARAN';
   const employee = employees.find((e) => e.id === form.employeeId);
+  const isContract = type.category === 'PKWT';
+  const permanent = form.docType === 'PKWTT_TETAP';
+  const outletOf = isContract ? outlets.find((o) => o.id === (editing?.outletId ?? employee?.outletId)) : undefined;
+  const payOutlet = outletOf?.id;
+  useEffect(() => {
+    if (!payOutlet) return;
+    let live = true;
+    apiFetch<{ settings: PayRules }>(`/payroll/settings/outlets/${payOutlet}`)
+      .then((d) => live && setPay({ outletId: payOutlet, settings: d.settings }))
+      .catch((e) => live && setError((e as Error).message));
+    return () => {
+      live = false;
+    };
+  }, [payOutlet]);
+  const office = outletOf?.kind === 'KANTOR';
+  const missing = isContract && employee ? [!employee.birthDate && 'tanggal lahir', !employee.gender && 'jenis kelamin', !employee.address?.trim() && 'alamat KTP'].filter(Boolean) : [];
+  const generated =
+    isContract && employee && outletOf && pay?.outletId === outletOf.id && form.effectiveDate && (permanent || form.expiredDate)
+      ? contractBody({
+          permanent,
+          position: editing?.positionTitle ?? employee.position.title,
+          outlet: outletOf.name,
+          outletAddress: outletOf.address,
+          start: form.effectiveDate,
+          end: form.expiredDate,
+          reason: form.subject.trim() || '…',
+          probationMonths: Number(form.probationMonths),
+          salary: Number(form.salaryAmount),
+          office,
+          paydayDay: outletOf.paydayDay,
+          pay: pay.settings,
+        })
+      : '';
+  const body = isContract && !customBody ? generated : form.contentBody;
+  const editBody = (contentBody: string) => {
+    setCustomBody(true);
+    setForm((f) => ({ ...f, contentBody }));
+  };
+  const addClause = (text: string) => editBody(body ? `${body}\n\n${text}` : text);
+  const preview: LegalDoc | null =
+    isContract && employee
+      ? {
+          ...(editing ?? { id: '', docNumber: 'nomor dibuat saat terbit', createdAt: todayYmd(), status: 'ISSUED', cancelReason: null, appliedAt: null, editedAt: null }),
+          docType: form.docType,
+          category: 'PKWT',
+          employeeId: employee.id,
+          employeeName: editing?.employeeName ?? employee.fullName,
+          employeeNik: editing?.employeeNik ?? employee.nik,
+          positionTitle: editing?.positionTitle ?? employee.position.title,
+          outletId: employee.outletId,
+          outletName: editing?.outletName ?? employee.outlet.name,
+          targetPosition: null,
+          targetOutlet: null,
+          salaryAmount: form.salaryAmount || null,
+          audience: null,
+          subject: form.subject,
+          title: form.title,
+          effectiveDate: form.effectiveDate,
+          expiredDate: form.expiredDate || null,
+          signatoryName: form.signatoryName,
+          signatoryRole: form.signatoryRole,
+          contentBody: body,
+          considerations: [],
+          decisions: [],
+          probationMonths: Number(form.probationMonths),
+          party: {
+            birthPlace: employee.birthPlace,
+            birthDate: employee.birthDate?.slice(0, 10) ?? '',
+            gender: employee.gender ?? '',
+            address: employee.address ?? '',
+            outletAddress: outletOf?.address ?? '',
+            outletCity: outletOf?.city ?? null,
+          },
+        }
+      : null;
+
+  function pickEmployee(id: string) {
+    const e = employees.find((x) => x.id === id);
+    // Karyawan yang sudah lewat 3 bulan tidak perlu masa percobaan lagi
+    setForm((f) => ({ ...f, employeeId: id, probationMonths: e && periodEnd(e.joinDate.slice(0, 10), 3) < f.effectiveDate ? '0' : '3' }));
+  }
+
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm({ ...form, [key]: e.target.value });
 
   function changeType(docType: DocType) {
     const next = TYPE_BY[docType];
+    const wasContract = isContract;
+    const sig = next.category === 'PKWT' ? CONTRACT_SIGNATORY : readSignatory();
+    setCustomBody(false);
     setForm((f) => ({
       ...f,
       docType,
       title: next.title,
-      contentBody: next.category === 'EDARAN' ? EDARAN_TEMPLATES[docType] ?? '' : f.contentBody && TYPE_BY[f.docType].category !== 'EDARAN' ? f.contentBody : DEFAULT_BODY[next.category],
-      subject: next.category === 'EDARAN' ? next.title : f.subject,
+      ...((next.category === 'PKWT') !== wasContract && { signatoryName: sig.name, signatoryRole: sig.role }),
+      contentBody: next.category === 'EDARAN' ? EDARAN_TEMPLATES[docType] ?? '' : f.contentBody && TYPE_BY[f.docType].category === 'SK' ? f.contentBody : DEFAULT_BODY[next.category],
+      subject: next.category === 'EDARAN' ? next.title : '',
       expiredDate: docType === 'PKWT_KRU' ? f.expiredDate : '',
     }));
   }
@@ -604,15 +707,17 @@ function IssueForm({
     setSaving(true);
     setError(null);
     try {
-      const body = {
+      const payload = {
         docType: form.docType,
         title: form.title,
         effectiveDate: form.effectiveDate,
         signatoryName: form.signatoryName,
         signatoryRole: form.signatoryRole,
-        contentBody: form.contentBody,
-        considerations: lines(form.considerations),
-        decisions: lines(form.decisions),
+        contentBody: body,
+        considerations: isContract ? [] : lines(form.considerations),
+        decisions: isContract ? [] : lines(form.decisions),
+        ...(form.docType === 'PKWT_KRU' && { subject: form.subject }),
+        ...(permanent && { probationMonths: Number(form.probationMonths) }),
         ...(isEdaran
           ? { audience: form.audience, subject: form.subject }
           : {
@@ -623,9 +728,9 @@ function IssueForm({
               ...(form.expiredDate && { expiredDate: form.expiredDate }),
             }),
       };
-      const doc = await apiFetch<LegalDoc>(editing ? `/legal-docs/${editing.id}` : '/legal-docs', { method: editing ? 'PUT' : 'POST', body: JSON.stringify(body) });
+      const doc = await apiFetch<LegalDoc>(editing ? `/legal-docs/${editing.id}` : '/legal-docs', { method: editing ? 'PUT' : 'POST', body: JSON.stringify(payload) });
       try {
-        localStorage.setItem(SIGNATORY_KEY, JSON.stringify({ name: form.signatoryName, role: form.signatoryRole }));
+        if (!isContract) localStorage.setItem(SIGNATORY_KEY, JSON.stringify({ name: form.signatoryName, role: form.signatoryRole }));
       } catch {
         // Tidak bisa mengingat penanda tangan di perangkat ini; tidak masalah
       }
@@ -638,7 +743,8 @@ function IssueForm({
   }
 
   return (
-    <form onSubmit={submit} className="card space-y-4 p-4">
+    <form onSubmit={submit} className={isContract ? 'card grid gap-6 p-4 xl:grid-cols-[minmax(0,1fr)_30rem]' : 'card p-4'}>
+    <div className="min-w-0 space-y-4">
       <div>
         <h2 className="text-base font-semibold text-slate-900">{editing ? `Edit surat ${editing.docNumber}` : 'Buat surat'}</h2>
         <p className="text-sm text-slate-600">
@@ -659,11 +765,18 @@ function IssueForm({
               </optgroup>
             ))}
           </select>
+          {isContract && (
+            <span className="text-xs text-slate-600">
+              {permanent ? 'Untuk kru harian outlet. Boleh memakai masa percobaan sampai 3 bulan.' : 'Hanya untuk pekerjaan sementara, musiman, atau outlet baru. Paling lama 2 tahun, tanpa masa percobaan.'}
+            </span>
+          )}
         </label>
-        <label className="block space-y-1">
-          <span className="field-label">Judul / tentang</span>
-          <input required maxLength={200} value={form.title} onChange={set('title')} className="input" />
-        </label>
+        {!isContract && (
+          <label className="block space-y-1">
+            <span className="field-label">Judul / tentang</span>
+            <input required maxLength={200} value={form.title} onChange={set('title')} className="input" />
+          </label>
+        )}
 
         {isEdaran ? (
           <>
@@ -680,13 +793,18 @@ function IssueForm({
           <>
             <label className="block space-y-1 md:col-span-2">
               <span className="field-label">Karyawan</span>
-              <select required disabled={!!editing} value={form.employeeId} onChange={set('employeeId')} className="input">
+              <select required disabled={!!editing} value={form.employeeId} onChange={(e) => pickEmployee(e.target.value)} className="input">
                 <option value="">{editing ? editing.employeeName : 'Pilih karyawan'}</option>
                 {employees.map((e) => (
                   <option key={e.id} value={e.id}>{e.fullName} · {e.position.title} · {e.outlet.name}</option>
                 ))}
               </select>
               {employee && <span className="text-xs text-slate-500">Sekarang: {employee.position.title} di {employee.outlet.name}, NIK {employee.nik}</span>}
+              {missing.length > 0 && (
+                <p role="alert" className="alert-error">
+                  Data belum lengkap: {missing.join(', ')}. Kontrak belum bisa {editing ? 'disimpan' : 'diterbitkan'}. Lengkapi dulu di Data Karyawan.
+                </p>
+              )}
             </label>
             {(form.docType === 'SK_MUTASI' || form.docType === 'SK_PROMOSI') && (
               <label className="block space-y-1">
@@ -714,14 +832,14 @@ function IssueForm({
                 </select>
               </label>
             )}
-            {(form.docType === 'SK_PENYESUAIAN_GAJI' || type.category === 'PKWT') && (
+            {(form.docType === 'SK_PENYESUAIAN_GAJI' || isContract) && (
               <label className="block space-y-1">
-                <span className="field-label">Gaji pokok per bulan (Rp){form.docType === 'SK_PENYESUAIAN_GAJI' ? '' : ' (opsional)'}</span>
+                <span className="field-label">Gaji pokok per bulan (Rp){isContract && !office ? ' (kosong = ikut aturan gaji)' : ''}</span>
                 <input
                   type="number"
                   min={0}
                   step={1000}
-                  required={form.docType === 'SK_PENYESUAIAN_GAJI'}
+                  required={!isContract || office}
                   value={form.salaryAmount}
                   onChange={set('salaryAmount')}
                   className="input"
@@ -733,13 +851,30 @@ function IssueForm({
         )}
 
         <label className="block space-y-1">
-          <span className="field-label">Tanggal berlaku</span>
+          <span className="field-label">{isContract ? 'Mulai berlaku' : 'Tanggal berlaku'}</span>
           <input required type="date" value={form.effectiveDate} onChange={set('effectiveDate')} className="input" />
         </label>
         {form.docType === 'PKWT_KRU' && (
+          <>
+            <label className="block space-y-1">
+              <span className="field-label">Tanggal berakhir kontrak</span>
+              <input required type="date" min={form.effectiveDate} max={form.effectiveDate && periodEnd(form.effectiveDate, 24)} value={form.expiredDate} onChange={set('expiredDate')} className="input" />
+            </label>
+            <label className="block space-y-1">
+              <span className="field-label">Alasan pekerjaan ini sementara</span>
+              <input required maxLength={200} value={form.subject} onChange={set('subject')} placeholder="Contoh: pembukaan outlet baru" className="input" />
+            </label>
+          </>
+        )}
+        {permanent && (
           <label className="block space-y-1">
-            <span className="field-label">Tanggal berakhir kontrak</span>
-            <input required type="date" value={form.expiredDate} onChange={set('expiredDate')} className="input" />
+            <span className="field-label">Masa percobaan</span>
+            <select value={form.probationMonths} onChange={set('probationMonths')} className="input">
+              <option value="0">Tanpa masa percobaan</option>
+              {[1, 2, 3].map((n) => (
+                <option key={n} value={n}>{n} bulan{form.effectiveDate && `, sampai ${longDate(periodEnd(form.effectiveDate, n))}`}</option>
+              ))}
+            </select>
           </label>
         )}
         <label className="block space-y-1">
@@ -752,7 +887,7 @@ function IssueForm({
         </label>
       </div>
 
-      {!isEdaran && (
+      {!isEdaran && !isContract && (
         <div className="grid gap-3 md:grid-cols-2">
           <label className="block space-y-1">
             <span className="field-label">Menimbang (satu butir per baris, opsional)</span>
@@ -765,9 +900,17 @@ function IssueForm({
         </div>
       )}
       <label className="block space-y-1">
-        <span className="field-label">Isi surat</span>
-        <textarea required rows={8} maxLength={20000} value={form.contentBody} onChange={set('contentBody')} className="input" />
+        <span className="field-label">{isContract ? 'Isi pasal' : 'Isi surat'}</span>
+        <textarea required rows={isContract ? 14 : 8} maxLength={20000} value={body} onChange={(e) => editBody(e.target.value)} placeholder={isContract ? 'Tersusun sendiri setelah karyawan dan tanggal diisi' : undefined} className="input" />
       </label>
+      {isContract && customBody && generated && body !== generated && (
+        <div className="flex flex-wrap items-center gap-3 text-sm text-slate-700">
+          <p className="min-w-0 flex-1">Isi pasal berbeda dari susunan otomatis, jadi perubahan tanggal, gaji, atau masa percobaan tidak ikut masuk ke pasal.</p>
+          <button type="button" onClick={() => setCustomBody(false)} className="btn btn-ghost">
+            <RefreshCw className="h-4 w-4" aria-hidden /> Susun ulang pasal
+          </button>
+        </div>
+      )}
       <label className="block space-y-1 md:max-w-md">
         <span className="field-label">Tambahkan klausul baku ke isi surat</span>
         <select
@@ -787,10 +930,21 @@ function IssueForm({
       {error && <p role="alert" className="alert-error">{error}</p>}
       <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
         <button type="button" disabled={saving} onClick={onClose} className="btn btn-ghost">Batal</button>
-        <button type="submit" disabled={saving} className="btn btn-primary">
-          {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} {editing ? 'Simpan perubahan' : 'Terbitkan surat'}
+        <button type="submit" disabled={saving || missing.length > 0} className="btn btn-primary">
+          {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} {editing ? 'Simpan perubahan' : isContract ? 'Terbitkan kontrak' : 'Terbitkan surat'}
         </button>
       </div>
+    </div>
+    {isContract && (
+      <div className="min-w-0 space-y-2">
+        <h3 className="field-label">Hasil cetak</h3>
+        {preview ? (
+          <iframe title="Hasil cetak kontrak" srcDoc={docHtml(preview, window.location.origin)} className="h-[42rem] w-full rounded-md border border-slate-300 bg-white" />
+        ) : (
+          <p className="text-sm text-slate-600">Pilih karyawan untuk melihat kontraknya.</p>
+        )}
+      </div>
+    )}
     </form>
   );
 }
@@ -894,7 +1048,60 @@ export function ClauseLibrary({ onUse }: { onUse: (text: string) => void }) {
   );
 }
 
+/** Umur genap pada tanggal `on` */
+function ageOn(birth: string, on: string) {
+  return Number(on.slice(0, 4)) - Number(birth.slice(0, 4)) - (on.slice(5) < birth.slice(5) ? 1 : 0);
+}
+
+/** Cetakan kontrak kerja: para pihak, pasal bernomor, dua tanda tangan. */
+function contractHtml(d: LegalDoc, p: ContractParty, origin: string): string {
+  const row = (k: string, v: string) => `<tr><td class="k">${k}</td><td>:</td><td>${esc(v || '-')}</td></tr>`;
+  // Tanggal WIB, bukan UTC: surat yang terbit dini hari tetap bertanggal hari itu
+  const signed = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date(d.createdAt));
+  const day = new Intl.DateTimeFormat('id-ID', { weekday: 'long', timeZone: 'UTC' }).format(new Date(signed));
+  const articles = d.contentBody
+    .split(/\n{2,}/)
+    .map((block) => {
+      const [first, second, ...rest] = block.split('\n');
+      const isArticle = /^Pasal \d+$/.test(first.trim());
+      const text = (isArticle ? rest : block.split('\n'))
+        .map((l) => {
+          const m = l.match(/^(\d+)\.\s+(.*)$/);
+          return m ? `<p class="n"><span>${m[1]}.</span>${esc(m[2])}</p>` : `<p>${esc(l)}</p>`;
+        })
+        .join('');
+      return isArticle ? `<h2>${esc(first)}<br>${esc(second ?? '')}</h2>${text}` : text;
+    })
+    .join('');
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${esc(d.docNumber)}</title>
+<style>
+@page { size: A4; margin: 16mm 20mm 20mm; @bottom-left { content: "Paraf: ______ / ______"; font: 8pt Arial; } @bottom-right { content: "Halaman " counter(page) " dari " counter(pages); font: 8pt Arial; } }
+body { font: 11pt/1.5 'Times New Roman', serif; color: #111; margin: 0; }
+@media screen { body { padding: 20px; } }
+img.kop { width: 100%; display: block; margin-bottom: 12px; }
+h1 { text-align: center; font-size: 14pt; margin: 4px 0 0; } .no { text-align: center; margin: 0 0 12px; }
+h2 { font-size: 11pt; text-align: center; margin: 13px 0 3px; break-after: avoid; }
+p { margin: 0 0 5px; text-align: justify; orphans: 2; widows: 2; } p.n { padding-left: 24px; position: relative; break-inside: avoid; } p.n span { position: absolute; left: 0; }
+table { border-collapse: collapse; margin: 2px 0 8px 12px; } td { padding: 1px 4px; vertical-align: top; } td.k { width: 140px; }
+.ttd { display: grid; grid-template-columns: 1fr 1fr; text-align: center; margin-top: 22px; break-inside: avoid; } .space { height: 78px; display: flex; align-items: center; justify-content: center; } .space span { border: 1px dashed #777; padding: 12px 8px; font: 8pt Arial; color: #666; }
+.void { border: 2px solid #b91c1c; color: #b91c1c; padding: 6px 10px; text-align: center; font-weight: bold; margin-bottom: 12px; }
+</style></head><body>
+<img class="kop" src="${origin}/kop-surat-barokah.jpg" alt="Kop surat Barokah Grup">
+${d.status === 'CANCELLED' ? `<div class="void">DIBATALKAN: ${esc(d.cancelReason ?? '')}</div>` : ''}
+<h1>${d.docType === 'PKWTT_TETAP' ? 'PERJANJIAN KERJA WAKTU TIDAK TERTENTU' : 'PERJANJIAN KERJA WAKTU TERTENTU'}</h1>
+<p class="no">Nomor: ${esc(d.docNumber)}</p>
+<p>Pada hari ini, ${day}, ${longDate(signed)}, bertempat di ${esc(p.outletCity || 'Tebing Tinggi')}, dibuat perjanjian kerja antara:</p>
+<table>${row('Nama', d.signatoryName)}${row('Jabatan', d.signatoryRole)}${row('Perusahaan', `Barokah Grup, unit usaha ${d.outletName ?? '-'}`)}${row('Jenis usaha', 'Restoran')}${row('Alamat', 'Jl. Pahlawan No. 10J, Ps. Gambir, Kec. Tebing Tinggi Kota, Kota Tebing Tinggi, Sumatera Utara 20631')}${row('Alamat unit usaha', p.outletAddress)}</table>
+<p>selanjutnya disebut <b>PIHAK PERTAMA</b>, dan</p>
+<table>${row('Nama', d.employeeName ?? '')}${row('NIK', d.employeeNik ?? '')}${row('Tempat, tanggal lahir', p.birthDate && `${p.birthPlace ? `${p.birthPlace}, ` : ''}${longDate(p.birthDate)} (${ageOn(p.birthDate, signed)} tahun)`)}${row('Jenis kelamin', p.gender)}${row('Alamat', p.address)}</table>
+<p>selanjutnya disebut <b>PIHAK KEDUA</b>. Kedua pihak sepakat mengikatkan diri dengan ketentuan berikut.</p>
+${articles}
+<div class="ttd"><div>PIHAK PERTAMA<br>${esc(d.signatoryRole)}<div class="space"><span>Meterai</span></div><b><u>${esc(d.signatoryName)}</u></b></div><div>PIHAK KEDUA<br>${esc(d.positionTitle ?? 'Karyawan')}<div class="space"></div><b><u>${esc(d.employeeName ?? '')}</u></b></div></div>
+</body></html>`;
+}
+
 function docHtml(d: LegalDoc, origin: string): string {
+  if (d.category === 'PKWT' && d.party) return contractHtml(d, d.party, origin);
   const row = (k: string, v: string) => `<tr><td class="k">${esc(k)}</td><td>: ${esc(v)}</td></tr>`;
   const list = (items: string[]) => `<ol>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ol>`;
   const rows =

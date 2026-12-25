@@ -3,6 +3,7 @@ import { EmploymentStatus, LegalDocCategory, LegalDocStatus, LegalDocType, Prism
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, allowedOutlets, scopedOutletId } from '../../common/utils/outlet-scope.util';
 import { businessDateString, parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
+import { addMonths } from '../payroll/payroll.calculator';
 import { CancelLegalDocDto, CreateLegalDocDto } from './legal-docs.dto';
 
 /** Kategori dan kode nomor per jenis surat. */
@@ -37,6 +38,24 @@ const INCLUDE = {
   cancelledBy: { select: { username: true, profile: { select: { fullName: true } } } },
   appliedBy: { select: { username: true, profile: { select: { fullName: true } } } },
 } satisfies Prisma.LegalDocumentInclude;
+
+/** Data para pihak yang wajib ada di kontrak (Pasal 77 UU 27/2026), disalin saat terbit. */
+function contractParty(e: Prisma.EmployeeProfileGetPayload<{ include: { outlet: true } }>) {
+  const missing = [
+    !e.birthDate && 'tanggal lahir',
+    !e.gender && 'jenis kelamin',
+    !e.address?.trim() && 'alamat KTP',
+  ].filter(Boolean);
+  if (missing.length) throw new BadRequestException(`Data karyawan belum lengkap: ${missing.join(', ')}. Lengkapi di Data Karyawan dulu`);
+  return {
+    birthPlace: e.birthPlace,
+    birthDate: e.birthDate!.toISOString().slice(0, 10),
+    gender: e.gender,
+    address: e.address,
+    outletAddress: e.outlet.address,
+    outletCity: e.outlet.city,
+  };
+}
 
 @Injectable()
 export class LegalDocsService {
@@ -82,6 +101,12 @@ export class LegalDocsService {
     if (dto.docType === LegalDocType.PKWT_KRU && !expiredYmd) {
       throw new BadRequestException('Kontrak PKWT wajib punya tanggal berakhir');
     }
+    if (dto.docType === LegalDocType.PKWT_KRU && expiredYmd! >= addMonths(effectiveYmd, 24)) {
+      throw new BadRequestException('Kontrak waktu tertentu paling lama 2 tahun');
+    }
+    if (dto.docType === LegalDocType.PKWT_KRU && !dto.subject) {
+      throw new BadRequestException('Isi alasan pekerjaan ini untuk waktu tertentu');
+    }
     if (expiredYmd && expiredYmd <= effectiveYmd) throw new BadRequestException('Tanggal berakhir harus setelah tanggal berlaku');
     if (dto.docType === LegalDocType.SK_MUTASI && !dto.targetOutletId) throw new BadRequestException('Pilih cabang tujuan mutasi');
     if (dto.docType === LegalDocType.SK_PROMOSI && !dto.targetPositionId) throw new BadRequestException('Pilih jabatan baru');
@@ -112,7 +137,10 @@ export class LegalDocsService {
       targetOutletId: isEdaran ? null : dto.targetOutletId ?? null,
       salaryAmount: isEdaran ? null : dto.salaryAmount ?? null,
       audience: isEdaran ? dto.audience ?? null : null,
-      subject: isEdaran ? dto.subject ?? null : null,
+      // Pada kontrak waktu tertentu: alasan pekerjaannya sementara
+      subject: isEdaran || dto.docType === LegalDocType.PKWT_KRU ? dto.subject ?? null : null,
+      probationMonths: dto.docType === LegalDocType.PKWTT_TETAP ? dto.probationMonths ?? 0 : null,
+      ...(employee && TYPE_INFO[dto.docType].category === LegalDocCategory.PKWT && { party: contractParty(employee) }),
       title: dto.title,
       effectiveDate: toDateOnly(effectiveYmd),
       expiredDate: expiredYmd ? toDateOnly(expiredYmd) : null,
@@ -232,7 +260,9 @@ export class LegalDocsService {
     }
     if (doc.targetPositionId) data.positionId = doc.targetPositionId;
     if (doc.docType === LegalDocType.SK_PENGANGKATAN || doc.docType === LegalDocType.PKWTT_TETAP) {
-      data.status = EmploymentStatus.PERMANENT;
+      // Kontrak tetap yang masih masa percobaan: baru Tetap setelah SK Pengangkatan
+      const onProbation = doc.docType === LegalDocType.PKWTT_TETAP && businessDateString() < addMonths(effective, doc.probationMonths ?? 0);
+      data.status = onProbation ? EmploymentStatus.PROBATION : EmploymentStatus.PERMANENT;
     }
     if (doc.docType === LegalDocType.PKWT_KRU) data.status = EmploymentStatus.CONTRACT;
 
