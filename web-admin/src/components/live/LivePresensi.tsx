@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { duration, minutesSince, recentEvents, type LiveCrew, type LiveData, type LiveOutlet, type LiveStatus } from '@/lib/live';
 import { H, W, rupiah, type LiveFloor } from '@/lib/live-floor';
@@ -186,8 +186,10 @@ function CrewList({ o, onPick, onClose }: { o: LiveOutlet; onPick: (id: string) 
 type Open = { crew: string } | { table: string } | 'list' | null;
 
 /** Satu kamera memenuhi layar. */
-function FullScreen({ o, floor, resto, now, still, mark, notice, onBack }: {
-  o: LiveOutlet; floor?: LiveFloor; resto: Resto; now: number; still: boolean; mark: React.ReactNode; notice: React.ReactNode; onBack: () => void;
+function FullScreen({ o, floor, resto, now, still, mark, notice, place, onStep, onBack }: {
+  o: LiveOutlet; floor?: LiveFloor; resto: Resto; now: number; still: boolean; mark: React.ReactNode; notice: React.ReactNode;
+  /** Urutan resto ini di dinding kamera, mis. "2 dari 6"; kosong bila hanya ada satu resto. */
+  place: string | null; onStep: (by: 1 | -1) => void; onBack: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState<Open>(null);
@@ -202,6 +204,10 @@ function FullScreen({ o, floor, resto, now, still, mark, notice, onBack }: {
       aria-label={`Live Presensi ${o.name}`}
       onClose={onBack}
       onKeyDown={(e) => {
+        if (!open && place && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+          e.preventDefault();
+          onStep(e.key === 'ArrowLeft' ? -1 : 1);
+        }
         if (e.key !== 'Escape') return;
         // Rincian yang terbuka ditutup dulu oleh Dialog; kameranya tetap
         e.preventDefault();
@@ -211,8 +217,15 @@ function FullScreen({ o, floor, resto, now, still, mark, notice, onBack }: {
     >
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3 bg-ink px-4 py-3 sm:px-6">
         <button type="button" onClick={back} className="btn btn-secondary">Semua kamera</button>
+        {place && (
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => onStep(-1)} aria-label="Resto sebelumnya" title="Resto sebelumnya (panah kiri)" className="btn btn-secondary px-2.5"><ChevronLeft className="h-5 w-5" aria-hidden /></button>
+            <span className="min-w-14 text-center tabular-nums">{place}</span>
+            <button type="button" onClick={() => onStep(1)} aria-label="Resto berikutnya" title="Resto berikutnya (panah kanan)" className="btn btn-secondary px-2.5"><ChevronRight className="h-5 w-5" aria-hidden /></button>
+          </div>
+        )}
         <div className="min-w-0">
-          <h2 className="font-judul text-xl font-bold leading-tight">{o.name}</h2>
+          <h2 aria-live="polite" className="font-judul text-xl font-bold leading-tight">{o.name}</h2>
           {mark}
         </div>
         <div className="flex flex-wrap items-center gap-x-8 gap-y-3 lg:ml-auto">
@@ -300,7 +313,8 @@ export default function LivePresensi() {
   const outlets = data?.outlets ?? [];
   const now = data ? Date.parse(data.serverTime) : 0;
   const crew = outlets.flatMap((o) => o.crew);
-  const one = outlets.find((o) => o.id === outletId);
+  const at = outlets.findIndex((o) => o.id === outletId);
+  const one = outlets[at];
   const notice = (error || floorError) && (
     <p role="alert" className="mx-4 mt-3 rounded-lg bg-white px-4 py-2.5 font-medium text-rose-800">
       {error ? `${error.replace(/\.?$/, '.')}${data ? ' Gambar di bawah adalah keadaan terakhir yang diterima.' : ''}`
@@ -350,7 +364,9 @@ export default function LivePresensi() {
         </ul>
       )}
       {one && (
-        <FullScreen key={one.id} o={one} floor={floors.find((f) => f.id === one.id)} resto={restoOf(one.id)} now={now} still={still} mark={mark} notice={notice} onBack={() => setOutletId(null)} />
+        <FullScreen o={one} floor={floors.find((f) => f.id === one.id)} resto={restoOf(one.id)} now={now} still={still} mark={mark} notice={notice}
+          place={outlets.length > 1 ? `${at + 1} dari ${outlets.length}` : null}
+          onStep={(by) => setOutletId(outlets[(at + by + outlets.length) % outlets.length].id)} onBack={() => setOutletId(null)} />
       )}
     </div>
   );
