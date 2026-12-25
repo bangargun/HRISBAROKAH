@@ -5,6 +5,7 @@ import { Loader2, Send } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { type SessionUser, updateSession } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
+import PushSwitch from '@/components/PushSwitch';
 
 const field = 'input';
 
@@ -18,7 +19,7 @@ export default function AccountDialog({
   onClose: () => void;
   onChanged: (user: SessionUser) => void;
 }) {
-  const [tab, setTab] = useState<'password' | 'username' | 'telegram'>('password');
+  const [tab, setTab] = useState<'password' | 'username' | 'push' | 'telegram'>('password');
   const [pw, setPw] = useState({ oldPassword: '', newPassword: '', confirm: '' });
   const [un, setUn] = useState({ newUsername: '', password: '' });
   const [busy, setBusy] = useState(false);
@@ -73,7 +74,7 @@ export default function AccountDialog({
         Masuk sebagai <span className="font-mono font-medium text-slate-900">{user.username}</span>
       </p>
       <div className="segmented" role="group" aria-label="Pengaturan akun">
-        {(['password', 'username', 'telegram'] as const).map((t) => (
+        {(['password', 'username', 'push', 'telegram'] as const).map((t) => (
           <button
             key={t}
             type="button"
@@ -84,12 +85,14 @@ export default function AccountDialog({
             }}
             className="segmented-item"
           >
-            {t === 'password' ? 'Ganti password' : t === 'username' ? 'Ganti username' : 'Telegram'}
+            {t === 'password' ? 'Ganti password' : t === 'username' ? 'Ganti username' : t === 'push' ? 'Pemberitahuan' : 'Telegram'}
           </button>
         ))}
       </div>
 
-      {tab === 'telegram' ? (
+      {tab === 'push' ? (
+        <PushSwitch />
+      ) : tab === 'telegram' ? (
         <TelegramLink onClose={onClose} />
       ) : tab === 'password' ? (
         <form onSubmit={changePassword} className="space-y-3">

@@ -18,8 +18,8 @@ const nextConfig = {
   async headers() {
     return [
       {
-        // Service worker tablet absen: selalu cek versi terbaru, tidak dari cache HTTP
-        source: '/absen-sw.js',
+        // Service worker tablet absen dan web admin: selalu cek versi terbaru, tidak dari cache HTTP
+        source: '/:sw(absen-sw.js|admin-sw.js)',
         headers: [{ key: 'Cache-Control', value: 'no-cache' }],
       },
     ];

@@ -3,11 +3,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, ChevronRight, LogOut, Menu, UserRound, X } from 'lucide-react';
+import { BellRing, ChevronDown, ChevronRight, LogOut, Menu, UserRound, X } from 'lucide-react';
 import { clearSession, getSessionUser, type SessionUser } from '@/lib/auth';
 import { findMenu, LIMITED_MENUS, MENU_MODULES, NAV_ITEMS, ROLE_LABEL, SETTINGS, SETTINGS_ITEMS, visibleTabs, type NavItem } from '@/lib/navigation';
 import AccountDialog from '@/components/AccountDialog';
+import Dialog from '@/components/Dialog';
+import LateCrewList from '@/components/LateCrewList';
 import { apiFetch } from '@/lib/api';
+import { LateCrewContext, useLateCrewStore } from '@/lib/lateCrew';
+import { disablePush } from '@/lib/push';
 
 interface Props {
   /** Id menu dan tab yang sedang aktif (lihat NAV_ITEMS). */
@@ -89,7 +93,24 @@ export default function AppShell({ activeId, activeTab, onSelect, counts, header
     return () => window.removeEventListener('keydown', onKey);
   }, [drawerOpen]);
 
-  function logout() {
+  // Sama dengan @Roles di live-attendance.controller.ts: semua peran web admin selain Keuangan
+  const late = useLateCrewStore(!!user && user.role !== 'FINANCE_ADMIN' && !hidden.includes('live-attendance'));
+  const [lateOpen, setLateOpen] = useState(false);
+  useEffect(() => {
+    // Dibuka dari pemberitahuan (public/admin-sw.js)
+    if (window.location.hash === '#hubungi') {
+      setLateOpen(true);
+      window.history.replaceState(null, '', '/');
+    }
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (e: MessageEvent) => e.data?.type === 'open-late-crew' && setLateOpen(true);
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, []);
+
+  async function logout() {
+    // Nama kru tidak boleh lagi muncul di perangkat yang sudah keluar
+    await disablePush().catch(() => undefined);
     clearSession();
     router.replace('/login');
   }
@@ -197,7 +218,14 @@ export default function AppShell({ activeId, activeTab, onSelect, counts, header
               </Dropdown>
             )}
           </nav>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
+            {late.crew.length > 0 && (
+              <button type="button" onClick={() => setLateOpen(true)} className="flex min-h-11 items-center gap-2 whitespace-nowrap rounded-lg bg-ink-800 px-3 text-sm font-semibold hover:bg-ink-700 sm:min-h-9" title="Kru yang perlu dihubungi">
+                <BellRing className="h-4 w-4" aria-hidden />
+                <span className="sr-only sm:not-sr-only xl:sr-only 2xl:not-sr-only">Perlu dihubungi</span>
+                <span className="rounded-full bg-brand-400 px-1.5 text-xs font-bold leading-5 text-ink">{late.crew.length}</span>
+              </button>
+            )}
             <Dropdown align="right" label={`Akun ${displayName}`} className="block rounded-full" trigger={avatar}>
               <p className="px-3 pb-2 pt-1.5 text-sm">
                 <span className="block font-semibold">{displayName || 'Memuat…'}</span>
@@ -264,7 +292,10 @@ export default function AppShell({ activeId, activeTab, onSelect, counts, header
         </div>
       )}
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+      <LateCrewContext.Provider value={late}>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+        {lateOpen && <Dialog title="Perlu dihubungi" wide onClose={() => setLateOpen(false)}><div className="-mx-5"><LateCrewList /></div><div className="flex justify-end"><button type="button" onClick={() => setLateOpen(false)} className="btn btn-secondary px-4">Tutup</button></div></Dialog>}
+      </LateCrewContext.Provider>
       {accountOpen && user && (
         <AccountDialog user={user} onClose={() => setAccountOpen(false)} onChanged={(u) => setUser(u)} />
       )}

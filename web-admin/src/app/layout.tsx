@@ -10,6 +10,9 @@ const bricolage = Bricolage_Grotesque({ subsets: ['latin'], display: 'swap', pre
 export const metadata: Metadata = {
   title: 'HRIS Barokah Grup',
   description: 'Sistem SDM dan operasional outlet Barokah Grup',
+  manifest: '/admin.webmanifest',
+  icons: { icon: '/icons/absen-192.png', apple: '/icons/absen-192.png' },
+  appleWebApp: { capable: true, title: 'HRIS' },
 };
 
 export default function RootLayout({

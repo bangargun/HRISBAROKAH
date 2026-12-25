@@ -82,6 +82,7 @@ const MODULE_LABEL: Record<string, string> = {
   announcements: 'Pengumuman dan teks berjalan',
   health: 'Cek kesehatan server (pemantauan)',
   telegram: 'Webhook bot Telegram',
+  'me/push': 'Pemberitahuan di HP (akun sendiri)',
   'me/telegram': 'Hubungkan Telegram (akun sendiri)',
   notifications: 'Kirim ringkasan pagi',
 };

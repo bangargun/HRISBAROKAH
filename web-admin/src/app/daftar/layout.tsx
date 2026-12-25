@@ -5,6 +5,8 @@ export const metadata: Metadata = {
   title: 'Formulir Data Karyawan · Barokah Grup',
   description: 'Isi data diri, kontak darurat, data kerja dan rekening gaji untuk HR Barokah Grup',
   // Link formulir dibagikan lewat grup; jangan sampai terindeks mesin pencari
+  // Bukan web admin: jangan menawarkan pemasangan aplikasinya
+  manifest: null,
   robots: { index: false, follow: false },
 };
 

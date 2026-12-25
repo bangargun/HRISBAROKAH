@@ -21,6 +21,7 @@ import HeadsPanel from './dashboard/HeadsPanel';
 import KpiCharts, { KPI_VIEWERS } from './dashboard/KpiCharts';
 import type { KpiSummaryData } from './kpi/KpiSummary';
 import SalesCard from './dashboard/sales/SalesCard';
+import LateCrewPanel from './dashboard/LateCrewPanel';
 
 // Sama dengan @Roles di dashboard.controller.ts
 const DASHBOARD_VIEWERS = ['SUPER_ADMIN', 'OWNER', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'];
@@ -169,6 +170,7 @@ export default function DashboardHome({ requests, inbox, showSales, profiles, on
           </div>
         </section>
         <div className={`${WIDTH} relative -mt-16 space-y-5 sm:px-2`}>
+          <LateCrewPanel role={role} />
           {salesCard}
           {inboxPanel}
         </div>
@@ -270,6 +272,7 @@ export default function DashboardHome({ requests, inbox, showSales, profiles, on
         </section>
 
         <div className={`${WIDTH} relative -mt-16 space-y-5 sm:px-2`}>
+        <LateCrewPanel role={role} />
         <div className={showTable && !error ? 'grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_21rem]' : ''}>
           {data && !error && showTable && (
             <OutletTable

@@ -1,0 +1,46 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><title>Rancangan pengingat terlambat</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;500;600;700&display=block">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}body{font:15px/1.4 Figtree,sans-serif;color:#33190b;background:#f6efe9;width:1320px;font-variant-numeric:tabular-nums}
+h1,h2,h3,.big{font-family:'Bricolage Grotesque';letter-spacing:-.015em}
+.cap{background:#fff;padding:13px 40px;display:flex;justify-content:space-between;font-weight:700;border-bottom:1px solid #ead9cc}.cap span{font-weight:500;color:#4d5560}
+.row{display:flex;gap:45px;padding:32px 40px;justify-content:space-between}
+.col{width:384px}.col>h2{font-size:18px;margin-bottom:3px}.col>p{color:#4d5560;min-height:42px;margin-bottom:14px}
+.hp{height:716px;border:9px solid #2b1a10;border-radius:40px;overflow:hidden;background:#f6efe9;position:relative}
+.kunci{background:#5b2a10;color:#fff;padding:64px 14px;text-align:center}.jam{font:700 68px/1 'Bricolage Grotesque'}.tgl{margin:6px 0 40px;color:#ffe4d3}
+.notif{background:#fff;color:#33190b;border-radius:18px;padding:13px 15px;text-align:left;margin-bottom:10px;display:flex;gap:11px}.ik{width:38px;height:38px;border-radius:9px;background:#a9420b;color:#ffd566;display:grid;place-items:center;font:700 19px 'Bricolage Grotesque';flex:none}
+.notif b{display:block}.notif small{color:#4d5560;font-size:13px;float:right}.notif div:last-child{flex:1}
+.band{background:#a9420b;color:#fff;padding:20px 18px 16px}.band .t{display:flex;justify-content:space-between;align-items:center;font:700 19px 'Bricolage Grotesque'}
+.bell{background:#8c350a;border-radius:10px;padding:7px 12px;font:600 14px Figtree}.bell i{font-style:normal;background:#ffd566;color:#4a1d04;border-radius:9px;padding:1px 8px;margin-left:5px}
+.band p{color:#ffe4d3;margin-top:8px}
+.card{background:#fff;border-radius:15px;margin:13px;padding:15px 15px 5px}.card h3{font-size:17px;display:flex;justify-content:space-between}.card h3 span{color:#96190f}.card>p{color:#4d5560;font-size:14px;margin-bottom:4px}
+.o{padding:12px 0;border-top:1px solid #f1e6de}.o:first-of-type{border:0}.a{display:flex;justify-content:space-between;gap:8px}.a b{font-size:16px}.lt{background:#fbe4e1;color:#96190f;font-weight:700;border-radius:7px;padding:2px 8px;font-size:14px;white-space:nowrap}
+.s{color:#4d5560;font-size:14px}.k{display:flex;gap:9px;margin-top:9px}.b{flex:1;text-align:center;font-weight:700;border-radius:10px;padding:11px 0;border:1px solid #d6bfae;color:#7a2d07;white-space:nowrap}.wa{background:#2f6650;border-color:#2f6650;color:#fff}
+.ok{background:#e2f0e8;color:#235540;font-weight:600;border-radius:9px;padding:8px 11px;margin-top:9px;font-size:14px}
+.desk{margin:0 40px 40px;background:#fff;border-radius:16px;overflow:hidden;display:grid;grid-template-columns:270px 1fr}.sisi{background:#8c350a;color:#fff;padding:22px}.sisi h2{font-size:19px}.big{font-size:56px;font-weight:700;line-height:1;margin:14px 0 4px}.sisi p{color:#ffe4d3}.sisi li{display:flex;justify-content:space-between;list-style:none;margin-top:9px}
+table{width:100%;border-collapse:collapse}th{text-align:left;font-size:13.5px;color:#4d5560;padding:14px 16px 9px;border-bottom:1px solid #dfcdc0}td{padding:12px 16px;border-bottom:1px solid #f1e6de;white-space:nowrap}tr:last-child td{border:0}td .b{padding:7px 13px;display:inline-block;margin-right:6px}
+.jd{padding:0 40px 14px}.jd h2{font-size:18px}.jd p{color:#4d5560}
+</style><body>
+<div class="cap">Pengingat terlambat di aplikasi atasan<span>Rancangan. Semua nama dan angka hanya contoh.</span></div>
+<div class="row">
+<div class="col"><h2>1. HP atasan berbunyi</h2><p>Walau aplikasinya sedang tertutup. Satu pemberitahuan untuk satu cabang.</p><div class="hp kunci"><div class="jam">09.05</div><div class="tgl">Contoh layar terkunci</div>
+<div class="notif"><div class="ik">B</div><div><small>sekarang</small><b>2 kru belum absen masuk</b>Outlet Contoh A, jam masuk 09.00<br>Contoh Rani, Contoh Dimas</div></div>
+<div class="notif"><div class="ik">B</div><div><small>contoh lain</small><b>1 kru belum kembali istirahat</b>Outlet Contoh A, lewat 5 menit<br>Contoh Andika</div></div></div></div>
+<div class="col"><h2>2. Ketuk, lalu hubungi krunya</h2><p>WhatsApp terbuka dengan pesan yang sudah terisi. Atasan yang menekan kirim.</p><div class="hp"><div class="band"><div class="t">Barokah HRIS<span class="bell">Perlu dihubungi<i>3</i></span></div><p>Outlet Contoh A</p></div>
+<div class="card"><h3>Belum absen masuk<span>2</span></h3><p>Jam masuk 09.00</p>
+<div class="o"><div class="a"><b>Contoh Rani</b><span class="lt">lewat 7 menit</span></div><div class="s">Pelayan</div><div class="k"><span class="b wa">WhatsApp</span><span class="b">Telepon</span></div></div>
+<div class="o"><div class="a"><b>Contoh Dimas</b><span class="lt">lewat 7 menit</span></div><div class="s">Dapur</div><div class="k"><span class="b wa">WhatsApp</span><span class="b">Telepon</span></div></div></div>
+<div class="card"><h3>Belum kembali istirahat<span>1</span></h3><p>Batas istirahat 60 menit</p>
+<div class="o"><div class="a"><b>Contoh Andika</b><span class="lt">lewat 5 menit</span></div><div class="s">Kasir, mulai istirahat 14.00</div><div class="k"><span class="b wa">WhatsApp</span><span class="b">Telepon</span></div></div></div></div></div>
+<div class="col"><h2>3. Tercatat siapa yang menghubungi</h2><p>Atasan lain tidak perlu menghubungi orang yang sama. Kru hilang dari daftar setelah absen.</p><div class="hp"><div class="band"><div class="t">Barokah HRIS<span class="bell">Perlu dihubungi<i>2</i></span></div><p>Asisten SPV, semua outlet</p></div>
+<div class="card"><h3>Belum absen masuk<span>2</span></h3><p>Lewat 15 menit atau lebih</p>
+<div class="o"><div class="a"><b>Contoh Dimas</b><span class="lt">lewat 18 menit</span></div><div class="s">Outlet Contoh A, Dapur</div><div class="ok">Sudah dihubungi Contoh Budi (Kepala Cabang), 09.08</div><div class="k"><span class="b wa">WhatsApp</span><span class="b">Telepon</span></div></div>
+<div class="o"><div class="a"><b>Contoh Maya</b><span class="lt">lewat 16 menit</span></div><div class="s">Outlet Contoh C, Pelayan</div><div class="ok" style="background:#fdf0cf;color:#6b4300">Belum ada yang menghubungi</div><div class="k"><span class="b wa">WhatsApp</span><span class="b">Telepon</span></div></div></div></div></div>
+</div>
+<div class="jd"><h2>4. Di komputer, bagian paling atas Dasbor</h2><p>Tampil hanya kalau ada yang perlu dihubungi. Angkanya juga terlihat di semua halaman.</p></div>
+<div class="desk"><div class="sisi"><h2>Perlu dihubungi</h2><div class="big">3</div><p>kru saat ini</p><ul><li>Belum absen masuk<b>2</b></li><li>Belum kembali istirahat<b>1</b></li></ul></div>
+<table><tr><th>Kru</th><th>Outlet</th><th>Keadaan</th><th>Dihubungi</th><th></th></tr>
+<tr><td><b>Contoh Dimas</b><div class="s">Dapur</div></td><td>Outlet Contoh A</td><td>Belum masuk <span class="lt">18 menit</span></td><td>Contoh Budi, 09.08</td><td><span class="b wa">WhatsApp</span><span class="b">Telepon</span></td></tr>
+<tr><td><b>Contoh Maya</b><div class="s">Pelayan</div></td><td>Outlet Contoh C</td><td>Belum masuk <span class="lt">16 menit</span></td><td>Belum</td><td><span class="b wa">WhatsApp</span><span class="b">Telepon</span></td></tr>
+<tr><td><b>Contoh Gita</b><div class="s">Kasir</div></td><td>Outlet Contoh D</td><td>Istirahat <span class="lt">lewat 15 menit</span></td><td>Belum</td><td><span class="b wa">WhatsApp</span><span class="b">Telepon</span></td></tr></table></div>
+</body></html>

@@ -1,0 +1,16 @@
+{
+  "name": "HRIS Barokah Grup",
+  "short_name": "HRIS",
+  "description": "Web admin HRIS Barokah Grup",
+  "id": "/admin",
+  "start_url": "/?menu=hub",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6efe9",
+  "theme_color": "#a9420b",
+  "lang": "id",
+  "icons": [
+    { "src": "/icons/absen-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/absen-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

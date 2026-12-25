@@ -256,6 +256,7 @@ model User {
   inboxSent               InboxMessage[]            @relation("InboxCreatedBy")
   inboxReads              InboxRead[]
   telegramLink            TelegramLink?
+  pushSubscriptions       PushSubscription[]
   telegramLinkCodes       TelegramLinkCode[]
   transfersCreated        EmployeeTransfer[]        @relation("TransferCreatedBy")
 }
@@ -1348,12 +1349,12 @@ enum LegalDocStatus {
 }
 
 model LegalDocument {
-  id               String            @id @default(uuid())
-  docNumber        String            @unique
+  id               String             @id @default(uuid())
+  docNumber        String             @unique
   docType          LegalDocType
   category         LegalDocCategory
   employeeId       String?
-  employee         EmployeeProfile?  @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  employee         EmployeeProfile?   @relation(fields: [employeeId], references: [id], onDelete: SetNull)
   // Data karyawan saat surat terbit (surat tetap utuh walau data karyawan berubah)
   employeeName     String?
   employeeNik      String?
@@ -1362,38 +1363,38 @@ model LegalDocument {
   // Cabang karyawan saat terbit (dasar pembatasan Kepala Cabang)
   outletId         String?
   targetPositionId String?
-  targetPosition   Position?         @relation(fields: [targetPositionId], references: [id])
+  targetPosition   Position?          @relation(fields: [targetPositionId], references: [id])
   targetOutletId   String?
-  targetOutlet     Outlet?           @relation("LegalDocTargetOutlet", fields: [targetOutletId], references: [id])
-  salaryAmount     Decimal?          @db.Decimal(12, 2)
+  targetOutlet     Outlet?            @relation("LegalDocTargetOutlet", fields: [targetOutletId], references: [id])
+  salaryAmount     Decimal?           @db.Decimal(12, 2)
   audience         String?
   subject          String?
   title            String
-  effectiveDate    DateTime          @db.Date
-  expiredDate      DateTime?         @db.Date
+  effectiveDate    DateTime           @db.Date
+  expiredDate      DateTime?          @db.Date
   signatoryName    String
   signatoryRole    String
   contentBody      String
-  considerations   String[]          @default([])
-  decisions        String[]          @default([])
+  considerations   String[]           @default([])
+  decisions        String[]           @default([])
   // Khusus kontrak: data para pihak saat terbit (Pasal 77 UU 27/2026), dan lama masa percobaan (0-3 bulan)
   party            Json?
   probationMonths  Int?
-  status           LegalDocStatus    @default(ISSUED)
+  status           LegalDocStatus     @default(ISSUED)
   cancelReason     String?
   cancelledById    String?
-  cancelledBy      User?             @relation("LegalDocCancelledBy", fields: [cancelledById], references: [id])
+  cancelledBy      User?              @relation("LegalDocCancelledBy", fields: [cancelledById], references: [id])
   cancelledAt      DateTime?
   appliedAt        DateTime?
   appliedById      String?
-  appliedBy        User?             @relation("LegalDocAppliedBy", fields: [appliedById], references: [id])
+  appliedBy        User?              @relation("LegalDocAppliedBy", fields: [appliedById], references: [id])
   // Terakhir diubah setelah terbit (kosong = belum pernah)
   editedAt         DateTime?
   // Persetujuan kontrak: dikirim ke HP kru, disetujui per pasal, ditandatangani di HP, lalu cetakan
   // bertanda tangan basah diunggah (signedAt). Sejak signedAt surat terkunci.
   sentAt           DateTime?
   // "Singkatnya" per pasal, urut sesuai contentBody; kosong bila pasalnya diubah HR
-  articleSummaries String[]          @default([])
+  articleSummaries String[]           @default([])
   answers          ContractAnswer[]
   crewSignedAt     DateTime?
   crewSignatureUrl String?
@@ -1401,8 +1402,8 @@ model LegalDocument {
   signedAt         DateTime?
   signedFiles      EmployeeDocument[]
   createdById      String
-  createdBy        User              @relation("LegalDocCreatedBy", fields: [createdById], references: [id])
-  createdAt        DateTime          @default(now())
+  createdBy        User               @relation("LegalDocCreatedBy", fields: [createdById], references: [id])
+  createdAt        DateTime           @default(now())
   transfer         EmployeeTransfer?
 
   @@index([category, createdAt])
@@ -2145,4 +2146,27 @@ model CrewKpiSetting {
   excuseMaxDays Int      @default(10)
   updatedAt     DateTime @updatedAt
   updatedByName String?
+}
+
+/// Browser (HP atau komputer) yang menerima pemberitahuan untuk satu akun web admin.
+model PushSubscription {
+  endpoint  String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// Satu kejadian belum absen masuk / belum kembali istirahat: atasan tingkat berapa yang sudah
+/// diberi tahu (1 Kepala Cabang, 2 Asisten SPV, 3 SPV) dan siapa yang sudah menghubungi krunya.
+model LateAlert {
+  key           String    @id
+  level         Int       @default(0)
+  contactedBy   String?
+  contactedRole UserRole?
+  contactedAt   DateTime?
+  createdAt     DateTime  @default(now())
 }
