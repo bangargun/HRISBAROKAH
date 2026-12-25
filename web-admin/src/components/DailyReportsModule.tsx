@@ -27,7 +27,7 @@ interface Photo {
 interface DayReport {
   date: string;
   total: number;
-  outlets: { outlet: { id: string; name: string }; photos: Photo[] }[];
+  outlets: { outlet: { id: string; name: string }; targets: Record<string, string>; photos: Photo[] }[];
 }
 
 const BACKEND_ORIGIN = BACKEND_API.replace(/\/api\/v1\/?$/, '');
@@ -216,7 +216,7 @@ export default function DailyReportsModule() {
                           )}
                           <div className="min-w-0 flex-1">
                             <p className="font-medium text-slate-900">{item.title}</p>
-                            <p className="text-xs text-slate-600">{item.targetTime}</p>
+                            <p className="text-xs text-slate-600">{current.targets[item.key]}</p>
                             {photo ? (
                               <p className="mt-1 text-xs text-emerald-800">
                                 <Check className="mr-1 inline h-3.5 w-3.5" aria-hidden />

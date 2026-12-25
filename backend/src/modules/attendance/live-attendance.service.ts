@@ -4,7 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { addDays, businessDateString, businessDateTime, toDateOnly } from '../../common/utils/business-date.util';
 import { activeManualDays, attendanceAutoStart } from '../../common/utils/manual-attendance.util';
 import { AuthUser, scopedOutletId } from '../../common/utils/outlet-scope.util';
-import { dayTypeFor, holidaysBetween, workWindow } from '../../common/utils/work-hours.util';
+import { dayTypeFor, guestWindow, holidaysBetween, workWindow } from '../../common/utils/work-hours.util';
 import { OPEN_ATTENDANCE_MAX_MS } from '../kiosk/kiosk.rules';
 import { LEAVE_TYPES } from '../requests/requests.service';
 import { liveArea, liveStatus } from './live-status.util';
@@ -78,8 +78,9 @@ export class LiveAttendanceService {
         const w = workWindow(o, dayType);
         const start = businessDateTime(today, w.start);
         // Jam buka untuk tamu bila diisi; tanpa itu jam kerja kru
-        const open = (dayType === 'HOLIDAY' ? o.holidayOpen : dayType === 'WEEKEND' ? o.weekendOpen : null) ?? o.weekdayOpen ?? w.start;
-        const close = (dayType === 'HOLIDAY' ? o.holidayClose : dayType === 'WEEKEND' ? o.weekendClose : null) ?? o.weekdayClose ?? w.end;
+        const guest = guestWindow(o, dayType);
+        const open = guest.open ?? w.start;
+        const close = guest.close ?? w.end;
         return [o.id, { ...w, open, openAt: businessDateTime(today, open), closeAt: businessDateTime(close <= open ? addDays(today, 1) : today, close), startAt: start, endAt: businessDateTime(w.end <= w.start ? addDays(today, 1) : today, w.end) }];
       }),
     );

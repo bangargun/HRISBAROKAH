@@ -6,7 +6,8 @@ import { businessDateString, businessToday, parseDateParam, toDateOnly } from '.
 import { unlink } from 'fs/promises';
 import { join } from 'path';
 import { UPLOADS_ROOT, decodePhoto, savePublicPhoto } from '../../common/utils/attendance-photo.util';
-import { DAILY_REPORT_CATEGORIES, DAILY_REPORT_CHECKLIST, DAILY_REPORT_KEYS } from './daily-report.checklist';
+import { dayTypeFor, guestWindow, holidaysBetween } from '../../common/utils/work-hours.util';
+import { DAILY_REPORT_CATEGORIES, DAILY_REPORT_CHECKLIST, DAILY_REPORT_KEYS, targetTimes } from './daily-report.checklist';
 import { SubmitDailyReportPhotoDto } from './daily-reports.dto';
 
 @Injectable()
@@ -20,23 +21,27 @@ export class DailyReportsService {
   /** Laporan satu tanggal untuk setiap cabang aktif (dalam cakupan pengguna). */
   async forDate(actor: AuthUser, dateStr?: string, outletId?: OutletFilter) {
     const date = dateStr ? toDateOnly(parseDateParam(dateStr)) : businessToday();
+    const ymd = date.toISOString().slice(0, 10);
     outletId = scopedOutletId(actor, outletId);
-    const [outlets, photos] = await Promise.all([
+    const [outlets, photos, holidays] = await Promise.all([
       this.prisma.outlet.findMany({
         where: { isActive: true, ...(outletId && { id: outletId }) },
-        select: { id: true, name: true },
+        select: { id: true, name: true, weekdayOpen: true, weekdayClose: true, weekendOpen: true, weekendClose: true, holidayOpen: true, holidayClose: true },
         orderBy: { name: 'asc' },
       }),
       this.prisma.dailyReportPhoto.findMany({
         where: { date, ...(outletId && { outletId }) },
         include: { submittedBy: { select: { username: true, profile: { select: { fullName: true } } } } },
       }),
+      holidaysBetween(this.prisma, ymd, ymd),
     ]);
+    const dayType = dayTypeFor(ymd, holidays);
     return {
-      date: date.toISOString().slice(0, 10),
+      date: ymd,
       total: DAILY_REPORT_CHECKLIST.length,
       outlets: outlets.map((o) => ({
-        outlet: o,
+        outlet: { id: o.id, name: o.name },
+        targets: targetTimes(guestWindow(o, dayType)),
         photos: photos.filter((p) => p.outletId === o.id),
       })),
     };

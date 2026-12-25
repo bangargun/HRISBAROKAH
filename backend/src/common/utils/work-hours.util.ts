@@ -26,6 +26,23 @@ export function workWindow(outlet: OutletHours, dayType: DayType) {
   return { start: outlet.weekdayWorkStart, end: outlet.weekdayWorkEnd };
 }
 
+export interface GuestHours {
+  weekdayOpen: string | null;
+  weekdayClose: string | null;
+  weekendOpen: string | null;
+  weekendClose: string | null;
+  holidayOpen: string | null;
+  holidayClose: string | null;
+}
+
+/** Jam buka-tutup untuk tamu; jam akhir pekan / libur yang kosong memakai jam hari biasa. */
+export function guestWindow(o: GuestHours, dayType: DayType) {
+  return {
+    open: (dayType === 'HOLIDAY' ? o.holidayOpen : dayType === 'WEEKEND' ? o.weekendOpen : null) ?? o.weekdayOpen,
+    close: (dayType === 'HOLIDAY' ? o.holidayClose : dayType === 'WEEKEND' ? o.weekendClose : null) ?? o.weekdayClose,
+  };
+}
+
 /** Tanggal libur nasional (YYYY-MM-DD) dalam rentang inklusif. */
 export async function holidaysBetween(prisma: PrismaService, from: string, to: string): Promise<Set<string>> {
   const rows = await prisma.publicHoliday.findMany({

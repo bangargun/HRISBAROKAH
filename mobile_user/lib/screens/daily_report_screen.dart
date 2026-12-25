@@ -17,6 +17,7 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
   final String _date = DateFormat('yyyy-MM-dd').format(DateTime.now());
   Map<String, dynamic>? _checklist;
   Map<String, Map<String, dynamic>> _photos = {};
+  Map<String, dynamic> _targets = {}; // batas foto menurut jam buka-tutup outlet
   String? _error;
   String? _busyKey;
 
@@ -35,6 +36,7 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
       if (!mounted) return;
       setState(() {
         _checklist = results[0];
+        _targets = outlets.isEmpty ? {} : Map<String, dynamic>.from(outlets.first['targets'] ?? {});
         _photos = {for (final p in photos) p['itemKey'] as String: Map<String, dynamic>.from(p)};
       });
     } catch (e) {
@@ -166,7 +168,7 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
         subtitle: Text(
           photo != null
               ? 'Terkirim ${DateFormat('HH:mm').format(DateTime.parse(photo['submittedAt']).toLocal())}'
-              : item['targetTime'] as String,
+              : (_targets[item['key']] ?? item['targetTime']) as String,
           style: TextStyle(color: photo != null ? Colors.green.shade700 : null),
         ),
         trailing: busy

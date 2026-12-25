@@ -9,7 +9,7 @@ import { addDays, businessDateString, parseDateParam, toDateOnly } from '../../c
 import { calculateDistanceInMeters } from '../../common/utils/geofence.util';
 import { headsOf } from '../../common/utils/outlet-head.util';
 import { AuthUser, OutletFilter, assertNotOwn, assertOutletAccess, scopedOutletId } from '../../common/utils/outlet-scope.util';
-import { dayTypeFor, holidaysBetween } from '../../common/utils/work-hours.util';
+import { dayTypeFor, guestWindow, holidaysBetween } from '../../common/utils/work-hours.util';
 import { DAILY_REPORT_CHECKLIST } from '../daily-reports/daily-report.checklist';
 import { payrollMonthOf, payrollPeriod } from '../payroll/payroll.calculator';
 import { defaultTaskTypes } from './task.defaults';
@@ -188,13 +188,7 @@ export class TasksService implements OnModuleInit, OnModuleDestroy {
         for (const p of plans) {
           if (date < ymd(p.startDate) || (p.endDate && date > ymd(p.endDate))) continue;
           if (p.weekdays.length && !p.weekdays.includes(toDateOnly(date).getUTCDay())) continue;
-          const o = p.outlet;
-          // Jam akhir pekan / libur yang kosong memakai jam hari biasa
-          const hours = {
-            open: (dayType === 'HOLIDAY' ? o.holidayOpen : dayType === 'WEEKEND' ? o.weekendOpen : null) ?? o.weekdayOpen,
-            close: (dayType === 'HOLIDAY' ? o.holidayClose : dayType === 'WEEKEND' ? o.weekendClose : null) ?? o.weekdayClose,
-          };
-          const dueAt = dueAtFor(p.due, p.dueTime, hours, date);
+          const dueAt = dueAtFor(p.due, p.dueTime, guestWindow(p.outlet, dayType), date);
           // Batas yang sudah lewat saat tugas dibuat tidak bisa dipenuhi, jadi mulai kesempatan berikutnya
           if (!dueAt || dueAt <= p.createdAt) continue;
           const canWork = (id: string) =>
