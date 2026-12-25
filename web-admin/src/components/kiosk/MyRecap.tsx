@@ -9,6 +9,9 @@ import { btnPrimary, hhmm, panel } from './ui';
 
 export const RECAP_SECONDS = 45;
 
+/** Permintaan pemilik 26 Des 2026: denda dan potongan disembunyikan sementara dari kru. true = tampil lagi. */
+export const SHOW_FINES: boolean = false;
+
 const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 const rp = (v: number | string) => rupiah.format(Number(v));
 
@@ -131,7 +134,7 @@ export default function MyRecap({
                 <th scope="col" className="px-3 py-2 font-medium">Terlambat</th>
                 <th scope="col" className="px-3 py-2 font-medium">Istirahat</th>
                 <th scope="col" className="px-3 py-2 font-medium">Durasi</th>
-                <th scope="col" className="px-3 py-2 font-medium">Telat & denda istirahat</th>
+                <th scope="col" className="px-3 py-2 font-medium">{SHOW_FINES ? 'Telat & denda istirahat' : 'Telat istirahat'}</th>
                 <th scope="col" className="px-3 py-2 font-medium">Kerja</th>
               </tr>
             </thead>
@@ -148,8 +151,8 @@ export default function MyRecap({
                   <td className="px-3 py-2">{minutes(r.breakMinutes)}</td>
                   <td className={`px-3 py-2 ${breakLateBy.get(r.date)?.charged ? 'text-rose-300' : ''}`}>
                     {breakLateBy.get(r.date)
-                      ? `${breakLateBy.get(r.date)!.minutes} m${breakLateBy.get(r.date)!.charged && fines ? `, denda ${rp(breakLateBy.get(r.date)!.charged * fines.rules.breakLatePenaltyPerMinute)}` : ', ditoleransi'}`
-                      : '–'}
+                      ? `${breakLateBy.get(r.date)!.minutes} m${!SHOW_FINES ? '' : breakLateBy.get(r.date)!.charged && fines ? `, denda ${rp(breakLateBy.get(r.date)!.charged * fines.rules.breakLatePenaltyPerMinute)}` : ', ditoleransi'}`
+                      : SHOW_FINES || fines ? '–' : finesError ? 'butuh internet' : 'memuat…'}
                   </td>
                   <td className="px-3 py-2">{minutes(r.workMinutes)}</td>
                 </tr>
@@ -158,7 +161,15 @@ export default function MyRecap({
           </table>
         </div>
       )}
-      <FinesPanel data={fines} error={finesError} />
+      {SHOW_FINES ? (
+        <FinesPanel data={fines} error={finesError} />
+      ) : (
+        fines?.fines?.breakdown.hasRoster && (
+          <p className={`${panel} p-4 text-base text-slate-200`}>
+            Off periode ini: {fines.fines.breakdown.offTaken} dari jatah {fines.fines.breakdown.offQuota}.
+          </p>
+        )
+      )}
       {requests.length > 0 && (
         <section className={`${panel} p-4`} aria-labelledby="recap-requests">
           <h2 id="recap-requests" className="mb-2 text-base font-semibold text-white">Pengajuan cuti / izin</h2>

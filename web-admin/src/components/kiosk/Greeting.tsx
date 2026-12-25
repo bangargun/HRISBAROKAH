@@ -6,6 +6,7 @@ import type { CurrentDay } from '@/lib/kiosk/status';
 import type { Person } from '@/lib/kiosk/today';
 import type { KioskEventType } from '@/lib/kiosk/types';
 import { btnPrimary, btnQuiet, btnSecondary, hhmm } from './ui';
+import { SHOW_FINES } from './MyRecap';
 
 export const ACTION_LABEL: Record<KioskEventType, string> = {
   CLOCK_IN: 'Masuk',
@@ -100,7 +101,7 @@ export default function Greeting({ person, day, actions, busy, error, breakSessi
         )}
         <button type="button" disabled={busy} onClick={onRecap} className={btnSecondary}>
           <CalendarDays className="h-5 w-5" aria-hidden />
-          Rekap & denda saya
+          {SHOW_FINES ? 'Rekap & denda saya' : 'Rekap saya'}
         </button>
         {onSwap && breakSession && (
           <button type="button" disabled={busy} onClick={onSwap} className={btnSecondary}>
