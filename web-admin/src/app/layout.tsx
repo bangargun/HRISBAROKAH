@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Bricolage_Grotesque, Figtree } from 'next/font/google';
 import './globals.css';
 import AuthGuard from '@/components/AuthGuard';
@@ -11,9 +11,12 @@ export const metadata: Metadata = {
   title: 'HRIS Barokah Grup',
   description: 'Sistem SDM dan operasional outlet Barokah Grup',
   manifest: '/admin.webmanifest',
-  icons: { icon: '/icons/absen-192.png', apple: '/icons/absen-192.png' },
+  icons: { icon: '/icons/admin-192.png', apple: '/icons/admin-192.png' },
   appleWebApp: { capable: true, title: 'HRIS' },
 };
+
+// Warna bilah atas di Safari, Chrome Android, dan jendela aplikasi terpasang; tab Chrome di komputer tidak memakainya
+export const viewport: Viewport = { themeColor: '#a9420b' };
 
 export default function RootLayout({
   children,

@@ -5,7 +5,7 @@ self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim(
 self.addEventListener('push', (event) => {
   const { title, body, tag } = event.data.json();
   event.waitUntil(
-    self.registration.showNotification(title, { body, tag, renotify: true, icon: '/icons/absen-192.png', lang: 'id', vibrate: [200, 100, 200] }),
+    self.registration.showNotification(title, { body, tag, renotify: true, icon: '/icons/admin-192.png', lang: 'id', vibrate: [200, 100, 200] }),
   );
 });
 
