@@ -33,12 +33,15 @@ const CATEGORIES = ['SDM & Penggajian', 'Presensi & Jam Kerja', 'Pelayanan (FOH)
 
 /** Naskah SOP resmi yang tertanam di aplikasi (SopDocument). */
 const OFFICIAL: { id: SopDocId; title: string; about: string }[] = [
+  { id: 'SOP-HR-010', title: 'SOP Disiplin & Surat Peringatan', about: 'Tingkat sanksi, pelanggaran dan sanksinya, langkah menerbitkan surat, dan hak karyawan menjelaskan.' },
+  { id: 'SOP-HR-009', title: 'SOP Pengunduran Diri & PHK', about: 'Pemberitahuan 30 hari, gaji terakhir, serah terima barang, sampai akun ditutup.' },
   { id: 'SOP-HR-008', title: 'SOP Lupa Absen', about: 'Mengajukan koreksi absen dalam 24 jam, pemeriksaan dua lapis, jatah per bulan, dan sanksi kecurangan.' },
   { id: 'SOP-HR-007', title: 'SOP Cuti Tahunan', about: 'Hitungan hak cuti tahunan, upah selama cuti, hari yang tidak boleh diambil, dan cara mengajukan.' },
   { id: 'SOP-HR-006', title: 'SOP Cuti & Sakit', about: 'Libur reguler, cuti khusus keluarga, sakit rawat inap, cuti tidak dibayar, dan rumus potongan gaji.' },
   { id: 'SOP-HR-005', title: 'SOP Tunjangan Lama Bekerja', about: 'Gaji pokok menurut masa kerja, tunjangan tiap 6 bulan, dan kapan tunjangan mulai dibayar.' },
   { id: 'SOP-HR-004', title: 'SOP Gaji Kru Baru (Onboarding)', about: 'Siklus penggajian, gaji 3 bulan pertama, batas kasbon kru baru, dan insentif KPI.' },
   { id: 'SOP-HR-003', title: 'SOP Jam Kerja 2026', about: 'Jam kerja, istirahat, lembur, sakit, masuk setengah hari, dan libur tambahan.' },
+  { id: 'SOP-HR-002', title: 'SOP Kasbon', about: 'Syarat mengajukan, siapa yang menyetujui, pencairan, dan pelunasan dari gaji berikutnya.' },
   { id: 'SOP-HR-001', title: 'Juknis Libur No. 001/V/2025', about: 'Aturan mengambil off, cara mengajukan, serta pelanggaran dan sanksinya.' },
 ];
 

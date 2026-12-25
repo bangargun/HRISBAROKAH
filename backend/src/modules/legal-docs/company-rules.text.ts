@@ -243,7 +243,7 @@ export function companyRules(o: RulesOutlet, p: Settings, weights: CrewWeights):
           items: keep([
             p.kasbonMinMonths > 0 && `Kasbon boleh diajukan sesudah masa kerja genap ${p.kasbonMinMonths} bulan.`,
             `Pengajuan dibuka ${p.kasbonOpenAfterPayday} hari sesudah gajian dan ditutup ${p.kasbonCloseBeforePayday} hari sebelum gajian berikutnya.`,
-            `Kasbon dicicil dari gaji, paling banyak ${p.kasbonMaxPercent}% gaji pokok setiap periode.`,
+            `Kasbon paling banyak ${p.kasbonMaxPercent}% gaji pokok dan dipotong sekaligus dari gaji berikutnya. Bila gaji tidak cukup, sisanya dipotong pada gaji sesudahnya.`,
           ]),
         },
         { title: 'THR dan jaminan sosial', items: ['Tunjangan Hari Raya dan kepesertaan jaminan sosial diberikan sesuai peraturan perundang-undangan.'] },

@@ -62,7 +62,7 @@ export const PAY_SECTIONS: { id: string; title: string; fields: { key: Key; labe
     id: 'kasbon',
     title: 'Kasbon',
     fields: [
-      { key: 'kasbonMaxPercent', label: 'Batas cicilan kasbon', unit: '%', hint: 'Persen dari gaji pokok per bulan' },
+      { key: 'kasbonMaxPercent', label: 'Batas kasbon', unit: '%', hint: 'Persen dari gaji pokok, dipotong di gaji berikutnya' },
       { key: 'kasbonOpenAfterPayday', label: 'Pengajuan dibuka setelah gajian', unit: 'hari', hint: 'Mis. 10: gajian tgl 1, kasbon bisa diajukan mulai tgl 11' },
       { key: 'kasbonCloseBeforePayday', label: 'Pengajuan ditutup sebelum gajian berikutnya', unit: 'hari', hint: 'Mis. 7: gajian tgl 1, pengajuan terakhir 7 hari sebelumnya' },
       { key: 'kasbonMinMonths', label: 'Masa kerja minimal', unit: 'bulan', hint: 'Dihitung dari tanggal masuk; isi 0 bila tanpa syarat' },
@@ -154,7 +154,7 @@ export function DeductionGuide({ v }: { v: Settings }) {
     ['Sakit di weekend/libur nasional tanpa surat dokter', `${rp(v.fineSickNoLetter)} per kejadian, dipilih HR.`],
     ['Masuk 25–50% jam kerja di weekend/libur nasional', `${rp(v.fineHalfDay)} per kejadian, dipilih HR.`],
     ['Masuk < 25% jam kerja di weekend/libur nasional', `${rp(v.fineQuarterDay)} per kejadian, dipilih HR, dan SP1.`],
-    ['Cicilan kasbon (SOP-HR-002/004)', `Cicilan bulanan, paling banyak ${v.kasbonMaxPercent}% gaji pokok, dan tidak membuat gaji minus. Pengajuan dibuka ${v.kasbonOpenAfterPayday} hari setelah gajian s.d. ${v.kasbonCloseBeforePayday} hari sebelum gajian berikutnya, setelah masa kerja ${v.kasbonMinMonths} bulan.`],
+    ['Kasbon (SOP-HR-002)', `Dipotong sekaligus dari gaji berikutnya, paling banyak ${v.kasbonMaxPercent}% gaji pokok, dan tidak membuat gaji minus. Pengajuan dibuka ${v.kasbonOpenAfterPayday} hari setelah gajian s.d. ${v.kasbonCloseBeforePayday} hari sebelum gajian berikutnya, setelah masa kerja ${v.kasbonMinMonths} bulan.`],
     ['Denda / sanksi lain, BPJS, potongan lain', 'Diisi HR di tombol Ubah dengan catatan yang tampil di slip.'],
     ['Tidak memotong gaji', 'Cuti tahunan, cuti khusus, dan sakit rawat inap 3 hari pertama yang disetujui.'],
   ];

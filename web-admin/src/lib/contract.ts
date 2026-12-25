@@ -156,8 +156,8 @@ function contractArticles(c: ContractInput) {
     ['Tata Tertib dan Sanksi', [
       `Pelanggaran dikenai pembinaan, surat teguran, surat peringatan, atau denda sesuai Peraturan Perusahaan yang telah dijelaskan kepada ${P2}.`,
       'Satu pelanggaran hanya dikenai satu jenis sanksi.',
-      'Kasbon yang disetujui dipotong dari gaji sesuai jadwal cicilan yang disepakati tertulis.',
-    ], 'Pelanggaran bisa kena teguran, surat peringatan, atau denda. Satu pelanggaran hanya satu sanksi. Kasbon dipotong dari gaji.'],
+      'Kasbon yang disetujui dipotong sekaligus dari gaji berikutnya. Bila gaji tidak cukup, sisanya dipotong pada gaji sesudahnya.',
+    ], 'Pelanggaran bisa kena teguran, surat peringatan, atau denda. Satu pelanggaran hanya satu sanksi. Kasbon dipotong sekaligus dari gaji berikutnya.'],
     ['Berakhirnya Perjanjian', [
       !c.permanent && 'Perjanjian berakhir pada tanggal dalam Pasal 2, atau karena sebab lain yang diatur undang-undang.',
       `${P2} yang mengundurkan diri wajib memberi tahu secara tertulis paling lambat 30 (tiga puluh) hari sebelum tanggal pengunduran diri dan tetap bekerja sampai tanggal tersebut.`,

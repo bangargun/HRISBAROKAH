@@ -3,6 +3,7 @@
 import React from 'react';
 import { Approval, OutletTable, printSop } from './SopParts';
 import { CREW_KPI } from './crewKpi';
+import HrSop, { type HrSopId } from './HrSops';
 
 import {
   Wallet,
@@ -17,9 +18,7 @@ import {
 } from 'lucide-react';
 
 /** Naskah SOP resmi Barokah Grup yang bisa dibuka dari Pustaka SOP dan menu Persetujuan. */
-export type SopDocId = 'SOP-HR-001' | 'SOP-HR-003' | 'SOP-HR-004' | 'SOP-HR-005' | 'SOP-HR-007' | 'SOP-HR-006' | 'SOP-HR-008';
-
-export const OFFICIAL_SOP_IDS: SopDocId[] = ['SOP-HR-001', 'SOP-HR-003', 'SOP-HR-004', 'SOP-HR-005', 'SOP-HR-007', 'SOP-HR-006', 'SOP-HR-008'];
+export type SopDocId = HrSopId | 'SOP-HR-001' | 'SOP-HR-003' | 'SOP-HR-004' | 'SOP-HR-005' | 'SOP-HR-007' | 'SOP-HR-006' | 'SOP-HR-008';
 
 export default function SopDocument({
   doc,
@@ -34,6 +33,10 @@ export default function SopDocument({
   showToast: (msg: string) => void;
 }) {
   switch (doc) {
+    case 'SOP-HR-002':
+    case 'SOP-HR-009':
+    case 'SOP-HR-010':
+      return <HrSop doc={doc} onClose={onClose} />;
     case 'SOP-HR-001':
       return (
         <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-5">

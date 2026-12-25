@@ -251,7 +251,7 @@ export const PAY_CARDS: { title: string; sections: string[]; office: boolean; bo
     office: false,
     both: true,
     rows: [
-      ['Batas cicilan', (v) => `${v.kasbonMaxPercent}% gaji pokok`],
+      ['Batas kasbon', (v) => `${v.kasbonMaxPercent}% gaji pokok`],
       ['Pengajuan dibuka', (v) => `${v.kasbonOpenAfterPayday} hari setelah gajian`],
       ['Pengajuan ditutup', (v) => `${v.kasbonCloseBeforePayday} hari sebelum gajian`],
       ['Masa kerja minimal', (v) => (v.kasbonMinMonths > 0 ? `${v.kasbonMinMonths} bulan` : 'Tanpa syarat')],
