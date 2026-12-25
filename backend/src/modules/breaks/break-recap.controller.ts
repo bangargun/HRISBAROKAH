@@ -10,17 +10,22 @@ import { BreakRecapService } from './break-recap.service';
 import { BreakCreateDto, BreakEditDto, BreakRecapQueryDto } from './break-roster.dto';
 
 /** Rekap istirahat: dilihat Kepala Cabang (cabangnya), Supervisor, Keuangan, HR; diubah HR dan Super Admin. */
+/** Asisten SPV Pelayanan hanya melihat. */
+const VIEWERS = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER, UserRole.ASST_SPV_SERVICE];
+
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER)
 @Controller('break-recap')
 export class BreakRecapController {
   constructor(private recap: BreakRecapService) {}
 
+  @Roles(...VIEWERS)
   @Get()
   get(@CurrentUser() user: AuthUser, @Query() q: BreakRecapQueryDto) {
     return this.recap.recap(user, q.outletId, q.year, q.month);
   }
 
+  @Roles(...VIEWERS)
   @Get('attendances')
   attendances(@CurrentUser() user: AuthUser, @Query('outletId', ParseUUIDPipe) outletId: string, @Query('date') date: string) {
     return this.recap.attendancesOn(user, outletId, parseDateParam(date));

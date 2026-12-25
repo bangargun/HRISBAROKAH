@@ -6,8 +6,7 @@ import { outletTint } from '@/components/OutletCard';
 import { BAR, PageHead } from '@/components/ModulePage';
 import { apiFetch } from '@/lib/api';
 import ActivityPhotos, { WithActivityPhotos, activityPhotos, photoSrc, photoTime } from '@/components/ActivityPhotos';
-import { AdminRequest, REQUEST_TYPE_LABEL, RequestType } from '@/lib/requests';
-import type { EmployeeRecord } from '@/components/EmployeeDialog';
+import { REQUEST_TYPE_LABEL, type RequestType } from '@/lib/requests';
 import Dialog from '@/components/Dialog';
 import { PeekCard, usePeek } from '@/components/Peek';
 import { flagLabel, flagsOf } from '@/lib/attendanceFlags';
@@ -20,7 +19,7 @@ interface AttendanceRow extends WithActivityPhotos {
   isGuest?: boolean;
   flags?: string[];
   /** Dikirim backend bersama baris absen; dipakai untuk kru tamu yang bukan karyawan cabang ini */
-  employee?: Pick<EmployeeRecord, 'id' | 'nik' | 'fullName' | 'user' | 'outlet' | 'position'>;
+  employee?: RowEmployee;
   clockInTime: string | null;
   clockOutTime: string | null;
   clockInDistanceM: number | null;
@@ -66,21 +65,30 @@ interface ManualEntry {
 }
 
 /** Kru di tabel: dari daftar karyawan cabang (punya akun) atau kru tamu dari baris absen (tanpa akun). */
-type RowEmployee = Pick<EmployeeRecord, 'id' | 'nik' | 'fullName' | 'position' | 'outlet'> &
-  Partial<Pick<EmployeeRecord, 'officeWorkStart' | 'officeWorkEnd'>> & { user?: EmployeeRecord['user'] };
+interface RowEmployee {
+  id: string;
+  nik: string;
+  fullName: string;
+  officeWorkStart: string | null;
+  officeWorkEnd: string | null;
+  user?: { role: string; isActive: boolean };
+  outlet: { id: string; name: string };
+  position: { title: string } | null;
+  // Hanya dari daftar karyawan: libur yang disetujui, dan hari kerja staf kantor pada tanggal itu
+  leave?: RequestType | null;
+  officeWorkday?: boolean;
+}
 
 interface Row {
   employee: RowEmployee;
   schedule: ScheduleRow | undefined;
   attendance: AttendanceRow | undefined;
-  leave: AdminRequest | undefined;
+  leave: RequestType | null | undefined;
   status: Status;
   awayOutletName?: string;
   manual?: ManualEntry;
 }
 
-// Cuti, izin dan sakit yang disetujui menutup kewajiban hadir hari itu
-const ABSENCE_TYPES: RequestType[] = ['CUTI_TAHUNAN', 'CUTI_KHUSUS', 'IZIN', 'SAKIT'];
 const STATUS_ORDER: Status[] = ['ABSENT', 'LATE', 'NOT_YET', 'UNFILLED', 'PRESENT', 'LEAVE', 'AWAY', 'OFF'];
 // Warna status, sama dengan kalender slip gaji
 const TONE: Record<Status, string> = {
@@ -135,7 +143,7 @@ function statusLabel(r: Row) {
     case 'PRESENT':
       return 'Hadir';
     case 'LEAVE':
-      return REQUEST_TYPE_LABEL[r.leave!.type];
+      return REQUEST_TYPE_LABEL[r.leave!];
     case 'AWAY':
       return `Bertugas di ${r.awayOutletName ?? 'cabang lain'}`;
     case 'OFF':
@@ -149,7 +157,7 @@ function statusLabel(r: Row) {
  * Presensi satu hari per cabang, dari data asli: jadwal kerja, absen masuk/pulang,
  * istirahat, dan cuti/izin/sakit yang sudah disetujui.
  */
-export default function DailyAttendanceModule({ requests, filter, onFilter }: PayFilterProps & { requests: AdminRequest[] }) {
+export default function DailyAttendanceModule({ filter, onFilter }: PayFilterProps) {
   const today = localYmd();
   // Dashboard mengirim tanggal yang diklik di grafik tren lewat sessionStorage (sekali pakai)
   const [date, setDate] = useState(() => {
@@ -175,10 +183,9 @@ export default function DailyAttendanceModule({ requests, filter, onFilter }: Pa
   }, []);
   const [outlets, setOutlets] = useState<OutletOption[]>([]);
   const [data, setData] = useState<{
-    employees: EmployeeRecord[];
+    employees: RowEmployee[];
     attendance: AttendanceRow[];
     schedules: ScheduleRow[];
-    holidays: { date: string; religious: boolean }[];
     manual: { autoStart: string | null; entries: ManualEntry[] };
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -192,14 +199,13 @@ export default function DailyAttendanceModule({ requests, filter, onFilter }: Pa
     setLoading(true);
     try {
       const outletQ = outletId ? `&outletId=${outletId}` : '';
-      const [employees, attendance, schedules, holidays, manual] = await Promise.all([
-        apiFetch<EmployeeRecord[]>(`/employees${outletId ? `?outletId=${outletId}` : ''}`),
+      const [employees, attendance, schedules, manual] = await Promise.all([
+        apiFetch<RowEmployee[]>(`/attendance/admin/roster?date=${date}${outletQ}`),
         apiFetch<AttendanceRow[]>(`/attendance/admin/daily-report?date=${date}${outletQ}`),
         apiFetch<ScheduleRow[]>(`/schedules?from=${date}&to=${date}${outletQ}`),
-        apiFetch<{ date: string; religious: boolean }[]>(`/holidays?year=${date.slice(0, 4)}`).catch(() => []),
         apiFetch<{ autoStart: string | null; entries: ManualEntry[] }>(`/attendance-manual/day?date=${date}${outletQ}`).catch(() => ({ autoStart: null, entries: [] })),
       ]);
-      setData({ employees, attendance, schedules, holidays, manual });
+      setData({ employees, attendance, schedules, manual });
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -220,22 +226,6 @@ export default function DailyAttendanceModule({ requests, filter, onFilter }: Pa
     // Sebelum tanggal mulai hitung otomatis: status hanya dari isian manual HR
     const beforeAuto = !!data.manual.autoStart && date < data.manual.autoStart;
     const manualOf = new Map(data.manual.entries.map((m) => [m.employeeId, m]));
-    const officeIds = new Set(outlets.filter((o) => o.kind === 'KANTOR').map((o) => o.id));
-    // Staf kantor tidak memakai Jadwal Kerja: masuk Senin-Sabtu kecuali tanggal merah keagamaan (sama dengan server)
-    const officeWorkday =
-      new Date(`${date}T00:00:00Z`).getUTCDay() !== 0 && !data.holidays.some((h) => h.religious && h.date.slice(0, 10) === date);
-    const leaveOf = new Map(
-      requests
-        .filter(
-          (r) =>
-            r.status === 'APPROVED' &&
-            ABSENCE_TYPES.includes(r.type) &&
-            r.startDate &&
-            localYmd(new Date(r.startDate)) <= date &&
-            localYmd(new Date(r.endDate ?? r.startDate)) >= date,
-        )
-        .map((r) => [r.employee.id, r]),
-    );
     // Kru tamu: absen tercatat di cabang ini, tetapi karyawannya terdaftar di cabang lain
     const known = new Set(data.employees.map((e) => e.id));
     const guests: RowEmployee[] = data.attendance
@@ -249,10 +239,10 @@ export default function DailyAttendanceModule({ requests, filter, onFilter }: Pa
         const attendance = manual ? manualAttendance(manual, attendanceOf.get(employee.id), date, employee.outlet.name) : attendanceOf.get(employee.id);
         const schedule =
           scheduleOf.get(employee.id) ??
-          (officeIds.has(employee.outlet.id) && officeWorkday
+          (employee.officeWorkday
             ? { employeeId: employee.id, outletId: null, startTime: employee.officeWorkStart ?? '', endTime: employee.officeWorkEnd ?? '' }
             : undefined);
-        const leave = leaveOf.get(employee.id);
+        const { leave } = employee;
         const clockedIn = !!attendance?.clockInTime;
         // Dilihat per cabang: kru yang hari itu ditugaskan ke cabang lain absen di sana, bukan di sini
         const away = !!outletId && !!schedule?.outletId && schedule.outletId !== outletId;
@@ -289,7 +279,7 @@ export default function DailyAttendanceModule({ requests, filter, onFilter }: Pa
           STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) ||
           a.employee.fullName.localeCompare(b.employee.fullName),
       );
-  }, [data, requests, date, today, outletId, outlets]);
+  }, [data, date, today, outletId, outlets]);
 
   const count = (...s: Status[]) => rows?.filter((r) => s.includes(r.status)).length ?? 0;
   // Yang wajib hadir: dijadwalkan dan tidak cuti

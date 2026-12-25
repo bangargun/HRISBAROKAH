@@ -26,6 +26,9 @@ export class MyTasksController {
   }
 }
 
+/** Asisten SPV Pelayanan hanya melihat. */
+const VIEWERS = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER, UserRole.ASST_SPV_SERVICE];
+
 /** Memberi dan menilai tugas. Siapa mengurus tugas siapa dicek di TasksService. */
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER)
@@ -33,21 +36,25 @@ export class MyTasksController {
 export class TasksController {
   constructor(private service: TasksService) {}
 
+  @Roles(...VIEWERS)
   @Get('board')
   board(@CurrentUser() user: AuthUser, @Query() q: TaskQueryDto) {
     return this.service.board(user, q);
   }
 
+  @Roles(...VIEWERS)
   @Get('load')
   load(@CurrentUser() user: AuthUser, @Query() q: TaskQueryDto) {
     return this.service.load(user, q);
   }
 
+  @Roles(...VIEWERS)
   @Get('overdue')
   overdue(@CurrentUser() user: AuthUser) {
     return this.service.overdue(user);
   }
 
+  @Roles(...VIEWERS)
   @Get('types')
   types(@Query() q: TaskQueryDto) {
     return this.service.types(q.audience, q.all === '1');
@@ -63,6 +70,7 @@ export class TasksController {
     return this.service.saveType(user, dto, id);
   }
 
+  @Roles(...VIEWERS)
   @Get('plans')
   plans(@CurrentUser() user: AuthUser, @Query() q: TaskQueryDto) {
     return this.service.plans(user, q);

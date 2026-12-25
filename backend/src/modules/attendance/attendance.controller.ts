@@ -52,7 +52,7 @@ export class AttendanceController {
   }
 
   @UseGuards(RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.STORE_MANAGER, UserRole.AREA_MANAGER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.STORE_MANAGER, UserRole.AREA_MANAGER, UserRole.ASST_SPV_SERVICE)
   @Get('admin/daily-report')
   async getDailyReport(
     @CurrentUser() user,
@@ -63,7 +63,14 @@ export class AttendanceController {
   }
 
   @UseGuards(RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.STORE_MANAGER, UserRole.AREA_MANAGER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.STORE_MANAGER, UserRole.AREA_MANAGER, UserRole.ASST_SPV_SERVICE)
+  @Get('admin/roster')
+  async getRoster(@CurrentUser() user, @Query('outletId') outletId?: string, @Query('date') date?: string) {
+    return this.attendanceService.getAdminRoster(scopedOutletId(user, outletId), date);
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.STORE_MANAGER, UserRole.AREA_MANAGER, UserRole.ASST_SPV_SERVICE)
   @Get('admin/monthly')
   async getMonthly(@CurrentUser() user, @Query('outletId') outletId?: string, @Query('month') month?: string, @Query('by') by?: string) {
     return this.attendanceService.getMonthlyRecap(scopedOutletId(user, outletId), month, by === 'period');

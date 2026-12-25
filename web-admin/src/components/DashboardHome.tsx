@@ -24,7 +24,7 @@ import SalesCard from './dashboard/sales/SalesCard';
 import LateCrewPanel from './dashboard/LateCrewPanel';
 
 // Sama dengan @Roles di dashboard.controller.ts
-const DASHBOARD_VIEWERS = ['SUPER_ADMIN', 'OWNER', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'];
+const DASHBOARD_VIEWERS = ['SUPER_ADMIN', 'OWNER', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER', 'ASST_SPV_SERVICE'];
 
 const back = (days: number) => {
   const now = new Date();

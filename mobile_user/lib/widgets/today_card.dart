@@ -65,11 +65,13 @@ class TodayCard extends StatelessWidget {
     );
   }
 
-  /// Staf kantor: jam masuk/pulang pribadi, libur Minggu & tanggal merah keagamaan, tanpa istirahat.
+  /// Staf kantor: jam masuk/pulang pribadi, tanpa istirahat. Libur Minggu & tanggal merah keagamaan,
+  /// atau (restoDays) masuk setiap hari dan libur lewat Off.
   List<Widget> _officeRows(Map<String, dynamic>? att, Map<String, dynamic> o) {
     final start = o['workStart'] as String?;
     final end = o['workEnd'] as String?;
     final workday = o['workday'] == true;
+    final restoDays = o['restoDays'] == true;
     final hours = start != null && end != null ? '$start – $end' : 'Jam belum diatur HR';
     (String, String?, Color?) clockIn;
     if (att?['clockInTime'] != null) {
@@ -84,7 +86,7 @@ class TodayCard extends StatelessWidget {
         ? (_hhmm(att!['clockOutTime']), null as String?)
         : ('Belum', workday && end != null ? 'jam pulang $end' : null);
     return [
-      _row(Icons.event, 'Jadwal', workday ? hours : 'Libur', workday ? 'Kantor · Senin–Sabtu' : 'Minggu atau tanggal merah keagamaan'),
+      _row(Icons.event, 'Jadwal', workday ? hours : 'Libur', workday ? 'Kantor · ${restoDays ? 'setiap hari' : 'Senin–Sabtu'}' : (restoDays ? 'Off disetujui' : 'Minggu atau tanggal merah keagamaan')),
       _row(Icons.login, 'Masuk', clockIn.$1, clockIn.$2, color: clockIn.$3),
       _row(Icons.logout, 'Pulang', clockOut.$1, clockOut.$2),
     ];

@@ -177,6 +177,62 @@ checks.push(['pengajuan staf kantor: Off ditolak, tanpa kepala cabang langsung k
   assert.equal(izin.body.status, 'PENDING_HR');
 }]);
 
+checks.push(['Asisten SPV Pelayanan di kantor: hari kerja resto, Off diajukan, jatah 2 hari, pulang lewat tengah malam', async ({ admin }) => {
+  const office = await officeOutlet(admin);
+  const spv = await person(admin, office.id, 'ASST_SPV_SERVICE', { officeWorkStart: '10:00', officeWorkEnd: '00:30' });
+  const staff = await person(admin, office.id, 'EMPLOYEE', { officeWorkStart: '08:00', officeWorkEnd: '16:00' });
+  const today = jkt.toISOString().slice(0, 10);
+  const dayAt = (n) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+  let me = (await http('GET', '/attendance/today', { token: spv.token })).body.office;
+  assert.deepEqual([me.workday, me.restoDays], [true, true], 'hari apa pun hari kerja');
+  assert.equal((await http('GET', '/attendance/today', { token: staff.token })).body.office.restoDays, false);
+
+  // Off: aturan H-3 yang sama dengan kru resto, langsung ke HR karena kantor tanpa kepala
+  const ask = (n) => http('POST', '/requests/general', { token: spv.token, body: { type: 'OFF', startDate: dayAt(n), endDate: dayAt(n), reason: 'Uji' } });
+  assert.equal((await ask(1)).status, 400, 'kurang dari H-3');
+  const off = await ask(10);
+  assert.equal(off.status, 201, JSON.stringify(off.body));
+  assert.equal(off.body.status, 'PENDING_HR');
+  assert.equal((await http('PATCH', `/requests/${off.body.id}/hr-review`, { token: admin, body: { action: 'APPROVE' } })).status, 200);
+
+  // Presensi Harian: hari Minggu kerja untuknya, tidak untuk staf kantor biasa; tanpa data rekening
+  let sunday = 1;
+  while (new Date(`${dayAt(sunday)}T00:00:00Z`).getUTCDay() !== 0) sunday++;
+  if (sunday === 10) sunday += 7;
+  const roster = async (n) => (await http('GET', `/attendance/admin/roster?date=${dayAt(n)}&outletId=${office.id}`, { token: admin })).body;
+  const of = (rows, p) => rows.find((r) => r.id === p.id);
+  let rows = await roster(sunday);
+  assert.deepEqual([of(rows, spv).officeWorkday, of(rows, staff).officeWorkday], [true, false]);
+  assert.ok(!('bankAccountNumber' in rows[0]) && !('address' in rows[0]));
+  rows = await roster(10);
+  assert.deepEqual([of(rows, spv).officeWorkday, of(rows, spv).leave], [false, 'OFF']);
+
+  // Gaji bulan lalu: 3 off disetujui, jatah 2; selain itu tidak masuk = alpa di semua hari
+  const [py, pm] = month === 1 ? [year - 1, 12] : [year, month - 1];
+  const gen = async () => (await http('POST', '/payroll/generate', { token: admin, body: { outletId: office.id, year: py, month: pm } })).body.rows.find((r) => r.employee.id === spv.id);
+  let row = await gen();
+  const start = row.periodStart.slice(0, 10);
+  const total = Math.round((Date.parse(row.periodEnd.slice(0, 10)) - Date.parse(start)) / 86_400_000) + 1;
+  assert.deepEqual([row.daysEmployed, row.absentDays], [total, total], 'semua hari kerja, termasuk Minggu');
+  for (const n of [3, 4, 5]) {
+    const d = new Date(Date.parse(start) + n * 86_400_000).toISOString().slice(0, 10);
+    const add = await http('POST', '/requests/admin/leave', { token: admin, body: { employeeId: spv.id, type: 'OFF', startDate: d, endDate: d, reason: 'Uji' } });
+    assert.equal(add.status, 201, JSON.stringify(add.body));
+  }
+  row = await gen();
+  assert.equal(row.absentDays, total - 2);
+  assert.equal(Number(row.officeAbsentDeduction), (total - 2) * 50000);
+  const offs = row.breakdown.days.filter((d) => d.kind === 'OFF').map((d) => d.unpaid);
+  assert.deepEqual(offs.sort(), [false, false, true]);
+
+  // Masuk kemarin, pulang lewat tengah malam: absen kemarin yang ditutup
+  sql(`insert into "Attendance" (id, "employeeId", "outletId", date, "clockInTime", status, source) values (gen_random_uuid(), '${spv.id}', '${office.id}', '${dayAt(-1)}', now() at time zone 'utc' - interval '10 hours', 'PRESENT', 'MOBILE')`);
+  const out = await http('POST', '/attendance/clock-out', { token: spv.token, body: { photoBase64: FACE_A } });
+  assert.equal(out.status, 201, JSON.stringify(out.body));
+  assert.equal(out.body.date.slice(0, 10), dayAt(-1));
+}]);
+
 checks.push(['gaji kantor: komponen manual tersimpan saat hitung ulang dan jadi templat bulan berikutnya', async ({ admin }) => {
   const office = await officeOutlet(admin);
   const staff = await person(admin, office.id, 'EMPLOYEE', { officeWorkStart: '08:00', officeWorkEnd: '16:00' });

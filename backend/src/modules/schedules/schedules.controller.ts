@@ -23,7 +23,7 @@ export class SchedulesController {
     return this.fillService.fill(typeof outletId === 'string' && outletId ? outletId : undefined);
   }
 
-  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER, UserRole.ASST_SPV_SERVICE)
   @Get()
   async findRange(
     @CurrentUser() user,

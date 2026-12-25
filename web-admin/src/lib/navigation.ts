@@ -37,7 +37,7 @@ export interface NavItem {
   tabs: NavTab[];
 }
 
-const TASK_ROLES = ['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'];
+const TASK_ROLES = ['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER', 'ASST_SPV_SERVICE'];
 
 /** Daftar menu atas, dipakai semua halaman admin. */
 export const NAV_ITEMS: NavItem[] = [
@@ -123,7 +123,7 @@ export const NAV_ITEMS: NavItem[] = [
     tabs: [
       { id: 'sop-library', label: 'Pustaka SOP' },
       { id: 'ai-sop-generator', label: 'Template SOP' },
-      { id: 'daily-store-reports', label: 'Laporan Harian Cabang', only: ['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER', 'STORE_MANAGER'] },
+      { id: 'daily-store-reports', label: 'Laporan Harian Cabang', only: TASK_ROLES },
       { id: 'clause-library', label: 'Klausul Baku' },
       { id: 'outlet-standard', label: 'Aturan Standar', only: ['SUPER_ADMIN', 'HR_ADMIN', 'FINANCE_ADMIN'] },
     ],
@@ -187,7 +187,13 @@ const ASST_SPV_MENUS = { hub: ['bento-cards'], live: ['live-now'], performance: 
 export const LIMITED_MENUS: Record<string, Record<string, string[]>> = {
   OWNER: { hub: ['bento-cards'], live: ['live-now'] },
   ASST_SPV_PRODUCTION: ASST_SPV_MENUS,
-  ASST_SPV_SERVICE: ASST_SPV_MENUS,
+  // Melihat semua aktivitas kru di semua resto, tanpa mengubah dan tanpa data gaji
+  ASST_SPV_SERVICE: {
+    ...ASST_SPV_MENUS,
+    tasks: ['tasks-crew', 'tasks-head', 'worship'],
+    payroll: ['daily-timesheet', 'attendance-month'],
+    sops: ['daily-store-reports'],
+  },
 };
 
 /**

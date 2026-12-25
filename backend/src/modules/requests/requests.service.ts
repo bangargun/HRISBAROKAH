@@ -18,6 +18,7 @@ import {
   parseDateParam,
   toDateOnly,
 } from '../../common/utils/business-date.util';
+import { worksRestoDays } from '../../common/utils/office-days.util';
 import { activeManualDays, attendanceAutoStart } from '../../common/utils/manual-attendance.util';
 
 const MAX_REQUEST_DAYS = 366;
@@ -125,10 +126,10 @@ export class RequestsService {
 
     const office = await this.prisma.employeeProfile.findUnique({
       where: { id: profile.id },
-      select: { outlet: { select: { kind: true, managerId: true } } },
+      select: { user: { select: { role: true } }, outlet: { select: { kind: true, managerId: true } } },
     });
     const isOffice = office?.outlet.kind === OutletKind.KANTOR;
-    if (isOffice && dto.type === RequestType.OFF) {
+    if (isOffice && dto.type === RequestType.OFF && !worksRestoDays(office.user.role)) {
       throw new BadRequestException('Staf kantor libur otomatis setiap Minggu dan tanggal merah keagamaan; tidak perlu mengajukan off.');
     }
 
@@ -302,12 +303,12 @@ export class RequestsService {
     if (dto.type === RequestType.SAKIT && !dto.sickType) throw new BadRequestException('Pilih jenis sakit');
     const employee = await this.prisma.employeeProfile.findUnique({
       where: { id: dto.employeeId },
-      select: { id: true, userId: true, outletId: true, joinDate: true, outlet: { select: { kind: true } } },
+      select: { id: true, userId: true, outletId: true, joinDate: true, user: { select: { role: true } }, outlet: { select: { kind: true } } },
     });
     if (!employee) throw new NotFoundException('Karyawan tidak ditemukan');
     assertNotOwn(actor, employee.userId, 'Anda tidak bisa menambah libur untuk diri sendiri');
     assertOutletAccess(actor, employee.outletId, 'Anda tidak punya izin untuk cabang ini');
-    if (employee.outlet.kind === OutletKind.KANTOR && dto.type === RequestType.OFF) {
+    if (employee.outlet.kind === OutletKind.KANTOR && dto.type === RequestType.OFF && !worksRestoDays(employee.user.role)) {
       throw new BadRequestException('Staf kantor libur otomatis setiap Minggu dan tanggal merah keagamaan.');
     }
 

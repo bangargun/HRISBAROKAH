@@ -45,17 +45,22 @@ export class MyWorshipController {
   }
 }
 
+/** Asisten SPV Pelayanan hanya melihat. */
+const VIEWERS = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER, UserRole.ASST_SPV_SERVICE];
+
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER)
 @Controller('worship')
 export class WorshipController {
   constructor(private service: WorshipService) {}
 
+  @Roles(...VIEWERS)
   @Get()
   overview(@CurrentUser() user: AuthUser, @Query() q: WorshipQueryDto) {
     return this.service.overview(user, q.outletId);
   }
 
+  @Roles(...VIEWERS)
   @Get('recordings/:id/audio')
   async audio(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     const { file } = await this.service.audio(user, id);

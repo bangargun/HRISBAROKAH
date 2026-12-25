@@ -12,7 +12,7 @@ import { CreateCorrectionDto, DecideCorrectionDto } from './corrections.dto';
 export class CorrectionsController {
   constructor(private service: CorrectionsService) {}
 
-  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER, UserRole.ASST_SPV_SERVICE)
   @Get()
   list(@CurrentUser() user, @Query('month') month?: string, @Query('outletId') outletId?: string) {
     return this.service.list(user, month, outletId);

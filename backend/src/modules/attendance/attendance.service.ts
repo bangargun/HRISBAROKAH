@@ -3,13 +3,14 @@ import { BadRequestException, GoneException, Injectable, NotFoundException } fro
 import { PrismaService } from '../../prisma/prisma.service';
 import { BreakRosterService } from '../breaks/break-roster.service';
 import type { OutletFilter } from '../../common/utils/outlet-scope.util';
-import { AttendanceSource, AttendanceStatus, FaceCheckKind, OutletKind, Prisma, RequestStatus, RequestType } from '@prisma/client';
+import { AttendanceSource, AttendanceStatus, FaceCheckKind, OutletKind, Prisma, RequestStatus, RequestType, UserRole } from '@prisma/client';
 import { classifyDays, withManualDays } from '../payroll/payroll.calculator';
 import { periodDays } from './period-days.util';
 import { manualDaysFor } from '../../common/utils/manual-attendance.util';
 import { FaceEnrollmentService } from '../face/face-enrollment.service';
 import { OfficeClockDto } from './attendance.dto';
 import { OPEN_ATTENDANCE_MAX_MS } from '../kiosk/kiosk.rules';
+import { worksRestoDays } from '../../common/utils/office-days.util';
 import { OutletHours, dayTypeFor, holidaysBetween, workWindow } from '../../common/utils/work-hours.util';
 import {
   businessDateString,
@@ -46,6 +47,18 @@ const ACTIVITY_PHOTOS = {
   orderBy: { effectiveTime: 'asc' },
 } satisfies Prisma.Attendance$eventsArgs;
 
+/** Data karyawan yang dibutuhkan layar presensi; NIK KTP, alamat, dan rekening tidak ikut dikirim. */
+const ROSTER_FIELDS = {
+  id: true,
+  fullName: true,
+  nik: true,
+  officeWorkStart: true,
+  officeWorkEnd: true,
+  user: { select: { role: true, isActive: true } },
+  outlet: { select: { id: true, name: true, kind: true } },
+  position: { select: { title: true } },
+} satisfies Prisma.EmployeeProfileSelect;
+
 @Injectable()
 export class AttendanceService {
   constructor(
@@ -68,7 +81,7 @@ export class AttendanceService {
   private async officeProfile(userId: string) {
     const profile = await this.prisma.employeeProfile.findUnique({
       where: { userId },
-      include: { outlet: true, user: { select: { isActive: true } } },
+      include: { outlet: true, user: { select: { isActive: true, role: true } } },
     });
     if (!profile) throw new NotFoundException('Profil karyawan tidak ditemukan');
     if (profile.outlet.kind !== OutletKind.KANTOR || !profile.user.isActive) {
@@ -77,11 +90,40 @@ export class AttendanceService {
     return profile;
   }
 
-  /** Hari kerja staf Kantor: Senin-Sabtu dan bukan tanggal merah keagamaan. */
-  async isOfficeWorkday(ymd: string) {
+  /**
+   * Hari kerja staf Kantor: Senin-Sabtu dan bukan tanggal merah keagamaan. Yang mengikuti hari resto
+   * masuk setiap hari kecuali off yang disetujui.
+   */
+  private async isOfficeWorkday(employeeId: string, role: UserRole, ymd: string) {
+    if (worksRestoDays(role)) return !(await this.leavesOn([employeeId], ymd)).some((l) => l.type === RequestType.OFF);
     if (new Date(`${ymd}T00:00:00Z`).getUTCDay() === 0) return false;
     const holiday = await this.prisma.publicHoliday.findUnique({ where: { date: toDateOnly(ymd) }, select: { religious: true } });
     return !holiday?.religious;
+  }
+
+  /** Off, cuti, izin, dan sakit yang disetujui pada satu tanggal. */
+  private leavesOn(employeeIds: string[], ymd: string) {
+    const from = businessDateTime(ymd, '00:00');
+    return this.prisma.employeeRequest.findMany({
+      where: {
+        employeeId: { in: employeeIds },
+        status: RequestStatus.APPROVED,
+        type: { in: [RequestType.CUTI_TAHUNAN, RequestType.CUTI_KHUSUS, RequestType.IZIN, RequestType.SAKIT, RequestType.OFF] },
+        startDate: { lte: businessDateTime(ymd, '23:59') },
+        OR: [{ endDate: { gte: from } }, { endDate: null, startDate: { gte: from } }],
+      },
+      select: { employeeId: true, type: true },
+    });
+  }
+
+  /** Absen yang masih berjalan dari kemarin (shift lewat tengah malam, mis. 10:00-00:30), aturan 16 jam seperti tablet. */
+  private openYesterday(employeeId: string, now: Date): Prisma.AttendanceWhereInput {
+    return {
+      employeeId,
+      date: toDateOnly(addDays(businessDateString(now), -1)),
+      clockOutTime: null,
+      clockInTime: { gte: new Date(now.getTime() - OPEN_ATTENDANCE_MAX_MS) },
+    };
   }
 
   /** Lokasi HP harus di dalam radius kantor; jarak dikembalikan untuk disimpan. */
@@ -98,7 +140,7 @@ export class AttendanceService {
     const ymd = businessDateString();
     // Telat hanya dicatat (tanpa denda): menit sesudah jam masuk pribadi pada hari kerja
     let lateMinutes = 0;
-    if (profile.officeWorkStart && (await this.isOfficeWorkday(ymd))) {
+    if (profile.officeWorkStart && (await this.isOfficeWorkday(profile.id, profile.user.role, ymd))) {
       lateMinutes = Math.max(0, Math.floor((now.getTime() - businessDateTime(ymd, profile.officeWorkStart).getTime()) / 60_000));
     }
     const data = {
@@ -121,7 +163,9 @@ export class AttendanceService {
 
   async officeClockOut(userId: string, dto: OfficeClockDto) {
     const profile = await this.officeProfile(userId);
-    const attendance = await this.prisma.attendance.findFirst({ where: { employeeId: profile.id, date: this.getTodayDate() } });
+    const attendance =
+      (await this.prisma.attendance.findFirst({ where: { employeeId: profile.id, date: this.getTodayDate() } })) ??
+      (await this.prisma.attendance.findFirst({ where: this.openYesterday(profile.id, new Date()) }));
     if (!attendance?.clockInTime) throw new BadRequestException('Anda belum absen masuk hari ini');
     if (attendance.clockOutTime) throw new BadRequestException('Anda sudah absen pulang hari ini');
     // Staf kantor absen tanpa cek lokasi (keputusan pemilik): cukup selfie yang cocok dengan wajah terdaftar
@@ -203,7 +247,7 @@ export class AttendanceService {
   async getTodayStatus(userId: string) {
     const profile = await this.prisma.employeeProfile.findUnique({
       where: { userId },
-      include: { outlet: true },
+      include: { outlet: true, user: { select: { role: true } } },
     });
     if (!profile) {
       throw new NotFoundException('Profil karyawan tidak ditemukan');
@@ -212,19 +256,10 @@ export class AttendanceService {
     const include = { breaks: { orderBy: { startBreak: 'asc' as const } }, outlet: true };
     const now = new Date();
     const todayYmd = businessDateString(now);
-    // Shift lewat tengah malam (mis. 10:00-00:30): absen kemarin yang belum pulang tetap hari kerjanya,
-    // dengan aturan 16 jam yang sama seperti tablet, supaya tombol Pulang tetap ada
+    // Absen kemarin yang belum pulang tetap hari kerjanya, supaya tombol Pulang tetap ada
     const attendance =
       (await this.prisma.attendance.findFirst({ where: { employeeId: profile.id, date: toDateOnly(todayYmd) }, include })) ??
-      (await this.prisma.attendance.findFirst({
-        where: {
-          employeeId: profile.id,
-          date: toDateOnly(addDays(todayYmd, -1)),
-          clockOutTime: null,
-          clockInTime: { gte: new Date(now.getTime() - OPEN_ATTENDANCE_MAX_MS) },
-        },
-        include,
-      }));
+      (await this.prisma.attendance.findFirst({ where: this.openYesterday(profile.id, now), include }));
     const ymd = attendance ? attendance.date.toISOString().slice(0, 10) : todayYmd;
     const today = toDateOnly(ymd);
 
@@ -248,7 +283,9 @@ export class AttendanceService {
             isOffice: true,
             workStart: profile.officeWorkStart,
             workEnd: profile.officeWorkEnd,
-            workday: await this.isOfficeWorkday(ymd),
+            workday: await this.isOfficeWorkday(profile.id, profile.user.role, ymd),
+            // Masuk setiap hari seperti resto; liburnya lewat pengajuan Off
+            restoDays: worksRestoDays(profile.user.role),
             faceEnrolled: (await this.prisma.faceEnrollment.count({ where: { employeeId: profile.id } })) > 0,
             radiusM: profile.outlet.geofenceRadius,
           }
@@ -458,6 +495,24 @@ export class AttendanceService {
     };
   }
 
+  /** Karyawan cabang untuk Presensi Harian, dengan libur yang disetujui dan hari kerja kantor pada tanggal itu. */
+  async getAdminRoster(outletId?: OutletFilter, dateStr?: string) {
+    const ymd = dateStr ? parseDateParam(dateStr) : businessDateString();
+    const [employees, holiday] = await Promise.all([
+      this.prisma.employeeProfile.findMany({ where: { ...(outletId && { outletId }) }, select: ROSTER_FIELDS, orderBy: { fullName: 'asc' } }),
+      this.prisma.publicHoliday.findUnique({ where: { date: toDateOnly(ymd) }, select: { religious: true } }),
+    ]);
+    const leaves = await this.leavesOn(employees.map((e) => e.id), ymd);
+    const officeOpen = new Date(`${ymd}T00:00:00Z`).getUTCDay() !== 0 && !holiday?.religious;
+    return employees.map((e) => {
+      const office = e.outlet.kind === OutletKind.KANTOR;
+      const restoDays = office && worksRestoDays(e.user.role);
+      // Off kru resto sudah menghapus jadwalnya, jadi tidak dikirim sebagai libur di sini
+      const leave = leaves.find((l) => l.employeeId === e.id && (restoDays || l.type !== RequestType.OFF))?.type ?? null;
+      return { ...e, leave, officeWorkday: office && (restoDays ? leave !== RequestType.OFF : officeOpen) };
+    });
+  }
+
   async getAdminDailyReport(outletId?: OutletFilter, dateStr?: string) {
     const targetDate = dateStr ? toDateOnly(parseDateParam(dateStr)) : this.getTodayDate();
 
@@ -467,12 +522,7 @@ export class AttendanceService {
         ...(outletId && { outletId }),
       },
       include: {
-        employee: {
-          include: {
-            position: { include: { department: true } },
-            outlet: true,
-          },
-        },
+        employee: { select: ROSTER_FIELDS },
         outlet: true,
         breaks: true,
         events: ACTIVITY_PHOTOS,

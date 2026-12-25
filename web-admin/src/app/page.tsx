@@ -1436,7 +1436,7 @@ export default function AdminDashboard() {
           {/* ========================================================= */}
           {activeMenu === 'payroll' &&
             (activeSubTab === 'daily-timesheet' ? (
-              <DailyAttendanceModule requests={adminRequests.requests} filter={payFilter} onFilter={patchPayFilter} />
+              <DailyAttendanceModule filter={payFilter} onFilter={patchPayFilter} />
             ) : activeSubTab === 'attendance-month' ? (
               <MonthlyAttendanceModule filter={payFilter} onFilter={patchPayFilter} onLeaveAdded={adminRequests.reload} />
             ) : activeSubTab === 'kasbon' ? (

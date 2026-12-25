@@ -19,7 +19,7 @@ export class ManualAttendanceController {
     private prisma: PrismaService,
   ) {}
 
-  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER, UserRole.ASST_SPV_SERVICE)
   @Get('start')
   async start() {
     return { autoStart: await attendanceAutoStart(this.prisma) };
@@ -31,13 +31,13 @@ export class ManualAttendanceController {
     return this.service.setAutoStart(user.id, dto.date);
   }
 
-  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER, UserRole.ASST_SPV_SERVICE)
   @Get('day')
   day(@CurrentUser() user, @Query('date') date: string, @Query('outletId') outletId?: string) {
     return this.service.day(scopedOutletId(user, outletId), parseDateParam(date));
   }
 
-  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER, UserRole.ASST_SPV_SERVICE)
   @Get()
   grid(@CurrentUser() user, @Query('outletId') outletId: string, @Query('month') month?: string, @Query('by') by?: string) {
     return this.service.grid(user, outletId, month, by === 'period');

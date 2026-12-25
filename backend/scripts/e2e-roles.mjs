@@ -40,6 +40,22 @@ checks.push(['Asisten SPV: sidak di cabang mana pun, data lain tertutup', async 
       assert.equal((await http('GET', path, { token: a.token })).status, 403, `${role} ${path}`);
     }
     assert.equal((await http('PUT', `/outlets/${outlet.id}`, { token: a.token, body: { name: 'x' } })).status, 403);
+    // Pelayanan melihat aktivitas kru di cabang mana pun; Produksi tidak
+    const sees = role === 'ASST_SPV_SERVICE' ? 200 : 403;
+    const o = `outletId=${outlet2.id}`;
+    for (const path of [
+      `/dashboard?from=${today}&to=${today}`, `/attendance/admin/roster?${o}`, `/attendance/admin/daily-report?${o}`, `/attendance/admin/monthly?${o}&by=period`,
+      `/attendance-manual?${o}&by=period`, `/break-recap?${o}&year=${today.slice(0, 4)}&month=${Number(today.slice(5, 7))}`, `/schedules?from=${today}&to=${today}&${o}`,
+      `/tasks/board?audience=CREW&${o}&date=${today}`, `/tasks/plans?audience=HEAD&${o}`, `/worship?${o}`, `/daily-reports?date=${today}`,
+    ]) {
+      const r = await http('GET', path, { token: a.token });
+      assert.equal(r.status, sees, `${role} ${path} ${JSON.stringify(r.body).slice(0, 200)}`);
+      assert.ok(!JSON.stringify(r.body).includes('bankAccountNumber'), `${path} memuat rekening`);
+    }
+    // Melihat saja
+    for (const [method, path] of [['PUT', '/attendance-manual'], ['POST', '/attendance-corrections'], ['PUT', '/schedules'], ['POST', '/tasks/plans'], ['POST', '/tasks/types'], ['PUT', `/worship/targets/${a.id}`], ['PUT', `/daily-reports/${today}/x`], ['POST', '/break-recap'], ['POST', '/holidays'], ['POST', '/requests/admin/leave']]) {
+      assert.equal((await http(method, path, { token: a.token, body: {} })).status, 403, `${role} ${method} ${path}`);
+    }
     // Tetap kru biasa di aplikasi HP
     assert.equal((await http('GET', '/attendance/today', { token: a.token })).status, 200);
   }

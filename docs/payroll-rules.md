@@ -249,8 +249,9 @@ Cabang bertipe **Kantor** (Daftar Cabang → Tipe cabang) tidak memakai aturan r
 - Wajah didaftarkan sendiri lewat HP, sekali saja; ditolak bila mirip wajah karyawan lain. HR dan kepala cabang diberi tahu. Ganti wajah lewat HR.
 - Jam masuk dan pulang diatur per karyawan (Data Karyawan → Jam masuk/pulang kantor) dan berlaku Senin–Sabtu.
 - Libur: setiap Minggu dan tanggal merah yang ditandai **Keagamaan** di daftar Libur nasional. Libur nasional lain tetap hari kerja.
+- **Pengecualian: Asisten SPV Pelayanan** di Kantor masuk setiap hari seperti resto (jam pribadinya berlaku juga Minggu dan tanggal merah). Libur lewat pengajuan Off (paling lambat H-3) yang disetujui; bebas potongan sebanyak jatah off di aturan gaji Kantor (bawaan 2 hari per periode), lebihnya dipotong seperti alpa. Denda off akhir pekan resto tidak berlaku.
 - Terlambat hanya dicatat, tanpa denda. Tidak ada istirahat, giliran istirahat, jatah off, denda off, atau tunjangan kehadiran.
-- Pengajuan Off tidak tersedia. Sakit, cuti, dan izin yang disetujui tidak dihitung alpa. Bila kantor tidak punya kepala cabang, pengajuan langsung ke HR.
+- Pengajuan Off tidak tersedia, kecuali untuk Asisten SPV Pelayanan. Sakit, cuti, dan izin yang disetujui tidak dihitung alpa. Bila kantor tidak punya kepala cabang, pengajuan langsung ke HR.
 
 ### Gaji
 

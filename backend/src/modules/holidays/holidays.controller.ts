@@ -11,7 +11,7 @@ import { CreateHolidayDto, UpdateHolidayDto } from './holidays.dto';
 export class HolidaysController {
   constructor(private holidaysService: HolidaysService) {}
 
-  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.AREA_MANAGER, UserRole.STORE_MANAGER, UserRole.ASST_SPV_SERVICE)
   @Get()
   async findYear(@Query('year') year: string) {
     return this.holidaysService.findYear(Number(year));

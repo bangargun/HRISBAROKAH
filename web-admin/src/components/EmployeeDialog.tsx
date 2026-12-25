@@ -408,7 +408,10 @@ export default function EmployeeDialog({
                     <input type="time" value={form.officeWorkEnd} onChange={set('officeWorkEnd')} className={field} />
                   </label>
                   <p className="text-xs text-slate-600 sm:col-span-2">
-                    Berlaku Senin–Sabtu. Terlambat hanya dicatat (tanpa denda). Staf kantor absen lewat aplikasi HP di lokasi kantor.
+                    {form.role === 'ASST_SPV_SERVICE'
+                      ? 'Berlaku setiap hari seperti di resto, termasuk Minggu dan tanggal merah. Libur lewat pengajuan Off, jatahnya 2 hari per periode gaji. '
+                      : 'Berlaku Senin–Sabtu. '}
+                    Terlambat hanya dicatat (tanpa denda). Absen lewat aplikasi HP dengan selfie.
                   </p>
                 </div>
               )}

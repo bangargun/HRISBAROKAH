@@ -13,7 +13,8 @@ import { holidaysBetween } from '../../common/utils/work-hours.util';
 import { breakLateMinutes, effectiveBreakEnd } from '../breaks/break-late.util';
 import { OfficePayrollAdjustmentDto, PayrollAdjustmentDto, PayrollPeriodDto, PayrollYearMonthDto, UpdatePayrollSettingsDto } from './payroll.dto';
 import { manualDaysFor } from '../../common/utils/manual-attendance.util';
-import { OFFICE_MANUAL_KEYS, OfficeManual, calculateOfficePayroll, officeNet, officeWorkDays } from './office.calculator';
+import { OFFICE_MANUAL_KEYS, OfficeManual, calculateOfficePayroll, officeNet, offBeyondQuota, officeWorkDays } from './office.calculator';
+import { worksRestoDays } from '../../common/utils/office-days.util';
 import { headsOf } from '../../common/utils/outlet-head.util';
 import { CrewKpiService } from '../crew-kpi/crew-kpi.service';
 import { AuthUser, allowedOutlets, assertNotOwn, assertOutletAccess } from '../../common/utils/outlet-scope.util';
@@ -742,20 +743,27 @@ export class PayrollService {
           for (let d = businessDateString(l.startDate!); d <= businessDateString(l.endDate ?? l.startDate!); d = ymd(new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000))) days.push({ date: d, kind: l.type });
           return days;
         });
+      // Mengikuti hari resto: off yang disetujui bebas potongan sebanyak jatah, lebihnya dipotong seperti alpa
+      const everyDay = worksRestoDays(e.user.role);
+      const present = mine.map((a) => ymd(a.date));
+      const inPeriod = (d: string) => d >= period.start && d <= period.end;
+      const overOff = new Set(everyDay ? offBeyondQuota(excused.filter((x) => x.kind === RequestType.OFF && inPeriod(x.date)).map((x) => x.date), present, rules.offQuota) : []);
+      const free = excused.filter((x) => !overOff.has(x.date));
       const r = calculateOfficePayroll({
         period,
         joinDate: ymd(e.joinDate),
         endDate: exit ? ymd(exit.lastWorkingDate) : null,
         religiousHolidays: religious,
-        presentDates: mine.map((a) => ymd(a.date)),
-        excusedDates: excused.map((x) => x.date),
+        everyDay,
+        presentDates: present,
+        excusedDates: free.map((x) => x.date),
         manual,
         absentFine: rules.officeAbsentFine,
         today,
         autoStart: manualDays.autoStart,
         manualDays: manualDays.byEmployee.get(e.id) ?? [],
       });
-      const workDays = new Set(officeWorkDays(period, ymd(e.joinDate), exit ? ymd(exit.lastWorkingDate) : null, religious));
+      const workDays = new Set(officeWorkDays(period, ymd(e.joinDate), exit ? ymd(exit.lastWorkingDate) : null, religious, everyDay));
       const presentDates = new Set(r.presentDates);
       // Sama dengan hari hadir: sebelum absen otomatis mulai, telat diambil dari isian manual
       const { autoStart } = manualDays;
@@ -765,8 +773,8 @@ export class PayrollService {
       ].filter((l) => l.minutes > 0 && presentDates.has(l.date));
       const missed = new Map(
         [
-          ...excused.filter((x) => workDays.has(x.date) && !presentDates.has(x.date)).map((x) => ({ ...x, unpaid: false })),
-          ...r.absentDates.map((date) => ({ date, kind: 'MANGKIR', unpaid: true })),
+          ...free.filter((x) => workDays.has(x.date) && !presentDates.has(x.date)).map((x) => ({ ...x, unpaid: false })),
+          ...r.absentDates.map((date) => ({ date, kind: overOff.has(date) ? RequestType.OFF : 'MANGKIR', unpaid: true })),
         ].map((x) => [x.date, { ...x, dayType: 'WEEKDAY' }]),
       );
       data.push({

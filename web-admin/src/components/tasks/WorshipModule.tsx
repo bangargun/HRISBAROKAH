@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, Play } from 'lucide-react';
 import { apiBlob, apiFetch } from '@/lib/api';
+import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
 import ModulePage from '@/components/ModulePage';
 import { outletTint } from '@/components/OutletCard';
@@ -50,6 +51,8 @@ export default function WorshipModule() {
     }
   }
 
+  // Asisten SPV Pelayanan hanya melihat
+  const canManage = getSessionUser()?.role !== 'ASST_SPV_SERVICE';
   const outlet = outlets.find((o) => o.id === outletId);
   const rows = data?.rows ?? [];
   const sum = (get: (r: Row) => number) => (data ? rows.reduce((n, r) => n + get(r), 0) : '–');
@@ -102,7 +105,7 @@ export default function WorshipModule() {
                           <td className="px-2 text-right">{r.prayer.due ? `${r.prayer.recorded} dari ${r.prayer.due}` : '–'}</td>
                           <td className="px-2 text-right">{r.prayer.overLimit ? `${r.prayer.overLimit} kali` : '–'}</td>
                           <td className="whitespace-nowrap pl-2 text-right">
-                            {r.quran.targetFull} juz <button type="button" onClick={() => setTarget({ row: r, juz: String(r.quran.targetFull) })} aria-label={`Ubah target ${r.fullName}`} className="btn btn-sm btn-secondary ml-2">Ubah</button>
+                            {r.quran.targetFull} juz {canManage && <button type="button" onClick={() => setTarget({ row: r, juz: String(r.quran.targetFull) })} aria-label={`Ubah target ${r.fullName}`} className="btn btn-sm btn-secondary ml-2">Ubah</button>}
                           </td>
                         </tr>
                       ))}
@@ -124,7 +127,7 @@ export default function WorshipModule() {
                         <Player id={j.id} onError={setError} />
                         {j.review ? (
                           <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${j.review === 'OK' ? 'bg-emerald-100 text-emerald-900' : 'bg-rose-700 text-white'}`}>{j.review === 'OK' ? 'Sesuai' : 'Ditolak'}, {j.reviewByName}</span>
-                        ) : (
+                        ) : canManage && (
                           <span className="flex gap-2">
                             <button type="button" onClick={() => send(`/worship/recordings/${j.id}/review`, 'POST', { ok: true })} className="btn btn-sm btn-dark">Sesuai</button>
                             <button type="button" onClick={() => send(`/worship/recordings/${j.id}/review`, 'POST', { ok: false })} className="btn btn-sm btn-danger-outline">Tolak</button>

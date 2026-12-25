@@ -27,6 +27,8 @@ export interface OfficeInput {
   today: string;
   /** Sebelum tanggal ini hanya isian manual HR yang berlaku (HADIR/TELAT hadir, ALPA alpa, lainnya tidak dihitung). */
   autoStart?: string | null;
+  /** Masuk setiap hari seperti resto (libur hanya lewat off yang disetujui). */
+  everyDay?: boolean;
   manualDays?: { date: string; kind: string }[];
 }
 
@@ -45,15 +47,21 @@ const DAY = 86_400_000;
 const toUtc = (ymd: string) => Date.parse(`${ymd}T00:00:00Z`);
 const toYmd = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
+/** Off yang disetujui tetapi melewati jatah periode (urut tanggal; off yang tetap masuk kerja tidak memakai jatah). */
+export function offBeyondQuota(offDates: string[], presentDates: string[], quota: number): string[] {
+  const present = new Set(presentDates);
+  return Array.from(new Set(offDates)).filter((d) => !present.has(d)).sort().slice(quota);
+}
+
 /** Tanggal kerja staf Kantor dalam periode (dibatasi tanggal masuk dan hari terakhir kerja). */
-export function officeWorkDays(period: PayrollPeriod, joinDate: string, endDate: string | null, religiousHolidays: string[]): string[] {
+export function officeWorkDays(period: PayrollPeriod, joinDate: string, endDate: string | null, religiousHolidays: string[], everyDay = false): string[] {
   const off = new Set(religiousHolidays);
   const from = joinDate > period.start ? joinDate : period.start;
   const to = endDate && endDate < period.end ? endDate : period.end;
   const days: string[] = [];
   for (let t = toUtc(from); t <= toUtc(to); t += DAY) {
     const d = toYmd(t);
-    if (new Date(t).getUTCDay() !== 0 && !off.has(d)) days.push(d);
+    if (everyDay || (new Date(t).getUTCDay() !== 0 && !off.has(d))) days.push(d);
   }
   return days;
 }
@@ -64,7 +72,7 @@ export function officeNet(m: OfficeManual, officeAbsentDeduction: number) {
 }
 
 export function calculateOfficePayroll(input: OfficeInput): OfficeResult {
-  const work = officeWorkDays(input.period, input.joinDate, input.endDate, input.religiousHolidays);
+  const work = officeWorkDays(input.period, input.joinDate, input.endDate, input.religiousHolidays, input.everyDay);
   const start = input.autoStart ?? null;
   const manual = new Map((input.manualDays ?? []).map((m) => [m.date, m.kind]));
   const before = (d: string) => !!start && d < start;

@@ -4,9 +4,9 @@ import '../services/api_service.dart';
 
 class RequestsScreen extends StatefulWidget {
   final int initialTab;
-  /// Staf kantor libur Minggu & tanggal merah keagamaan, jadi tidak mengajukan Off
-  final bool isOffice;
-  const RequestsScreen({super.key, this.initialTab = 0, this.isOffice = false});
+  /// Staf kantor yang libur Minggu & tanggal merah keagamaan tidak mengajukan Off
+  final bool canOff;
+  const RequestsScreen({super.key, this.initialTab = 0, this.canOff = true});
 
   @override
   State<RequestsScreen> createState() => _RequestsScreenState();
@@ -181,7 +181,7 @@ class _RequestsScreenState extends State<RequestsScreen> with SingleTickerProvid
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                       items: [
-                        if (!widget.isOffice) const DropdownMenuItem(value: 'OFF', child: Text('Off (paling lambat H-3)')),
+                        if (widget.canOff) const DropdownMenuItem(value: 'OFF', child: Text('Off (paling lambat H-3)')),
                         const DropdownMenuItem(value: 'CUTI_TAHUNAN', child: Text('Cuti Tahunan')),
                         const DropdownMenuItem(value: 'SAKIT', child: Text('Sakit (Surat Dokter)')),
                         const DropdownMenuItem(value: 'IZIN', child: Text('Izin Urusan Pribadi')),

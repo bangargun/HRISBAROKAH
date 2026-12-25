@@ -1,7 +1,7 @@
 // Uji gaji staf Kantor (docs/superpowers/specs/2026-12-09-office-attendance-design.md). Jalankan: npm test.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { officeWorkDays, calculateOfficePayroll } = require('../dist/modules/payroll/office.calculator');
+const { offBeyondQuota, officeWorkDays, calculateOfficePayroll } = require('../dist/modules/payroll/office.calculator');
 
 // 2026-11-26 (Kamis) s.d. 2026-12-25 (Jumat)
 const period = { start: '2026-11-26', end: '2026-12-25' };
@@ -14,6 +14,13 @@ test('Minggu dan tanggal merah keagamaan bukan hari kerja; libur non-keagamaan t
   assert.ok(days.includes('2026-11-28')); // Sabtu tetap kerja
   // 30 hari periode − 4 Minggu − 1 tanggal merah keagamaan
   assert.equal(days.length, 25);
+});
+
+test('mengikuti hari resto: semua hari kerja; off lewat jatah tidak bebas potongan', () => {
+  assert.equal(officeWorkDays(period, '2020-01-01', null, ['2026-12-25'], true).length, 30);
+  // Off 27 Nov tetap masuk kerja, jadi tidak memakai jatah; yang lewat jatah adalah off paling akhir
+  assert.deepEqual(offBeyondQuota(['2026-12-01', '2026-11-27', '2026-11-29', '2026-11-30'], ['2026-11-27'], 2), ['2026-12-01']);
+  assert.deepEqual(offBeyondQuota(['2026-11-29'], [], 2), []);
 });
 
 test('masa kerja membatasi hari kerja', () => {

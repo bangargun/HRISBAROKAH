@@ -176,7 +176,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Widget _officeActions(Map<String, dynamic> office) {
+  Widget _officeActions() {
     final att = _attendanceData?['attendance'] as Map<String, dynamic>?;
     final hasIn = att?['clockInTime'] != null;
     final hasOut = att?['clockOutTime'] != null;
@@ -211,7 +211,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          _officeBusy ? 'Memproses…' : 'Absen hanya bisa di kantor (radius ${office['radiusM'] ?? 50} m) dengan selfie.',
+          _officeBusy ? 'Memproses…' : 'Absen dengan selfie, lokasi tidak dicek.',
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 12, color: Colors.black54),
         ),
@@ -447,7 +447,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           const SizedBox(height: 8),
 
                           if (_attendanceData?['office']?['isOffice'] == true)
-                            _officeActions(_attendanceData!['office'] as Map<String, dynamic>)
+                            _officeActions()
                           else if (_attendanceData?['phoneAttendance'] == true)
                             _crewPhoneActions()
                           else
@@ -482,7 +482,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 icon: Icons.event_note_rounded,
                                 title: 'Cuti & Izin',
                                 color: Colors.blue,
-                                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RequestsScreen(isOffice: _attendanceData?['office']?['isOffice'] == true))),
+                                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RequestsScreen(canOff: _attendanceData?['office']?['isOffice'] != true || _attendanceData?['office']?['restoDays'] == true))),
                               ),
                               _quickMenuCard(
                                 icon: Icons.receipt_long_rounded,
