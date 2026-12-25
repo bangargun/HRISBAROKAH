@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../attendance_only.dart';
 import 'face_camera_screen.dart';
 import '../services/api_service.dart';
 import 'kasbon_screen.dart';
@@ -64,6 +65,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Map<String, dynamic>? _contract;
 
   Future<void> _loadContract() async {
+    if (attendanceOnly) return;
     try {
       final c = await ApiService.getMyContract();
       if (mounted) setState(() => _contract = c['pending'] as Map<String, dynamic>?);
@@ -76,6 +78,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Map<String, dynamic>> _bonds = [];
 
   Future<void> _loadBonds() async {
+    if (attendanceOnly) return;
     try {
       final rows = (await ApiService.getMyTrainingBonds()).cast<Map<String, dynamic>>();
       if (mounted) setState(() => _bonds = rows.where((b) => b['state'] == 'PENDING').toList());
@@ -85,6 +88,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadInboxSummary() async {
+    if (attendanceOnly) return;
     try {
       final s = await ApiService.getInboxSummary();
       if (!mounted) return;
@@ -107,6 +111,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Data diri belum lengkap (tanggal lahir, jenis kelamin, alamat): minta dilengkapi dulu.
   Future<void> _askForMissingProfile() async {
+    if (attendanceOnly) return;
     try {
       final profile = await ApiService.getMyProfile();
       if (!mounted) return;
@@ -315,7 +320,7 @@ class _HomeScreenState extends State<HomeScreen> {
         backgroundColor: const Color(0xFF0F172A),
         foregroundColor: Colors.white,
         actions: [
-          IconButton(
+          if (!attendanceOnly) IconButton(
             tooltip: _unread > 0 ? 'Kotak masuk, $_unread belum dibaca' : 'Kotak masuk',
             onPressed: _openInbox,
             icon: Badge(isLabelVisible: _unread > 0, label: Text(_unread > 99 ? '99+' : '$_unread'), child: const Icon(Icons.mail_outline)),
@@ -436,7 +441,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           const SizedBox(height: 14),
 
                           TodayCard(data: _attendanceData, now: _now),
-                          Align(
+                          if (!attendanceOnly) Align(
                             alignment: Alignment.centerRight,
                             child: TextButton.icon(
                               icon: const Icon(Icons.swap_horiz, size: 18),
@@ -453,11 +458,11 @@ class _HomeScreenState extends State<HomeScreen> {
                           else
                             _tabletNotice(outletName),
                           const SizedBox(height: 12),
-                          const PrayerCard(),
+                          if (!attendanceOnly) const PrayerCard(),
                           const SizedBox(height: 20),
 
                           // Quick Action Menu F&B
-                          const Text('Layanan Karyawan & SDM', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                          Text(attendanceOnly ? 'Absensi' : 'Layanan Karyawan & SDM', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                           const SizedBox(height: 12),
                           GridView.count(
                             crossAxisCount: 3,
@@ -466,6 +471,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             mainAxisSpacing: 12,
                             crossAxisSpacing: 12,
                             children: [
+                              if (!attendanceOnly) ...[
                               _quickMenuCard(
                                 icon: Icons.photo_camera_rounded,
                                 title: 'Tugas saya',
@@ -496,12 +502,14 @@ class _HomeScreenState extends State<HomeScreen> {
                                 color: Colors.teal,
                                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TrainingScreen())),
                               ),
+                              ],
                               _quickMenuCard(
                                 icon: Icons.event_available_rounded,
                                 title: 'Kehadiran',
                                 color: Colors.purple,
                                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AttendanceHistoryScreen())),
                               ),
+                              if (!attendanceOnly) ...[
                               _quickMenuCard(
                                 icon: Icons.emoji_events_rounded,
                                 title: 'Kinerja',
@@ -563,8 +571,14 @@ class _HomeScreenState extends State<HomeScreen> {
                                   color: Colors.orange,
                                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DailyReportScreen())),
                                 ),
+                              ],
                             ],
                           ),
+                          if (attendanceOnly)
+                            const Padding(
+                              padding: EdgeInsets.only(top: 12),
+                              child: Text('Menu lain sedang ditutup sementara.', style: TextStyle(color: Colors.black54)),
+                            ),
                         ],
                       ),
                     ),

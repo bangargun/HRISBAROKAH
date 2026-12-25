@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../attendance_only.dart';
 import '../services/api_service.dart';
 
 const _ink = Color(0xFF0F172A);
@@ -167,7 +168,9 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
     final notes = [
       for (final b in dayBreaks) 'Istirahat ${b['start']}–${b['end'] ?? 'sedang'} (${b['minutes']} menit)',
       if (breakLate > 0)
-        penalty > 0
+        attendanceOnly
+            ? 'Telat istirahat $breakLate menit'
+            : penalty > 0
             ? 'Telat istirahat $breakLate menit · denda ${_rupiah.format(penalty)}'
             : 'Telat istirahat $breakLate menit · masuk toleransi',
       if (outside > 0) 'istirahat di luar giliran',
