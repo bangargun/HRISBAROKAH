@@ -1966,7 +1966,7 @@ export default function AdminDashboard() {
                       </span>
                     </h2>
                     <p className="text-xs text-slate-500">
-                      Standar Operasional Penilaian 360° &amp; Manajemen Mutu PT Barokah Kuliner Nusantara
+                      Standar Operasional Penilaian 360° &amp; Manajemen Mutu Barokah Grup
                     </p>
                   </div>
                   <div className="sm:text-right text-xs">

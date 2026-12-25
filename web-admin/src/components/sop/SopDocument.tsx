@@ -1,8 +1,8 @@
 'use client';
 
 import React from 'react';
+import { Approval, OutletTable, printSop } from './SopParts';
 import {
-  Clock,
   Wallet,
   ShieldAlert,
   XCircle,
@@ -35,7 +35,7 @@ export default function SopDocument({
     case 'SOP-HR-001':
       return (
         <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-5">
-          <div className="bg-white rounded-lg max-w-3xl w-full p-6 sm:p-8 shadow-xl space-y-6 max-h-[92vh] overflow-y-auto border border-slate-200 font-sans text-slate-900">
+          <div data-sop-paper className="bg-white rounded-lg max-w-3xl w-full p-6 sm:p-8 shadow-xl space-y-6 max-h-[92vh] overflow-y-auto border border-slate-200 font-sans text-slate-900">
             {/* Header / Kop Surat Resmi Barokah Grup */}
             <div className="relative mb-3">
               <button
@@ -222,7 +222,7 @@ export default function SopDocument({
                   <div className="text-xs text-slate-500">
                     <p>Diterbitkan di: Kota Tebing Tinggi</p>
                     <p>Unit Usaha: Ayam Pecak 2001 Seafood</p>
-                    <p className="text-emerald-700 font-bold mt-1">✓ Terverifikasi Digital di Sistem HRIS</p>
+                    <p className="text-emerald-700 font-bold mt-1"></p>
                   </div>
                   <div className="text-right space-y-1">
                     <p className="font-bold text-slate-800">Disahkan oleh:</p>
@@ -238,17 +238,17 @@ export default function SopDocument({
             </div>
 
             {/* Modal Footer Actions */}
-            <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-3">
+            <div data-sop-footer className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-3">
               <span className="text-xs text-slate-500">
                 Aturan ini telah aktif sebagai guardrail otomatis pada aplikasi Android staf.
               </span>
               <div className="flex space-x-2">
                 <button
-                  onClick={() => showToast('Salinan resmi PDF SOP 001/V/2025 berhasil diunduh!')}
+                  onClick={printSop}
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white flex items-center space-x-1.5 shadow-sm"
                 >
                   <Download className="h-3.5 w-3.5 text-amber-400" />
-                  <span>Unduh Dokumen Asli (PDF)</span>
+                  <span>Cetak / Unduh PDF</span>
                 </button>
                 <button
                   onClick={() => onClose()}
@@ -264,7 +264,7 @@ export default function SopDocument({
     case 'SOP-HR-003':
       return (
         <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-5">
-          <div className="bg-white rounded-lg max-w-4xl w-full p-6 sm:p-8 shadow-xl space-y-6 max-h-[92vh] overflow-y-auto border border-slate-200 font-sans text-slate-900">
+          <div data-sop-paper className="bg-white rounded-lg max-w-4xl w-full p-6 sm:p-8 shadow-xl space-y-6 max-h-[92vh] overflow-y-auto border border-slate-200 font-sans text-slate-900">
             {/* Header / Kop Surat Resmi Barokah Grup */}
             <div className="relative mb-3">
               <button
@@ -299,7 +299,7 @@ export default function SopDocument({
                 <span className="bg-emerald-600 text-white px-3 py-1 rounded-full font-semibold text-xs uppercase shadow-xs inline-block">
                   BERLAKU: 01 APRIL 2026
                 </span>
-                <p className="text-xs text-slate-500 font-mono mt-1">Dokumen Asli (8 Halaman)</p>
+                <p className="text-xs text-slate-500 font-mono mt-1">Dokumen Resmi</p>
               </div>
             </div>
 
@@ -324,49 +324,9 @@ export default function SopDocument({
                   <span className="bg-amber-500 text-slate-950 font-semibold px-2 py-0.5 rounded text-xs">BAB 1</span>
                   <h4 className="font-semibold text-slate-950 text-sm uppercase">KETENTUAN JAM KERJA, ISTIRAHAT &amp; LEMBUR</h4>
                 </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs border border-slate-200 rounded-lg overflow-hidden">
-                    <thead className="bg-slate-200 text-slate-900 font-bold">
-                      <tr>
-                        <th className="p-2 border">Unit Usaha</th>
-                        <th className="p-2 border">Kategori Hari</th>
-                        <th className="p-2 border">Jam Kerja Staf</th>
-                        <th className="p-2 border">Istirahat</th>
-                        <th className="p-2 border">Kebijakan Lembur</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 bg-white">
-                      <tr>
-                        <td className="p-2 font-bold border" rowSpan={2}>Ayam Bakar Surabaya</td>
-                        <td className="p-2 border">Weekday (Senin-Jumat)</td>
-                        <td className="p-2 font-mono border">10.00 – 23.00 WIB</td>
-                        <td className="p-2 border">2 Jam</td>
-                        <td className="p-2 text-slate-500 border">Tidak ada lembur</td>
-                      </tr>
-                      <tr>
-                        <td className="p-2 border bg-amber-50/40">Weekend &amp; Libur Nas.</td>
-                        <td className="p-2 font-mono border bg-amber-50/40 font-bold text-amber-900">10.00 – 24.00 WIB</td>
-                        <td className="p-2 border bg-amber-50/40">2 Jam</td>
-                        <td className="p-2 border bg-amber-50/40 font-bold text-emerald-700">Lembur 1 Jam</td>
-                      </tr>
-                      <tr>
-                        <td className="p-2 font-bold border">Ayam Pecak 2001 Seafood</td>
-                        <td className="p-2 border">Weekday &amp; Weekend / Libur Nas.</td>
-                        <td className="p-2 font-mono border">10.00 – 01.00 WIB</td>
-                        <td className="p-2 border">3 Jam</td>
-                        <td className="p-2 font-bold text-emerald-700 border">Rp 7.000 / hari (Maks. Rp 200.000 / bln)</td>
-                      </tr>
-                      <tr>
-                        <td className="p-2 font-bold border">Pecel Lele Pak Haji</td>
-                        <td className="p-2 border">Weekday &amp; Weekend / Libur Nas.</td>
-                        <td className="p-2 font-mono border">10.00 – 01.00 WIB</td>
-                        <td className="p-2 border">3 Jam</td>
-                        <td className="p-2 font-bold text-emerald-700 border">Rp 7.000 / hari (Maks. Rp 200.000 / bln)</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+                <OutletTable show="work" />
+                <p className="text-sm text-slate-900"><b>Lembur Ayam Bakar Surabaya:</b> Senin–Jumat tidak ada lembur; akhir pekan dan libur nasional lembur 1 jam.</p>
+                <p className="text-sm text-slate-900"><b>Lembur Ayam Pecak 2001 Seafood dan Pecel Lele Pak Haji:</b> Rp 7.000 per hari, paling banyak Rp 200.000 per bulan.</p>
               </section>
 
               {/* BAB 2: JAM OPERASIONAL OUTLET */}
@@ -375,24 +335,8 @@ export default function SopDocument({
                   <span className="bg-amber-500 text-slate-950 font-semibold px-2 py-0.5 rounded text-xs">BAB 2</span>
                   <h4 className="font-semibold text-slate-950 text-sm uppercase">JAM OPERASIONAL OUTLET (BUKA, TUTUP &amp; CLOSING)</h4>
                 </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <div className="p-3 bg-white rounded-xl border border-slate-200 space-y-1">
-                    <p className="font-bold text-slate-900">Ayam Bakar Surabaya</p>
-                    <p className="text-xs text-slate-600">• Weekday: Buka 11.00 - 22.00 WIB (Closing 23.00)</p>
-                    <p className="text-xs text-slate-600">• Weekend: Buka 11.00 - 23.00 WIB (Closing 24.00)</p>
-                  </div>
-                  <div className="p-3 bg-white rounded-xl border border-slate-200 space-y-1">
-                    <p className="font-bold text-slate-900">Ayam Pecak 2001 Seafood</p>
-                    <p className="text-xs text-slate-600">• Setiap Hari: Buka 11.00 - 24.00 WIB</p>
-                    <p className="text-xs text-amber-700 font-semibold">• Jam Closing: 01.00 WIB</p>
-                  </div>
-                  <div className="p-3 bg-white rounded-xl border border-slate-200 space-y-1">
-                    <p className="font-bold text-slate-900">Pecel Lele Pak Haji</p>
-                    <p className="text-xs text-slate-600">• Setiap Hari: Buka 11.00 - 24.00 WIB</p>
-                    <p className="text-xs text-amber-700 font-semibold">• Jam Closing: 01.00 WIB</p>
-                  </div>
-                </div>
+                <OutletTable show="open" />
+                <p className="text-sm text-slate-900">Sesudah tutup, kru melakukan closing sampai jam kerja di Bab 1 selesai.</p>
               </section>
 
               {/* BAB 3: KETENTUAN KEHADIRAN & LIBUR RESMI */}
@@ -577,34 +521,17 @@ export default function SopDocument({
                 </div>
               </section>
 
-              {/* PENGESAHAN DOKUMEN */}
-              <section className="pt-4 border-t-2 border-slate-900 flex flex-col sm:flex-row justify-between items-end gap-4">
-                <div className="text-xs text-slate-500 space-y-0.5">
-                  <p className="font-bold text-slate-700">Ditetapkan di: Kota Tebing Tinggi</p>
-                  <p>Berlaku Efektif: <b>01 April 2026</b></p>
-                  <p className="text-emerald-700 font-bold">✓ Terkoneksi Otomatis ke Payroll, Roster &amp; Kru App</p>
-                </div>
-
-                <div className="text-right space-y-1">
-                  <p className="font-bold text-slate-800 text-xs">Disahkan oleh:</p>
-                  <div className="h-12 w-32 border-b-2 border-slate-900 flex items-center justify-center mx-auto text-slate-500 font-serif italic text-sm">
-                    (Direksi)
-                  </div>
-                  <p className="font-semibold text-slate-950 text-xs">DIREKSI &amp; MANAJEMEN HRD</p>
-                  <p className="text-xs text-slate-600 font-semibold uppercase">BAROKAH GRUP INDONESIA</p>
-                  <p className="text-xs text-slate-500 font-mono">Verifikasi Hash Digital: BG-SOP-2026-04-VALID</p>
-                </div>
-              </section>
+              <Approval date="1 April 2026" revised="25 Desember 2026" />
             </div>
 
             {/* Modal Footer Actions */}
-            <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-3">
+            <div data-sop-footer className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-3">
               <span className="text-xs text-slate-500">
                 Formula denda &amp; kuota SOP ini aktif secara real-time di seluruh sistem HRIS.
               </span>
               <div className="flex space-x-2">
                 <button
-                  onClick={() => showToast('Salinan resmi PDF SOP Barokah Grup (01 April 2026) siap dicetak!')}
+                  onClick={printSop}
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white flex items-center space-x-1.5 shadow-sm"
                 >
                   <Download className="h-3.5 w-3.5 text-amber-400" />
@@ -624,7 +551,7 @@ export default function SopDocument({
     case 'SOP-HR-004':
       return (
         <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-5">
-          <div className="bg-white rounded-lg max-w-4xl w-full p-6 sm:p-8 shadow-xl space-y-6 max-h-[92vh] overflow-y-auto border border-slate-200 font-sans text-slate-900">
+          <div data-sop-paper className="bg-white rounded-lg max-w-4xl w-full p-6 sm:p-8 shadow-xl space-y-6 max-h-[92vh] overflow-y-auto border border-slate-200 font-sans text-slate-900">
             {/* Header / Kop Surat Resmi Barokah Grup */}
             <div className="relative mb-3">
               <button
@@ -671,7 +598,7 @@ export default function SopDocument({
               <span className="text-slate-500 py-1 px-2">Lompat Cepat:</span>
               <a href="#sop-onb-pasal1" className="bg-white hover:bg-amber-100 text-slate-800 px-2.5 py-1 rounded-lg border border-slate-200 transition">Pasal 1: Siklus Standar Resto</a>
               <a href="#sop-onb-pasal2" className="bg-white hover:bg-amber-100 text-slate-800 px-2.5 py-1 rounded-lg border border-slate-200 transition">Pasal 2: Skema 3 Tahap Onboarding</a>
-              <a href="#sop-onb-pasal3" className="bg-white hover:bg-amber-100 text-slate-800 px-2.5 py-1 rounded-lg border border-slate-200 transition">Pasal 3: Tabel Simulasi Real</a>
+              <a href="#sop-onb-pasal3" className="bg-white hover:bg-amber-100 text-slate-800 px-2.5 py-1 rounded-lg border border-slate-200 transition">Pasal 3: Contoh Hitungan</a>
               <a href="#sop-onb-pasal4" className="bg-white hover:bg-amber-100 text-slate-800 px-2.5 py-1 rounded-lg border border-slate-200 transition">Pasal 4: Formula Prorata &amp; Kasbon</a>
               <a href="#sop-onb-pasal5" className="bg-white hover:bg-amber-100 text-slate-800 px-2.5 py-1 rounded-lg border border-slate-200 transition">Pasal 5: Komponen &amp; Insentif KPI</a>
               <a href="#sop-onb-pengesahan" className="bg-white hover:bg-amber-100 text-slate-800 px-2.5 py-1 rounded-lg border border-slate-200 transition">Lembar Pengesahan</a>
@@ -686,42 +613,9 @@ export default function SopDocument({
                   <span className="bg-slate-900 text-amber-300 font-semibold px-2 py-0.5 rounded text-xs">PASAL 1</span>
                   <h4 className="font-semibold text-slate-950 text-sm uppercase">SIKLUS PENGGAJIAN STANDAR RESTORAN (ACUAN UTAMA)</h4>
                 </div>
-
-                <div className="bg-amber-50/60 border border-amber-200 rounded-lg p-3 text-slate-800 space-y-2">
-                  <p className="font-semibold text-amber-950">
-                    Sesuai dengan ketetapan SOP Penggajian Barokah Resto Group sebelumnya:
-                  </p>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                    <div className="bg-white p-3 rounded-lg border border-amber-300 shadow-xs">
-                      <div className="flex items-center space-x-1.5 text-amber-800 font-semibold text-xs mb-1">
-                        <Clock className="h-4 w-4" />
-                        <span>1.1. Periode Tutup Buku (Cut-Off) Operasional</span>
-                      </div>
-                      <p className="text-xs text-slate-700 leading-relaxed">
-                        Periode tutup buku (cut-off) operasional restoran dihitung dari <strong>tanggal 6 bulan sebelumnya sampai dengan tanggal 5 bulan berjalan</strong>.
-                      </p>
-                      <span className="inline-block mt-2 text-xs font-mono bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-bold">
-                        Contoh: 06 Juni s/d 05 Juli
-                      </span>
-                    </div>
-
-                    <div className="bg-white p-3 rounded-lg border border-amber-300 shadow-xs">
-                      <div className="flex items-center space-x-1.5 text-emerald-800 font-semibold text-xs mb-1">
-                        <Wallet className="h-4 w-4" />
-                        <span>1.2. Pembayaran Gaji Serentak (Payday)</span>
-                      </div>
-                      <p className="text-xs text-slate-700 leading-relaxed">
-                        Pembayaran gaji (payday) seluruh outlet dilaksanakan <strong>serentak pada tanggal 10</strong> setiap bulannya melalui transfer rekening bank karyawan.
-                      </p>
-                      <span className="inline-block mt-2 text-xs font-mono bg-emerald-50 text-emerald-800 px-2 py-0.5 rounded font-bold border border-emerald-200">
-                        Cair: Tanggal 10 Setiap Bulan
-                      </span>
-                    </div>
-                  </div>
-                  <p className="text-xs text-slate-500 italic pt-1">
-                    * Ketentuan ini mengikat untuk seluruh staf dan kru restoran yang telah melewati masa penyesuaian onboarding.
-                  </p>
-                </div>
+                <p className="text-sm text-slate-900">Setiap outlet mempunyai tanggal tutup buku dan tanggal gajian sendiri:</p>
+                <OutletTable show="pay" />
+                <p className="text-sm text-slate-900">Ketentuan ini mengikat seluruh kru yang telah melewati masa penyesuaian.</p>
               </section>
 
               {/* PASAL 2: KETENTUAN PENGGAJIAN KARYAWAN BARU */}
@@ -761,12 +655,12 @@ export default function SopDocument({
                     </div>
                     <h5 className="font-bold text-slate-900 text-xs">Penyesuaian Gaji (Penyelarasan Cut-Off)</h5>
                     <p className="text-xs text-slate-600 leading-relaxed">
-                      Dihitung dari tanggal selesai bulan pertama hingga tanggal tutup buku restoran (tanggal 5).
+                      Dihitung dari tanggal selesai bulan pertama hingga tanggal tutup buku outletnya.
                     </p>
                     <div className="bg-amber-50 p-2 rounded-lg text-xs space-y-1 border border-amber-200">
                       <p className="font-bold text-amber-900">• Status: GAJI PRORATA PENYESUAIAN</p>
-                      <p className="text-slate-600">• Periode: Tgl 10 s/d Tgl 5 bulan berikutnya.</p>
-                      <p className="text-slate-600">• Gajian dibayarkan serentak tgl 10.</p>
+                      <p className="text-slate-600">• Periode: sejak genap 1 bulan sampai tutup buku outlet.</p>
+                      <p className="text-slate-600">• Dibayar pada tanggal gajian outlet.</p>
                     </div>
                   </div>
 
@@ -782,8 +676,8 @@ export default function SopDocument({
                     </p>
                     <div className="bg-emerald-50 p-2 rounded-lg text-xs space-y-1 border border-emerald-200">
                       <p className="font-bold text-emerald-900">• Status: GAJI FULL REGULER (100%)</p>
-                      <p className="text-slate-600">• Periode: Tgl 6 s/d Tgl 5 bulan berjalan.</p>
-                      <p className="text-slate-600">• Gajian serentak tgl 10 setiap bulan.</p>
+                      <p className="text-slate-600">• Periode: satu siklus tutup buku outlet.</p>
+                      <p className="text-slate-600">• Dibayar pada tanggal gajian outlet.</p>
                     </div>
                   </div>
                 </div>
@@ -793,13 +687,13 @@ export default function SopDocument({
               <section id="sop-onb-pasal3" className="space-y-3 p-4 bg-slate-50/80 rounded-xl border border-slate-200">
                 <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
                   <span className="bg-slate-900 text-amber-300 font-semibold px-2 py-0.5 rounded text-xs">PASAL 3</span>
-                  <h4 className="font-semibold text-slate-950 text-sm uppercase">SIMULASI OPERASIONAL KASUS NYATA (MASUK TANGGAL 10 MEI)</h4>
+                  <h4 className="font-semibold text-slate-950 text-sm uppercase">CONTOH HITUNGAN (MASUK TANGGAL 10 MEI)</h4>
                 </div>
 
                 <div className="p-3 bg-sky-50 border border-sky-200 rounded-lg text-xs text-sky-950 flex items-center space-x-2">
                   <AlertTriangle className="h-4 w-4 text-sky-600 shrink-0" />
                   <span>
-                    <strong>Studi Kasus Resmi:</strong> Karyawan baru <strong>Budi Santoso (Cook Kitchen)</strong> bergabung dan mulai aktif bekerja pada tanggal <strong>10 Mei (10 Bulan 5)</strong>.
+                    <strong>Contoh:</strong> karyawan baru masuk tanggal <strong>10 Mei</strong> di outlet yang tutup buku tanggal 5 dan gajian tanggal 10. Outlet lain memakai tanggalnya sendiri di Pasal 1.
                   </span>
                 </div>
 
@@ -844,7 +738,7 @@ export default function SopDocument({
                           PRORATA PENYESUAIAN
                         </td>
                         <td className="p-2.5 text-slate-600 border text-xs">
-                          Penyelarasan tanggal kerja agar menyatu dengan tutup buku serentak restoran (tgl 5).
+                          Penyelarasan tanggal kerja agar menyatu dengan tutup buku outlet.
                         </td>
                       </tr>
 
@@ -860,7 +754,7 @@ export default function SopDocument({
                           GAJI FULL (100%)
                         </td>
                         <td className="p-2.5 text-slate-600 border text-xs">
-                          100% mengikuti siklus standar restoran seterusnya (cut-off 6-5, cair tgl 10).
+                          Seterusnya mengikuti siklus outlet.
                         </td>
                       </tr>
                     </tbody>
@@ -882,7 +776,7 @@ export default function SopDocument({
                       Gaji Bulan 2 = (Jumlah Hari Kerja Riil / Hari Kerja Standar) × (Gaji Pokok + Tunjangan Tetap)
                     </div>
                     <p className="text-xs text-slate-600 leading-relaxed">
-                      Hari kerja riil dihitung dari tanggal 10 Juni sampai dengan 5 Juli (dikurangi hari libur resmi mingguan). Tunjangan kehadiran dan transport dihitung berdasarkan absensi clock-in aktual.
+                      Pada contoh di Pasal 3, hari kerja riil dihitung dari tanggal 10 Juni sampai dengan 5 Juli (dikurangi hari libur resmi mingguan). Tunjangan kehadiran dan transport dihitung berdasarkan absensi clock-in aktual.
                     </p>
                   </div>
 
@@ -939,62 +833,18 @@ export default function SopDocument({
                 </div>
               </section>
 
-              {/* LEMBAR PENGESAHAN DOKUMEN RESMI */}
-              <section id="sop-onb-pengesahan" className="p-4 bg-slate-50/80 rounded-xl border border-slate-200 space-y-4">
-                <div className="text-center space-y-1">
-                  <p className="text-xs font-medium text-slate-600">LEMBAR PENGESAHAN DIREKSI &amp; MANAJEMEN HRD</p>
-                  <p className="text-xs font-semibold text-slate-900">DITETAPKAN DI JAKARTA, PADA TANGGAL 21 OKTOBER 2026</p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-                  <div className="p-3 bg-white rounded-xl border border-slate-200 text-center space-y-2">
-                    <p className="text-xs font-medium text-slate-600">Disusun Oleh,</p>
-                    <div className="h-12 flex items-center justify-center">
-                      <span className="font-serif italic font-bold text-slate-600 text-sm">Hendra Pratama</span>
-                    </div>
-                    <div className="border-t border-slate-200 pt-1">
-                      <p className="font-bold text-slate-900 text-xs">Hendra Pratama, S.E.</p>
-                      <p className="text-xs text-slate-500">Head of Payroll &amp; HR Ops</p>
-                    </div>
-                  </div>
-
-                  <div className="p-3 bg-white rounded-xl border border-slate-200 text-center space-y-2">
-                    <p className="text-xs font-medium text-slate-600">Diverifikasi Oleh,</p>
-                    <div className="h-12 flex items-center justify-center">
-                      <span className="font-serif italic font-bold text-slate-600 text-sm">dr. Siti Rahmawati</span>
-                    </div>
-                    <div className="border-t border-slate-200 pt-1">
-                      <p className="font-bold text-slate-900 text-xs">Siti Rahmawati, M.M.</p>
-                      <p className="text-xs text-slate-500">General Manager HRD</p>
-                    </div>
-                  </div>
-
-                  <div className="p-3 bg-white rounded-xl border-2 border-amber-300 text-center space-y-2 relative overflow-hidden bg-amber-50/20">
-                    <span className="absolute top-1 right-1 text-[8px] font-semibold bg-amber-500 text-slate-950 px-1.5 py-0.5 rounded uppercase">
-                      TERVERIFIKASI
-                    </span>
-                    <p className="text-xs font-medium text-slate-600">Disetujui &amp; Disahkan,</p>
-                    <div className="h-12 flex items-center justify-center">
-                      <span className="font-serif italic font-semibold text-amber-900 text-sm">H. Bambang Sutrisno</span>
-                    </div>
-                    <div className="border-t border-slate-200 pt-1">
-                      <p className="font-semibold text-slate-950 text-xs">H. Bambang Sutrisno</p>
-                      <p className="text-xs text-amber-800 font-bold">Managing Director - Barokah F&amp;B Group</p>
-                    </div>
-                  </div>
-                </div>
-              </section>
+              <div id="sop-onb-pengesahan"><Approval date="21 Oktober 2026" revised="25 Desember 2026" /></div>
 
             </div>
 
             {/* Modal Footer Actions */}
-            <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-3">
+            <div data-sop-footer className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-3">
               <span className="text-xs text-slate-500">
                 Dokumen ini merupakan acuan mutlak kalkulasi sistem Payroll &amp; HRIS Barokah Grup.
               </span>
               <div className="flex space-x-2">
                 <button
-                  onClick={() => showToast('Salinan naskah resmi SOP Onboarding Payroll (SK: 004/HR-PAY/2026/BAROKAH) siap dicetak!')}
+                  onClick={printSop}
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white flex items-center space-x-1.5 shadow-sm"
                 >
                   <Download className="h-3.5 w-3.5 text-amber-400" />
@@ -1025,7 +875,7 @@ export default function SopDocument({
     case 'SOP-HR-005':
       return (
         <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-5">
-          <div className="bg-white rounded-lg max-w-4xl w-full p-6 sm:p-8 shadow-xl space-y-6 max-h-[92vh] overflow-y-auto border border-slate-200 font-sans text-slate-900">
+          <div data-sop-paper className="bg-white rounded-lg max-w-4xl w-full p-6 sm:p-8 shadow-xl space-y-6 max-h-[92vh] overflow-y-auto border border-slate-200 font-sans text-slate-900">
             {/* Header / Kop Surat Resmi Barokah Grup */}
             <div className="relative mb-3">
               <button
@@ -1158,7 +1008,7 @@ export default function SopDocument({
                         <td className="p-2 border">Rp 2.400.000</td>
                         <td className="p-2 font-bold text-emerald-700 border bg-emerald-50/30">Rp 2.700.000</td>
                         <td className="p-2 text-emerald-700 font-bold border">+Rp 300.000</td>
-                        <td className="p-2 font-sans text-xs text-slate-600 border">SK Resmi Direksi Barokah Group</td>
+                        <td className="p-2 font-sans text-xs text-slate-600 border">SK resmi Manager Barokah Grup</td>
                       </tr>
                     </tbody>
                   </table>
@@ -1219,7 +1069,7 @@ export default function SopDocument({
                     Mekanisme Sinkronisasi Tutup Buku &amp; Pencairan Gaji:
                   </p>
                   <p className="text-xs leading-relaxed text-slate-700">
-                    Sesuai SOP Siklus Penggajian (SOP-HR-004), operasional restoran memberlakukan cut-off dari <strong>tanggal 6 s/d tanggal 5 bulan berjalan</strong> dan pencairan serentak pada <strong>tanggal 10</strong>. Maka, pemberian tunjangan lama bekerja mengikuti prinsip <strong>+ 1 Bulan dari Usia Bekerja yang Memenuhi Syarat</strong>:
+                    Sesuai SOP Siklus Penggajian (SOP-HR-004), gaji dihitung sampai <strong>tanggal tutup buku outlet</strong> dan dibayar pada <strong>tanggal gajian outlet</strong>. Maka, pemberian tunjangan lama bekerja mengikuti prinsip <strong>+ 1 Bulan dari Usia Bekerja yang Memenuhi Syarat</strong>:
                   </p>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1 text-xs">
                     <div className="p-2.5 bg-white rounded-lg border border-amber-200">
@@ -1345,62 +1195,18 @@ export default function SopDocument({
                 </div>
               </section>
 
-              {/* LEMBAR PENGESAHAN DOKUMEN RESMI */}
-              <section id="sop-ten-pengesahan" className="p-4 bg-slate-50/80 rounded-xl border border-slate-200 space-y-4">
-                <div className="text-center space-y-1">
-                  <p className="text-xs font-medium text-slate-600">LEMBAR PENGESAHAN DIREKSI &amp; MANAJEMEN HRD</p>
-                  <p className="text-xs font-semibold text-slate-900">DITETAPKAN DI JAKARTA, PADA TANGGAL 21 OKTOBER 2026</p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-                  <div className="p-3 bg-white rounded-xl border border-slate-200 text-center space-y-2">
-                    <p className="text-xs font-medium text-slate-600">Disusun Oleh,</p>
-                    <div className="h-12 flex items-center justify-center">
-                      <span className="font-serif italic font-bold text-slate-600 text-sm">Hendra Pratama</span>
-                    </div>
-                    <div className="border-t border-slate-200 pt-1">
-                      <p className="font-bold text-slate-900 text-xs">Hendra Pratama, S.E.</p>
-                      <p className="text-xs text-slate-500">Head of Payroll &amp; Compensation</p>
-                    </div>
-                  </div>
-
-                  <div className="p-3 bg-white rounded-xl border border-slate-200 text-center space-y-2">
-                    <p className="text-xs font-medium text-slate-600">Diverifikasi Oleh,</p>
-                    <div className="h-12 flex items-center justify-center">
-                      <span className="font-serif italic font-bold text-slate-600 text-sm">dr. Siti Rahmawati</span>
-                    </div>
-                    <div className="border-t border-slate-200 pt-1">
-                      <p className="font-bold text-slate-900 text-xs">Siti Rahmawati, M.M.</p>
-                      <p className="text-xs text-slate-500">General Manager HRD</p>
-                    </div>
-                  </div>
-
-                  <div className="p-3 bg-white rounded-xl border-2 border-amber-300 text-center space-y-2 relative overflow-hidden bg-amber-50/20">
-                    <span className="absolute top-1 right-1 text-[8px] font-semibold bg-amber-500 text-slate-950 px-1.5 py-0.5 rounded uppercase">
-                      TERVERIFIKASI
-                    </span>
-                    <p className="text-xs font-medium text-slate-600">Disetujui &amp; Disahkan,</p>
-                    <div className="h-12 flex items-center justify-center">
-                      <span className="font-serif italic font-semibold text-amber-900 text-sm">H. Bambang Sutrisno</span>
-                    </div>
-                    <div className="border-t border-slate-200 pt-1">
-                      <p className="font-semibold text-slate-950 text-xs">H. Bambang Sutrisno</p>
-                      <p className="text-xs text-amber-800 font-bold">Managing Director - Barokah F&amp;B Group</p>
-                    </div>
-                  </div>
-                </div>
-              </section>
+              <div id="sop-ten-pengesahan"><Approval date="21 Oktober 2026" revised="25 Desember 2026" /></div>
 
             </div>
 
             {/* Modal Footer Actions */}
-            <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-3">
+            <div data-sop-footer className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-3">
               <span className="text-xs text-slate-500">
                 Dokumen ini merupakan acuan mutlak kalkulasi Tunjangan Masa Kerja pada seluruh outlet Barokah Grup.
               </span>
               <div className="flex space-x-2">
                 <button
-                  onClick={() => showToast('Salinan naskah resmi SOP Tunjangan Lama Bekerja (SK: 005/HR-PAY/2026/BAROKAH) siap dicetak!')}
+                  onClick={printSop}
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white flex items-center space-x-1.5 shadow-sm"
                 >
                   <Download className="h-3.5 w-3.5 text-amber-400" />
@@ -1431,7 +1237,7 @@ export default function SopDocument({
     case 'SOP-HR-007':
       return (
         <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-5">
-          <div className="bg-white rounded-lg max-w-4xl w-full p-6 sm:p-8 shadow-xl space-y-6 max-h-[92vh] overflow-y-auto border border-slate-200 font-sans text-slate-900">
+          <div data-sop-paper className="bg-white rounded-lg max-w-4xl w-full p-6 sm:p-8 shadow-xl space-y-6 max-h-[92vh] overflow-y-auto border border-slate-200 font-sans text-slate-900">
             {/* Header / Kop Surat Resmi Barokah Grup */}
             <div className="relative mb-3">
               <button
@@ -1634,7 +1440,7 @@ export default function SopDocument({
                       <span>3. Dilarang di Hari Libur Nasional</span>
                     </div>
                     <p className="text-xs text-slate-600 leading-relaxed">
-                      Cuti tahunan <b>DILARANG KERAS</b> diambil pada Hari Libur Nasional resmi pemerintah, cuti bersama, atau hari besar keagamaan yang berstatus <i>Peak Season</i> restoran. Pengambilan libur pada tanggal merah tanpa izin direksi dikenakan denda pelanggaran <b>Rp 250.000,-</b> sesuai SOP-HR-003.
+                      Cuti tahunan <b>DILARANG KERAS</b> diambil pada Hari Libur Nasional resmi pemerintah, cuti bersama, atau hari besar keagamaan yang berstatus <i>Peak Season</i> restoran. Pengambilan libur pada tanggal merah tanpa izin Manager dikenakan denda pelanggaran <b>Rp 250.000,-</b> sesuai SOP-HR-003.
                     </p>
                   </div>
 
@@ -1673,64 +1479,18 @@ export default function SopDocument({
                 </p>
               </section>
 
-              {/* PASAL 6: LEMBAR PENGESAHAN DIREKSI */}
-              <section id="sop-ann-pasal6" className="space-y-4 pt-2 border-t border-slate-200">
-                <div className="text-center space-y-1">
-                  <h4 className="font-semibold text-slate-950 text-xs ">LEMBAR PENGESAHAN DOKUMEN RESMI</h4>
-                  <p className="text-xs text-slate-500">
-                    Ditetapkan di Jakarta pada tanggal 22 Oktober 2026. Mengikat seluruh entitas restoran dan kitchen PT Barokah Kuliner Nusantara.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                  <div className="p-3 bg-white rounded-xl border border-slate-200 text-center space-y-2">
-                    <p className="text-xs font-medium text-slate-600">Dibuat Oleh,</p>
-                    <div className="h-12 flex items-center justify-center">
-                      <span className="font-serif italic font-bold text-slate-600 text-sm">Hendra Pratama</span>
-                    </div>
-                    <div className="border-t border-slate-200 pt-1">
-                      <p className="font-bold text-slate-900 text-xs">Hendra Pratama, S.E.</p>
-                      <p className="text-xs text-slate-500">Head of Payroll &amp; Compensation</p>
-                    </div>
-                  </div>
-
-                  <div className="p-3 bg-white rounded-xl border border-slate-200 text-center space-y-2">
-                    <p className="text-xs font-medium text-slate-600">Diverifikasi Oleh,</p>
-                    <div className="h-12 flex items-center justify-center">
-                      <span className="font-serif italic font-bold text-slate-600 text-sm">Siti Rahmawati</span>
-                    </div>
-                    <div className="border-t border-slate-200 pt-1">
-                      <p className="font-bold text-slate-900 text-xs">Siti Rahmawati, M.M.</p>
-                      <p className="text-xs text-slate-500">General Manager HRD</p>
-                    </div>
-                  </div>
-
-                  <div className="p-3 bg-white rounded-xl border-2 border-emerald-400 text-center space-y-2 relative overflow-hidden bg-emerald-50/20">
-                    <span className="absolute top-1 right-1 text-[8px] font-semibold bg-ink-800 text-white px-1.5 py-0.5 rounded uppercase">
-                      TERVERIFIKASI
-                    </span>
-                    <p className="text-xs font-medium text-slate-600">Disetujui &amp; Disahkan,</p>
-                    <div className="h-12 flex items-center justify-center">
-                      <span className="font-serif italic font-semibold text-emerald-950 text-sm">H. Bambang Sutrisno</span>
-                    </div>
-                    <div className="border-t border-slate-200 pt-1">
-                      <p className="font-semibold text-slate-950 text-xs">H. Bambang Sutrisno</p>
-                      <p className="text-xs text-emerald-800 font-bold">Managing Director - Barokah F&amp;B Group</p>
-                    </div>
-                  </div>
-                </div>
-              </section>
+              <div id="sop-ann-pasal6"><Approval date="22 Oktober 2026" /></div>
 
             </div>
 
             {/* Modal Footer Actions */}
-            <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-3">
+            <div data-sop-footer className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-3">
               <span className="text-xs text-slate-500">
                 Dokumen ini merupakan acuan mutlak pengajuan &amp; pengesahan Cuti Tahunan Berjenjang di seluruh outlet Barokah Grup.
               </span>
               <div className="flex space-x-2">
                 <button
-                  onClick={() => showToast('Salinan naskah resmi SOP Cuti Tahunan Berjenjang (SK: 007/HR-LEAVE/2026/BAROKAH) siap dicetak!')}
+                  onClick={printSop}
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white flex items-center space-x-1.5 shadow-sm"
                 >
                   <Download className="h-3.5 w-3.5 text-emerald-400" />
@@ -1761,7 +1521,7 @@ export default function SopDocument({
     case 'SOP-HR-006':
       return (
         <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-5">
-          <div className="bg-white rounded-lg max-w-4xl w-full p-6 sm:p-8 shadow-xl space-y-6 max-h-[92vh] overflow-y-auto border border-slate-200 font-sans text-slate-900">
+          <div data-sop-paper className="bg-white rounded-lg max-w-4xl w-full p-6 sm:p-8 shadow-xl space-y-6 max-h-[92vh] overflow-y-auto border border-slate-200 font-sans text-slate-900">
             {/* Header / Kop Surat Resmi Barokah Grup */}
             <div className="relative mb-3">
               <button
@@ -1990,64 +1750,18 @@ export default function SopDocument({
                 </p>
               </section>
 
-              {/* PASAL 6: LEMBAR PENGESAHAN DIREKSI */}
-              <section id="sop-unp-pasal6" className="space-y-4 pt-2 border-t border-slate-200">
-                <div className="text-center space-y-1">
-                  <h4 className="font-semibold text-slate-950 text-xs ">LEMBAR PENGESAHAN DOKUMEN RESMI</h4>
-                  <p className="text-xs text-slate-500">
-                    Ditetapkan di Jakarta pada tanggal 22 Oktober 2026. Menjadi rujukan mutlak klausul Perjanjian Kerja Waktu Tertentu (PKWT) dan sistem HRIS Payroll Barokah Group.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                  <div className="p-3 bg-white rounded-xl border border-slate-200 text-center space-y-2">
-                    <p className="text-xs font-medium text-slate-600">Dibuat Oleh,</p>
-                    <div className="h-12 flex items-center justify-center">
-                      <span className="font-serif italic font-bold text-slate-600 text-sm">Hendra Pratama</span>
-                    </div>
-                    <div className="border-t border-slate-200 pt-1">
-                      <p className="font-bold text-slate-900 text-xs">Hendra Pratama, S.E.</p>
-                      <p className="text-xs text-slate-500">Head of Payroll &amp; Compensation</p>
-                    </div>
-                  </div>
-
-                  <div className="p-3 bg-white rounded-xl border border-slate-200 text-center space-y-2">
-                    <p className="text-xs font-medium text-slate-600">Diverifikasi Oleh,</p>
-                    <div className="h-12 flex items-center justify-center">
-                      <span className="font-serif italic font-bold text-slate-600 text-sm">Siti Rahmawati</span>
-                    </div>
-                    <div className="border-t border-slate-200 pt-1">
-                      <p className="font-bold text-slate-900 text-xs">Siti Rahmawati, M.M.</p>
-                      <p className="text-xs text-slate-500">General Manager HRD</p>
-                    </div>
-                  </div>
-
-                  <div className="p-3 bg-white rounded-xl border-2 border-sky-400 text-center space-y-2 relative overflow-hidden bg-sky-50/20">
-                    <span className="absolute top-1 right-1 text-[8px] font-semibold bg-sky-600 text-white px-1.5 py-0.5 rounded uppercase">
-                      TERVERIFIKASI
-                    </span>
-                    <p className="text-xs font-medium text-slate-600">Disetujui &amp; Disahkan,</p>
-                    <div className="h-12 flex items-center justify-center">
-                      <span className="font-serif italic font-semibold text-sky-950 text-sm">H. Bambang Sutrisno</span>
-                    </div>
-                    <div className="border-t border-slate-200 pt-1">
-                      <p className="font-semibold text-slate-950 text-xs">H. Bambang Sutrisno</p>
-                      <p className="text-xs text-sky-800 font-bold">Managing Director - Barokah F&amp;B Group</p>
-                    </div>
-                  </div>
-                </div>
-              </section>
+              <div id="sop-unp-pasal6"><Approval date="22 Oktober 2026" /></div>
 
             </div>
 
             {/* Modal Footer Actions */}
-            <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-3">
+            <div data-sop-footer className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-3">
               <span className="text-xs text-slate-500">
                 Dokumen ini merupakan acuan resmi pemotongan upah prorata dan cuti khusus kru seluruh unit Barokah Group.
               </span>
               <div className="flex space-x-2">
                 <button
-                  onClick={() => showToast('Salinan naskah resmi SOP Hak Libur & Cuti Khusus (SK: 006/HR-LEAVE/2026/BAROKAH) siap dicetak!')}
+                  onClick={printSop}
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white flex items-center space-x-1.5 shadow-sm"
                 >
                   <Download className="h-3.5 w-3.5 text-sky-400" />
@@ -2078,7 +1792,7 @@ export default function SopDocument({
     case 'SOP-HR-008':
       return (
         <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-5">
-          <div className="bg-white rounded-lg max-w-4xl w-full p-6 sm:p-8 shadow-xl space-y-6 max-h-[92vh] overflow-y-auto border border-slate-200 font-sans text-slate-900">
+          <div data-sop-paper className="bg-white rounded-lg max-w-4xl w-full p-6 sm:p-8 shadow-xl space-y-6 max-h-[92vh] overflow-y-auto border border-slate-200 font-sans text-slate-900">
             {/* Header / Kop Surat Resmi Barokah Grup */}
             <div className="relative mb-3">
               <button
@@ -2100,7 +1814,7 @@ export default function SopDocument({
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 bg-amber-50 p-4 rounded-xl border border-amber-200 text-xs">
               <div>
                 <p className="font-semibold text-slate-900 text-sm">
-                  SURAT KEPUTUSAN DIREKSI &amp; STANDAR OPERASIONAL PROSEDUR (SOP)
+                  STANDAR OPERASIONAL PROSEDUR (SOP)
                 </p>
                 <p className="font-semibold text-amber-950 text-base">
                   SOP-HR-008: PROSEDUR PENGAJUAN &amp; VERIFIKASI KOREKSI PRESENSI (KELUPAAN CLOCK-IN/CLOCK-OUT) SERTA BATAS TOLERANSI KELALAIAN
@@ -2130,7 +1844,7 @@ export default function SopDocument({
                 <h4 className="font-semibold text-slate-900 text-sm uppercase">PASAL 2: BATAS WAKTU PENGAJUAN (SLA 24 JAM)</h4>
                 <p>
                   1. Pengajuan koreksi lupa absen wajib dilaporkan maksimal <strong>H+1 (1x24 jam)</strong> setelah shift kerja berakhir.<br />
-                  2. Seluruh pengajuan bulan berjalan wajib selesai sebelum pukul 23:59 WIB pada <strong>Tanggal 5 (Batas Cut-Off Payroll)</strong>. Pengajuan yang melewati batas cut-off terkunci permanen sebagai status Mangkir / Unpaid.
+                  2. Seluruh pengajuan bulan berjalan wajib selesai sebelum pukul 23:59 WIB pada <strong>tanggal tutup buku outletnya</strong>. Pengajuan yang melewati batas cut-off terkunci permanen sebagai status Mangkir / Unpaid.
                 </p>
               </div>
 
@@ -2182,12 +1896,13 @@ export default function SopDocument({
                   Karyawan yang terbukti merekayasa kehadiran atau mengajukan koreksi palsu dikenakan sanksi minimum <strong>Surat Peringatan 3 (SP3)</strong> atau <strong>PHK Seketika</strong>. Saksi yang terbukti berkolusi dikenakan sanksi minimum <strong>SP2</strong>.
                 </p>
               </div>
+              <Approval date="25 Oktober 2026" revised="25 Desember 2026" />
             </div>
 
             {/* Modal Footer Controls */}
-            <div className="flex justify-between items-center pt-3 border-t border-slate-200">
+            <div data-sop-footer className="flex justify-between items-center pt-3 border-t border-slate-200">
               <span className="text-xs text-slate-500 font-medium">
-                Ditetapkan di Jakarta, 25 Oktober 2026 • Direksi Barokah Enterprise Grup
+                SOP Barokah Grup
               </span>
               <div className="flex space-x-2">
                 <button
@@ -2199,7 +1914,7 @@ export default function SopDocument({
                 </button>
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={printSop}
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-amber-300 shadow-sm flex items-center gap-1.5 transition"
                 >
                   <Printer className="h-3.5 w-3.5" />
