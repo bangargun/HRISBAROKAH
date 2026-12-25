@@ -583,7 +583,7 @@ export default function OutletMasterModule() {
   const rowActions = (o: Outlet) =>
     [
       canEdit && { label: 'Ubah info', Icon: Pencil, act: () => editOps(o, ['info']), tone: 'hover:bg-slate-200 hover:text-slate-900' },
-      canSetPayroll && { label: 'Peraturan perusahaan', Icon: FileText, act: () => setRulesOf(o), tone: 'hover:bg-slate-200 hover:text-slate-900' },
+      canChangeStatus && { label: 'Peraturan perusahaan', Icon: FileText, act: () => setRulesOf(o), tone: 'hover:bg-slate-200 hover:text-slate-900' },
       canRoster && o.isActive && o.kind !== 'KANTOR' && { label: 'Giliran istirahat hari ini', Icon: Coffee, act: () => setRosterOf(o), tone: 'hover:bg-slate-200 hover:text-slate-900' },
       canChangeStatus && {
         label: o.isActive ? 'Nonaktifkan' : 'Aktifkan',
@@ -620,7 +620,7 @@ export default function OutletMasterModule() {
   const activeCount = outlets.filter((o) => o.isActive).length;
   const items = selected ? todo(selected) : [];
   const outline = 'btn btn-head';
-  const hasActions = canSetPayroll || canEdit || canRoster || canChangeStatus;
+  const hasActions = canEdit || canRoster || canChangeStatus;
 
   return (
     <div ref={rootRef} className="-m-4 text-sm sm:-m-6 lg:flex lg:h-[calc(100%+3rem)] lg:flex-col">
@@ -684,7 +684,7 @@ export default function OutletMasterModule() {
               }
               actions={selected ? (
                     <>
-                      {canSetPayroll && (
+                      {canChangeStatus && (
                         <button type="button" onClick={() => setRulesOf(selected)} className={outline}>
                           <FileText className="h-4 w-4" aria-hidden /> Peraturan perusahaan
                         </button>
@@ -895,7 +895,7 @@ export default function OutletMasterModule() {
         )}
       </article>
 
-      {rulesOf && <CompanyRulesDialog outlet={{ ...rulesOf, name: titleCase(rulesOf.name) }} onClose={() => setRulesOf(null)} />}
+      {rulesOf && <CompanyRulesDialog outletId={rulesOf.id} onClose={() => setRulesOf(null)} />}
 
       {peekOutlet && (
         <PeekCard api={peekApi}>

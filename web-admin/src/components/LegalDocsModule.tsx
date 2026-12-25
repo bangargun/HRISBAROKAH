@@ -8,6 +8,7 @@ import { getSessionUser } from '@/lib/auth';
 import { articleSummaries, contractBody, longDate, periodEnd, type ContractInput, type PayRules } from '@/lib/contract';
 import { docHtml, isContract as isContractType, printDoc, stageLabel, type Category, type DocType, type LegalDoc } from '@/lib/legalDoc';
 import { EDARAN_TEMPLATES, LEGAL_CLAUSES } from '@/lib/legalTemplates';
+import CompanyRulesDialog from '@/components/sop/CompanyRulesDialog';
 import ContractDialog from '@/components/ContractDialog';
 import Dialog from '@/components/Dialog';
 import ModulePage, { BAR, PageHead } from '@/components/ModulePage';
@@ -16,6 +17,9 @@ import type { EmployeeRecord } from '@/components/EmployeeDialog';
 
 interface OutletOption { id: string; name: string; kind?: 'RESTO' | 'KANTOR'; address: string; city: string | null; paydayDay: number }
 interface Department { id: string; name: string; positions: { id: string; title: string }[] }
+
+/** Peraturan perusahaan: satu baris per cabang, disusun server dari aturan cabang itu. */
+interface RulesRow { outletId: string; outletName: string; published: { effectiveDate: string } | null; changed: boolean }
 
 const TYPES: { value: DocType; label: string; category: Category; title: string }[] = [
   { value: 'SK_PENGANGKATAN', label: 'SK Pengangkatan Karyawan Tetap', category: 'SK', title: 'Pengangkatan Karyawan Tetap' },
@@ -66,7 +70,9 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
   const [docs, setDocs] = useState<LegalDoc[] | null>(null);
   const [outlets, setOutlets] = useState<OutletOption[]>([]);
   const [outletId, setOutletId] = useState('');
-  const [category, setCategory] = useState<'' | Category>('');
+  const [rules, setRules] = useState<RulesRow[]>([]);
+  const [rulesOf, setRulesOf] = useState<string | null>(null);
+  const [category, setCategory] = useState<'' | Category | 'RULES'>('');
   const [status, setStatus] = useState<'' | Status>('');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -82,9 +88,10 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
 
   const load = useCallback(() => {
     setLoading(true);
-    return apiFetch<LegalDoc[]>('/legal-docs')
-      .then((d) => {
+    return Promise.all([apiFetch<LegalDoc[]>('/legal-docs'), apiFetch<RulesRow[]>('/legal-docs/rules')])
+      .then(([d, r]) => {
         setDocs(d);
+        setRules(r);
         setError(null);
       })
       .catch((e) => setError((e as Error).message))
@@ -110,7 +117,15 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
     );
   }, [inOutlet, category, status, query]);
   const count = (c: Category) => inOutlet.filter((d) => d.category === c).length;
-  const pending = inOutlet.filter((d) => statusOf(d) === 'pending').length;
+  const rulesPending = (r: RulesRow) => !r.published || r.changed;
+  const rulesIn = rules.filter((r) => !outletId || r.outletId === outletId);
+  const rulesShown = rulesIn.filter(
+    (r) =>
+      (!category || category === 'RULES') &&
+      (!status || status === (rulesPending(r) ? 'pending' : 'active')) &&
+      `peraturan perusahaan ${r.outletName}`.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  const pending = inOutlet.filter((d) => statusOf(d) === 'pending').length + rulesIn.filter(rulesPending).length;
 
   if (creating || editing) {
     return (
@@ -234,8 +249,9 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
             ))}
           </select>
         )}
-        <select aria-label="Jenis surat" value={category} onChange={(e) => setCategory(e.target.value as '' | Category)} className="input w-auto flex-1 sm:flex-none">
+        <select aria-label="Jenis surat" value={category} onChange={(e) => setCategory(e.target.value as '' | Category | 'RULES')} className="input w-auto flex-1 sm:flex-none">
           <option value="">Semua jenis</option>
+          <option value="RULES">Peraturan perusahaan</option>
           {(Object.keys(CATEGORY_LABEL) as Category[]).map((c) => (
             <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>
           ))}
@@ -260,8 +276,8 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
         <PageHead
           title="Surat & kontrak"
           subtitle={outlets.find((o) => o.id === outletId)?.name ?? (isStoreManager ? 'Cabang Anda' : 'Semua outlet')}
-          total={['surat', docs ? inOutlet.length : '–']}
-          figures={([['Surat keputusan', count('SK')], ['Kontrak kerja', count('PKWT')], ['Surat edaran', count('EDARAN')], ['Belum selesai', pending]] as [string, number][]).map(([label, n]) => [label, docs ? n : '–'])}
+          total={['surat', docs ? inOutlet.length + rulesIn.filter((r) => r.published).length : '–']}
+          figures={([['Peraturan perusahaan', rulesIn.filter((r) => r.published).length], ['Surat keputusan', count('SK')], ['Kontrak kerja', count('PKWT')], ['Surat edaran', count('EDARAN')], ['Belum selesai', pending]] as [string, number][]).map(([label, n]) => [label, docs ? n : '–'])}
           actions={canManage && (
             <button
               type="button"
@@ -285,8 +301,8 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat surat…
             </p>
           )
-        ) : shown.length === 0 ? (
-          <p className="p-10 text-center text-slate-600">{docs.length === 0 ? 'Belum ada surat yang diterbitkan.' : 'Tidak ada surat yang cocok.'}</p>
+        ) : shown.length + rulesShown.length === 0 ? (
+          <p className="p-10 text-center text-slate-600">{docs.length + rules.length === 0 ? 'Belum ada surat yang diterbitkan.' : 'Tidak ada surat yang cocok.'}</p>
         ) : (
           <table className="w-full text-left">
             <thead>
@@ -300,6 +316,42 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
+              {rulesShown.map((r) => {
+                const label = canManage && rulesPending(r) ? 'Review & terbitkan' : 'Review & cetak';
+                const date = r.published ? longDate(r.published.effectiveDate) : '–';
+                const tag = (
+                  <span className={`whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium ${rulesPending(r) ? 'bg-yellow-300 text-ink' : 'bg-emerald-100 text-emerald-900'}`}>
+                    {!r.published ? 'Belum terbit' : r.changed ? 'Aturan berubah, terbitkan ulang' : 'Terbit ke kru'}
+                  </span>
+                );
+                const action = (
+                  <button type="button" title={label} aria-label={`${label}: Peraturan perusahaan ${r.outletName}`} onClick={() => setRulesOf(r.outletId)} className={ICON}>
+                    {canManage && rulesPending(r) ? <Send className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
+                  </button>
+                );
+                return (
+                  <tr key={r.outletId} className="align-top hover:bg-slate-50">
+                    <td className="py-3 pl-4 pr-4 sm:pl-8 md:pr-2">
+                      <button type="button" onClick={() => setRulesOf(r.outletId)} className="text-left font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900">
+                        Peraturan Perusahaan
+                      </button>
+                      <div className="mt-2 space-y-1.5 md:hidden">
+                        <div>{r.outletName}</div>
+                        {r.published && <div className="text-slate-700">{date}</div>}
+                        <div>{tag}</div>
+                        <div className="-ml-3 flex">{action}</div>
+                      </div>
+                    </td>
+                    <td className={`${CELL} whitespace-nowrap`}>
+                      <span className="rounded bg-orange-100 px-1.5 py-0.5 text-xs font-medium text-orange-900">Peraturan perusahaan</span>
+                    </td>
+                    <td className={CELL}>{r.outletName}</td>
+                    <td className={`${CELL} whitespace-nowrap`}>{date}</td>
+                    <td className={CELL}>{tag}</td>
+                    <td className="hidden whitespace-nowrap py-1.5 pl-2 pr-6 text-right md:table-cell">{action}</td>
+                  </tr>
+                );
+              })}
               {shown.map((d) => (
                 <tr key={d.id} className="align-top hover:bg-slate-50">
                   <td className="py-3 pl-4 pr-4 sm:pl-8 md:pr-2">
@@ -329,6 +381,7 @@ export default function LegalDocsModule({ clause, onClauseUsed }: { clause: stri
         )}
       </article>
 
+      {rulesOf && <CompanyRulesDialog outletId={rulesOf} onClose={() => setRulesOf(null)} onPublished={load} />}
       {viewing && <DocViewer doc={viewing} onClose={() => setViewing(null)} />}
       {approving && (
         <ContractDialog

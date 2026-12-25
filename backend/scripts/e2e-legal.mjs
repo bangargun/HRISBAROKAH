@@ -263,6 +263,52 @@ checks.push(['ubah dan hapus: hanya surat yang belum diterapkan; nomor, jenis da
   assert.notEqual(next.docNumber, se.docNumber, 'nomor surat terhapus tidak dipakai lagi');
 }]);
 
+checks.push(['peraturan perusahaan: kru hanya membaca yang sudah terbit, versi lama tetap sampai terbit ulang', async ({ admin }) => {
+  const tag = Date.now().toString(36).toUpperCase();
+  const outlet = await createOutlet(admin, `${tag}PP`);
+  const other = await createOutlet(admin, `${tag}PQ`);
+  const crew = await createPerson(admin, outlet.id, 'EMPLOYEE', 'Kru');
+  const head = await createPerson(admin, outlet.id, 'STORE_MANAGER', 'Kepala');
+  const path = `/legal-docs/rules/${outlet.id}`;
+  const get = async (token) => (await http('GET', path, { token })).body;
+  const row = async (token) => (await http('GET', '/legal-docs/rules', { token })).body.find((r) => r.outletId === outlet.id);
+  const read = async () => (await http('GET', '/me/company-rules', { token: crew.token })).body;
+  const publish = (hash, token = admin) => http('POST', path, { token, body: { effectiveDate: today, hash } });
+
+  assert.deepEqual((await read()).chapters, [], 'belum terbit');
+  assert.equal(await row(head.token), undefined);
+  assert.equal((await get(head.token)).draft, null, 'naskah belum terbit hanya untuk HR');
+  const first = await get(admin);
+  assert.equal((await http('GET', path, { token: crew.token })).status, 403);
+  assert.equal((await publish(first.draft.hash, head.token)).status, 403);
+  assert.equal((await http('GET', `/legal-docs/rules/${other.id}`, { token: head.token })).status, 403, 'cabang lain');
+  assert.equal((await publish('basi')).status, 409, 'naskah yang tidak dibaca HR tidak bisa terbit');
+
+  const done = await publish(first.draft.hash);
+  assert.equal(done.status, 201, JSON.stringify(done.body));
+  assert.equal(done.body.draft, null);
+  assert.equal((await row(admin)).changed, false);
+  assert.ok((await row(head.token)).published);
+  const crewSees = await read();
+  assert.equal(crewSees.effectiveDate.slice(0, 10), today);
+  assert.deepEqual(crewSees.chapters, first.draft.chapters);
+  assert.equal((await publish(first.draft.hash)).status, 409, 'tidak terbit dua kali');
+
+  const { updatedAt, ...pay } = (await http('GET', `/payroll/settings/outlets/${outlet.id}`, { token: admin })).body.settings;
+  assert.equal((await http('PUT', `/payroll/settings/outlets/${outlet.id}`, { token: admin, body: { ...pay, offQuota: 7 } })).status, 200);
+  assert.equal((await row(admin)).changed, true);
+  assert.deepEqual(await read(), crewSees, 'kru tetap membaca versi terbit');
+  const second = await get(admin);
+  assert.equal((await publish(second.draft.hash)).status, 201);
+  assert.match(JSON.stringify((await read()).chapters), /Jatah libur 7 hari/);
+  for (let i = 0; i < 20; i++) {
+    const titles = (await http('GET', '/inbox/my', { token: crew.token })).body.map((m) => m.title);
+    if (titles.includes('Peraturan perusahaan diperbarui') && titles.includes('Peraturan perusahaan sudah terbit')) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.fail('pesan ke kru tidak masuk');
+}]);
+
 const login = await http('POST', '/auth/login', { body: { username: process.env.E2E_ADMIN_USER, password: process.env.E2E_ADMIN_PASS } });
 assert.equal(login.status, 201);
 const ctx = { admin: login.body.accessToken };

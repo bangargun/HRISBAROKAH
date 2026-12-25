@@ -36,7 +36,7 @@ export interface ContractInput {
 
 const WORDS = ['nol', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh'];
 const num = (n: number) => (WORDS[n] ? `${n} (${WORDS[n]})` : String(n));
-export const rp = (n: number) => `Rp ${n.toLocaleString('id-ID')}`;
+const rp = (n: number) => `Rp ${n.toLocaleString('id-ID')}`;
 export const longDate = (ymd: string) =>
   new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(ymd.slice(0, 10)));
 

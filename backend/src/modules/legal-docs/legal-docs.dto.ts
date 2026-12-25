@@ -165,3 +165,13 @@ export class ReplyObjectionDto {
   @MaxLength(500)
   reply: string;
 }
+
+export class PublishRulesDto {
+  @Matches(YMD, { message: 'Tanggal berlaku harus YYYY-MM-DD' })
+  effectiveDate: string;
+
+  /** Naskah yang dilihat HR saat menekan Terbitkan; ditolak bila angkanya sudah berubah. */
+  @IsString()
+  @MaxLength(64)
+  hash: string;
+}

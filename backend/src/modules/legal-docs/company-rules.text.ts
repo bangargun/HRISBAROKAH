@@ -2,16 +2,25 @@
  * Peraturan perusahaan satu outlet, disusun dari data cabang dan aturan gajinya; ketentuan yang tidak punya
  * angka per outlet diambil dari SOP-HR-003/006/007/008 dan kontrak kerja.
  */
-import type { Settings } from '@/components/PayrollSettingsModule';
-import { CREW_KPI } from '@/components/sop/crewKpi';
-import { rp } from './contract';
+import type { PayrollService } from '../payroll/payroll.service';
+import { CREW_KPI_KEYS, CrewKpiKey, CrewWeights } from '../crew-kpi/crew-kpi.rules';
+
+type Settings = Awaited<ReturnType<PayrollService['rulesFor']>>;
+const rp = (n: number) => `Rp\u00a0${n.toLocaleString('id-ID')}`;
+const CREW_KPI: Record<CrewKpiKey, [string, string]> = {
+  tasks: ['Tugas berfoto', 'Rata-rata nilai tugas dari atasan'],
+  survey: ['Survei 360°', 'Penilaian rekan dan Kepala Cabang'],
+  disciplineIn: ['Disiplin masuk', 'Hari masuk tepat waktu'],
+  disciplineBreak: ['Disiplin istirahat', 'Kembali istirahat tepat waktu'],
+  quiz: ['Kuis mingguan', 'Rata-rata skor kuis'],
+  quran: ["Al-Qur'an", 'Juz selesai dibanding target'],
+  prayer: ['Shalat', 'Shalat tercatat di jam kerja'],
+  training: ['Pelatihan', 'Kehadiran di pelatihan'],
+};
 
 type Day = 'weekday' | 'weekend' | 'holiday';
 export type RulesOutlet = {
-  id: string;
-  code: string;
   name: string;
-  brand: string | null;
   city: string | null;
   address: string;
   kind: 'RESTO' | 'KANTOR';
@@ -48,7 +57,7 @@ const DAYS: [Day, string][] = [['weekday', 'Senin sampai Jumat'], ['weekend', 'S
 const span = (a: string | null, b: string | null) => (a && b ? `${a} sampai ${b}` : 'Belum diisi');
 const on = (d: number) => (d === 31 ? 'akhir bulan' : `tanggal ${d}`);
 
-export function companyRules(o: RulesOutlet, p: Settings): RuleChapter[] {
+export function companyRules(o: RulesOutlet, p: Settings, weights: CrewWeights): RuleChapter[] {
   const office = o.kind === 'KANTOR';
   const money = (n: number) => Number(n) > 0;
   const keep = (items: (string | false)[]) => items.filter((x): x is string => !!x);
@@ -225,7 +234,7 @@ export function companyRules(o: RulesOutlet, p: Settings): RuleChapter[] {
         !office && {
           title: 'Penilaian kinerja kru',
           items: ['Penilaian yang belum punya data tidak dihitung dan bobotnya dibagi ke penilaian lain. Al-Qur\'an dan shalat hanya untuk kru Muslim.'],
-          table: { head: ['Yang dinilai', 'Bobot', 'Cara menilai'], rows: CREW_KPI.map(([label, weight, how]) => [label, `${weight}%`, how]) },
+          table: { head: ['Yang dinilai', 'Bobot', 'Cara menilai'], rows: CREW_KPI_KEYS.filter((k) => weights[k] > 0).map((k) => [CREW_KPI[k][0], `${weights[k]}%`, CREW_KPI[k][1]]) },
         },
         {
           title: 'Kasbon',

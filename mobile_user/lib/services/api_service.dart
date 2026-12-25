@@ -167,6 +167,10 @@ class ApiService {
       '$baseUrl${(await _postJson('/sop/$id/link', 'Gagal membuka SOP'))['path']}';
   static Future<void> markSopRead(String id) async => _postJson('/sop/$id/read', 'Gagal menyimpan tanda baca');
 
+  // Peraturan perusahaan cabang yang sudah terbit: { outletName, effectiveDate, chapters } (chapters kosong = belum terbit)
+  static Future<Map<String, dynamic>> getCompanyRules() async =>
+      (await _getJson('/me/company-rules', 'Gagal memuat peraturan perusahaan')) as Map<String, dynamic>;
+
   // Kontrak kerja: { pending, signed }. Setiap jawaban mengembalikan keadaan terbaru.
   static Future<Map<String, dynamic>> getMyContract() async =>
       (await _getJson('/me/contract', 'Gagal memuat kontrak')) as Map<String, dynamic>;

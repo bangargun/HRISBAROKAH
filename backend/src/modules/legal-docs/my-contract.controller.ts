@@ -3,6 +3,7 @@ import { Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { AnswerContractDto, SignContractDto } from './legal-docs.dto';
+import { CompanyRulesService } from './company-rules.service';
 import { MyContractService } from './my-contract.service';
 
 /** Kontrak kerja akun yang login (aplikasi HP kru): hanya miliknya sendiri. */
@@ -29,6 +30,18 @@ export class MyContractController {
   @Post('files/:fileId/link')
   link(@CurrentUser('id') userId: string, @Param('fileId', ParseUUIDPipe) fileId: string) {
     return this.service.fileLink(userId, fileId);
+  }
+}
+
+/** Peraturan perusahaan yang berlaku di cabang akun yang login (aplikasi HP kru). */
+@UseGuards(JwtAuthGuard)
+@Controller('me/company-rules')
+export class MyCompanyRulesController {
+  constructor(private service: CompanyRulesService) {}
+
+  @Get()
+  mine(@CurrentUser('id') userId: string) {
+    return this.service.mine(userId);
   }
 }
 

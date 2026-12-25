@@ -16,6 +16,7 @@ import 'profile_screen.dart';
 import 'attendance_history_screen.dart';
 import 'performance_screen.dart';
 import 'discipline_screen.dart';
+import 'company_rules_screen.dart';
 import 'sop_screen.dart';
 import 'inbox_screen.dart';
 import 'prayer_log_screen.dart';
@@ -536,6 +537,12 @@ class _HomeScreenState extends State<HomeScreen> {
                                 title: 'SOP',
                                 color: Colors.brown,
                                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SopScreen())),
+                              ),
+                              _quickMenuCard(
+                                icon: Icons.policy_rounded,
+                                title: 'Peraturan',
+                                color: Colors.deepOrange.shade800,
+                                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CompanyRulesScreen())),
                               ),
                               _quickMenuCard(
                                 icon: Icons.badge_rounded,

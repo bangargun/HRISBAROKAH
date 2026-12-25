@@ -172,6 +172,7 @@ model Outlet {
   transfersIn          EmployeeTransfer[]        @relation("TransferTo")
   taskPlans            TaskPlan[]
   tasks                Task[]
+  companyRules         CompanyRules[]
 }
 
 // Jumlah karyawan ideal per jabatan di satu cabang (untuk dashboard)
@@ -1429,6 +1430,20 @@ model ContractAnswer {
   updatedAt DateTime      @updatedAt
 
   @@unique([docId, hash])
+}
+
+// Peraturan perusahaan per cabang yang sudah diterbitkan HR. Baris lama disimpan sebagai riwayat; kru membaca yang terbaru.
+model CompanyRules {
+  id              String   @id @default(uuid())
+  outletId        String
+  outlet          Outlet   @relation(fields: [outletId], references: [id])
+  effectiveDate   DateTime @db.Date
+  // Naskah saat terbit: [{ title, articles: [{ title, items, table? }] }]
+  chapters        Json
+  publishedByName String
+  publishedAt     DateTime @default(now())
+
+  @@index([outletId, publishedAt])
 }
 
 // Nomor urut surat per kode jenis per tahun
