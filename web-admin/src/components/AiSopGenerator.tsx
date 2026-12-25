@@ -166,7 +166,7 @@ export function synthesizeSopWithAi(params: {
 
   const number = params.docNumber?.trim().padStart(3, '0') || '____';
   const docId = `SOP-${prefix}-${year}-${number}`;
-  const skNumber = `SK-${number}/${prefix}/${year}/DIR-BAROKAH`;
+  const skNumber = `SK-${number}/${prefix}/${year}/BAROKAH`;
 
   const titleClean = params.topic.trim().length > 0 ? params.topic.trim() : 'SOP Standar Operasional Baku';
 
@@ -458,7 +458,7 @@ export function synthesizeSopWithAi(params: {
     number: `${articles.length + 1}.0`,
     title: 'LEMBAR PENGESAHAN DOKUMEN & OTORISASI 3 TINGKAT',
     content: [
-      'SOP ini telah ditinjau dan disetujui secara berjenjang oleh Supervisor Operasional, Operations Manager, dan Direktur Utama Barokah Resto Grup.',
+      'SOP ini telah ditinjau dan disetujui secara berjenjang oleh Supervisor Operasional, Operations Manager, dan Manager Barokah Grup.',
       'SOP ini mulai berlaku efektif sejak tanggal ditandatangani dan menggantikan seluruh instruksi lisan atau memo internal sebelumnya yang bertentangan.',
     ],
   });
@@ -474,7 +474,7 @@ export function synthesizeSopWithAi(params: {
     revision: 'Rev. 01',
     author: 'SPV Operasional',
     reviewedBy: 'Operations Manager Barokah Grup',
-    approvedBy: 'Arif Gunawan Panggabean (Direktur Utama)',
+    approvedBy: 'Arif Gunawan Panggabean (Manager)',
     scope: 'Semua cabang Barokah Grup',
     targetRoles: params.targetRoles.length > 0 ? params.targetRoles : ['Seluruh Kru Terkait'],
     legalReferences: params.references.length > 0 ? params.references : ['SK No. 001/V/2025/ADM-APS', 'SK No. 003/IV/2026/SOP-BAROKAH', 'Standar HACCP & ISO 22000'],
@@ -880,7 +880,7 @@ DISETUJUI OLEH:
                     <dd className="font-medium text-slate-900">{generatedDoc.id}</dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500">Nomor SK direksi</dt>
+                    <dt className="text-slate-500">Nomor SK</dt>
                     <dd className="font-medium text-slate-900">{generatedDoc.skNumber}</dd>
                   </div>
                   <div>
@@ -962,7 +962,7 @@ DISETUJUI OLEH:
                         {[
                           { label: 'Dibuat oleh', name: generatedDoc.author, role: 'Unit Operasional' },
                           { label: 'Ditinjau oleh', name: generatedDoc.reviewedBy, role: 'Operations Manager' },
-                          { label: 'Disahkan oleh', name: generatedDoc.approvedBy, role: 'Direktur Utama Barokah Grup' },
+                          { label: 'Disahkan oleh', name: generatedDoc.approvedBy, role: 'Manager Barokah Grup' },
                         ].map((s) => (
                           <div key={s.label} className="space-y-8 rounded-md border border-slate-200 bg-white p-3">
                             <span className="block text-xs text-slate-500">{s.label}</span>
@@ -1142,7 +1142,7 @@ DISETUJUI OLEH:
               <dd className="inline font-medium text-slate-900">{sop.id}</dd>
             </div>
             <div>
-              <dt className="inline text-slate-500">SK direksi: </dt>
+              <dt className="inline text-slate-500">Nomor SK: </dt>
               <dd className="inline font-medium text-slate-900">{sop.skNumber}</dd>
             </div>
             <div>
@@ -1239,7 +1239,7 @@ DISETUJUI OLEH:
               {[
                 { label: 'Dibuat oleh', name: sop.author, role: 'Unit Operasional' },
                 { label: 'Ditinjau oleh', name: sop.reviewedBy, role: 'Operations Manager' },
-                { label: 'Disahkan oleh', name: sop.approvedBy, role: 'Direktur Utama Barokah Grup' },
+                { label: 'Disahkan oleh', name: sop.approvedBy, role: 'Manager Barokah Grup' },
               ].map((s) => (
                 <div key={s.label} className="space-y-8 rounded-md border border-slate-200 bg-white p-3">
                   <span className="block text-xs text-slate-500">{s.label}</span>
