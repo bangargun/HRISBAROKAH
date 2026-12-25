@@ -57,7 +57,7 @@ export const LEGAL_CLAUSES: LegalClause[] = [
     category: 'Status Ketenagakerjaan',
     badge: 'Evaluasi & Kasbon',
     badgeColor: 'bg-amber-50 text-amber-700 border-amber-200',
-    text: 'Karyawan menjalani masa evaluasi kerja selama 3 (tiga) bulan. Sesuai SOP-HR-004 Pasal 4.2, karyawan baru yang belum genap 3 (tiga) bulan bekerja atau masih dalam skema penyesuaian gaji DILARANG KERAS mengajukan pinjaman kasbon. Fasilitas pinjaman kasbon darurat (plafon maksimal 50% gaji pokok sesuai SOP-HR-002) baru dapat diakses setelah karyawan genap 3 bulan masa kerja dan berstatus staf resmi, dibuka pada jendela H+10 s.d. H-10 sebelum gajian.',
+    text: 'Karyawan menjalani masa evaluasi kerja selama 3 (tiga) bulan. Sesuai SOP-HR-004 Pasal 4.2, karyawan baru yang belum genap 1 (satu) bulan bekerja DILARANG KERAS mengajukan pinjaman kasbon. Fasilitas pinjaman kasbon darurat (plafon maksimal 50% gaji pokok sesuai SOP-HR-002) baru dapat diakses setelah karyawan genap 1 bulan masa kerja, dibuka pada jendela H+10 s.d. H-10 sebelum gajian.',
     legalReference: 'SOP-HR-004 Pasal 4.2 & SOP-HR-002 Barokah Culinary Group',
     createdAt: 'Standar SOP 2026',
   },

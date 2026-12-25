@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Approval, OutletTable, printSop } from './SopParts';
+
 import {
   Wallet,
   ShieldAlert,
@@ -13,6 +14,18 @@ import {
   ShieldCheck,
   Printer,
 } from 'lucide-react';
+
+/** Sama dengan DEFAULT_CREW_WEIGHTS di backend/src/modules/crew-kpi/crew-kpi.rules.ts */
+const CREW_KPI: [string, number, string][] = [
+  ['Tugas berfoto', 30, 'Rata-rata nilai tugas dari atasan'],
+  ['Survei 360°', 20, 'Penilaian rekan dan Kepala Cabang'],
+  ['Disiplin masuk', 15, 'Hari masuk tepat waktu'],
+  ['Disiplin istirahat', 10, 'Kembali istirahat tepat waktu'],
+  ['Kuis mingguan', 10, 'Rata-rata skor kuis'],
+  ["Al-Qur'an", 5, 'Juz selesai dibanding target'],
+  ['Shalat', 5, 'Shalat tercatat di jam kerja'],
+  ['Pelatihan', 5, 'Kehadiran di pelatihan'],
+];
 
 /** Naskah SOP resmi Barokah Grup yang bisa dibuka dari Pustaka SOP dan menu Persetujuan. */
 export type SopDocId = 'SOP-HR-001' | 'SOP-HR-003' | 'SOP-HR-004' | 'SOP-HR-005' | 'SOP-HR-007' | 'SOP-HR-006' | 'SOP-HR-008';
@@ -786,10 +799,10 @@ export default function SopDocument({
                       <span>4.2. Kebijakan Kasbon Karyawan Baru (SOP-HR-002):</span>
                     </h5>
                     <p className="text-xs text-slate-700 leading-relaxed">
-                      Sesuai Pedoman Kasbon Restoran (SOP-HR-002), karyawan baru yang <strong>belum genap 3 (tiga) bulan bekerja</strong> atau masih berada dalam skema penyesuaian gaji <strong>TIDAK DIPERBOLEHKAN</strong> mengajukan pinjaman kasbon.
+                      Sesuai Pedoman Kasbon Restoran (SOP-HR-002), karyawan baru yang <strong>belum genap 1 (satu) bulan bekerja</strong> sejak tanggal masuk <strong>TIDAK DIPERBOLEHKAN</strong> mengajukan pinjaman kasbon.
                     </p>
                     <p className="text-xs text-rose-700 font-semibold">
-                      * Sistem HRIS mengunci otomatis form pengajuan kasbon bagi NIK karyawan berstatus onboarding.
+                      * Aplikasi menolak pengajuan kasbon sebelum masa kerja genap 1 bulan.
                     </p>
                   </div>
                 </div>
@@ -810,23 +823,17 @@ export default function SopDocument({
                     Meskipun berstatus onboarding, kru baru tetap berhak menerima <strong>Insentif Prestasi Sebesar Rp 100.000</strong> yang dimasukkan langsung ke dalam kolom Payroll apabila berhasil meraih <strong>Grade A</strong> pada evaluasi bulanan:
                   </p>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                    <div className="bg-white p-2 rounded-lg border border-emerald-200 text-center">
-                      <span className="text-xs text-slate-500 font-bold block">Disiplin Masuk</span>
-                      <span className="text-xs font-semibold text-emerald-700">Bobot 30%</span>
-                    </div>
-                    <div className="bg-white p-2 rounded-lg border border-emerald-200 text-center">
-                      <span className="text-xs text-slate-500 font-bold block">Disiplin Break</span>
-                      <span className="text-xs font-semibold text-emerald-700">Bobot 25%</span>
-                    </div>
-                    <div className="bg-white p-2 rounded-lg border border-emerald-200 text-center">
-                      <span className="text-xs text-slate-500 font-bold block">Survei 360° Attitude</span>
-                      <span className="text-xs font-semibold text-emerald-700">Bobot 35%</span>
-                    </div>
-                    <div className="bg-white p-2 rounded-lg border border-emerald-200 text-center">
-                      <span className="text-xs text-slate-500 font-bold block">Bebas Kasbon</span>
-                      <span className="text-xs font-semibold text-emerald-700">Bobot 10%</span>
-                    </div>
+                    {CREW_KPI.map(([label, weight, how]) => (
+                      <div key={label} className="bg-white p-2 rounded-lg border border-emerald-200">
+                        <span className="text-xs text-slate-900 font-bold block">{label}</span>
+                        <span className="text-xs font-semibold text-emerald-700 block">Bobot {weight}%</span>
+                        <span className="text-xs text-slate-700 block">{how}</span>
+                      </div>
+                    ))}
                   </div>
+                  <p className="text-xs text-slate-700 leading-relaxed">
+                    Penilaian yang belum punya data tidak dihitung dan bobotnya dibagi ke penilaian lain. Grade baru keluar bila bobot yang terisi minimal 70%. Al-Qur&apos;an dan shalat hanya untuk kru Muslim.
+                  </p>
                   <p className="text-xs text-emerald-800 italic pt-1">
                     * Karyawan dengan Grade B, C, dan D tidak mendapatkan insentif (Rp 0).
                   </p>

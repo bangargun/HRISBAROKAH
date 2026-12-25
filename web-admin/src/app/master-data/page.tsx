@@ -118,7 +118,7 @@ export default function MasterDataPage() {
       type: 'Potongan Pinjaman',
       formula: 'Cicilan Bulanan Disetujui HR (Maksimal 50% Gaji Pokok)',
       taxable: '-',
-      notes: 'SOP-HR-004 Pasal 4.2: Karyawan baru yang belum genap 3 bulan bekerja dilarang keras mengajukan kasbon.',
+      notes: 'SOP-HR-004 Pasal 4.2: Karyawan baru yang belum genap 1 bulan bekerja tidak boleh mengajukan kasbon.',
     },
     {
       id: 'PR-08',
