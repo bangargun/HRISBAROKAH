@@ -9,6 +9,8 @@ const HUMAN_ESM = join(dirname(require.resolve('@vladmandic/human')), 'human.esm
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Tidak memakai next/image: matikan pengolah gambarnya (/_next/image), sumber beberapa celah Next.js 14
+  images: { unoptimized: true },
   webpack(config) {
     config.resolve.alias = { ...config.resolve.alias, '@vladmandic/human$': HUMAN_ESM };
     return config;

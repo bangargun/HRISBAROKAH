@@ -2,10 +2,12 @@ import { BadRequestException, Injectable, Logger, OnModuleInit } from '@nestjs/c
 import { ConfigService } from '@nestjs/config';
 import { readFile } from 'fs/promises';
 import { dirname, join } from 'path';
-import sharp = require('sharp');
 import * as tf from '@tensorflow/tfjs';
 import { setWasmPaths } from '@tensorflow/tfjs-backend-wasm';
 import type { Human, Config } from '@vladmandic/human';
+
+// Tipe sharp 0.35 hanya cocok untuk ESM di moduleResolution lama; modul CommonJS-nya sendiri berupa fungsi
+const sharp: typeof import('sharp').default = require('sharp');
 
 // Paket human tidak mengekspor build WASM lewat "exports", jadi dimuat dari path absolutnya
 const HUMAN_DIST_DIR = dirname(require.resolve('@vladmandic/human'));
