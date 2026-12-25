@@ -66,6 +66,8 @@ main() {
     trap 'rollback $LINENO' ERR
   fi
 
+  # Ditulis ulang oleh next build; tanpa ini git pull bisa menolak
+  git checkout -q -- web-admin/next-env.d.ts
   git pull --ff-only
   cd "$APP_DIR/backend"
   npm ci --no-audit --no-fund

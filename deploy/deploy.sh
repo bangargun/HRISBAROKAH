@@ -33,6 +33,7 @@ fi
 (cd mobile_user && flutter build web --base-href /kru/ --dart-define=API_URL="https://$DOMAIN/api/v1" -o build/web-prod)
 
 # Salin database, pasang versi baru, dan kembali ke versi lama bila gagal
-ssh "$TARGET" bash -s < deploy/release.sh
+# Sambungan yang mati ketahuan dalam 1 menit, tidak menunggu selamanya
+ssh -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$TARGET" bash -s < deploy/release.sh
 rsync -az --delete mobile_user/build/web-prod/ "$TARGET:$APP_DIR/kru/"
 echo "Selesai: https://$DOMAIN"
