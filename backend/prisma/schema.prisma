@@ -976,6 +976,8 @@ enum ExitReason {
   WALKOUT
   // PHK
   MISCONDUCT
+  // Pencurian / tindak pidana yang terbukti: gaji periode terakhir tidak dibayar
+  CRIME
   PERFORMANCE
   CONTRACT_END
   RESTRUCTURING

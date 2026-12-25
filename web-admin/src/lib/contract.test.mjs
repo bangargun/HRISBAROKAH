@@ -46,11 +46,20 @@ test('masa percobaan dan masa kerja dihitung dari tanggal masuk, bukan tanggal k
 
 test('ringkasan pasal: kosong untuk pasal yang diubah sendiri, tetap cocok walau nomornya bergeser', () => {
   const body = contractBody(base);
-  assert.equal(articleSummaries(body, base).length, 10);
+  assert.equal(articleSummaries(body, base).length, 12);
   assert.ok(articleSummaries(body, base).every(Boolean));
   assert.match(articleSummaries(body, base)[2], /Rp 1\.000\.000 per bulan .* tanggal 1\./);
   const edited = articleSummaries(body.replace('Satu pelanggaran hanya', 'Setiap pelanggaran'), base);
-  assert.deepEqual(edited.map(Boolean), [true, true, true, true, true, true, true, false, true, true]);
+  assert.deepEqual(edited.map(Boolean), [true, true, true, true, true, true, true, true, true, false, true, true]);
   const moved = articleSummaries(`Pasal 1\nTambahan\n1. Baru.\n\n${body}`, base);
-  assert.deepEqual([moved.length, moved[0], !!moved[1]], [11, '', true]);
+  assert.deepEqual([moved.length, moved[0], !!moved[1]], [13, '', true]);
+});
+
+test('mengundurkan diri: tanpa pembayaran, dan ringkasan kru menyebutkannya', () => {
+  for (const c of [base, { ...base, permanent: false, end: '2028-01-03', reason: 'outlet baru' }]) {
+    const t = contractBody(c);
+    assert.match(t, /mengundurkan diri, PIHAK PERTAMA tidak melakukan pembayaran apa pun, termasuk upah periode gaji terakhir/);
+    assert.doesNotMatch(t, /uang kompensasi|Pasal 90/);
+    assert.match(articleSummaries(t, c)[10], /gaji periode terakhir TIDAK dibayar/);
+  }
 });

@@ -46,10 +46,12 @@ export interface ExitRow {
 }
 
 export const TYPE_LABEL: Record<ExitType, string> = { RESIGN: 'Mengundurkan diri', TERMINATION: 'PHK' };
-const PAY_RULE: Record<ExitType, string> = {
-  RESIGN: 'Gaji periode terakhir tidak dibayar (sesuai kesepakatan kerja).',
-  TERMINATION: 'Gaji periode terakhir dibayar prorata sampai hari terakhir kerja.',
-};
+const payRule = (type: ExitType, reason: string) =>
+  type === 'RESIGN'
+    ? 'Gaji periode terakhir tidak dibayar (sesuai kesepakatan kerja).'
+    : reason === 'CRIME'
+      ? 'Gaji periode terakhir tidak dibayar dan kerugian diganti lebih dahulu (sesuai kesepakatan kerja). Pilih hanya bila sudah terbukti, dan tulis buktinya di keterangan.'
+      : 'Gaji periode terakhir dibayar prorata sampai hari terakhir kerja.';
 const REASONS: Record<ExitType, [string, string][]> = {
   RESIGN: [
     ['CAREER_OPPORTUNITY', 'Pekerjaan / peluang karier baru'],
@@ -62,6 +64,7 @@ const REASONS: Record<ExitType, [string, string][]> = {
   ],
   TERMINATION: [
     ['MISCONDUCT', 'Pelanggaran berat'],
+    ['CRIME', 'Pencurian / tindak pidana (terbukti)'],
     ['PERFORMANCE', 'Kinerja tidak memenuhi'],
     ['CONTRACT_END', 'Kontrak tidak diperpanjang'],
     ['RESTRUCTURING', 'Efisiensi / restrukturisasi'],
@@ -139,7 +142,7 @@ export function CreateExitDialog({ employee, isHr, onClose, onSaved }: { employe
                 </label>
               ))}
             </div>
-            <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">{PAY_RULE[form.type]}</p>
+            <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">{payRule(form.type, form.reason)}</p>
           </fieldset>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block space-y-1">
@@ -289,7 +292,7 @@ export function ManageExitDialog({
           </p>
           <p className="mt-1 whitespace-pre-line text-slate-800">{exit.reasonNotes}</p>
           <p className="mt-1 text-xs">
-            {PAY_RULE[exit.type]} Rekrut kembali: {REHIRE.find(([v]) => v === exit.rehire)?.[1]}.
+            {payRule(exit.type, exit.reason)} Rekrut kembali: {REHIRE.find(([v]) => v === exit.rehire)?.[1]}.
           </p>
         </div>
 

@@ -329,6 +329,37 @@ checks.push(['slip PDF, denda SOP, bonus di luar gaji, denda off weekend dan tun
   assert.equal((await pdf(link.body.path.replace(/sig=[^&]+/, 'sig=palsu'))).status, 403);
 }]);
 
+checks.push(['karyawan keluar: resign dan tindak pidana tanpa gaji terakhir, PHK lain tetap digaji', async ({ admin }) => {
+  const outlet = await createOutlet(admin, `${Date.now().toString(36).toUpperCase()}EX`);
+  const cases = [['RESIGN', 'HEALTH', false], ['TERMINATION', 'CRIME', false], ['TERMINATION', 'MISCONDUCT', true]];
+  const people = [];
+  for (const [type, reason] of cases) {
+    const p = await person(admin, outlet);
+    const r = await http('POST', '/employee-exits', {
+      token: admin,
+      body: { employeeId: p.id, type, reason, submittedDate: today, lastWorkingDate: today, reasonNotes: 'uji', rehire: 'NOT_RECOMMENDED', ...(type === 'RESIGN' && { notice: 'STANDARD' }) },
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    people.push(p);
+  }
+  const wrong = await http('POST', '/employee-exits', {
+    token: admin,
+    body: { employeeId: (await person(admin, outlet)).id, type: 'RESIGN', notice: 'STANDARD', reason: 'CRIME', submittedDate: today, lastWorkingDate: today, reasonNotes: 'uji', rehire: 'NOT_RECOMMENDED' },
+  });
+  assert.equal(wrong.status, 400, 'tindak pidana hanya untuk PHK');
+  // Periode yang memuat hari ini: bulan ini, atau bulan depan bila sudah lewat tanggal tutup buku
+  const [y, m] = today.split('-').map(Number);
+  const paid = new Set();
+  for (const [year, month] of [[y, m], m === 12 ? [y + 1, 1] : [y, m + 1]]) {
+    const r = await http('POST', '/payroll/generate', { token: admin, body: { outletId: outlet.id, year, month } });
+    if (r.status !== 201) continue;
+    const n = sql(`select count(*) from "Payroll" where "outletId"='${outlet.id}' and "periodYear"=${year} and "periodMonth"=${month} and date '${today}' between "periodStart" and "periodEnd"`);
+    if (Number(n)) sql(`select "employeeId" from "Payroll" where "outletId"='${outlet.id}' and "periodYear"=${year} and "periodMonth"=${month}`).split('\n').forEach((id) => paid.add(id.trim()));
+  }
+  assert.ok(paid.size > 0, 'periode hari ini terhitung');
+  assert.deepEqual(people.map((p) => paid.has(p.id)), cases.map((c) => c[2]));
+}]);
+
 const login = await http('POST', '/auth/login', { body: { username: process.env.E2E_ADMIN_USER, password: process.env.E2E_ADMIN_PASS } });
 assert.equal(login.status, 201);
 const ctx = { admin: login.body.accessToken };

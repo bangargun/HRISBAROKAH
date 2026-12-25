@@ -137,22 +137,30 @@ function contractArticles(c: ContractInput) {
       'Bekerja sesuai jabatan, jadwal, dan SOP yang berlaku.',
       'Mencatat kehadiran dan istirahat sendiri melalui tablet atau aplikasi absen.',
       'Menjaga kebersihan diri, makanan, alat, dan tempat kerja.',
-      `Menjaga kerahasiaan resep, bumbu, takaran, dan cara memasak milik ${P1}, selama bekerja maupun sesudahnya.`,
-    ], 'Ikuti jadwal dan SOP, absen sendiri, dan jaga rahasia resep, juga setelah Anda tidak bekerja lagi di sini.'],
+    ], 'Ikuti jadwal dan SOP, absen sendiri, dan jaga kebersihan.'],
+    ['Pengembangan Diri dan Ikatan Dinas', [
+      `${P2} mendapat kesempatan pengembangan diri berupa training dan pembinaan sesuai kebutuhan ${P1}.`,
+      `Training yang dibiayai ${P1} dicatat dalam surat training yang memuat tanggal dan biayanya, dan ditandatangani kedua pihak.`,
+      `${P2} terikat ikatan dinas selama 2 (dua) tahun sejak tanggal training, dan selama itu tidak boleh mengundurkan diri.`,
+      `${P2} yang tetap mengundurkan diri sebelum ikatan dinas berakhir membayar ganti rugi sebesar Rp 10.000.000 atau 3 (tiga) kali biaya training, mana yang lebih besar.`,
+    ], 'Anda bisa mendapat training. Setelah training yang dibiayai perusahaan, Anda terikat 2 tahun. Berhenti sebelum itu berarti membayar Rp 10.000.000 atau 3 kali biaya training, mana yang lebih besar.'],
+    ['Rahasia Resep dan Larangan Usaha Serupa', [
+      `${P2} menjaga kerahasiaan resep, bumbu, takaran, dan cara memasak milik ${P1}, selama bekerja maupun sesudahnya.`,
+      `Selama 2 (dua) tahun setelah berhenti bekerja, ${P2} tidak membuka usaha makanan yang serupa dengan usaha ${P1} di kota atau kabupaten tempat unit usaha ${P1} berada.`,
+      `${P2} yang melanggar pasal ini membayar ganti rugi Rp 100.000.000 dan dapat dituntut secara hukum.`,
+    ], 'Jaga rahasia resep. Selama 2 tahun setelah berhenti, jangan membuka usaha makanan serupa di kota atau kabupaten tempat outlet kami berada. Ganti ruginya Rp 100.000.000.'],
     ['Tata Tertib dan Sanksi', [
       `Pelanggaran dikenai pembinaan, surat teguran, surat peringatan, atau denda sesuai Peraturan Perusahaan yang telah dijelaskan kepada ${P2}.`,
       'Satu pelanggaran hanya dikenai satu jenis sanksi.',
       'Kasbon yang disetujui dipotong dari gaji sesuai jadwal cicilan yang disepakati tertulis.',
     ], 'Pelanggaran bisa kena teguran, surat peringatan, atau denda. Satu pelanggaran hanya satu sanksi. Kasbon dipotong dari gaji.'],
     ['Berakhirnya Perjanjian', [
-      c.permanent
-        ? `${P2} yang mengundurkan diri memberi tahu secara tertulis paling lambat 30 (tiga puluh) hari sebelumnya dan tetap bekerja sampai tanggal pengunduran diri.`
-        : 'Perjanjian berakhir pada tanggal dalam Pasal 2, atau karena sebab lain yang diatur undang-undang.',
-      !c.permanent && `Saat perjanjian berakhir, ${P1} membayar uang kompensasi sesuai masa kerja ${P2}, menurut kesepakatan kedua pihak dan peraturan perundang-undangan.`,
-      !c.permanent && 'Pihak yang mengakhiri perjanjian sebelum waktunya membayar ganti rugi sesuai Pasal 90 Undang-Undang Nomor 27 Tahun 2026.',
-      'Upah dan hak lain yang belum diselesaikan saat perjanjian berakhir diselesaikan sesuai peraturan perundang-undangan.',
+      !c.permanent && 'Perjanjian berakhir pada tanggal dalam Pasal 2, atau karena sebab lain yang diatur undang-undang.',
+      `${P2} yang mengundurkan diri wajib memberi tahu secara tertulis paling lambat 30 (tiga puluh) hari sebelum tanggal pengunduran diri dan tetap bekerja sampai tanggal tersebut.`,
+      `Kedua pihak sepakat bahwa jika ${P2} mengundurkan diri, ${P1} tidak melakukan pembayaran apa pun, termasuk upah periode gaji terakhir.`,
+      `${P2} yang diberhentikan karena pencurian atau tindak pidana lain yang terbukti wajib mengganti kerugian ${P1} lebih dahulu, dan tidak menerima upah periode gaji terakhir maupun pembayaran lain.`,
       `${P2} mengembalikan seragam, kunci, dan barang milik ${P1}, serta melunasi sisa kasbon.`,
-    ], c.permanent ? 'Kalau ingin berhenti, beri tahu tertulis 30 hari sebelumnya. Seragam dikembalikan dan sisa kasbon dilunasi.' : 'Kontrak selesai pada tanggal berakhirnya. Yang mengakhiri sebelum waktunya membayar ganti rugi.'],
+    ], `${c.permanent ? '' : 'Kontrak selesai pada tanggal berakhirnya. '}Kalau Anda mengundurkan diri, beri tahu tertulis 30 hari sebelumnya, dan gaji periode terakhir TIDAK dibayar. Kalau diberhentikan karena pencurian atau tindak pidana yang terbukti, Anda mengganti kerugian dan gaji terakhir juga tidak dibayar.`],
     ['Penyelesaian Perselisihan dan Penutup', [
       'Perselisihan diselesaikan dengan musyawarah lebih dahulu, kemudian melalui prosedur penyelesaian perselisihan hubungan industrial.',
       'Perubahan isi perjanjian hanya berlaku dengan persetujuan tertulis kedua pihak.',

@@ -19,6 +19,7 @@ const RESIGN_REASONS: ExitReason[] = [
 ];
 const TERMINATION_REASONS: ExitReason[] = [
   ExitReason.MISCONDUCT,
+  ExitReason.CRIME,
   ExitReason.PERFORMANCE,
   ExitReason.CONTRACT_END,
   ExitReason.RESTRUCTURING,

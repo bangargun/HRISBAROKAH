@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { renderPayslips } from './payslip-pdf';
 import { SlipRow, buildSlip, maskedAccount } from './payslip-view';
-import { AttendanceStatus, OutletKind, Payroll, Prisma, PayrollStatus, RequestStatus, RequestType, ExitStatus, ExitType } from '@prisma/client';
+import { AttendanceStatus, OutletKind, Payroll, Prisma, PayrollStatus, RequestStatus, RequestType, ExitReason, ExitStatus, ExitType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { businessDateString, businessDateTime, toDateOnly } from '../../common/utils/business-date.util';
 import { KpiResult, PayrollRules, SOP_FINES, SopFineCode, addMonths, calculatePayroll, capKasbon, withManualDays, completedMonths, kasbonWindow, payrollPeriod } from './payroll.calculator';
@@ -60,6 +60,9 @@ export function payrollTotals(r: Record<string, unknown>) {
 }
 
 const pickPersonal = (k: KpiResult) => ({ disciplineIn: k.disciplineIn, disciplineBreak: k.disciplineBreak, attitude: k.attitude });
+
+/** Gaji periode terakhir tidak dibayar (kesepakatan kontrak): mengundurkan diri, atau PHK karena tindak pidana terbukti. PHK lain: prorata. */
+const noFinalPay = (e: { type: ExitType; reason: ExitReason }) => e.type === ExitType.RESIGN || e.reason === ExitReason.CRIME;
 
 @Injectable()
 export class PayrollService {
@@ -567,7 +570,7 @@ export class PayrollService {
         positionId: true,
         position: { select: { title: true } },
         user: { select: { role: true } },
-        exits: { where: exitInPeriod, orderBy: { lastWorkingDate: 'asc' }, take: 1, select: { type: true, lastWorkingDate: true } },
+        exits: { where: exitInPeriod, orderBy: { lastWorkingDate: 'asc' }, take: 1, select: { type: true, reason: true, lastWorkingDate: true } },
       },
     });
     const ids = employees.map((e) => e.id);
@@ -632,7 +635,7 @@ export class PayrollService {
     for (const e of employees) {
       if (finalizedElsewhere.has(e.id) || skip.has(e.id)) continue;
       const exit = e.exits[0];
-      if (exit?.type === ExitType.RESIGN) continue;
+      if (exit && noFinalPay(exit)) continue;
       const draft = drafts.find((d) => d.employeeId === e.id && d.isOffice);
       const template = draft ?? earlier.find((p) => p.employeeId === e.id);
       const tenureMonths = completedMonths(ymd(e.joinDate), period.end);
@@ -824,9 +827,8 @@ export class PayrollService {
     const results: { employee: (typeof employees)[number]; isHead: boolean; result: ReturnType<typeof calculatePayroll> }[] = [];
     for (const e of employees) {
       if (finalizedElsewhere.has(e.id)) continue;
-      // Mengundurkan diri: gaji periode terakhir tidak dibayar (kesepakatan). PHK: prorata sampai hari terakhir.
       const exit = e.exits[0];
-      if (exit?.type === ExitType.RESIGN) continue;
+      if (exit && noFinalPay(exit)) continue;
       const headSheet = headSheets.find((h) => h.headIds.includes(e.id));
       const r = calculatePayroll(rules, withManualDays({
         joinDate: ymd(e.joinDate),
