@@ -150,6 +150,8 @@ model Outlet {
   updatedAt DateTime @updatedAt
 
   employees            EmployeeProfile[]
+  officeKpiAdmins      OfficeKpiOutlet[]
+  officeVisits         OfficeVisit[]
   attendances          Attendance[]
   payrolls             Payroll[]
   payrollExclusions    PayrollExclusion[]
@@ -332,6 +334,8 @@ model EmployeeProfile {
   // Relasi Modul
   shiftSchedules     ShiftSchedule[]
   attendances        Attendance[]
+  officeKpiOutlets   OfficeKpiOutlet[]
+  officeVisits       OfficeVisit[]
   manualDays         ManualAttendanceDay[]
   requests           EmployeeRequest[]
   kasbonLoans        KasbonLoan[]
@@ -2253,4 +2257,51 @@ model LateAlert {
   contactedRole UserRole?
   contactedAt   DateTime?
   createdAt     DateTime  @default(now())
+}
+
+/// KPI admin Kantor: bobot dan batas (satu baris)
+model OfficeKpiSetting {
+  id            String   @id @default("default")
+  weights       Json
+  // Lama kunjungan minimal supaya dihitung, dan jarak HP paling jauh dari resto
+  minVisitMins  Int      @default(60)
+  visitRadiusM  Int      @default(150)
+  // Hari sebelum tanggal ini tidak dihitung
+  startDate     DateTime @db.Date
+  updatedAt     DateTime @updatedAt
+  updatedByName String?
+}
+
+/// Resto yang diawasi admin Kantor; yang dilepas ditutup dengan toDate supaya nilai bulan lalu tetap
+model OfficeKpiOutlet {
+  id         String          @id @default(uuid())
+  employeeId String
+  employee   EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  outletId   String
+  outlet     Outlet          @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  fromDate   DateTime        @db.Date
+  toDate     DateTime?       @db.Date
+
+  @@index([employeeId])
+}
+
+/// Kunjungan admin Kantor ke resto yang diawasi; terpisah dari absen kantor
+model OfficeVisit {
+  id             String          @id @default(uuid())
+  employeeId     String
+  employee       EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  outletId       String
+  outlet         Outlet          @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  date           DateTime        @db.Date
+  startAt        DateTime
+  endAt          DateTime?
+  startPhotoUrl  String?
+  endPhotoUrl    String?
+  startDistanceM Int?
+  endDistanceM   Int?
+  // Terisi bila dicatat HR (lupa absen, HP rusak)
+  enteredByName  String?
+  note           String?
+
+  @@index([employeeId, date])
 }

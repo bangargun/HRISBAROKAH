@@ -142,7 +142,7 @@ export class WorshipService implements OnModuleInit, OnModuleDestroy {
       where: { userId },
       select: {
         id: true, religion: true, gender: true, joinDate: true,
-        outlet: { select: { id: true, payrollCutoffDay: true, prayerCityId: true, latitude: true, longitude: true } },
+        outlet: { select: { id: true, kind: true, payrollCutoffDay: true, prayerCityId: true, latitude: true, longitude: true } },
       },
     });
     if (!me) throw new ForbiddenException('Akun ini tidak terhubung ke data karyawan');
@@ -176,6 +176,8 @@ export class WorshipService implements OnModuleInit, OnModuleDestroy {
       religionMissing: false,
       period,
       ...result,
+      // Kantor: tombol Shalat ada di HP, bukan di tablet
+      byPhone: me.outlet.kind === OutletKind.KANTOR,
       reading: { round: reader?.round ?? 1, nextPage, pages: PAGES, juz, juzPages: juzPages(juz), minSeconds: PAGE_MIN_SECONDS },
       today: days ? prayerWindows(days[0]).map((w) => ({ ...w, log: logs.find((l) => l.prayer === w.prayer) ?? null })) : null,
       checks: await Promise.all(checks.map((c) => this.checkText(c))),
@@ -255,6 +257,13 @@ export class WorshipService implements OnModuleInit, OnModuleDestroy {
     if (used >= excuseMaxDays) throw new BadRequestException(`Paling banyak ${excuseMaxDays} hari per periode gaji`);
     await this.prisma.worshipExcuse.upsert({ where: { employeeId_date: key }, create: key, update: {} });
     return { ok: true };
+  }
+
+  /** Staf Kantor tidak punya tablet, jadi menekan tombol Shalat di HP. */
+  async tapMine(userId: string) {
+    const me = await this.prisma.employeeProfile.findUnique({ where: { userId }, select: { id: true, outletId: true, outlet: { select: { kind: true } } } });
+    if (me?.outlet.kind !== OutletKind.KANTOR) throw new ForbiddenException('Catat shalat di tablet cabang');
+    return this.tapPrayer(me.id, me.outletId);
   }
 
   // ---------- Tablet cabang ----------

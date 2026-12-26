@@ -54,6 +54,7 @@ const MODULE_LABEL: Record<string, string> = {
   'my-tasks': 'Tugas saya (aplikasi HP)',
   worship: "Al-Qur'an & shalat kru",
   'my-worship': "Al-Qur'an & shalat saya (aplikasi HP)",
+  'office-kpi': 'KPI admin kantor',
   'kpi-scorecards': 'KPI 2027 (scorecard)',
   'outlet-sales': 'Penjualan outlet (MRIS)',
   'legal-docs': 'Surat & kontrak',

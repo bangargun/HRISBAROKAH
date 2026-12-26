@@ -223,6 +223,13 @@ class ApiService {
       (await _postJson('/my-worship/pages/$page/finish', 'Gagal menyimpan bacaan')) as Map<String, dynamic>;
   static Future<void> sendJuzRecording(String id, String audioBase64) async =>
       _postBody('/my-worship/juz/$id/recording', {'audioBase64': audioBase64}, 'Gagal mengirim rekaman');
+  /// Staf Kantor menekan tombol Shalat di HP; tekan lagi saat kembali.
+  static Future<Map<String, dynamic>> tapPrayer() async => (await _postJson('/my-worship/prayer', 'Gagal mencatat shalat')) as Map<String, dynamic>;
+
+  // KPI admin Kantor: kunjungan resto dan laporan yang ditunggu
+  static Future<Map<String, dynamic>> getMyOfficeKpi() async => (await _getJson('/my-office-kpi', 'Gagal memuat kunjungan')) as Map<String, dynamic>;
+  static Future<void> officeVisit({required bool start, required String outletId, required double latitude, required double longitude, required String photoBase64}) async => _postBody(
+      '/my-office-kpi/visit/${start ? 'start' : 'end'}', {'outletId': outletId, 'latitude': latitude, 'longitude': longitude, 'photoBase64': photoBase64}, 'Gagal menyimpan kunjungan');
   static Future<void> setWorshipExcuse(bool on) async => _postBody('/my-worship/excuse', {'on': on}, 'Gagal menyimpan');
 
   // Requests: Ajukan Cuti/Sakit

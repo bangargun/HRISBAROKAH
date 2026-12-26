@@ -26,6 +26,7 @@ import 'knowledge_screen.dart';
 import 'quran_screen.dart';
 import '../widgets/ticker_bar.dart';
 import '../widgets/today_card.dart';
+import '../widgets/office_work_card.dart';
 import '../widgets/photo_request_card.dart';
 import '../widgets/contract_card.dart';
 import 'training_bond_screen.dart';
@@ -451,9 +452,10 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           const SizedBox(height: 8),
 
-                          if (_attendanceData?['office']?['isOffice'] == true)
-                            _officeActions()
-                          else if (_attendanceData?['phoneAttendance'] == true)
+                          if (_attendanceData?['office']?['isOffice'] == true) ...[
+                            _officeActions(),
+                            OfficeWorkCard(now: _now),
+                          ] else if (_attendanceData?['phoneAttendance'] == true)
                             _crewPhoneActions()
                           else
                             _tabletNotice(outletName),

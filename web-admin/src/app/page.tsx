@@ -36,6 +36,8 @@ import { useInbox } from '@/lib/inbox';
 import TasksModule from '@/components/tasks/TasksModule';
 import TaskTypes from '@/components/tasks/TaskTypes';
 import WorshipModule from '@/components/tasks/WorshipModule';
+import OfficeKpi from '@/components/kpi/OfficeKpi';
+import OfficeKpiSettings from '@/components/kpi/OfficeKpiSettings';
 import CrewKpiSettings from '@/components/kpi/CrewKpiSettings';
 import KasbonModule from '@/components/KasbonModule';
 import RequestsApprovalModule from '@/components/RequestsApprovalModule';
@@ -1396,6 +1398,10 @@ export default function AdminDashboard() {
                 <KpiSheetPanel key="org" mode="org" showToast={showToast} />
               ) : activeSubTab === 'kpi-crew-settings' ? (
                 <CrewKpiSettings />
+              ) : activeSubTab === 'kpi-office' ? (
+                <OfficeKpi canEdit={['SUPER_ADMIN', 'HR_ADMIN'].includes(sessionRole ?? '')} showToast={showToast} />
+              ) : activeSubTab === 'kpi-office-settings' ? (
+                <OfficeKpiSettings />
               ) : activeSubTab === 'kpi-indicators' ? (
                 <KpiIndicators canEdit={['SUPER_ADMIN', 'HR_ADMIN'].includes(sessionRole ?? '')} showToast={showToast} />
               ) : (

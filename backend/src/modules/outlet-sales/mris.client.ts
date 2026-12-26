@@ -34,6 +34,12 @@ export interface MrisFloor {
   }[];
 }
 
+export interface MrisReports {
+  /** Tanggal yang ada penjualan atau laporannya; `at` null = laporan lama tanpa jam diterima */
+  days: { outlet: string; date: string; closing: { at: string | null } | null; opname: { at: string | null } | null }[];
+  outlets: string[];
+}
+
 const CACHE_MS = 20_000;
 /** Ruang makan ditampilkan live, jadi simpanannya lebih singkat dari jeda muat ulang layar (10 detik). */
 const FLOOR_CACHE_MS = 5_000;
@@ -52,6 +58,10 @@ export class MrisClient {
 
   prices(from: string, to: string) {
     return this.get<MrisPrices>(`prices?from=${from}&to=${to}`);
+  }
+
+  reports(from: string, to: string) {
+    return this.get<MrisReports>(`reports?from=${from}&to=${to}`);
   }
 
   floor() {

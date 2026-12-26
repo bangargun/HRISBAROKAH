@@ -98,6 +98,8 @@ export const NAV_ITEMS: NavItem[] = [
       { id: 'kpi-org', label: 'Perusahaan & Departemen', except: ['STORE_MANAGER'] },
       { id: 'kpi-matrix', label: 'KPI Kru' },
       { id: 'kpi-crew-settings', label: 'Bobot KPI Kru', only: ['SUPER_ADMIN', 'HR_ADMIN'] },
+      { id: 'kpi-office', label: 'KPI Kantor', only: ['SUPER_ADMIN', 'HR_ADMIN', 'AREA_MANAGER'] },
+      { id: 'kpi-office-settings', label: 'Atur KPI Kantor', only: ['SUPER_ADMIN', 'HR_ADMIN'] },
       { id: 'kpi-indicators', label: 'Indikator & Bobot', except: ['STORE_MANAGER'] },
       // Server menolak Admin Keuangan membuka sidak
       { id: 'spv-inspections', label: 'Sidak SPV', except: ['FINANCE_ADMIN'] },
@@ -208,7 +210,7 @@ export const MENU_MODULES: Record<string, string[]> = {
   tasks: ['tasks', 'worship'],
   sops: ['sop'],
   payroll: ['payroll', 'attendance', 'break-recap'],
-  performance: ['kpi', 'kpi-scorecards', 'inspections', 'survey360'],
+  performance: ['kpi', 'kpi-scorecards', 'inspections', 'survey360', 'office-kpi'],
   development: ['training'],
   coaching: ['coaching'],
   'kru-portal': ['announcements', 'knowledge'],
@@ -233,6 +235,8 @@ export const TAB_MODULES: Record<string, string> = {
   'task-types': 'tasks',
   worship: 'worship',
   'kpi-crew-settings': 'crew-kpi-settings',
+  'kpi-office': 'office-kpi',
+  'kpi-office-settings': 'office-kpi',
   'clause-library': 'legal-docs',
   'outlet-standard': 'payroll',
 };

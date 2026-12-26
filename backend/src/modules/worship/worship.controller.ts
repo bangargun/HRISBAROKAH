@@ -38,6 +38,12 @@ export class MyWorshipController {
     return this.service.record(userId, id, dto.audioBase64);
   }
 
+  @Post('prayer')
+  @HttpCode(200)
+  prayer(@CurrentUser('id') userId: string) {
+    return this.service.tapMine(userId);
+  }
+
   @Post('excuse')
   @HttpCode(200)
   excuse(@CurrentUser('id') userId: string, @Body() dto: ExcuseDto) {

@@ -263,3 +263,19 @@ Cabang bertipe **Kantor** (Daftar Cabang → Tipe cabang) tidak memakai aturan r
 ### Tidak mengurus data sendiri
 
 Semua admin kecuali Super Admin tidak bisa menyetujui pengajuannya sendiri, dan tidak bisa mengubah, mengeluarkan, atau memfinalkan gajinya sendiri. Periode yang memuat gaji admin tersebut difinalkan oleh admin lain.
+
+## KPI admin kantor
+
+Permintaan pemilik (26 Desember 2026). Untuk staf Kantor yang ditugasi mengawasi resto di Penilaian Kinerja → Atur KPI Kantor; Asisten SPV Pelayanan tidak termasuk. Dihitung per periode gaji, mulai tanggal yang diatur (awal 1 Januari 2027), dan **belum memengaruhi gaji**. Bobot masih usulan dan bisa diubah; bobot baru juga menghitung ulang bulan yang lewat.
+
+| Bagian | Bobot awal | Cara menghitung |
+|---|---|---|
+| Kunjungan resto | 25% | Tiap hari kerja (Senin-Sabtu, bukan tanggal merah keagamaan, tidak sedang cuti) satu kunjungan per resto, minimal 60 menit sekali datang. Absen masuk dan pulang dengan selfie dan lokasi HP paling jauh 150 m. Lupa absen pulang = tidak dihitung; HR bisa mencatat dengan alasan. |
+| Laporan harian | 25% | Laporan harian MRIS tiap hari resto berjualan, diterima paling lambat hari kerja berikutnya 23.59. Laporan ditolak = belum ada. Bila hari batasnya admin cuti, tidak dihitung. |
+| Stok opname | 15% | Opname MRIS tiap hari resto berjualan, dilihat sesudah batas yang sama lewat. |
+| Kehadiran | 15% | Hadir tepat waktu 1, telat 0,5, tidak hadir 0. Isian manual HR yang dipakai bila ada. |
+| Tertib absen HRIS | 5% | Hari dengan absen masuk dan pulang lengkap; diisi HR karena telat absen = tidak lengkap. |
+| Tanpa kasbon | 5% | 100 bila tidak ada kasbon dicairkan di periode itu, selain itu 0. |
+| Al-Qur'an, Shalat | 5% + 5% | Sama dengan kru. Shalat dicatat dari HP. |
+
+MRIS tidak menyimpan nama admin per laporan, jadi laporan dinilai ke admin yang mengawasi resto itu. Bagian tanpa data tidak dihitung; nilai huruf butuh 70% bobot terisi.

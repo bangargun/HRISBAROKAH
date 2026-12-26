@@ -19,10 +19,13 @@ const TRIM_FROM = 5;
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const mean = (xs: number[]) => xs.reduce((n, x) => n + x, 0) / xs.length;
 
-export function crewScore(parts: Record<CrewKpiKey, CrewPart>, weights: CrewWeights) {
+export const crewScore = (parts: Record<CrewKpiKey, CrewPart>, weights: CrewWeights) => weightedScore(CREW_KPI_KEYS, parts, weights);
+
+/** Rata-rata berbobot; bagian tanpa nilai tidak ikut dan bobotnya terbagi ke yang lain. */
+export function weightedScore<K extends string>(keys: readonly K[], parts: Record<K, CrewPart>, weights: Record<K, number>) {
   let sum = 0;
   let filled = 0;
-  for (const k of CREW_KPI_KEYS) {
+  for (const k of keys) {
     const v = parts[k].value;
     if (v === null) continue;
     sum += v * weights[k];
