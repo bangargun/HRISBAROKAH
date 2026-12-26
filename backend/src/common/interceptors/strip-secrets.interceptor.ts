@@ -2,7 +2,7 @@ import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nes
 import { Observable, map } from 'rxjs';
 
 /**
- * Jaring pengaman: hash PIN absen tidak pernah boleh keluar ke klien, lewat endpoint mana pun
+ * Jaring pengaman: hash dan sandi PIN absen tidak pernah boleh keluar ke klien, lewat endpoint mana pun
  * (banyak query mengembalikan seluruh baris EmployeeProfile). Hash diganti penanda
  * `hasAttendancePin` supaya admin tetap tahu kru sudah punya PIN atau belum.
  */
@@ -17,6 +17,7 @@ function scrub(value: unknown): unknown {
       obj.hasAttendancePin = !!obj.attendancePinHash;
       delete obj.attendancePinHash;
     }
+    delete obj.attendancePinCipher;
     Object.values(obj).forEach(scrub);
   }
   return value;

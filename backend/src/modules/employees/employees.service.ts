@@ -9,6 +9,7 @@ import { validate } from 'class-validator';
 import { EmploymentStatus, Prisma, UserRole } from '@prisma/client';
 import { AuthUser, assertOutletAccess, scopedOutletId, type OutletFilter } from '../../common/utils/outlet-scope.util';
 import { parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
+import { newPin, openPin } from '../../common/utils/pin-cipher.util';
 
 const ADMIN_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_ADMIN, UserRole.OWNER];
 
@@ -661,9 +662,17 @@ export class EmployeesService {
     this.assertCanManageAdmin(actor, employee.user.role);
     await this.prisma.employeeProfile.update({
       where: { id },
-      data: { attendancePinHash: await bcrypt.hash(pin, 10) },
+      data: await newPin(pin),
     });
     return { message: `PIN absen ${employee.fullName} sudah diatur` };
+  }
+
+  /** PIN absen untuk tombol mata; null bila dibuat sebelum PIN disimpan terenkripsi dan belum dipakai lagi. */
+  async getAttendancePin(actor: AuthUser, id: string) {
+    const employee = await this.getOrThrow(id);
+    assertOutletAccess(actor, employee.outletId, 'Anda tidak punya izin untuk cabang karyawan ini');
+    this.assertCanManageAdmin(actor, employee.user.role);
+    return { pin: openPin(employee.attendancePinCipher) };
   }
 
   /** Akun admin (HR, Keuangan, Super Admin) hanya boleh diubah oleh Super Admin. */

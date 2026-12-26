@@ -8,6 +8,7 @@ import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
 import OutletCard, { OutletCards, outletTint } from '@/components/OutletCard';
 import { PeekCard, usePeek } from '@/components/Peek';
+import AttendancePin from '@/components/AttendancePin';
 import EmployeeDialog, { EmployeeRecord } from '@/components/EmployeeDialog';
 import ImportEmployeesDialog from '@/components/ImportEmployeesDialog';
 import TrainingLetters from '@/components/training/TrainingLetters';
@@ -521,16 +522,19 @@ th,td{border:1px solid #cfd6de;padding:4px 5px;text-align:left;vertical-align:to
         )}
 
         <div className="grid gap-x-12 gap-y-8 px-4 py-6 sm:px-8 lg:grid-cols-2">
-          <Facts
-            title="Kepegawaian"
-            rows={[
-              ['Tanggal masuk', longDate(emp.joinDate)],
-              ['Departemen', emp.position.department.name],
-              ['NIK', emp.nik],
-              ['Peran di aplikasi', roleLabel(emp.user.role)],
-              ['Username', emp.user.username],
-            ]}
-          />
+          <section className="space-y-4">
+            <Facts
+              title="Kepegawaian"
+              rows={[
+                ['Tanggal masuk', longDate(emp.joinDate)],
+                ['Departemen', emp.position.department.name],
+                ['NIK', emp.nik],
+                ['Peran di aplikasi', roleLabel(emp.user.role)],
+                ['Username', emp.user.username],
+              ]}
+            />
+            {editable && <AttendancePin key={emp.id} employeeId={emp.id} name={emp.fullName} initiallySet={!!emp.hasAttendancePin} />}
+          </section>
           <section>
             <Facts
               title="Kontrak kerja"

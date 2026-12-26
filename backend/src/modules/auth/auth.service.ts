@@ -1,6 +1,7 @@
 import { ForbiddenException, HttpException, HttpStatus, Injectable, UnauthorizedException, BadRequestException, ConflictException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
+import { newPin } from '../../common/utils/pin-cipher.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AttemptLimiter } from '../kiosk/attempt-limiter';
 import { LoginDto, ChangePasswordDto, ChangeUsernameDto, SetAttendancePinDto } from './auth.dto';
@@ -162,7 +163,7 @@ export class AuthService {
     }
     await this.prisma.employeeProfile.update({
       where: { id: user.profile.id },
-      data: { attendancePinHash: await bcrypt.hash(dto.pin, 10) },
+      data: await newPin(dto.pin),
     });
     return { message: 'PIN absen berhasil disimpan' };
   }

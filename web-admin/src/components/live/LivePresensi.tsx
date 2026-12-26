@@ -19,9 +19,14 @@ const count = (crew: LiveCrew[], ...s: LiveStatus[]) => crew.filter((p) => s.inc
 /** Wajib masuk hari ini: semua kecuali yang libur, cuti, atau sakit. */
 const expected = (crew: LiveCrew[]) => crew.length - count(crew, 'LEAVE', 'OFF');
 const occupied = (f: LiveFloor) => new Set(f.orders.flatMap((o) => o.table ?? [])).size;
+const isOffice = (o: LiveOutlet) => o.kind === 'KANTOR';
 /** Restoran digelapkan di luar jam buka, kecuali masih ada kru yang absen masuk atau pesanan yang berjalan. */
-const isClosed = (o: LiveOutlet, f: LiveFloor | undefined, now: number) =>
-  (now < Date.parse(o.openAt) || now >= Date.parse(o.closeAt)) && !count(o.crew, 'WORKING', 'BREAK') && !f?.orders.length;
+const isClosed = (o: LiveOutlet, f: LiveFloor | undefined, now: number) => {
+  if (count(o.crew, 'WORKING', 'BREAK') || f?.orders.length) return false;
+  // Kantor buka selama ada staf yang seharusnya bekerja; jam yang belum diisi dianggap sepanjang hari
+  if (isOffice(o)) return !o.crew.some((p) => p.status !== 'LEAVE' && p.status !== 'OFF' && (!p.workStart || now >= Date.parse(p.startAt)) && now < Date.parse(p.endAt));
+  return now < Date.parse(o.openAt) || now >= Date.parse(o.closeAt);
+};
 
 /** Penanda live; berdetak sendiri supaya halaman tidak ikut digambar ulang tiap detik. */
 function LiveMark({ since, failed }: { since: number; failed: boolean }) {
@@ -112,9 +117,9 @@ function CrewDetail({ p, o, now, onClose }: { p: LiveCrew; o: LiveOutlet; now: n
           <div className="divide-y divide-slate-200">
             <CardFact label="Absen masuk">{hhmm(p.clockIn)}</CardFact>
             <CardFact label="Telat">{p.lateMinutes ? `${p.lateMinutes} mnt` : 'Tidak'}</CardFact>
-            <CardFact label="Istirahat">
+            {(!isOffice(o) || p.breaks.length > 0) && <CardFact label="Istirahat">
               {p.breaks.length ? p.breaks.map((b) => <span key={b.start} className="block">{hhmm(b.start)} sampai {b.end ? hhmm(b.end) : 'sekarang'}</span>) : 'Belum'}
-            </CardFact>
+            </CardFact>}
             <CardFact label="Absen pulang">{hhmm(p.clockOut)}</CardFact>
           </div>
         </div>
@@ -152,7 +157,7 @@ const GROUPS: [LiveStatus, string][] = [
 function CrewList({ o, onPick, onClose }: { o: LiveOutlet; onPick: (id: string) => void; onClose: () => void }) {
   const events = recentEvents(o);
   return (
-    <Dialog title={`Daftar kru ${o.name}`} onClose={onClose} wide>
+    <Dialog title={`Daftar ${isOffice(o) ? 'staf' : 'kru'} ${o.name}`} onClose={onClose} wide>
       <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
         <section>
           <h3 className="mb-1 font-semibold text-slate-900">Baru saja</h3>
@@ -219,9 +224,9 @@ function FullScreen({ o, floor, resto, now, still, mark, notice, place, onStep, 
         <button type="button" onClick={back} className="btn btn-secondary">Semua kamera</button>
         {place && (
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => onStep(-1)} aria-label="Resto sebelumnya" title="Resto sebelumnya (panah kiri)" className="btn btn-secondary px-2.5"><ChevronLeft className="h-5 w-5" aria-hidden /></button>
+            <button type="button" onClick={() => onStep(-1)} aria-label="Kamera sebelumnya" title="Kamera sebelumnya (panah kiri)" className="btn btn-secondary px-2.5"><ChevronLeft className="h-5 w-5" aria-hidden /></button>
             <span className="min-w-14 text-center tabular-nums">{place}</span>
-            <button type="button" onClick={() => onStep(1)} aria-label="Resto berikutnya" title="Resto berikutnya (panah kanan)" className="btn btn-secondary px-2.5"><ChevronRight className="h-5 w-5" aria-hidden /></button>
+            <button type="button" onClick={() => onStep(1)} aria-label="Kamera berikutnya" title="Kamera berikutnya (panah kanan)" className="btn btn-secondary px-2.5"><ChevronRight className="h-5 w-5" aria-hidden /></button>
           </div>
         )}
         <div className="min-w-0">
@@ -231,12 +236,12 @@ function FullScreen({ o, floor, resto, now, still, mark, notice, place, onStep, 
         <div className="flex flex-wrap items-center gap-x-8 gap-y-3 lg:ml-auto">
           <HeadFigures figures={[
             ['Bekerja', `${count(o.crew, 'WORKING')} dari ${expected(o.crew)}`],
-            ['Istirahat', count(o.crew, 'BREAK')],
+            ...(isOffice(o) ? [] : [['Istirahat', count(o.crew, 'BREAK')] as [string, React.ReactNode]]),
             ['Tidak hadir', count(o.crew, 'ABSENT')],
             ...(floor ? [['Meja terisi', `${occupied(floor)} dari ${floor.tables.length}`] as [string, React.ReactNode]] : []),
             ...(floor && floor.sales !== null ? [['Omzet hari ini', rupiah(floor.sales)] as [string, React.ReactNode]] : []),
           ]} />
-          <button type="button" onClick={() => setOpen('list')} className="btn btn-secondary">Daftar kru</button>
+          <button type="button" onClick={() => setOpen('list')} className="btn btn-secondary">Daftar {isOffice(o) ? 'staf' : 'kru'}</button>
         </div>
       </div>
       {notice}
@@ -259,7 +264,7 @@ function FullScreen({ o, floor, resto, now, still, mark, notice, place, onStep, 
   );
 }
 
-/** Live Presensi: semua restoran sekaligus seperti dinding CCTV. Kru mengikuti absen, tamu mengikuti pesanan di MRIS. */
+/** Live Presensi: semua restoran dan Kantor sekaligus seperti dinding CCTV. Kru mengikuti absen, tamu mengikuti pesanan di MRIS. */
 export default function LivePresensi() {
   const [data, setData] = useState<LiveData | null>(null);
   const [floors, setFloors] = useState<LiveFloor[]>([]);
@@ -351,10 +356,10 @@ export default function LivePresensi() {
                       {f && f.sales !== null && <b className="shrink-0 font-judul text-base tabular-nums">{rupiah(f.sales)}</b>}
                     </span>
                     <span className="mt-0.5 flex flex-wrap gap-x-4 tabular-nums text-[#f1dfd3]">
-                      <span>{count(o.crew, 'WORKING')} dari {expected(o.crew)} kru bekerja</span>
+                      <span>{count(o.crew, 'WORKING')} dari {expected(o.crew)} {isOffice(o) ? 'staf' : 'kru'} bekerja</span>
                       {count(o.crew, 'BREAK') > 0 && <span>{count(o.crew, 'BREAK')} istirahat</span>}
                       {count(o.crew, 'ABSENT') > 0 && <span>{count(o.crew, 'ABSENT')} tidak hadir</span>}
-                      {f ? <span>{occupied(f)} dari {f.tables.length} meja terisi</span> : !floorError && <span>Belum ada di MRIS</span>}
+                      {f ? <span>{occupied(f)} dari {f.tables.length} meja terisi</span> : !floorError && !isOffice(o) && <span>Belum ada di MRIS</span>}
                     </span>
                   </span>
                 </button>

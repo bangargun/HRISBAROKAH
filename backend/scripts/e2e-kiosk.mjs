@@ -1074,6 +1074,26 @@ checks.push(['PIN absen: kru atur sendiri (password salah 400, benar 200, format
   assert.ok(bcrypt.compareSync('123456', hash));
   assert.ok(!JSON.stringify(ok.body).includes(hash));
 
+  // Tombol mata HR membaca PIN yang baru dipasang kru; di database tersimpan terenkripsi, dan kru tidak bisa membacanya
+  const seen = async (t = ctx.admin) => http('GET', `/employees/${crew.id}/attendance-pin`, { token: t });
+  assert.equal((await seen()).body.pin, '123456');
+  assert.equal((await seen(token)).status, 403);
+  const cipher = sql(`select "attendancePinCipher" from "EmployeeProfile" where id='${crew.id}'`);
+  assert.ok(cipher && !cipher.includes('123456') && !Buffer.from(cipher, 'base64').includes('123456'));
+  // Diganti lagi: PIN lama langsung ditolak, yang baru langsung berlaku
+  assert.equal((await put('654321', crew.password)).status, 200);
+  assert.equal((await seen()).body.pin, '654321');
+  const check = (pin) => http('POST', '/kiosk/pin-check', { token: dev.token, body: { employeeId: crew.id, pin } });
+  assert.equal((await check('123456')).status, 403);
+  assert.ok([200, 201].includes((await check('654321')).status));
+  // PIN lama yang hanya punya hash: terlihat setelah dipakai dengan benar
+  sql(`update "EmployeeProfile" set "attendancePinHash"='${hash}', "attendancePinCipher"=null where id='${crew.id}'`);
+  assert.equal((await seen()).body.pin, null);
+  assert.equal((await check('654321')).status, 403);
+  assert.equal((await seen()).body.pin, null);
+  assert.ok([200, 201].includes((await check('123456')).status));
+  assert.equal((await seen()).body.pin, '123456');
+
   // PIN dipakai di alur tablet
   const e = ev(crew.id, 'CLOCK_IN', { method: 'PIN', pin: '123456' });
   const r = await postEvents(dev.token, [e]);
@@ -1084,6 +1104,7 @@ checks.push(['PIN absen: kru atur sendiri (password salah 400, benar 200, format
   assert.equal(detail.status, 200);
   assert.equal(detail.body.hasAttendancePin, true);
   assert.equal(detail.body.attendancePinHash, undefined);
+  assert.ok(!JSON.stringify(detail.body).includes('attendancePinCipher'));
   const list = await http('GET', `/employees?outletId=${out.id}`, { token: ctx.admin });
   assert.ok(list.body.every((p) => p.attendancePinHash === undefined && typeof p.hasAttendancePin === 'boolean'));
   assert.equal(list.body.find((p) => p.id === crew.id).hasAttendancePin, true);
@@ -1129,6 +1150,9 @@ checks.push(['PIN absen: HR/Super Admin atur PIN kru; Store Manager & kru 403; a
   const hr2 = await createCrew(ctx.admin, out.id, 'HR_ADMIN', 'HR Lain');
   const denied = await http('PUT', `/employees/${hr2.id}/attendance-pin`, { token: hrToken, body: { pin: '111222' } });
   assert.equal(denied.status, 403);
+  assert.equal((await http('GET', `/employees/${hr2.id}/attendance-pin`, { token: hrToken })).status, 403);
+  assert.equal((await http('GET', url, { token: smToken })).status, 403);
+  assert.equal((await http('GET', url, { token: hrToken })).body.pin, '135790');
   assert.equal((await http('PUT', `/employees/${hr2.id}/attendance-pin`, { token: ctx.admin, body: { pin: '111222' } })).status, 200);
 }]);
 

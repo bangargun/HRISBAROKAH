@@ -12,6 +12,7 @@ import { FaceEnrollmentService } from '../face/face-enrollment.service';
 import { DecodedPhoto, UPLOADS_ROOT, decodePhoto, saveAttendancePhoto } from '../../common/utils/attendance-photo.util';
 import { businessDateString, toDateOnly } from '../../common/utils/business-date.util';
 import { dayTypeFor, holidaysBetween, workWindow } from '../../common/utils/work-hours.util';
+import { sealPin } from '../../common/utils/pin-cipher.util';
 import { AttemptLimiter } from './attempt-limiter';
 import { DeviceContext } from './device-auth.guard';
 import { KioskEventDto, KioskEventsDto } from './kiosk.dto';
@@ -55,6 +56,8 @@ const REVIEW_FLAGS: Record<string, string> = {
 // 10 kegagalan per tablet per 10 menit, terpisah untuk identify dan PIN
 const LIMIT_FAILURES = 10;
 const LIMIT_WINDOW_MS = 10 * 60_000;
+
+export type PinHolder = { id: string; attendancePinHash: string | null; attendancePinCipher: string | null };
 
 export interface EventResult {
   id: string;
@@ -158,7 +161,7 @@ export class EventsService {
 
     const employee = await this.prisma.employeeProfile.findUnique({
       where: { id: e.employeeId },
-      select: { outletId: true, attendancePinHash: true, user: { select: { isActive: true } } },
+      select: { id: true, outletId: true, attendancePinHash: true, attendancePinCipher: true, user: { select: { isActive: true } } },
     });
     // Tidak bisa disimpan (FK); tetap dijawab agar tidak terkirim ulang terus
     if (!employee) return { id: e.id, status: AttendanceEventStatus.REJECTED, reason: REASON_EMPLOYEE_NOT_FOUND };
@@ -194,7 +197,7 @@ export class EventsService {
     // 3. PIN diperiksa server; salah -> ditolak, tidak diterapkan.
     //    Jatah PIN salah tablet ini habis -> tidak dijawab (diulang tablet setelah jendela lewat)
     if (e.method === KioskMethod.PIN) {
-      const pin = await this.checkPin(device.deviceId, employee.attendancePinHash, e.pin);
+      const pin = await this.checkPin(device.deviceId, employee, e.pin);
       if (pin === 'budget') return null;
       if (pin === 'wrong') return this.storeNotApplied(base, flags, AttendanceEventStatus.REJECTED, REASON_WRONG_PIN);
     }
@@ -469,9 +472,10 @@ export class EventsService {
 
   /** Null bila PIN benar. Setiap percobaan memesan jatah lebih dulu; yang benar dikembalikan. */
   /** Periksa PIN dengan jatah percobaan per tablet (dipakai event absen dan pengajuan dari tablet). */
-  async checkPin(deviceId: string, pinHash: string | null, pin?: string): Promise<'budget' | 'wrong' | null> {
+  async checkPin(deviceId: string, employee: PinHolder, pin?: string): Promise<'budget' | 'wrong' | null> {
     const key = `pin:${deviceId}`;
     if (!this.limiter.tryAcquire(key)) return 'budget';
+    const pinHash = employee.attendancePinHash;
     let ok = false;
     if (pinHash && pin) {
       try {
@@ -482,6 +486,10 @@ export class EventsService {
     }
     if (!ok) return 'wrong';
     this.limiter.release(key);
+    // PIN lama hanya punya hash; begitu dipakai dengan benar, disimpan juga untuk tombol mata HR
+    if (!employee.attendancePinCipher) {
+      await this.prisma.employeeProfile.updateMany({ where: { id: employee.id, attendancePinHash: pinHash }, data: { attendancePinCipher: sealPin(pin!) } });
+    }
     return null;
   }
 

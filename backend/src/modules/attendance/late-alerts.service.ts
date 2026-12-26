@@ -1,5 +1,5 @@
 import { Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
+import { OutletKind, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { roleAccess } from '../../common/guards/role-access.store';
 import { businessDateString } from '../../common/utils/business-date.util';
@@ -41,7 +41,9 @@ export class LateAlertsService implements OnModuleInit, OnModuleDestroy {
     const now = new Date();
     // Asisten SPV dan SPV baru melihatnya setelah tingkat di bawahnya diberi waktu
     const level = LEVEL_ROLES.findIndex((roles) => roles.includes(actor.role));
-    return lateItems((await this.live.now(actor)).outlets, now, businessDateString(now), LEVEL_MINUTES[Math.max(level, 0)]);
+    // Staf Kantor tidak punya Kepala Cabang yang mengingatkan; telatnya cukup terlihat di Live Presensi
+    const outlets = (await this.live.now(actor)).outlets.filter((o) => o.kind === OutletKind.RESTO);
+    return lateItems(outlets, now, businessDateString(now), LEVEL_MINUTES[Math.max(level, 0)]);
   }
 
   async list(actor: AuthUser) {

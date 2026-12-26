@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import '../services/api_service.dart';
 
 /// Atur PIN 6 digit untuk absen di tablet cabang.
@@ -52,7 +53,10 @@ class _AttendancePinDialogState extends State<AttendancePinDialog> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString().replaceAll('Exception: ', '');
+          // Internet putus atau server sedang tidak menjawab: jangan sampai kru mengira PIN sudah berganti
+          _error = e is http.ClientException || e is FormatException
+              ? 'PIN belum berganti. Periksa internet lalu tekan Simpan lagi.'
+              : e.toString().replaceAll('Exception: ', '');
           _busy = false;
         });
       }
@@ -69,7 +73,7 @@ class _AttendancePinDialogState extends State<AttendancePinDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text(
-              'PIN dipakai untuk absen di tablet cabang jika wajah tidak dikenali.',
+              'PIN dipakai untuk absen di tablet cabang jika wajah tidak dikenali. HR bisa melihat PIN ini, jadi jangan pakai PIN ATM atau PIN HP.',
               style: TextStyle(fontSize: 13),
             ),
             TextField(

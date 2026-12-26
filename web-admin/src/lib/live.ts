@@ -7,11 +7,16 @@ export interface LiveCrew {
   /** 'Laki-laki', 'Perempuan', atau null bila belum diisi */
   gender: string | null;
   position: string;
-  area: 'KITCHEN' | 'SERVICE' | 'CASHIER';
+  area: 'KITCHEN' | 'SERVICE' | 'CASHIER' | 'OFFICE';
   /** Cabang asal bila hari ini bertugas di cabang lain */
   homeOutletName: string | null;
   status: LiveStatus;
   leaveType: string | null;
+  /** Jam kerja orang ini; null = jam staf Kantor belum diisi */
+  workStart: string | null;
+  workEnd: string | null;
+  startAt: string;
+  endAt: string;
   clockIn: string | null;
   clockOut: string | null;
   lateMinutes: number;
@@ -22,6 +27,7 @@ export interface LiveCrew {
 export interface LiveOutlet {
   id: string;
   name: string;
+  kind: 'RESTO' | 'KANTOR';
   breakLimitMins: number;
   workStart: string;
   workEnd: string;
@@ -40,7 +46,7 @@ export interface LiveData {
 }
 
 /** AWAY = tidak digambar (sudah pulang atau libur). */
-export type Zone = 'KITCHEN' | 'CASHIER' | 'SERVICE' | 'BREAK' | 'NOT_YET' | 'ABSENT' | 'AWAY';
+export type Zone = 'KITCHEN' | 'CASHIER' | 'SERVICE' | 'OFFICE' | 'BREAK' | 'NOT_YET' | 'ABSENT' | 'AWAY';
 
 export const zoneOf = (p: Pick<LiveCrew, 'status' | 'area'>): Zone =>
   p.status === 'WORKING' ? p.area : p.status === 'BREAK' || p.status === 'NOT_YET' ? p.status : p.status === 'ABSENT' || p.status === 'LEAVE' ? 'ABSENT' : 'AWAY';
@@ -55,6 +61,16 @@ export const breakMinutes = (p: Pick<LiveCrew, 'breaks'>, now: number) =>
 export const duration = (mins: number) => (mins < 60 ? `${mins} mnt` : `${Math.floor(mins / 60)} j${mins % 60 ? ` ${mins % 60} mnt` : ''}`);
 
 export const minutesSince = (iso: string, now: number) => minutes(now - Date.parse(iso));
+
+/** Meja kerja di gambar Kantor: satu per staf, tiga di tiap sisi lorong `cx`. */
+export function officeDesks(staff: number, cx: number): [number, number][] {
+  const rows = Math.max(1, Math.ceil(staff / 6));
+  const gap = Math.min(140, 420 / rows);
+  return Array.from({ length: Math.max(1, staff) }, (_, i) => {
+    const col = i % 6;
+    return [cx + (col < 3 ? -160 - col * 230 : 160 + (col - 3) * 215), 430 + Math.floor(i / 6) * gap];
+  });
+}
 
 export type Slots = Record<string, { zone: Zone; slot: number }>;
 

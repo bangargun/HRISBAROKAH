@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Post, Put, Patch, Body, Param, ParseEnumPipe, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Header, HttpCode, Post, Put, Patch, Body, Param, ParseEnumPipe, Query, UseGuards } from '@nestjs/common';
 import { EmployeesService } from './employees.service';
 import { CreateEmployeeDto, ImportEmployeesDto, ResetPasswordDto, SetActiveDto, SetAttendancePinDto, SetOutletScopeDto, UpdateEmployeeDto } from './employees.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -81,6 +81,13 @@ export class EmployeesController {
   @Post(':id/reset-password')
   async resetPassword(@CurrentUser() user, @Param('id') id: string, @Body() dto: ResetPasswordDto) {
     return this.employeesService.resetPassword(user, id, dto.newPassword);
+  }
+
+  @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN)
+  @Header('Cache-Control', 'no-store')
+  @Get(':id/attendance-pin')
+  getAttendancePin(@CurrentUser() user, @Param('id') id: string) {
+    return this.employeesService.getAttendancePin(user, id);
   }
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN)

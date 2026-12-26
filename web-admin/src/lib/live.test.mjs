@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assignSlots, breakMinutes, duration, recentEvents, shortNames } from './live.ts';
+import { assignSlots, breakMinutes, duration, officeDesks, recentEvents, shortNames } from './live.ts';
 
 const p = (employeeId, status = 'WORKING', area = 'KITCHEN') => ({ employeeId, status, area });
 
@@ -23,4 +23,12 @@ test('lama istirahat dan urutan kejadian', () => {
   assert.equal(breakMinutes(crew, Date.parse('2026-12-25T07:15:30Z')), 35);
   assert.deepEqual(recentEvents({ crew: [crew] }).map((e) => e.text), ['mulai istirahat', 'selesai istirahat', 'mulai istirahat', 'absen masuk, telat 1 j 5 mnt']);
   assert.equal(duration(120), '2 j');
+});
+
+test('meja kantor: satu per staf, tidak bertumpuk, dan tetap di dalam ruangan', () => {
+  for (const staff of [1, 7, 18, 24]) {
+    const desks = officeDesks(staff, 885);
+    assert.equal(new Set(desks.map(String)).size, staff);
+    assert.ok(desks.every(([x, y]) => x > 80 && x < 1520 && y > 400 && y < 790), JSON.stringify(desks));
+  }
 });

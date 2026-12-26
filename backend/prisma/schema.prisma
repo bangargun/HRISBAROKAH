@@ -310,7 +310,9 @@ model EmployeeProfile {
   faceConsentAt DateTime?
 
   // PIN absen tablet (hash bcrypt), cadangan bila wajah gagal dikenali
-  attendancePinHash String?
+  attendancePinHash   String?
+  // PIN yang sama, terenkripsi, supaya HR bisa melihatnya (pin-cipher.util.ts)
+  attendancePinCipher String?
 
   // Jam masuk/pulang pribadi (HH:mm) staf cabang Kantor; Senin-Sabtu
   // Nomor induk karyawan (BKN + 2 digit tahun bergabung + urut), dipakai untuk login

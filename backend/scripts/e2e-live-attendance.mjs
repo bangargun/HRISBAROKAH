@@ -64,6 +64,21 @@ sql(`insert into "ManualAttendanceDay"(id,"employeeId",date,kind,reason,"entered
 
 sql(`update "EmployeeProfile" set gender='Perempuan' where id='${cook.id}'`);
 
+// Kantor: jam per orang, HR dan Keuangan ikut absen, libur Minggu dan tanggal merah keagamaan
+const office = await createOutlet(admin, `${Date.now().toString(36).toUpperCase()}KT`);
+sql(`update "Outlet" set kind='KANTOR' where id='${office.id}'`);
+const inOffice = {};
+for (const [key, role, start, end] of [
+  ['working', 'HR_ADMIN', '00:00', '23:59'], ['late', 'FINANCE_ADMIN', '00:00', '23:59'], ['early', 'AREA_MANAGER', '23:59', '23:59'],
+  ['noHours', 'AREA_MANAGER', null, null], ['asst', 'ASST_SPV_SERVICE', '00:00', '23:59'], ['boss', 'OWNER', null, null],
+]) {
+  inOffice[key] = await person(admin, office, 'Senior Waiter', role);
+  if (start) sql(`update "EmployeeProfile" set "officeWorkStart"='${start}', "officeWorkEnd"='${end}' where id='${inOffice[key].id}'`);
+}
+clockIn(inOffice.working, office, 5);
+const holiday = sql(`select religious from "PublicHoliday" where date='${ymd()}'`) === 't';
+const openToday = new Date(`${ymd()}T00:00:00Z`).getUTCDay() !== 0 && !holiday;
+
 const get = async (token) => {
   const r = await http('GET', '/live-attendance', { token });
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -91,6 +106,22 @@ assert.ok(inB.get(guest.id).homeOutletName);
 assert.equal(status(inB, notYet), 'NOT_YET');
 assert.equal(status(inA, owner), undefined);
 console.log('PASS live: keadaan kru, tamu, isian HR, dan shift lewat tengah malam');
+
+const inK = crew(office);
+const day = (s) => (openToday ? s : 'OFF');
+assert.deepEqual(
+  ['working', 'late', 'early', 'noHours', 'asst', 'boss'].map((k) => status(inK, inOffice[k])),
+  ['WORKING', day('ABSENT'), day('NOT_YET'), day('NOT_YET'), 'ABSENT', undefined],
+);
+assert.equal(all.find((o) => o.id === office.id).kind, 'KANTOR');
+assert.equal(all.at(-1).kind, 'KANTOR');
+assert.equal(inK.get(inOffice.working.id).area, 'OFFICE');
+assert.equal(inK.get(inOffice.early.id).workStart, '23:59');
+assert.equal(inK.get(inOffice.noHours.id).workStart, null);
+const late = await http('GET', '/live-attendance/late', { token: admin });
+assert.equal(late.status, 200);
+assert.ok(late.body.every((i) => i.outletId !== office.id));
+console.log('PASS live: staf Kantor dengan jam masing-masing, tanpa peringatan telat');
 
 assert.deepEqual((await get(head.token)).map((o) => o.id), [a.id]);
 for (const u of [owner, asst]) assert.ok((await get(u.token)).length >= 2);

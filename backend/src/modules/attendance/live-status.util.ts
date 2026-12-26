@@ -1,5 +1,5 @@
 export type LiveStatus = 'WORKING' | 'BREAK' | 'NOT_YET' | 'ABSENT' | 'DONE' | 'LEAVE' | 'OFF';
-export type LiveArea = 'KITCHEN' | 'SERVICE' | 'CASHIER';
+export type LiveArea = 'KITCHEN' | 'SERVICE' | 'CASHIER' | 'OFFICE';
 
 export interface LiveInput {
   now: Date;

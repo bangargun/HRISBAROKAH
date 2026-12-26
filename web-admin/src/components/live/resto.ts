@@ -1,8 +1,9 @@
-import { assignSlots, breakMinutes, duration, minutesSince, shortNames, zoneOf, type LiveCrew, type LiveOutlet, type Slots, type Zone } from '@/lib/live';
+import { assignSlots, breakMinutes, duration, minutesSince, officeDesks, shortNames, zoneOf, type LiveCrew, type LiveOutlet, type Slots, type Zone } from '@/lib/live';
 import { H, SEAT_GAP, W, guestsOf, hallLayout, perSide, rupiah, tableWidth, type FloorOrder, type FloorTable, type LiveFloor } from '@/lib/live-floor';
 import { REQUEST_TYPE_LABEL, type RequestType } from '@/lib/requests';
 
 type Point = [number, number];
+type Fill = (fill: string, x: number, y: number, w: number, h: number) => void;
 type Spot = FloorTable & { x: number; y: number };
 interface Walker { x: number; y: number; dir: 1 | -1; phase: number; moving: boolean; path: Point[]; end: (() => void) | null }
 interface Crew extends Walker { p: LiveCrew; name: string; zone: Zone; home: Point; skin: string; wait: number; tray: boolean }
@@ -23,6 +24,7 @@ const UNIFORM = {
   KITCHEN: ['#ffffff', '#d8d3cc', '#5f5488', '#3f6fa0'],
   SERVICE: ['#c2530f', '#9a3b0a', '#33190b', '#f6e7d2'],
   CASHIER: ['#2f6f5b', '#24574a', '#33190b', '#e9b949'],
+  OFFICE: ['#3f6fa0', '#2f5680', null, '#e9d8c4'],
 } as const;
 const SHIRTS = ['#4d7ea8', '#b5485d', '#6b8f4e', '#c98a2b', '#7a6aa8', '#dfe3e6', '#3f5a5e'];
 const VEILS = ['#e9d8c4', '#58728c', '#a5647a', '#3d4a45', '#d6b45a'];
@@ -34,27 +36,27 @@ const between = (a: number, b: number) => a + Math.random() * (b - a);
 const paths: Record<string, Path2D> = {};
 const path = (d: string) => (paths[d] ??= new Path2D(d));
 
-const REASON = (p: LiveCrew, o: LiveOutlet, now: number) =>
-  p.status === 'LEAVE' ? REQUEST_TYPE_LABEL[p.leaveType as RequestType] : now >= Date.parse(o.endAt) ? 'tidak datang' : `telat ${duration(minutesSince(o.startAt, now))}`;
+const REASON = (p: LiveCrew, now: number) =>
+  p.status === 'LEAVE' ? REQUEST_TYPE_LABEL[p.leaveType as RequestType] : now >= Date.parse(p.endAt) ? 'tidak datang' : `telat ${duration(minutesSince(p.startAt, now))}`;
 
 /** Keadaan kru dalam satu kalimat, dipakai di daftar dan rincian. */
 export function describe(p: LiveCrew, o: LiveOutlet, now: number): string {
   switch (p.status) {
-    case 'WORKING': return now > Date.parse(o.endAt) ? `Masih bekerja, jam pulang ${o.workEnd.replace(':', '.')}` : 'Sedang bekerja';
+    case 'WORKING': return p.workEnd && now > Date.parse(p.endAt) ? `Masih bekerja, jam pulang ${p.workEnd.replace(':', '.')}` : 'Sedang bekerja';
     case 'BREAK': {
       const used = breakMinutes(p, now);
       return used > o.breakLimitMins ? `Istirahat lewat ${duration(used - o.breakLimitMins)}` : `Istirahat ${used} dari ${o.breakLimitMins} mnt`;
     }
-    case 'NOT_YET': return `Belum datang, masuk ${o.workStart.replace(':', '.')}`;
-    case 'ABSENT': return `Tidak hadir, ${REASON(p, o, now)}`;
-    case 'LEAVE': return REASON(p, o, now);
+    case 'NOT_YET': return p.workStart ? `Belum datang, masuk ${p.workStart.replace(':', '.')}` : 'Belum datang, jam masuk belum diisi di Data Karyawan';
+    case 'ABSENT': return `Tidak hadir, ${REASON(p, now)}`;
+    case 'LEAVE': return REASON(p, now);
     case 'DONE': return 'Sudah pulang';
     case 'OFF': return p.leaveType === 'OFF' ? 'Off' : 'Tidak dijadwalkan';
   }
 }
 
 /**
- * Satu restoran yang bergerak. `syncCrew` dan `syncFloor` menerima keadaan terbaru dari server;
+ * Satu restoran (atau Kantor) yang bergerak. `syncCrew` dan `syncFloor` menerima keadaan terbaru dari server;
  * `step` menggerakkan tokohnya, `draw` menggambarnya. Tempat dan jumlah mengikuti data, jalannya ilustrasi.
  */
 export class Resto {
@@ -76,6 +78,10 @@ export class Resto {
   private last = 0;
   private backdrop: HTMLCanvasElement | null = null;
   closed = false;
+
+  private get office() {
+    return this.outlet.kind === 'KANTOR';
+  }
 
   constructor(private readonly still: boolean) {}
 
@@ -119,6 +125,7 @@ export class Resto {
       case 'KITCHEN': return [row(64, 575, 84), 226];
       case 'CASHIER': return slot ? [880 + (slot - 1) * 40, 262] : [770, 226];
       case 'SERVICE': return [row(960, 600, 66), TOP + 4];
+      case 'OFFICE': return this.desks()[slot];
       case 'BREAK': return [row(1272, 320, 68), 224];
       case 'NOT_YET': return [row(290, this.hall.cx - 380, 76), 866];
       case 'ABSENT': return [row(this.hall.cx + 250, W - this.hall.cx - 270, 76), 866];
@@ -126,9 +133,12 @@ export class Resto {
     }
   }
 
+  private desks = () => officeDesks(this.outlet.crew.length, this.hall.cx);
+
   /** Dari tempat sekarang ke lorong depan kasir. */
   private wayOut(x: number, y: number): Point[] {
     const { cx } = this.hall;
+    if (this.office) return y > OUT ? [[x, PAVEMENT], [cx, PAVEMENT]] : y <= 230 ? [[x, TOP], [cx, TOP]] : [[cx, y]];
     if (y > OUT) return [[x, PAVEMENT], [cx, PAVEMENT], [cx, TOP]];
     if (y <= 230) return x < 660 ? [[652, 226], [652, TOP]] : x < 900 ? [[700, 226], [700, TOP]] : [[x, TOP]];
     if (y <= TOP + 15) return [];
@@ -137,9 +147,11 @@ export class Resto {
 
   private wayIn(zone: Zone, home: Point): Point[] {
     const { cx } = this.hall;
+    if (zone === 'OFFICE') return [[cx, home[1]], home];
     if (zone === 'KITCHEN') return [[652, TOP], [652, 226], home];
     if (zone === 'CASHIER' && home[1] === 226) return [[700, TOP], [700, 226], home];
     if (zone === 'BREAK') return [[home[0], TOP], home];
+    if (this.office) return zone === 'AWAY' ? [home] : [[cx, PAVEMENT], [home[0], PAVEMENT], home];
     if (zone === 'NOT_YET' || zone === 'ABSENT') return [[cx, TOP], [cx, PAVEMENT], [home[0], PAVEMENT], home];
     return zone === 'AWAY' ? [[cx, TOP], home] : [home];
   }
@@ -377,21 +389,7 @@ export class Resto {
     const behind = crew.filter((x) => x.y <= 230);
 
     for (const x of behind) this.person(c, x, 0.92);
-    c.fillStyle = '#eef1f0';
-    c.fillRect(24, 206, 620, 14);
-    c.fillStyle = '#7d8885';
-    c.fillRect(24, 220, 620, 38);
-    for (const x of behind) if (x.zone === 'KITCHEN' && !x.path.length) this.wok(c, x);
-    c.fillStyle = '#8a4f25';
-    c.fillRect(716, 206, 150, 12);
-    c.fillStyle = '#6b3d1c';
-    c.fillRect(722, 218, 138, 40);
-    c.fillStyle = '#ffd566';
-    c.font = `700 15px ${fonts.judul}`;
-    c.fillText('KASIR', 791, 243);
-    c.fillStyle = '#33302e';
-    c.fillRect(826, 178, 32, 22);
-    c.fillRect(839, 200, 6, 6);
+    if (!this.office) this.counters(c, behind, fonts);
 
     if (full) {
       behind.forEach((x) => {
@@ -419,6 +417,7 @@ export class Resto {
     }
 
     const things: { y: number; draw: () => void }[] = this.hall.spots.map((s) => ({ y: s.y + 8, draw: () => this.table(c, s, full, sans) }));
+    if (this.office) for (const [x, y] of this.desks()) things.push({ y: y + 1, draw: () => this.desk(c, x, y, crew.some((p) => p.zone === 'OFFICE' && !p.path.length && p.x === x && p.y === y)) });
     if (!this.closed) {
       for (const g of Array.from(this.guests)) things.push({ y: g.sitting ? g.seat!.y + (g.seat!.back ? 2 : -2) : g.y, draw: () => this.visitor(c, g) });
       for (const x of crew) {
@@ -426,14 +425,14 @@ export class Resto {
         things.push({
           y: x.y,
           draw: () => {
-            this.person(c, x, 0.74);
+            this.person(c, x, this.office ? 0.95 : 0.74);
             if (!full) return;
             c.fillStyle = INK;
             sans(13);
             c.fillText(x.name, x.x, x.y + 14);
             if (x.p.status === 'LEAVE' && !x.path.length) {
               sans(12, 500);
-              c.fillText(REASON(x.p, this.outlet, this.serverNow), x.x, x.y + 28);
+              c.fillText(REASON(x.p, this.serverNow), x.x, x.y + 28);
             }
           },
         });
@@ -445,7 +444,8 @@ export class Resto {
       c.fillStyle = TITLE_INK;
       c.textAlign = 'left';
       c.font = `700 16px ${fonts.judul}`;
-      c.fillText(`Belum datang, masuk ${this.outlet.workStart.replace(':', '.')}`, 24, OUT + 58);
+      // Jam masuk staf Kantor berbeda-beda, jadi hanya ditulis di rincian orangnya
+      c.fillText(this.office ? 'Belum datang' : `Belum datang, masuk ${this.outlet.workStart.replace(':', '.')}`, 24, OUT + 58);
       c.fillText('Tidak hadir', this.hall.cx + 110, OUT + 58);
       c.textAlign = 'center';
     }
@@ -469,16 +469,51 @@ export class Resto {
       c.fillRect(0, 0, W, H);
       c.fillStyle = '#fff';
       c.font = `700 56px ${fonts.judul}`;
-      c.fillText(`Tutup, buka ${this.outlet.open.replace(':', '.')}`, W / 2, H / 2);
+      c.fillText(this.office ? 'Kantor tutup' : `Tutup, buka ${this.outlet.open.replace(':', '.')}`, W / 2, H / 2);
     }
+  }
+
+  /** Meja dapur dan kasir, di depan kru yang bekerja di baliknya. */
+  private counters(c: CanvasRenderingContext2D, behind: Crew[], fonts: { judul: string }) {
+    c.fillStyle = '#eef1f0';
+    c.fillRect(24, 206, 620, 14);
+    c.fillStyle = '#7d8885';
+    c.fillRect(24, 220, 620, 38);
+    for (const x of behind) if (x.zone === 'KITCHEN' && !x.path.length) this.wok(c, x);
+    c.fillStyle = '#8a4f25';
+    c.fillRect(716, 206, 150, 12);
+    c.fillStyle = '#6b3d1c';
+    c.fillRect(722, 218, 138, 40);
+    c.fillStyle = '#ffd566';
+    c.font = `700 15px ${fonts.judul}`;
+    c.fillText('KASIR', 791, 243);
+    c.fillStyle = '#33302e';
+    c.fillRect(826, 178, 32, 22);
+    c.fillRect(839, 200, 6, 6);
+  }
+
+  /** Meja kerja Kantor dengan layar komputer; kursinya terlihat saat tidak ada orangnya. */
+  private desk(c: CanvasRenderingContext2D, x: number, y: number, taken: boolean) {
+    const box = (fill: string, left: number, top: number, w: number, h: number, radius: number) => {
+      c.fillStyle = fill;
+      c.beginPath();
+      c.roundRect(x + left, y + top, w, h, radius);
+      c.fill();
+    };
+    if (!taken) box('#4b5a66', -17, -74, 34, 44, 7);
+    box('#8a4f25', -70, -34, 140, 32, 3);
+    box('#b4713a', -76, -42, 152, 11, 4);
+    box('#2b3138', 24, -74, 44, 28, 3);
+    box('#2b3138', 43, -47, 6, 6, 0);
+    box('#fff', -60, -46, 26, 5, 1);
   }
 
   private person(c: CanvasRenderingContext2D, x: Crew, scale: number) {
     const [shirt, dark, apron, veil] = UNIFORM[x.p.area];
     const away = x.zone === 'ABSENT';
     this.figure(c, x, {
-      scale, shirt, dark, apron, skin: x.skin, hijab: x.p.gender === 'Perempuan' ? veil : null, hat: x.p.area === 'KITCHEN' ? 'cook' : 'cap',
-      gray: away, pose: x.path.length ? (x.tray ? 'tray' : 'stand') : x.zone === 'KITCHEN' ? 'cook' : x.zone === 'BREAK' ? 'rest' : x.zone === 'CASHIER' && x.y <= 230 ? 'desk' : 'stand',
+      scale, shirt, dark, apron, skin: x.skin, hijab: x.p.gender === 'Perempuan' ? veil : null, hat: x.p.area === 'KITCHEN' ? 'cook' : x.p.area === 'OFFICE' ? null : 'cap',
+      gray: away, pose: x.path.length ? (x.tray ? 'tray' : 'stand') : x.zone === 'KITCHEN' ? 'cook' : x.zone === 'BREAK' ? 'rest' : x.zone === 'OFFICE' || (x.zone === 'CASHIER' && x.y <= 230) ? 'desk' : 'stand',
     });
   }
 
@@ -674,6 +709,28 @@ export class Resto {
       c.roundRect(x, y, w, h, radius);
       c.fill();
     };
+    if (this.office) this.paintOffice(c, r, round, fonts);
+    else this.paintDiningRoom(c, r, fonts);
+    r('#fff', 1300, 30, 130, 78);
+    r('#a9d3e6', 1306, 36, 56, 66);
+    r('#a9d3e6', 1368, 36, 56, 66);
+    c.fillStyle = '#2c4636';
+    c.font = `600 15px ${fonts.sans}`;
+    c.fillText('Ruang istirahat', 1520, 60);
+    round('#3b6a57', 1250, 150, 340, 50, 14);
+    round('#2f5a49', 1240, 188, 356, 30, 11);
+    r('#cfc7bd', 0, OUT, W, H - OUT);
+    r('#7a2d07', 0, OUT - 6, cx - 70, 12);
+    r('#7a2d07', cx + 70, OUT - 6, W - cx - 70, 12);
+    r('#ffd566', cx - 70, OUT - 4, 140, 8);
+    c.fillStyle = TITLE_INK;
+    c.font = `700 16px ${fonts.judul}`;
+    c.fillText('PINTU', cx, OUT + 26);
+    return el;
+  }
+
+  private paintDiningRoom(c: CanvasRenderingContext2D, r: Fill, fonts: { judul: string }) {
+    const { cx } = this.hall;
     r('#dbe5e2', 0, 0, 660, 260);
     r('#f7d9a8', 660, 0, 560, 260);
     r('#cfdccb', 1220, 0, 380, 260);
@@ -717,22 +774,47 @@ export class Resto {
     c.fillStyle = '#fff';
     c.font = `700 17px ${fonts.judul}`;
     c.fillText(this.outlet.name, 812, 51, 240);
-    r('#fff', 1300, 30, 130, 78);
-    r('#a9d3e6', 1306, 36, 56, 66);
-    r('#a9d3e6', 1368, 36, 56, 66);
-    c.fillStyle = '#2c4636';
-    c.font = `600 15px ${fonts.sans}`;
-    c.fillText('Ruang istirahat', 1520, 60);
-    round('#3b6a57', 1250, 150, 340, 50, 14);
-    round('#2f5a49', 1240, 188, 356, 30, 11);
-    r('#cfc7bd', 0, OUT, W, H - OUT);
-    r('#7a2d07', 0, OUT - 6, cx - 70, 12);
-    r('#7a2d07', cx + 70, OUT - 6, W - cx - 70, 12);
-    r('#ffd566', cx - 70, OUT - 4, 140, 8);
-    c.fillStyle = TITLE_INK;
-    c.font = `700 16px ${fonts.judul}`;
-    c.fillText('PINTU', cx, OUT + 26);
-    return el;
+  }
+
+  private paintOffice(c: CanvasRenderingContext2D, r: Fill, round: (fill: string, x: number, y: number, w: number, h: number, radius: number) => void, fonts: { judul: string }) {
+    const { cx } = this.hall;
+    r('#e9e2d6', 0, 0, 1220, 260);
+    r('#cfdccb', 1220, 0, 380, 260);
+    r('#a9bca4', 1220, 170, 380, 90);
+    r('#c9bda9', 0, 238, 1220, 22);
+    r('#9fb0b8', 0, 256, W, OUT - 256);
+    c.strokeStyle = '#92a4ad';
+    for (let x = 0; x <= W; x += 80) c.strokeRect(x, 256, 80, OUT - 256);
+    r('#b9c7cd', cx - 36, 262, 72, OUT - 262);
+    r('#7a2d07', 1216, 0, 10, 256);
+    // Lemari arsip, papan tulis, jendela
+    for (const x of [40, 116]) {
+      r('#6f7d86', x, 96, 70, 150);
+      for (let i = 0; i < 3; i++) {
+        r('#8796a0', x + 5, 102 + i * 48, 60, 42);
+        r('#3f4a52', x + 27, 120 + i * 48, 16, 5);
+      }
+    }
+    r('#7d8885', 252, 46, 288, 150);
+    r('#fff', 260, 54, 272, 134);
+    [150, 210, 96, 176].forEach((w, i) => r(i % 2 ? '#c2530f' : '#3f6fa0', 280, 76 + i * 26, w, 5));
+    for (const x of [960, 1080]) {
+      r('#fff', x, 40, 104, 130);
+      r('#a9d3e6', x + 6, 46, 92, 118);
+      r('#fff', x + 49, 46, 6, 118);
+    }
+    round('#c2530f', 590, 60, 320, 62, 4);
+    c.textAlign = 'center';
+    c.fillStyle = '#fff';
+    c.font = `700 22px ${fonts.judul}`;
+    c.fillText(this.outlet.name, 750, 99, 300);
+    round('#5e3b20', 725, 214, 50, 40, 5);
+    for (const [x, y] of [[750, 176], [732, 192], [768, 192]]) {
+      c.fillStyle = '#4c7a4a';
+      c.beginPath();
+      c.ellipse(x, y, 17, 25, 0, 0, 7);
+      c.fill();
+    }
   }
 
   /** Kru atau meja di titik yang diklik (koordinat gambar). */

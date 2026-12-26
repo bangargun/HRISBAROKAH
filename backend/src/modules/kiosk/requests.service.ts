@@ -8,7 +8,7 @@ import { decodePhoto } from '../../common/utils/attendance-photo.util';
 import { FaceEnrollmentService } from '../face/face-enrollment.service';
 import { RequestsService } from '../requests/requests.service';
 import { DeviceContext } from './device-auth.guard';
-import { EventsService } from './events.service';
+import { EventsService, type PinHolder } from './events.service';
 import { KioskBreakSwapDto, KioskBreakTimesDto, KioskSkipBreakDto, KioskFaceEnrollDto, KioskPinCheckDto, KioskProofDto, KioskRecapDto, KioskRequestDto } from './kiosk.dto';
 import { BreakSwapService } from '../breaks/break-swap.service';
 import { BreakRosterService } from '../breaks/break-roster.service';
@@ -102,9 +102,9 @@ export class KioskRequestsService {
   }
 
   /** Pastikan yang di depan tablet memang karyawan ini: PIN benar, atau wajah cocok dengan wajah terdaftar. */
-  private async verify(device: DeviceContext, employee: { id: string; attendancePinHash: string | null }, method: KioskMethod, photoBase64: string, pin?: string) {
+  private async verify(device: DeviceContext, employee: PinHolder, method: KioskMethod, photoBase64: string, pin?: string) {
     if (method === KioskMethod.PIN) {
-      const res = await this.events.checkPin(device.deviceId, employee.attendancePinHash, pin);
+      const res = await this.events.checkPin(device.deviceId, employee, pin);
       if (res === 'budget') throw new HttpException('Terlalu banyak PIN salah, coba lagi nanti', HttpStatus.TOO_MANY_REQUESTS);
       if (res === 'wrong') throw new ForbiddenException('PIN salah');
       return;
@@ -144,7 +144,7 @@ export class KioskRequestsService {
     if (!employee.attendancePinHash) {
       throw new BadRequestException('PIN absen Anda belum diatur. Minta HR mengatur PIN di Data Karyawan.');
     }
-    const pin = await this.events.checkPin(device.deviceId, employee.attendancePinHash, dto.pin);
+    const pin = await this.events.checkPin(device.deviceId, employee, dto.pin);
     if (pin === 'budget') throw new HttpException('Terlalu banyak PIN salah, coba lagi nanti', HttpStatus.TOO_MANY_REQUESTS);
     if (pin === 'wrong') throw new ForbiddenException('PIN salah');
     await this.faceEnrollment.enrollSelf(employee.id, employee.userId, dto.photosBase64);
@@ -159,13 +159,13 @@ export class KioskRequestsService {
   async pinCheck(device: DeviceContext, dto: KioskPinCheckDto) {
     const employee = await this.prisma.employeeProfile.findUnique({
       where: { id: dto.employeeId },
-      select: { attendancePinHash: true, user: { select: { isActive: true } } },
+      select: { id: true, attendancePinHash: true, attendancePinCipher: true, user: { select: { isActive: true } } },
     });
     if (!employee || !employee.user.isActive) throw new NotFoundException('Karyawan tidak ditemukan atau sudah nonaktif');
     if (!employee.attendancePinHash) {
       throw new BadRequestException('PIN absen belum diatur. Minta HR mengatur PIN, atau atur di aplikasi kru menu Akun.');
     }
-    const pin = await this.events.checkPin(device.deviceId, employee.attendancePinHash, dto.pin);
+    const pin = await this.events.checkPin(device.deviceId, employee, dto.pin);
     if (pin === 'budget') throw new HttpException('Terlalu banyak PIN salah, coba lagi nanti', HttpStatus.TOO_MANY_REQUESTS);
     if (pin === 'wrong') throw new ForbiddenException('PIN salah');
     return { ok: true };
