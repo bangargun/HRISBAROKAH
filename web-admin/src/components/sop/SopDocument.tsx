@@ -36,10 +36,13 @@ export default function SopDocument({
     case 'SOP-HR-002':
     case 'SOP-HR-009':
     case 'SOP-HR-010':
+    case 'SOP-HR-011':
     case 'SOP-OPS-001':
     case 'SOP-OPS-002':
     case 'SOP-OPS-003':
     case 'SOP-OPS-004':
+    case 'SOP-OPS-005':
+    case 'SOP-OPS-006':
       return <HrSop doc={doc} onClose={onClose} />;
     case 'SOP-HR-001':
       return (
@@ -413,6 +416,7 @@ export default function SopDocument({
                     <h5 className="font-semibold text-amber-950">Sakit Rawat Jalan (Klinik/Puskesmas)</h5>
                     <div className="space-y-1.5 text-xs text-slate-700">
                       <p>• <b>Klaim Upah</b>: Sakit rawat jalan tidak mendapatkan upah harian/prorata, uang makan &amp; lembur (unpaid).</p>
+                      <p>• <b>Kecelakaan kerja</b>: Gaji pokok tetap dibayar selama istirahat sesuai surat dokter (SOP-OPS-006).</p>
                       <div className="p-2 bg-white rounded border border-amber-200">
                         <p className="font-bold text-slate-900">• Sakit di Weekend / Libur Nasional:</p>
                         <p className="text-emerald-700">✓ <b>Dengan Surat Dokter</b>: Tanpa gaji/makan/lembur, <b>TIDAK ADA DENDA</b>.</p>
@@ -1689,6 +1693,9 @@ export default function SopDocument({
                 </p>
                 <p>
                   4. <b>Sakit Rawat Jalan:</b> Istirahat sakit di rumah karena rawat jalan (meskipun melampirkan surat dokter klinik umum) <b>tidak berhak atas upah harian (unpaid)</b> dan memotong upah secara prorata harian.
+                </p>
+                <p>
+                  5. <b>Kecelakaan Kerja:</b> Ketentuan nomor 1, 2, dan 4 tidak berlaku untuk kecelakaan saat bekerja. Upah pokok tetap dibayar selama istirahat sesuai surat dokter (SOP-OPS-006).
                 </p>
               </section>
 

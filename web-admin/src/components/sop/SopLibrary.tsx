@@ -33,6 +33,9 @@ const CATEGORIES = ['SDM & Penggajian', 'Presensi & Jam Kerja', 'Pelayanan (FOH)
 
 /** Naskah SOP resmi yang tertanam di aplikasi (SopDocument). */
 const OFFICIAL: { id: SopDocId; title: string; about: string }[] = [
+  { id: 'SOP-HR-011', title: 'SOP Kerahasiaan Resep & Training', about: 'Menjaga resep, akibat membocorkannya, serta beda training internal dan eksternal berbayar.' },
+  { id: 'SOP-OPS-006', title: 'SOP Kecelakaan Kerja & Kebakaran', about: 'Perlengkapan darurat, pertolongan pertama, bau gas, kebakaran, dan pelaporan sesudahnya.' },
+  { id: 'SOP-OPS-005', title: 'SOP Pelayanan Tamu & Keluhan', about: 'Menyambut tamu, menyajikan pesanan, dan menyelesaikan keluhan beserta siapa yang memutuskan.' },
   { id: 'SOP-OPS-004', title: 'SOP Terima Barang & Stok', about: 'Memeriksa barang dari pemasok, barang kurang atau rusak, kiriman antar outlet, dan hitung stok.' },
   { id: 'SOP-OPS-003', title: 'SOP Kebersihan & Keamanan Makanan', about: 'Kebersihan diri, suhu penyimpanan, cara memasak, jadwal bersih, dan keluhan soal makanan.' },
   { id: 'SOP-OPS-002', title: 'SOP Buka & Tutup Outlet', about: 'Persiapan sebelum buka, pengarahan singkat, pemeriksaan selama buka, dan urutan tutup.' },

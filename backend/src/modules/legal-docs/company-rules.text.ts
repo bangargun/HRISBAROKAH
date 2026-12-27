@@ -176,6 +176,7 @@ export function companyRules(o: RulesOutlet, p: Settings, weights: CrewWeights):
           items: keep([
             'Rawat inap dengan surat rumah sakit: gaji pokok dibayar untuk 3 hari pertama. Hari keempat dan seterusnya tidak dibayar.',
             'Rawat jalan: tidak dibayar dan tidak didenda.',
+            'Kecelakaan saat bekerja: biaya pengobatan ditanggung perusahaan dengan kuitansi, dan gaji pokok tetap dibayar selama istirahat sesuai surat dokter.',
             !office && money(p.fineSickNoLetter) && `Sakit pada akhir pekan atau libur nasional tanpa surat dokter didenda ${rp(Number(p.fineSickNoLetter))}.`,
           ]),
         },

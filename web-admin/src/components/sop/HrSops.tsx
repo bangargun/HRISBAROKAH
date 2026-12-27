@@ -3,11 +3,11 @@ import { Printer, X } from 'lucide-react';
 import { Approval, printSop } from './SopParts';
 import { OPS_SOPS, type OpsSopId } from './OpsSops';
 
-/** Naskah yang disetujui pemilik 25 Desember 2026; isinya mengikuti cara kerja aplikasi, kontrak dan peraturan perusahaan. */
-export type HrSopId = 'SOP-HR-002' | 'SOP-HR-009' | 'SOP-HR-010' | OpsSopId;
+/** Naskah yang disetujui pemilik 25 dan 27 Desember 2026; isinya mengikuti cara kerja aplikasi, kontrak dan peraturan perusahaan. */
+export type HrSopId = 'SOP-HR-002' | 'SOP-HR-009' | 'SOP-HR-010' | 'SOP-HR-011' | OpsSopId;
 
 type Block = { list: string[]; bullet?: boolean } | { table: string[][] } | { text: string };
-export type Sop = { title: string; lead: string; parts: [string, ...Block[]][] };
+export type Sop = { title: string; lead: string; date?: string; parts: [string, ...Block[]][] };
 
 const SOPS: Record<HrSopId, Sop> = {
   ...OPS_SOPS,
@@ -129,6 +129,61 @@ const SOPS: Record<HrSopId, Sop> = {
         ], bullet: true }],
     ],
   },
+  'SOP-HR-011': {
+    title: 'SOP Kerahasiaan Resep & Training',
+    lead: 'Resep adalah milik perusahaan, dan kesempatan belajar terbuka untuk semua kru.',
+    date: '27 Desember 2026',
+    parts: [
+      ['Yang dirahasiakan',
+        { list: [
+          'Resep, bumbu, takaran, dan cara memasak.',
+          'Harga beli bahan, data pemasok, dan angka penjualan.',
+          'Rahasia resep dijaga selama bekerja dan sesudah berhenti, sama dengan kontrak kerja.',
+        ] }],
+      ['Menjaga resep',
+        { list: [
+          'Resep lengkap hanya diberikan kepada yang memasaknya. Kepala Cabang mencatat siapa saja yang menerima.',
+          'Lembar resep tidak difoto, tidak difotokopi, dan tidak dikirim lewat WhatsApp.',
+          'Tidak merekam atau membuat siaran langsung di dapur saat bumbu diracik.',
+          'Kalau tamu atau orang luar bertanya resep, jawab dengan sopan bahwa itu rahasia dapur.',
+          'Karyawan yang berhenti mengembalikan semua catatan resep saat serah terima.',
+        ] }],
+      ['Kalau dilanggar',
+        { table: [
+          ['Pelanggaran', 'Akibat'],
+          ['Membocorkan resep selama bekerja', 'Pelanggaran berat: SP 3 atau PHK, sesuai SOP Disiplin'],
+          ['Membocorkan resep, atau membuka usaha makanan serupa dalam 2 tahun sesudah berhenti di kota atau kabupaten tempat outlet Barokah Grup berada', 'Ganti rugi Rp\u00a0100.000.000 dan dapat dituntut secara hukum, sesuai kontrak kerja'],
+        ] }],
+      ['Dua jenis training',
+        { table: [
+          ['', 'Training internal', 'Training eksternal berbayar'],
+          ['Diadakan oleh', 'Barokah Grup', 'Pihak luar, dibiayai perusahaan'],
+          ['Surat training', 'Tidak ada', 'Wajib dibaca dan ditandatangani sebelum training'],
+          ['Ikatan kerja', 'Tidak ada', '2 tahun sejak tanggal training'],
+          ['Mengundurkan diri sebelum 2 tahun', 'Tidak ada ganti rugi', 'Rp\u00a010.000.000 atau 3 kali biaya training, mana yang lebih besar'],
+        ] }],
+      ['Langkah training eksternal',
+        { table: [
+          ['No', 'Siapa', 'Yang dilakukan'],
+          ['1', 'HR', 'Membuat jadwal di menu Pelatihan: penyelenggara, tanggal, peserta, dan biaya per orang.'],
+          ['2', 'HR', 'Membuat surat training untuk tiap peserta. Biaya dan akhir ikatan tertulis di surat.'],
+          ['3', 'Karyawan', 'Membaca surat di aplikasi HP, lalu setuju dan tanda tangan, atau tidak setuju dengan alasan.'],
+          ['4', 'HR', 'Mencatat kehadiran. Yang tidak hadir atau training yang batal tidak menimbulkan ikatan.'],
+          ['5', 'Karyawan', 'Membagikan ilmunya ke kru lain paling lambat 2 minggu sesudah training.'],
+        ] },
+        { list: [
+          'Menolak training eksternal tidak dikenai sanksi.',
+          'Kalau punya beberapa ikatan sekaligus, yang ditagih hanya satu, yaitu yang ganti ruginya paling besar.',
+          'Karyawan yang diberhentikan perusahaan tidak membayar ganti rugi training.',
+        ], bullet: true }],
+      ['Hadir di training',
+        { list: [
+          'Peserta datang tepat waktu dan mengisi daftar hadir.',
+          'Kalau berhalangan, beri tahu Kepala Cabang dan HR sebelum training dimulai.',
+          'Kehadiran training dan nilai kuis ikut dihitung di KPI kru.',
+        ] }],
+    ],
+  },
 };
 
 const CELL = 'border border-slate-300 p-2.5 text-left align-top';
@@ -152,6 +207,7 @@ function Part({ block }: { block: Block }) {
 
 export default function HrSop({ doc, onClose }: { doc: HrSopId; onClose: () => void }) {
   const sop = SOPS[doc];
+  const date = sop.date ?? '25 Desember 2026';
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-3 sm:p-5">
       <div role="dialog" aria-modal="true" aria-label={sop.title} data-sop-paper data-title={`${doc} ${sop.title}`} className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-lg bg-white p-5 text-slate-900 shadow-xl sm:p-8">
@@ -164,7 +220,7 @@ export default function HrSop({ doc, onClose }: { doc: HrSopId; onClose: () => v
           <img src="/kop-surat-barokah.jpg" alt="Kop surat Barokah Grup" className="block h-auto w-full" />
         </div>
         <header>
-          <p className="font-semibold text-orange-800">{doc}, berlaku 25 Desember 2026</p>
+          <p className="font-semibold text-orange-800">{doc}, berlaku {date}</p>
           <h2 className="text-2xl font-bold">{sop.title}</h2>
           <p>{sop.lead}</p>
         </header>
@@ -174,7 +230,7 @@ export default function HrSop({ doc, onClose }: { doc: HrSopId; onClose: () => v
             {blocks.map((b, n) => <Part key={n} block={b} />)}
           </section>
         ))}
-        <Approval date="25 Desember 2026" />
+        <Approval date={date} />
         <div data-sop-footer className="flex justify-end gap-2 border-t border-slate-200 pt-4">
           <button type="button" onClick={onClose} className="btn btn-ghost">Tutup</button>
           <button type="button" onClick={printSop} className="btn btn-primary"><Printer className="h-4 w-4" aria-hidden /> Cetak / simpan PDF</button>

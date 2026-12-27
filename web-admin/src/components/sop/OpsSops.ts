@@ -1,7 +1,7 @@
 import type { Sop } from './HrSops';
 
-/** Naskah operasional yang disetujui pemilik 25 Desember 2026; diambil dari Laporan Harian, tugas foto, sidak SPV, dan alur tablet kasir MRIS. */
-export type OpsSopId = 'SOP-OPS-001' | 'SOP-OPS-002' | 'SOP-OPS-003' | 'SOP-OPS-004';
+/** Naskah operasional yang disetujui pemilik 25 dan 27 Desember 2026; diambil dari Laporan Harian, tugas foto, sidak SPV, dan alur tablet kasir MRIS. */
+export type OpsSopId = 'SOP-OPS-001' | 'SOP-OPS-002' | 'SOP-OPS-003' | 'SOP-OPS-004' | 'SOP-OPS-005' | 'SOP-OPS-006';
 
 export const OPS_SOPS: Record<OpsSopId, Sop> = {
   'SOP-OPS-001': {
@@ -200,6 +200,131 @@ export const OPS_SOPS: Record<OpsSopId, Sop> = {
           'Mengambil atau membawa pulang barang tanpa izin termasuk pelanggaran berat.',
         ] },
       ],
+    ],
+  },
+  'SOP-OPS-005': {
+    title: 'SOP Pelayanan Tamu & Keluhan',
+    lead: 'Supaya setiap tamu dilayani dengan baik, dan keluhan selesai sebelum tamu pulang.',
+    date: '27 Desember 2026',
+    parts: [
+      ['Menyambut dan mencatat pesanan',
+        { list: [
+          'Tamu disapa dengan senyum dan salam, paling lama 1 menit setelah masuk.',
+          'Tamu diantar ke meja yang sudah bersih, lalu diberi daftar menu.',
+          'Menu yang sedang habis disampaikan sebelum tamu memilih.',
+          'Tanyakan tingkat pedas, minuman, dan permintaan khusus. Kalau tamu punya alergi, tulis di pesanan dan sampaikan langsung ke dapur.',
+          'Pesanan dibacakan ulang sebelum dikirim ke dapur.',
+        ] }],
+      ['Menyajikan dan menemani',
+        { list: [
+          'Sebelum diantar, cocokkan makanan dengan pesanan: jumlah, menu, dan permintaan khusus.',
+          'Minuman diantar lebih dulu. Makanan sampai paling lama 20 menit sesudah dipesan. Kalau akan lebih lama, tamu diberi tahu sebelum bertanya.',
+          'Sesudah makanan lengkap, tanyakan apakah ada yang kurang.',
+          'Kru tidak bermain HP atau mengobrol di depan tamu yang menunggu.',
+          'Saat tamu pulang, ucapkan terima kasih. Barang yang tertinggal diserahkan ke Kepala Cabang dan dicatat.',
+          'Meja dibersihkan segera setelah tamu pergi.',
+        ] }],
+      ['Menerima keluhan',
+        { table: [
+          ['Langkah', 'Yang dilakukan'],
+          ['1. Dengarkan', 'Biarkan tamu selesai bicara. Jangan memotong, membantah, atau menyalahkan bagian lain.'],
+          ['2. Minta maaf', 'Sampaikan maaf atas ketidaknyamanannya, lalu ulangi masalahnya supaya tidak salah paham.'],
+          ['3. Selesaikan', 'Pakai tabel bagian 4. Kalau di luar wewenang, panggil Kepala Cabang saat itu juga.'],
+          ['4. Pastikan', 'Tanyakan lagi ke tamu apakah masalahnya sudah beres sebelum tamu pulang.'],
+          ['5. Catat', 'Kepala Cabang mencatat keluhan dan membahasnya di pengarahan singkat besoknya.'],
+        ] }],
+      ['Cara menyelesaikan',
+        { table: [
+          ['Keluhan', 'Penyelesaian', 'Yang memutuskan'],
+          ['Pesanan salah atau kurang', 'Diganti atau dilengkapi saat itu juga, tanpa biaya', 'Pelayan'],
+          ['Makanan dingin, kurang matang, atau rasanya tidak sesuai', 'Diganti yang baru, tanpa biaya', 'Pelayan, lalu lapor Kepala Cabang'],
+          ['Menunggu terlalu lama', 'Minta maaf dan beri satu minuman gratis', 'Kepala Cabang'],
+          ['Ada benda asing di makanan', 'Diganti yang baru. Menu itu tidak ditagih. Sisa makanan disimpan untuk diperiksa', 'Kepala Cabang'],
+          ['Tagihan salah', 'Dihitung ulang di depan tamu. Struk dibetulkan sesuai SOP Kasir', 'Kasir dan Kepala Cabang'],
+          ['Tamu meminta uang kembali', 'Sampai Rp\u00a0200.000 diputuskan Kepala Cabang. Di atas itu Supervisor.', 'Kepala Cabang atau Supervisor'],
+          ['Tamu sakit sesudah makan', 'Ikuti SOP Kebersihan & Keamanan Makanan. Jangan menjanjikan ganti rugi', 'Supervisor'],
+        ] }],
+      ['Keluhan lewat ojek online, Google, atau media sosial',
+        { list: [
+          'Dijawab paling lama 24 jam, hanya oleh Kepala Cabang atau orang yang ditunjuk Manager.',
+          'Jawaban singkat dan sopan: minta maaf, lalu ajak bicara lewat pesan pribadi.',
+          'Kru tidak membalas atau berdebat memakai akun pribadi.',
+        ] }],
+      ['Tamu yang marah atau mengganggu',
+        { list: [
+          'Tetap tenang dan bicara pelan. Ajak tamu ke tempat yang lebih sepi, dan panggil Kepala Cabang.',
+          'Kalau tamu mengancam atau memukul, jauhkan kru dan tamu lain. Jangan membalas. Hubungi polisi di 110.',
+          'Kepala Cabang melapor ke Supervisor pada hari itu juga.',
+        ] }],
+    ],
+  },
+  'SOP-OPS-006': {
+    title: 'SOP Kecelakaan Kerja & Kebakaran',
+    lead: 'Keselamatan orang didahulukan. Barang dan penjualan urusan belakangan.',
+    date: '27 Desember 2026',
+    parts: [
+      ['Yang harus selalu siap',
+        { table: [
+          ['Perlengkapan', 'Ketentuan'],
+          ['APAR (tabung pemadam)', 'Satu di dapur dan satu di area tamu. Mudah diambil, tidak terhalang barang. Jarum tekanan di garis hijau, dicek sebulan sekali'],
+          ['Kotak P3K', 'Berisi kasa steril, plester, perban, sarung tangan, dan cairan antiseptik. Isinya dicek sebulan sekali'],
+          ['Gas', 'Selang dan regulator dicek setiap buka. Tabung berdiri tegak dan jauh dari api'],
+          ['Jalan keluar', 'Tidak terkunci dan tidak terhalang selama outlet buka'],
+          ['Nomor darurat', 'Ditempel di dapur dan kasir, ditambah nomor klinik atau rumah sakit terdekat'],
+        ] }],
+      ['Nomor darurat',
+        { table: [
+          ['Nomor', 'Untuk'],
+          ['113', 'Pemadam kebakaran'],
+          ['119', 'Ambulans dan keadaan darurat medis'],
+          ['110', 'Polisi'],
+        ] },
+        { text: 'Tidak semua kota terhubung ke 113 dan 119. Setiap outlet mencari nomor kantor pemadam dan ambulans setempat, lalu mencobanya.' }],
+      ['Mencegah kecelakaan',
+        { list: [
+          'Sepatu tertutup dan tidak licin dipakai selama bekerja di dapur.',
+          'Tumpahan air atau minyak dibersihkan saat itu juga.',
+          'Pisau dibawa dengan ujung ke bawah, dan tidak ditinggal di dalam air cucian.',
+          'Wajan berisi minyak panas tidak pernah ditinggal, dan tidak dipindah selagi panas.',
+          'Alat listrik tidak disentuh dengan tangan basah. Kabel terkelupas langsung dilaporkan.',
+        ] }],
+      ['Pertolongan pertama',
+        { table: [
+          ['Kejadian', 'Yang dilakukan', 'Segera ke dokter bila'],
+          ['Luka bakar atau tersiram minyak', 'Lepas cincin dan jam. Aliri air biasa yang mengalir selama 20 menit. Jangan pakai es, odol, kecap, atau mentega. Tutup longgar dengan kasa bersih', 'Lukanya lebih besar dari telapak tangan, melepuh luas, atau kena wajah, tangan, atau kelamin'],
+          ['Teriris', 'Tekan dengan kasa bersih sampai darah berhenti, bersihkan dengan air mengalir, lalu tutup', 'Darah tidak berhenti dalam 10 menit, atau lukanya dalam'],
+          ['Terpeleset atau jatuh', 'Jangan langsung diangkat. Tanyakan bagian yang sakit, dan kompres dingin bagian yang bengkak', 'Kepala terbentur, pingsan, atau bagian tubuh tidak bisa digerakkan'],
+          ['Tersengat listrik', 'Matikan listrik dari MCB dulu, baru sentuh orangnya', 'Selalu, walaupun terlihat baik'],
+          ['Pingsan', 'Hubungi 119. Kalau masih bernapas, baringkan miring dan longgarkan pakaian. Kalau tidak bernapas, ikuti arahan petugas 119 lewat telepon', 'Selalu'],
+        ] }],
+      ['Bau gas',
+        { list: [
+          'Matikan semua kompor dan lepas regulator.',
+          'Jangan menyalakan atau mematikan saklar, dan jangan memakai HP di dekat situ.',
+          'Buka pintu dan jendela, lalu semua orang keluar.',
+          'Bawa tabung ke tempat terbuka hanya kalau aman. Outlet dipakai lagi setelah baunya hilang dan penyebabnya ditemukan.',
+        ] }],
+      ['Kebakaran',
+        { list: [
+          'Teriak "Kebakaran!" supaya semua orang tahu.',
+          'Minyak di wajan terbakar: matikan kompor, lalu tutup dengan tutup panci atau kain basah yang sudah diperas. Jangan pernah disiram air.',
+          'Api kecil lain: matikan gas dan listrik, lalu pakai APAR. Tarik pin, arahkan ke pangkal api, tekan, dan sapukan.',
+          'Kalau api belum padam dengan satu APAR, tinggalkan. Semua keluar, tutup pintu dapur, dan hubungi 113.',
+          'Pelayan mengarahkan tamu keluar. Kepala Cabang keluar terakhir dan menghitung semua kru di titik kumpul.',
+          'Tidak ada yang masuk lagi untuk mengambil barang atau uang.',
+        ] }],
+      ['Sesudah kejadian',
+        { list: [
+          'Kepala Cabang menelepon Supervisor saat itu juga, dan mengirim laporan tertulis dengan foto ke HR paling lambat 1 hari.',
+          'Biaya pengobatan karena kecelakaan saat bekerja ditanggung perusahaan, dengan kuitansi.',
+          'Selama istirahat atas surat dokter karena kecelakaan kerja, gaji pokok tetap dibayar. HR mencatatnya di aplikasi sebagai Cuti Khusus.',
+          'Menyembunyikan kecelakaan termasuk pelanggaran. Melapor dengan jujur tidak dikenai sanksi.',
+        ] }],
+      ['Latihan',
+        { list: [
+          'Setiap 6 bulan semua kru berlatih memakai APAR dan keluar dari outlet.',
+          'Kru baru diberi tahu letak APAR, kotak P3K, jalan keluar, dan katup gas pada hari pertama.',
+        ] }],
     ],
   },
 };
