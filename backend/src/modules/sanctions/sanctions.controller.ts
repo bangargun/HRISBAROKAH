@@ -27,8 +27,8 @@ export class SanctionsController {
   /** Telat berat 60 hari terakhir yang belum punya surat pada tanggal itu (draf teguran untuk HR). */
   @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN)
   @Get('needs-warning')
-  needsWarning() {
-    return this.service.needsWarning();
+  needsWarning(@CurrentUser() user) {
+    return this.service.needsWarning(user);
   }
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.HR_ADMIN)

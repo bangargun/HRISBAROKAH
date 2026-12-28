@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { BankChangeStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { businessDateString, parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
+import { AuthUser, scopedOutletId } from '../../common/utils/outlet-scope.util';
 import { BankChangeDto, UpdateMyProfileDto } from './profile.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { pickExtra } from './employees.service';
@@ -137,9 +138,10 @@ export class ProfileService {
     return this.myProfile(userId);
   }
 
-  list(status?: BankChangeStatus) {
+  list(actor: AuthUser, status?: BankChangeStatus) {
+    const outletId = scopedOutletId(actor);
     return this.prisma.bankAccountChange.findMany({
-      where: status ? { status } : {},
+      where: { ...(status && { status }), ...(outletId && { employee: { outletId } }) },
       include: { employee: EMPLOYEE_SUMMARY, reviewedBy: { select: { username: true } } },
       orderBy: { createdAt: status === BankChangeStatus.PENDING ? 'asc' : 'desc' },
       take: status === BankChangeStatus.PENDING ? undefined : 100,

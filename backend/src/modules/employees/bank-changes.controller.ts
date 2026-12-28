@@ -15,8 +15,8 @@ export class BankChangesController {
   constructor(private profile: ProfileService) {}
 
   @Get()
-  list(@Query('status', new ParseEnumPipe(BankChangeStatus, { optional: true })) status?: BankChangeStatus) {
-    return this.profile.list(status);
+  list(@CurrentUser() user, @Query('status', new ParseEnumPipe(BankChangeStatus, { optional: true })) status?: BankChangeStatus) {
+    return this.profile.list(user, status);
   }
 
   @Post(':id/approve')

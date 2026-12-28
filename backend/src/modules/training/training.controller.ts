@@ -172,14 +172,14 @@ export class TrainingController {
 
   @Roles(...MANAGE)
   @Post('bonds/:id/cancel')
-  cancelBond(@Param('id') id: string, @Body() dto: ReasonDto) {
-    return this.bonds.cancel(id, dto.reason);
+  cancelBond(@CurrentUser() user, @Param('id') id: string, @Body() dto: ReasonDto) {
+    return this.bonds.cancel(user, id, dto.reason);
   }
 
   @Roles(...MANAGE)
   @Post('bonds/:id/settle')
-  settleBond(@Param('id') id: string, @Body() dto: SettleBondDto) {
-    return this.bonds.settle(id, dto.paid);
+  settleBond(@CurrentUser() user, @Param('id') id: string, @Body() dto: SettleBondDto) {
+    return this.bonds.settle(user, id, dto.paid);
   }
 
   @Roles(...MANAGE)

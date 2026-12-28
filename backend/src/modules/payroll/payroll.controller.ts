@@ -1,10 +1,11 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Param, ParseUUIDPipe, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import { Response } from 'express';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { allowedOutlets } from '../../common/utils/outlet-scope.util';
 import { PayrollService } from './payroll.service';
 import { OfficePayrollAdjustmentDto, PayrollAdjustmentDto, PayrollPeriodDto, PayrollYearMonthDto, UpdatePayrollSettingsDto } from './payroll.dto';
 
@@ -30,8 +31,9 @@ export class PayrollController {
   }
 
   @Put('settings')
-  async updateSettings(@CurrentUser('id') userId: string, @Body() dto: UpdatePayrollSettingsDto) {
-    return this.payrollService.updateSettings(userId, dto);
+  async updateSettings(@CurrentUser() actor, @Body() dto: UpdatePayrollSettingsDto) {
+    if (allowedOutlets(actor)) throw new ForbiddenException('Pengaturan Standar berlaku untuk semua cabang; hanya admin semua cabang yang bisa mengubahnya');
+    return this.payrollService.updateSettings(actor.id, dto);
   }
 
   /** Angka gaji per cabang: tabel perbandingan, lalu satu cabang (khusus atau Standar). */

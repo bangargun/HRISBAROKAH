@@ -81,9 +81,10 @@ export class BondsService {
     return withState(await this.prisma.trainingBond.findMany({ where, include: INCLUDE, orderBy: { createdAt: 'desc' } }));
   }
 
-  private async one(id: string) {
-    const bond = await this.prisma.trainingBond.findUnique({ where: { id }, select: { employeeId: true } });
+  private async one(id: string, actor?: AuthUser) {
+    const bond = await this.prisma.trainingBond.findUnique({ where: { id }, select: { employeeId: true, employee: { select: { outletId: true } } } });
     if (!bond) throw new NotFoundException('Surat training tidak ditemukan');
+    if (actor) assertOutletAccess(actor, bond.employee.outletId, 'Surat ini milik kru cabang di luar wewenang Anda');
     return (await this.states({ employeeId: bond.employeeId })).find((b) => b.row.id === id)!;
   }
 
@@ -175,8 +176,8 @@ export class BondsService {
     return this.forSession(sessionId);
   }
 
-  async cancel(id: string, reason: string) {
-    const b = await this.one(id);
+  async cancel(actor: AuthUser, id: string, reason: string) {
+    const b = await this.one(id, actor);
     // Selama masih menunggu atau mengikat; ganti rugi yang sudah jatuh tempo pun boleh dibebaskan
     if (!['PENDING', 'ACTIVE', 'DUE'].includes(b.state)) throw new BadRequestException('Surat ini sudah tidak berlaku');
     const { count } = await this.prisma.trainingBond.updateMany({
@@ -189,8 +190,8 @@ export class BondsService {
   }
 
   /** Catat ganti rugi sudah dibayar, atau batalkan catatannya. Tidak memotong gaji. */
-  async settle(id: string, paid: boolean) {
-    const b = await this.one(id);
+  async settle(actor: AuthUser, id: string, paid: boolean) {
+    const b = await this.one(id, actor);
     if (b.state !== (paid ? 'DUE' : 'PAID')) throw new BadRequestException(paid ? 'Tidak ada ganti rugi yang belum dibayar di surat ini' : 'Ganti rugi ini belum tercatat dibayar');
     await this.prisma.trainingBond.update({ where: { id }, data: paid ? { settledAt: new Date(), settledExitId: b.exit!.id } : { settledAt: null, settledExitId: null } });
     return view(await this.one(id));

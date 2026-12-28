@@ -7,7 +7,7 @@ import { randomInt } from 'crypto';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { EmploymentStatus, Prisma, UserRole } from '@prisma/client';
-import { AuthUser, assertOutletAccess, scopedOutletId, type OutletFilter } from '../../common/utils/outlet-scope.util';
+import { AuthUser, allowedOutlets, assertOutletAccess, scopedOutletId, type OutletFilter } from '../../common/utils/outlet-scope.util';
 import { parseDateParam, toDateOnly } from '../../common/utils/business-date.util';
 import { newPin, openPin } from '../../common/utils/pin-cipher.util';
 
@@ -258,6 +258,7 @@ export class EmployeesService {
     }
     const existingOf = new Map(existingProfiles.map((e) => [e.nik, e]));
     const outletName = new Map(outlets.map((o) => [o.id, o.name]));
+    const allowed = allowedOutlets(actor);
 
     const prepared = rows.map((raw, i) => {
       const errors: string[] = [];
@@ -267,6 +268,7 @@ export class EmployeesService {
       // Kolom pilihan diperiksa sama untuk baris baru maupun perbarui
       const outlet = text(raw.outlet) ? outletOf.get(norm(raw.outlet)) : undefined;
       if (text(raw.outlet) && !outlet) errors.push(`Cabang "${raw.outlet}" tidak ditemukan (pakai kode atau nama cabang aktif)`);
+      if (allowed && [existing?.outletId, outlet?.id].some((id) => id && !allowed.includes(id))) errors.push('Karyawan atau cabang ini di luar wewenang Anda');
       const positionMatches = text(raw.position) ? positions.filter((p) => norm(p.title) === norm(raw.position)) : [];
       if (text(raw.position) && positionMatches.length === 0) errors.push(`Jabatan "${raw.position}" tidak ditemukan`);
       if (positionMatches.length > 1) errors.push(`Jabatan "${raw.position}" ada di beberapa departemen`);

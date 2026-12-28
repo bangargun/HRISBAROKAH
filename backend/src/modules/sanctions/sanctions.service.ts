@@ -46,10 +46,11 @@ export class SanctionsService {
     });
   }
 
-  async needsWarning() {
+  async needsWarning(actor: AuthUser) {
+    const outletId = scopedOutletId(actor);
     const since = toDateOnly(addDays(businessDateString(), -60));
     const rows = await this.prisma.attendance.findMany({
-      where: { date: { gte: since }, lateMinutes: { gt: 0 }, clockInTime: { not: null }, employee: { user: { isActive: true } } },
+      where: { ...(outletId && { outletId }), date: { gte: since }, lateMinutes: { gt: 0 }, clockInTime: { not: null }, employee: { user: { isActive: true } } },
       select: {
         employeeId: true,
         outletId: true,
