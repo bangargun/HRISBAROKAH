@@ -9,7 +9,7 @@ import { breakLateMinutes, effectiveBreakEnd } from './break-late.util';
 import { activeManualDays, attendanceAutoStart, manualBreakMinutes, manualDaysFor } from '../../common/utils/manual-attendance.util';
 import { BreakSkipService } from './break-skip.service';
 
-const hhmm = (d: Date) =>
+export const hhmm = (d: Date) =>
   new Intl.DateTimeFormat('en-GB', { timeZone: BUSINESS_TIMEZONE, hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -261,7 +261,7 @@ export class BreakRecapService {
     return { startAt, endAt };
   }
 
-  private fields(startAt: Date, endAt: Date | null, limit: number) {
+  fields(startAt: Date, endAt: Date | null, limit: number) {
     if (!endAt) return { startBreak: startAt, endBreak: null, totalMinutes: null, isOverLimit: false, overLimitMins: 0 };
     const totalMinutes = Math.round((endAt.getTime() - startAt.getTime()) / 60_000);
     return { startBreak: startAt, endBreak: endAt, totalMinutes, isOverLimit: totalMinutes > limit, overLimitMins: Math.max(0, totalMinutes - limit) };

@@ -1,12 +1,13 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
-import { ManualDayKind, PayrollStatus } from '@prisma/client';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ManualDayKind, OutletKind, PayrollStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, OutletFilter, assertOutletAccess } from '../../common/utils/outlet-scope.util';
 import { activeManualDays, attendanceAutoStart } from '../../common/utils/manual-attendance.util';
-import { businessDateString, monthDateRange, toDateOnly } from '../../common/utils/business-date.util';
-import { BreakRecapService, type DayBreak } from '../breaks/break-recap.service';
+import { businessDateString, businessDateTime, monthDateRange, toDateOnly } from '../../common/utils/business-date.util';
+import { BreakRecapService, hhmm, type DayBreak } from '../breaks/break-recap.service';
 import { periodDays } from './period-days.util';
-import { SaveManualDaysDto } from './manual-attendance.dto';
+import { AttendanceService } from './attendance.service';
+import { SaveManualDaysDto, SaveTodayDto } from './manual-attendance.dto';
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -18,6 +19,7 @@ export class ManualAttendanceService {
   constructor(
     private prisma: PrismaService,
     private breakRecap: BreakRecapService,
+    private attendance: AttendanceService,
   ) {}
 
   async setAutoStart(actorId: string, date: string | null) {
@@ -119,6 +121,85 @@ export class ManualAttendanceService {
       }),
     );
     return { saved: dto.entries.length };
+  }
+
+  /**
+   * Hari ini masih berjalan, jadi yang diubah absennya sendiri, bukan isian pengganti: kru tetap bisa
+   * istirahat dan absen pulang sesudahnya. Jam yang tidak diubah dibiarkan persis seperti saat diabsen.
+   */
+  async saveToday(actor: AuthUser, dto: SaveTodayDto) {
+    const date = businessDateString();
+    if (dto.date !== date) throw new BadRequestException('Tanggal sudah berganti. Muat ulang, lalu ubah lewat isian manual');
+    const employee = await this.prisma.employeeProfile.findUnique({
+      where: { id: dto.employeeId },
+      select: { id: true, outletId: true, joinDate: true, officeWorkStart: true, user: { select: { role: true } } },
+    });
+    if (!employee) throw new NotFoundException('Karyawan tidak ditemukan');
+    assertOutletAccess(actor, employee.outletId, 'Anda tidak punya izin untuk cabang karyawan ini');
+    if (date < ymd(employee.joinDate)) throw new BadRequestException('Karyawan belum bergabung pada tanggal ini');
+    if ((await this.lockedDates([employee.id], [date])).size) throw new BadRequestException('Gaji periode tanggal ini sudah final; absen tidak bisa diubah');
+    const workingOutlet = await this.attendance.workingOutletToday(employee.id, date);
+
+    await this.prisma.$transaction(async (tx) => {
+      // Kunci yang sama dengan absen tablet dan HP
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${employee.id}))`;
+      const row = await tx.attendance.findFirst({ where: { employeeId: employee.id, date: toDateOnly(date) }, include: { outlet: true, breaks: true } });
+      const outlet = row?.outlet ?? workingOutlet;
+      const breakOf = new Map(row?.breaks.map((b) => [b.id, b]));
+      const sent = dto.breaks.flatMap((b) => b.id ?? []);
+      // Yang sudah tercatat tidak boleh hilang karena formulir dibuka sebelum kru menekan tombolnya
+      const lost = (row?.clockOutTime && !dto.clockOut) || dto.breaks.some((b) => b.id && breakOf.get(b.id)?.endBreak && !b.end);
+      if (lost || sent.length !== breakOf.size || new Set(sent).size !== sent.length || sent.some((id) => !breakOf.has(id)))
+        throw new ConflictException('Absen karyawan ini baru saja berubah. Muat ulang, lalu coba lagi');
+
+      const at = (time: string, before?: Date | null) => (before && hhmm(before) === time ? before : businessDateTime(date, time));
+      const clockIn = at(dto.clockIn, row?.clockInTime);
+      const clockOut = dto.clockOut ? at(dto.clockOut, row?.clockOutTime) : null;
+      const breaks = dto.breaks
+        .map((b) => {
+          const old = b.id ? breakOf.get(b.id)! : null;
+          return { old, start: at(b.start, old?.startBreak), end: b.end ? at(b.end, old?.endBreak) : null };
+        })
+        .sort((x, y) => x.start.getTime() - y.start.getTime());
+
+      const now = new Date();
+      if ([clockIn, clockOut, ...breaks.flatMap((b) => [b.start, b.end])].some((t) => t && t > now)) throw new BadRequestException('Jam belum lewat. Isi jam yang sudah terjadi saja');
+      if (clockOut && clockOut <= clockIn) throw new BadRequestException('Jam pulang harus sesudah jam masuk');
+      let free = clockIn;
+      breaks.forEach((b, i) => {
+        if (b.start < free) throw new BadRequestException(i ? 'Jam istirahat saling bertumpuk' : 'Istirahat harus sesudah jam masuk');
+        if (!b.end && (clockOut || i < breaks.length - 1)) throw new BadRequestException('Isi jam selesai istirahat');
+        if (b.end && b.end <= b.start) throw new BadRequestException('Jam selesai istirahat harus sesudah jam mulai');
+        if (clockOut && b.end! > clockOut) throw new BadRequestException('Istirahat harus selesai sebelum jam pulang');
+        free = b.end ?? b.start;
+      });
+
+      const times = (from?: Date | null, to?: Date | null) => `${from ? hhmm(from) : 'kosong'}-${to ? hhmm(to) : 'kosong'}`;
+      const note = `Koreksi presensi oleh ${actor.username}: ${times(row?.clockInTime, row?.clockOutTime)} jadi ${times(clockIn, clockOut)}, ${dto.reason}`;
+      const data = {
+        clockInTime: clockIn,
+        clockOutTime: clockOut,
+        notes: [row?.notes, note].filter(Boolean).join(' | '),
+        ...(clockIn !== row?.clockInTime &&
+          (outlet.kind === OutletKind.KANTOR
+            ? await this.attendance.officePunctuality({ id: employee.id, officeWorkStart: employee.officeWorkStart, role: employee.user.role }, date, clockIn)
+            : await this.attendance.punctuality(employee.id, outlet, toDateOnly(date), clockIn))),
+      };
+      const { id: attendanceId } = row
+        ? await tx.attendance.update({ where: { id: row.id }, data })
+        : await tx.attendance.create({ data: { ...data, employeeId: employee.id, outletId: outlet.id, date: toDateOnly(date), isGuest: outlet.id !== employee.outletId } });
+      for (const b of breaks) {
+        if (b.old && b.start === b.old.startBreak && b.end === b.old.endBreak) continue;
+        const fields = { ...this.breakRecap.fields(b.start, b.end, outlet.breakLimitMins), editedById: actor.id, editedAt: now, editNote: dto.reason };
+        if (b.old) await tx.attendanceBreak.update({ where: { id: b.old.id }, data: fields });
+        else {
+          await tx.attendanceBreak.create({ data: { attendanceId, ...fields } });
+          // Sama dengan tablet: ternyata istirahat, lembur tanpa istirahat yang belum dibayar batal
+          await tx.breakSkipOrder.deleteMany({ where: { employeeId: employee.id, date: toDateOnly(date), paidAt: null } });
+        }
+      }
+    });
+    return { ok: true };
   }
 
   /** Tanggal per karyawan yang gajinya sudah final (tidak boleh diubah lagi). */

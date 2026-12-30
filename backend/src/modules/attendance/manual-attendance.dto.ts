@@ -1,5 +1,5 @@
-import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsDateString, IsEnum, IsInt, IsOptional, IsUUID, Matches, Max, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsDateString, IsEnum, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
 import { ManualDayKind, ManualDayReason } from '@prisma/client';
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -69,4 +69,48 @@ export class SetAutoStartDto {
   @IsDateString({ strict: true }, { message: 'Tanggal tidak valid' })
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Tanggal harus YYYY-MM-DD' })
   date: string | null;
+}
+
+export class TodayBreakDto {
+  /** Kosong = istirahat baru */
+  @IsOptional()
+  @IsUUID('4', { message: 'Data istirahat tidak valid' })
+  id?: string;
+
+  @Matches(HHMM, { message: 'Jam mulai istirahat harus HH:mm' })
+  start: string;
+
+  /** Kosong = masih istirahat */
+  @IsOptional()
+  @Matches(HHMM, { message: 'Jam selesai istirahat harus HH:mm' })
+  end?: string | null;
+}
+
+export class SaveTodayDto {
+  @IsUUID('4', { message: 'Karyawan tidak valid' })
+  employeeId: string;
+
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Tanggal harus YYYY-MM-DD' })
+  date: string;
+
+  @Matches(HHMM, { message: 'Jam masuk harus HH:mm' })
+  clockIn: string;
+
+  /** Kosong = belum pulang */
+  @IsOptional()
+  @Matches(HHMM, { message: 'Jam pulang harus HH:mm' })
+  clockOut?: string | null;
+
+  /** Semua istirahat hari itu, termasuk yang tidak diubah */
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ValidateNested({ each: true })
+  @Type(() => TodayBreakDto)
+  breaks: TodayBreakDto[];
+
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MinLength(3, { message: 'Isi alasan perubahan (minimal 3 huruf)' })
+  @MaxLength(300)
+  reason: string;
 }

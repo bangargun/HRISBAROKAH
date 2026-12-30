@@ -126,6 +126,15 @@ export class AttendanceService {
     };
   }
 
+  /** Telat staf Kantor hanya dicatat (tanpa denda): menit sesudah jam masuk pribadi pada hari kerja. */
+  async officePunctuality(who: { id: string; officeWorkStart: string | null; role: UserRole }, ymd: string, at: Date) {
+    let lateMinutes = 0;
+    if (who.officeWorkStart && (await this.isOfficeWorkday(who.id, who.role, ymd))) {
+      lateMinutes = Math.max(0, Math.floor((at.getTime() - businessDateTime(ymd, who.officeWorkStart).getTime()) / 60_000));
+    }
+    return { lateMinutes, status: lateMinutes > 0 ? AttendanceStatus.LATE : AttendanceStatus.PRESENT };
+  }
+
   /** Lokasi HP harus di dalam radius kantor; jarak dikembalikan untuk disimpan. */
   async officeClockIn(userId: string, dto: OfficeClockDto) {
     const profile = await this.officeProfile(userId);
@@ -138,17 +147,12 @@ export class AttendanceService {
 
     const now = new Date();
     const ymd = businessDateString();
-    // Telat hanya dicatat (tanpa denda): menit sesudah jam masuk pribadi pada hari kerja
-    let lateMinutes = 0;
-    if (profile.officeWorkStart && (await this.isOfficeWorkday(profile.id, profile.user.role, ymd))) {
-      lateMinutes = Math.max(0, Math.floor((now.getTime() - businessDateTime(ymd, profile.officeWorkStart).getTime()) / 60_000));
-    }
+    const punctuality = await this.officePunctuality({ id: profile.id, officeWorkStart: profile.officeWorkStart, role: profile.user.role }, ymd, now);
     const data = {
       clockInTime: now,
       clockInPhotoUrl: photoUrl,
       clockInFaceScore: score,
-      lateMinutes,
-      status: lateMinutes > 0 ? AttendanceStatus.LATE : AttendanceStatus.PRESENT,
+      ...punctuality,
       source: AttendanceSource.MOBILE,
     };
     // Kunci yang sama dengan absen tablet; dibaca ulang supaya tombol yang ditekan dua kali tidak membuat dua absen

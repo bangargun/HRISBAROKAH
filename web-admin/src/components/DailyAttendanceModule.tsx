@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, Loader2, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Loader2, Pencil, Plus, RefreshCw } from 'lucide-react';
 import { outletTint } from '@/components/OutletCard';
 import { BAR, PageHead } from '@/components/ModulePage';
 import { apiFetch } from '@/lib/api';
@@ -11,7 +11,9 @@ import Dialog from '@/components/Dialog';
 import { PeekCard, usePeek } from '@/components/Peek';
 import { flagLabel, flagsOf } from '@/lib/attendanceFlags';
 import { MANUAL_REASONS, type ManualReason } from '@/lib/manualReasons';
-import type { PayFilterProps } from '@/lib/payFilter';
+import { runningMonth, type PayFilterProps } from '@/lib/payFilter';
+import { getSessionUser } from '@/lib/auth';
+import { EmployeeDayDialog } from '@/components/MonthlyAttendanceModule';
 
 interface AttendanceRow extends WithActivityPhotos {
   employeeId: string;
@@ -29,7 +31,7 @@ interface AttendanceRow extends WithActivityPhotos {
   notes: string | null;
   scheduleId: string | null;
   outlet: { name: string; geofenceRadius: number; breakLimitMins: number };
-  breaks: { startBreak: string; endBreak: string | null; isOverLimit: boolean }[];
+  breaks: { id: string; startBreak: string; endBreak: string | null; isOverLimit: boolean }[];
   // Istirahat hari itu dengan denda (rumus gaji); null bila tidak istirahat
   breakDay: { breaks: { start: string; end: string | null; minutes: number }[]; lateMinutes: number; charged: number; penalty: number } | null;
 }
@@ -48,6 +50,7 @@ interface OutletOption {
   id: string;
   name: string;
   kind?: string;
+  payrollCutoffDay?: number;
 }
 
 // AWAY = kru cabang ini yang hari itu dijadwalkan bertugas di cabang lain
@@ -176,6 +179,10 @@ export default function DailyAttendanceModule({ filter, onFilter }: PayFilterPro
   }, []);
   const peekApi = usePeek({ width: 430, min: 380, below: true });
   const [viewing, setViewing] = useState<Row | null>(null);
+  const [editing, setEditing] = useState<Row | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const role = getSessionUser()?.role;
+  const isHr = role === 'SUPER_ADMIN' || role === 'HR_ADMIN';
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60_000);
@@ -333,6 +340,11 @@ export default function DailyAttendanceModule({ filter, onFilter }: PayFilterPro
     ['Off, cuti, izin, sakit', String(count('LEAVE', 'OFF'))],
     ['Denda istirahat', penalty ? rupiah(penalty) : '-'],
   ];
+  const saved = (text: string) => {
+    setEditing(null);
+    setNotice(text);
+    load();
+  };
   const step = (n: number) => {
     const d = new Date(`${date}T00:00:00Z`);
     d.setUTCDate(d.getUTCDate() + n);
@@ -393,6 +405,8 @@ export default function DailyAttendanceModule({ filter, onFilter }: PayFilterPro
             {unscheduledIn} karyawan absen di luar jadwal, tidak dihitung dalam angka hadir.
           </p>
         )}
+
+        {notice && <p role="status" className="px-4 pt-3 font-medium text-emerald-800 sm:px-8">{notice}</p>}
 
         {error ? (
           <p role="alert" className="alert-error m-4 sm:mx-8">Gagal memuat presensi: {error}</p>
@@ -482,15 +496,104 @@ export default function DailyAttendanceModule({ filter, onFilter }: PayFilterPro
           <div className="-mx-5 border-t border-slate-200">
             <DayDetail r={viewing} beforeAuto={beforeAuto} zoomable />
           </div>
-          <div className="flex justify-end">
+          <div className="flex flex-wrap justify-end gap-2">
             <button type="button" onClick={() => setViewing(null)} className="btn btn-secondary px-4">Tutup</button>
+            {isHr && (
+              <button type="button" onClick={() => { setNotice(null); setEditing(viewing); setViewing(null); }} className="btn btn-primary px-4">
+                <Pencil className="h-4 w-4" aria-hidden /> Ubah presensi dan istirahat
+              </button>
+            )}
           </div>
         </Dialog>
+      )}
+      {editing && date === today && <TodayDialog r={editing} date={date} onClose={() => setEditing(null)} onSaved={saved} />}
+      {editing && date < today && (
+        <EmployeeDayDialog
+          outletId={editing.employee.outlet.id}
+          month={runningMonth(date, outlets.find((o) => o.id === editing.employee.outlet.id)?.payrollCutoffDay ?? 31)}
+          employee={editing.employee}
+          date={date}
+          onClose={() => setEditing(null)}
+          onChanged={saved}
+        />
       )}
     </div>
   );
 }
 
+/** Ubah absen hari ini yang masih berjalan: jam masuk, tiap istirahat, dan pulang. Khusus HR. */
+function TodayDialog({ r, date, onClose, onSaved }: { r: Row; date: string; onClose: () => void; onSaved: (notice: string) => void }) {
+  const a = r.attendance;
+  const input = (iso: string | null | undefined) => (iso ? wibTime.format(new Date(iso)) : '');
+  const [clockIn, setClockIn] = useState(input(a?.clockInTime));
+  const [clockOut, setClockOut] = useState(input(a?.clockOutTime));
+  const [breaks, setBreaks] = useState(() =>
+    [...(a?.breaks ?? [])].sort((x, y) => x.startBreak.localeCompare(y.startBreak)).map((b) => ({ id: b.id as string | undefined, start: input(b.startBreak), end: input(b.endBreak), ended: !!b.endBreak })),
+  );
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const patch = (i: number, p: { start?: string; end?: string }) => setBreaks((list) => list.map((b, n) => (n === i ? { ...b, ...p } : b)));
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      const body = { employeeId: r.employee.id, date, clockIn, clockOut: clockOut || null, breaks: breaks.map((b) => ({ id: b.id, start: b.start, end: b.end || null })), reason };
+      await apiFetch('/attendance-manual/today', { method: 'PUT', body: JSON.stringify(body) });
+      onSaved(`Presensi ${r.employee.fullName} tersimpan.`);
+    } catch (err) {
+      setError((err as Error).message);
+      setSaving(false);
+    }
+  }
+  const time = (label: string, value: string, onChange: (v: string) => void, required: boolean) => (
+    <label className="block">
+      <span className="text-slate-700">{label}</span>
+      <input type="time" required={required} value={value} onChange={(e) => onChange(e.target.value)} className="input mt-1 font-semibold tabular-nums" />
+    </label>
+  );
+  return (
+    <Dialog title={`Ubah presensi ${r.employee.fullName}`} onClose={() => !saving && onClose()}>
+      <form onSubmit={save} className="space-y-4 text-sm">
+        <div className="grid grid-cols-2 items-end gap-3">
+          {time('Masuk', clockIn, setClockIn, true)}
+          {time(a?.clockOutTime ? 'Pulang' : 'Pulang (kosong bila belum)', clockOut, setClockOut, !!a?.clockOutTime)}
+        </div>
+        {breaks.map((b, i) => (
+          <div key={b.id ?? `baru-${i}`} className="grid grid-cols-2 items-end gap-3">
+            {time(`Mulai istirahat${breaks.length > 1 ? ` ${i + 1}` : ''}`, b.start, (start) => patch(i, { start }), true)}
+            {time(b.ended ? 'Selesai istirahat' : 'Selesai (kosong bila masih)', b.end, (end) => patch(i, { end }), b.ended)}
+          </div>
+        ))}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setBreaks([...breaks, { id: undefined, start: '', end: '', ended: false }])} className="btn btn-secondary">
+            <Plus className="h-4 w-4" aria-hidden /> Tambah istirahat
+          </button>
+          {breaks.length > 0 && !breaks[breaks.length - 1].id && (
+            <button type="button" onClick={() => setBreaks(breaks.slice(0, -1))} className="btn btn-ghost">Batal tambah</button>
+          )}
+        </div>
+        <label className="block">
+          <span className="text-slate-700">Alasan</span>
+          <textarea required minLength={3} maxLength={300} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Misalnya: lupa menekan istirahat, dicek kepala cabang" className="input mt-1" />
+        </label>
+        <p className="text-xs text-slate-600">Karyawan tetap bisa absen istirahat dan pulang seperti biasa. Telat dan denda istirahat dihitung ulang dari jam baru.</p>
+        {error && <p role="alert" className="alert-error">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <button type="button" disabled={saving} onClick={onClose} className="btn btn-secondary px-4">Batal</button>
+          <button type="submit" disabled={saving} className="btn btn-primary px-4">
+            {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Simpan
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+// Isian jam selalu waktu cabang, apa pun zona waktu komputer
+const wibTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Jakarta' });
 const longDate = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const ROW = 'grid grid-cols-1 gap-x-4 gap-y-1.5 px-4 sm:grid-cols-[13rem_1fr_6rem] sm:px-8';
 

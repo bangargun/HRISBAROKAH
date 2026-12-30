@@ -122,6 +122,9 @@ jam bawaan = jatah istirahat cabang dibulatkan ke atas.
   Alasannya wajib: telat absen, dikonfirmasi kepala cabang, dikonfirmasi admin, atau aplikasi belum update.
 - Isian itu **menggantikan** absen tablet/HP tanggal itu (status, menit telat, istirahat) di gaji, slip, Presensi Harian,
   dasbor, rekap tablet, dan daftar Perlu teguran. Absen aslinya tidak dihapus; menghapus isian mengembalikannya.
+- Rincian di **Presensi Harian** punya tombol **Ubah presensi dan istirahat** (Super Admin dan HR). Hari yang sudah lewat memakai
+  isian manual di atas. **Hari ini** yang diubah absennya sendiri, sehingga kru tetap bisa istirahat dan pulang sesudahnya;
+  telat dan denda istirahat dihitung ulang, alasan wajib dan tercatat di catatan absen.
 - Isian lama tanpa alasan hanya berlaku untuk tanggal sebelum absen dihitung otomatis.
 
 ### Potongan

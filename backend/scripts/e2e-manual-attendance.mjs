@@ -132,6 +132,55 @@ checks.push(['isian manual: hanya sebelum tanggal mulai, dihitung di Kehadiran d
   }
 }]);
 
+checks.push(['hari ini: HR mengubah jam masuk, istirahat, pulang; yang tidak diubah tetap; data yang baru berubah tidak tertimpa', async ({ admin }) => {
+  // Jam uji mundur sampai 50 menit dari sekarang; sesaat setelah tengah malam belum ada jam yang bisa dipakai
+  const clock = (min) => new Date(Date.now() + 7 * 3_600_000 - min * 60_000).toISOString().slice(11, 16);
+  if (clock(0) < '01:00') return;
+  const outlet = await createOutlet(admin);
+  const a = await person(admin, outlet);
+  const fresh = await person(admin, outlet);
+  const sm = await person(admin, outlet, 'STORE_MANAGER');
+  sql(`update "Outlet" set ${['weekday', 'weekend', 'holiday'].map((d) => `"${d}WorkStart"='00:00', "${d}WorkEnd"='23:59'`).join(', ')} where id='${outlet.id}'`);
+  sql(`insert into "ShiftSchedule"(id,"employeeId",date) values (gen_random_uuid(),'${a.id}','${wib()}')`);
+  sql(`insert into "Attendance"(id,"employeeId","outletId",date,"clockInTime",notes) values ('${a.id}','${a.id}','${outlet.id}','${wib()}','${new Date(Date.now() - 20 * 60_000).toISOString()}','catatan lama')`);
+  const row = async (e) => (await http('GET', `/attendance/admin/daily-report?date=${wib()}&outletId=${outlet.id}`, { token: admin })).body.find((r) => r.employeeId === e.id);
+  const put = (e, body, token = admin) => http('PUT', '/attendance-manual/today', { token, body: { employeeId: e.id, date: wib(), breaks: [], reason: 'dicek CCTV', ...body } });
+
+  assert.equal((await put(a, { clockIn: clock(50) }, sm.token)).status, 403, 'kepala cabang tidak mengubah');
+  assert.equal((await put(a, { clockIn: clock(50), date: wib(-1) })).status, 400, 'hanya hari ini');
+  assert.equal((await put(a, { clockIn: clock(50), clockOut: clock(51) })).status, 400, 'pulang sebelum masuk');
+  assert.equal((await put(a, { clockIn: clock(50), reason: ' ' })).status, 400, 'wajib beralasan');
+  if (clock(-5) > clock(0)) assert.equal((await put(a, { clockIn: clock(-5) })).status, 400, 'jam belum lewat');
+
+  const before = await row(a);
+  const first = await put(a, { clockIn: clock(50), breaks: [{ start: clock(40), end: clock(30) }] });
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  let r = await row(a);
+  assert.ok(new Date(r.clockInTime) < new Date(before.clockInTime));
+  assert.ok(r.lateMinutes > 0 && r.lateMinutes !== before.lateMinutes, 'telat dihitung ulang');
+  assert.equal(r.clockOutTime, null, 'belum pulang tetap belum pulang');
+  assert.ok(r.notes.startsWith('catatan lama | Koreksi presensi oleh '), r.notes);
+  assert.deepEqual([r.breaks.length, r.breaks[0].totalMinutes], [1, 10]);
+
+  const [oldIn, oldStart] = [r.clockInTime, r.breaks[0].startBreak];
+  const same = { id: r.breaks[0].id, start: new Date(Date.parse(oldStart) + 7 * 3_600_000).toISOString().slice(11, 16), end: new Date(Date.parse(r.breaks[0].endBreak) + 7 * 3_600_000).toISOString().slice(11, 16) };
+  const inAt = new Date(Date.parse(oldIn) + 7 * 3_600_000).toISOString().slice(11, 16);
+  assert.equal((await put(a, { clockIn: inAt })).status, 409, 'istirahat yang tidak ikut dikirim tidak hilang');
+  assert.equal((await put(a, { clockIn: inAt, breaks: [{ ...same, end: null }] })).status, 409, 'jam kembali tidak terhapus');
+  assert.equal((await put(a, { clockIn: inAt, breaks: [same, { start: clock(35), end: clock(25) }] })).status, 400, 'istirahat bertumpuk');
+  assert.equal((await put(a, { clockIn: inAt, clockOut: clock(5), breaks: [same, { start: clock(20) }] })).status, 400, 'pulang saat masih istirahat');
+  const out = await put(a, { clockIn: inAt, clockOut: clock(5), breaks: [same, { start: clock(20), end: clock(10) }] });
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  r = await row(a);
+  assert.deepEqual([r.clockInTime, r.breaks.length], [oldIn, 2]);
+  assert.ok(r.clockOutTime);
+  assert.equal((await put(a, { clockIn: inAt, breaks: r.breaks.map((b, i) => (i ? { id: b.id, start: clock(20), end: clock(10) } : same)) })).status, 409, 'jam pulang tidak terhapus');
+
+  // Belum absen sama sekali: dibuatkan
+  assert.equal((await put(fresh, { clockIn: clock(30) })).status, 200);
+  assert.ok((await row(fresh)).clockInTime);
+}]);
+
 const login = await http('POST', '/auth/login', { body: { username: process.env.E2E_ADMIN_USER, password: process.env.E2E_ADMIN_PASS } });
 assert.equal(login.status, 201);
 const ctx = { admin: login.body.accessToken };
