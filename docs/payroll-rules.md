@@ -127,6 +127,9 @@ jam bawaan = jatah istirahat cabang dibulatkan ke atas.
   telat dan denda istirahat dihitung ulang, alasan wajib dan tercatat di catatan absen.
 - Isian lama tanpa alasan hanya berlaku untuk tanggal sebelum absen dihitung otomatis.
 
+Tab **Penggajian → Istirahat** menampilkan istirahat tiap karyawan per tanggal selama satu periode gaji, lalu hitungan telat kembali
+dan dendanya (angka yang sama dengan gaji). Bisa diunduh sebagai PDF untuk satu atau semua karyawan.
+
 ### Potongan
 
 1. **Hari tanpa gaji** = gaji pokok ÷ 30 × (hari izin + sakit tidak dibayar + hari mangkir + off melebihi jatah).

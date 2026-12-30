@@ -185,6 +185,17 @@ checks.push(['rekap istirahat: terlambat, toleransi, HR mengubah; potongan masuk
   const open = recap.rows.find((r) => r.employeeId === a.id && r.end === null);
   assert.deepEqual([open.countedUntil, open.lateMinutes], ['16:00', 180]);
   assert.equal((await http('POST', '/break-recap', { token: admin, body: { attendanceId: attA, start: '14:00', note: 'dobel' } })).status, 400, 'masih ada istirahat terbuka');
+  // PDF tab Istirahat: semua karyawan atau satu; hanya yang boleh melihat cabangnya
+  const pdf = async (token, extra = '') => {
+    const res = await fetch(`${process.env.E2E_API}${q.replace('?', '/recap.pdf?')}${extra}`, { headers: { Authorization: `Bearer ${token}` } });
+    return [res.status, Buffer.from(await res.arrayBuffer()).subarray(0, 5).toString()];
+  };
+  assert.deepEqual(await pdf(admin), [200, '%PDF-']);
+  assert.deepEqual(await pdf(sm.token, `&employeeId=${a.id}`), [200, '%PDF-']);
+  assert.equal((await pdf(admin, `&employeeId=${sm.id}`))[0], 404, 'belum punya istirahat');
+  assert.equal((await pdf(a.token))[0], 403, 'kru tidak membuka rekap cabang');
+  const stranger = await person(admin, await createOutlet(admin, `${Date.now().toString(36).toUpperCase()}RL`), 'STORE_MANAGER');
+  assert.equal((await pdf(stranger.token))[0], 403, 'kepala cabang lain');
   sql(`update "PayrollSetting" set "latePenaltyPerMinute"=0 where id='default'`);
 }]);
 

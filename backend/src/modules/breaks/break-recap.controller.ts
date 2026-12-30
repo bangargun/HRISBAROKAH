@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
+import { Response } from 'express';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -6,6 +7,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { parseDateParam } from '../../common/utils/business-date.util';
 import { AuthUser } from '../../common/utils/outlet-scope.util';
+import { sendPdf } from '../payroll/payroll.controller';
 import { BreakRecapService } from './break-recap.service';
 import { BreakCreateDto, BreakEditDto, BreakRecapQueryDto } from './break-roster.dto';
 
@@ -23,6 +25,12 @@ export class BreakRecapController {
   @Get()
   get(@CurrentUser() user: AuthUser, @Query() q: BreakRecapQueryDto) {
     return this.recap.recap(user, q.outletId, q.year, q.month);
+  }
+
+  @Roles(...VIEWERS)
+  @Get('recap.pdf')
+  async pdf(@CurrentUser() user: AuthUser, @Query() q: BreakRecapQueryDto, @Res() res: Response) {
+    sendPdf(res, await this.recap.pdf(user, q.outletId, q.year, q.month, q.employeeId));
   }
 
   @Roles(...VIEWERS)

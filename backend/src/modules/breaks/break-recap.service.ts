@@ -1,13 +1,14 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser, assertOutletAccess } from '../../common/utils/outlet-scope.util';
-import { BUSINESS_TIMEZONE, businessDateTime, toDateOnly } from '../../common/utils/business-date.util';
+import { BUSINESS_TIMEZONE, addDays, businessDateString, businessDateTime, toDateOnly } from '../../common/utils/business-date.util';
 import { holidaysBetween } from '../../common/utils/work-hours.util';
 import { breakLateCharges, payrollPeriod } from '../payroll/payroll.calculator';
 import { PayrollService } from '../payroll/payroll.service';
 import { breakLateMinutes, effectiveBreakEnd } from './break-late.util';
 import { activeManualDays, attendanceAutoStart, manualBreakMinutes, manualDaysFor } from '../../common/utils/manual-attendance.util';
 import { BreakSkipService } from './break-skip.service';
+import { renderBreakRecap } from './break-recap-pdf';
 
 export const hhmm = (d: Date) =>
   new Intl.DateTimeFormat('en-GB', { timeZone: BUSINESS_TIMEZONE, hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
@@ -43,6 +44,16 @@ export class BreakRecapService {
   async recap(actor: AuthUser, outletId: string, year: number, month: number) {
     assertOutletAccess(actor, outletId, 'Anda hanya bisa melihat rekap istirahat cabang Anda sendiri');
     return this.recapFor(outletId, year, month);
+  }
+
+  async pdf(actor: AuthUser, outletId: string, year: number, month: number, employeeId?: string) {
+    const recap = await this.recap(actor, outletId, year, month);
+    const today = businessDateString();
+    const dates: string[] = [];
+    for (let d = recap.period.start; d <= recap.period.end && d <= today; d = addDays(d, 1)) dates.push(d);
+    const who = employeeId ? recap.summary.find((s) => s.employeeId === employeeId)?.fullName : undefined;
+    if (employeeId && !who) throw new NotFoundException('Karyawan ini belum punya istirahat pada periode ini');
+    return { data: await renderBreakRecap(recap, dates, employeeId), fileName: `Istirahat ${who ?? recap.outlet.name} ${year}-${String(month).padStart(2, '0')}.pdf` };
   }
 
   /** Rekap tanpa pemeriksaan akses: pemanggil sudah memastikan cabangnya (mis. tablet cabang itu). */

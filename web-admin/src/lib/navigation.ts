@@ -83,8 +83,8 @@ export const NAV_ITEMS: NavItem[] = [
       { id: 'payroll-calc', label: 'Gaji' },
       { id: 'daily-timesheet', label: 'Presensi Harian' },
       { id: 'attendance-month', label: 'Kehadiran' },
+      { id: 'break-recap', label: 'Istirahat' },
       { id: 'kasbon', label: 'Kasbon' },
-      { id: 'break-recap', label: 'Rekap Istirahat' },
     ],
   },
   {
@@ -193,7 +193,7 @@ export const LIMITED_MENUS: Record<string, Record<string, string[]>> = {
   ASST_SPV_SERVICE: {
     ...ASST_SPV_MENUS,
     tasks: ['tasks-crew', 'tasks-head', 'worship'],
-    payroll: ['daily-timesheet', 'attendance-month'],
+    payroll: ['daily-timesheet', 'attendance-month', 'break-recap'],
     sops: ['daily-store-reports'],
   },
 };
@@ -247,7 +247,7 @@ export const MOVED_TABS: Record<string, string> = {
   'attendance-month': 'attendance-month',
   'work-schedule': 'attendance-month',
   'manual-attendance': 'attendance-month',
-  'break-recap': 'attendance-month',
+  'break-recap': 'break-recap',
 };
 
 /** Tab sebuah menu yang boleh dibuka peran ini; `blocked` = fitur yang dicabut (GET /access/me). */
@@ -258,8 +258,6 @@ export function visibleTabs(menuId: string, role: string | undefined, blocked: s
       (!limited || !!limited[menuId]?.includes(t.id)) &&
       (!t.only || t.only.includes(role ?? '')) &&
       !t.except?.includes(role ?? '') &&
-      !blocked.includes(TAB_MODULES[t.id]) &&
-      // Rekap istirahat sudah menyatu di Kehadiran; hanya untuk peran yang tidak membuka Kehadiran (Keuangan)
-      (t.id !== 'break-recap' || blocked.includes('attendance')),
+      !blocked.includes(TAB_MODULES[t.id]),
   );
 }

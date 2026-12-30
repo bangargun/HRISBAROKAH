@@ -79,6 +79,11 @@ export class BreakRecapQueryDto {
   @Min(1)
   @Max(12)
   month: number;
+
+  /** Hanya untuk PDF: satu karyawan; kosong = semua */
+  @IsOptional()
+  @IsUUID('4', { message: 'Karyawan tidak valid' })
+  employeeId?: string;
 }
 
 export class BreakEditDto {

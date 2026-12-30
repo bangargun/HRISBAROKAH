@@ -6,7 +6,6 @@ import { outletTint } from '@/components/OutletCard';
 import { BAR, PageHead } from '@/components/ModulePage';
 import { apiFetch } from '@/lib/api';
 import ActivityPhotos, { WithActivityPhotos } from '@/components/ActivityPhotos';
-import BreakRecapModule from '@/components/BreakRecapModule';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
 import LeaveDialog from '@/components/LeaveDialog';
@@ -175,7 +174,7 @@ function dayLock(info: ManualGrid['employees'][number] | undefined, d: string) {
  * Satu periode gaji per cabang dalam satu tabel: absen, isian manual, dan jadwal hari mendatang, dengan
  * istirahat yang lewat batas. Klik kotak untuk rincian dan edit, tanggal untuk daftar hari itu.
  */
-export default function MonthlyAttendanceModule({ filter, onFilter, onLeaveAdded }: PayFilterProps & { onLeaveAdded: () => void }) {
+export default function MonthlyAttendanceModule({ filter, onFilter, onLeaveAdded, onOpenBreaks }: PayFilterProps & { onLeaveAdded: () => void; /** Buka tab Istirahat; tidak ada bila aksesnya dicabut */ onOpenBreaks?: (employeeId: string) => void }) {
   const role = getSessionUser()?.role ?? '';
   const isHr = role === 'SUPER_ADMIN' || role === 'HR_ADMIN';
   const [outlets, setOutlets] = useState<Outlet[] | null>(null);
@@ -187,8 +186,6 @@ export default function MonthlyAttendanceModule({ filter, onFilter, onLeaveAdded
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState<{ cells: Target[]; anchor: DOMRect | null } | null>(null);
   const [openDate, setOpenDate] = useState<string | null>(null);
-  // Rincian istirahat: '' = semua karyawan
-  const [breakOf, setBreakOf] = useState<string | null>(null);
   const [addingLeave, setAddingLeave] = useState(false);
   const [settingStart, setSettingStart] = useState(false);
 
@@ -334,7 +331,7 @@ export default function MonthlyAttendanceModule({ filter, onFilter, onLeaveAdded
           ['Istirahat lewat', `${fine.late} mnt`],
           [
             'Denda istirahat',
-            <button key="fine" type="button" onClick={() => setBreakOf('')} className="underline decoration-white/50 underline-offset-4 hover:decoration-white">
+            <button key="fine" type="button" onClick={() => onOpenBreaks?.('')} className="underline decoration-white/50 underline-offset-4 hover:decoration-white">
               {rupiah(fine.penalty)}
             </button>,
           ],
@@ -516,7 +513,7 @@ export default function MonthlyAttendanceModule({ filter, onFilter, onLeaveAdded
                           {crewFine ? (
                             <button
                               type="button"
-                              onClick={() => setBreakOf(emp.id)}
+                              onClick={() => onOpenBreaks?.(emp.id)}
                               aria-label={`Rincian istirahat ${emp.fullName}`}
                               className={`py-1.5 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900 ${crewFine.penalty ? 'font-semibold text-rose-700' : 'text-slate-700'}`}
                             >
@@ -588,19 +585,6 @@ export default function MonthlyAttendanceModule({ filter, onFilter, onLeaveAdded
             load();
           }}
         />
-      )}
-      {breakOf !== null && (
-        <Dialog
-          wide="full"
-          title={`Rincian istirahat, ${rangeText(month)}`}
-          onClose={() => {
-            // Istirahat bisa diubah di dalamnya
-            setBreakOf(null);
-            load();
-          }}
-        >
-          <BreakRecapModule fixed={{ outletId, month, employeeId: breakOf || undefined }} />
-        </Dialog>
       )}
       {settingStart && (
         <StartDialog

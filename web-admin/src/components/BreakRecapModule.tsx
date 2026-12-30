@@ -1,15 +1,20 @@
 'use client';
 
 import { todayYmd } from '@/lib/ymd';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Loader2, Pencil, Plus } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Download, Loader2, Pencil, Plus } from 'lucide-react';
+import { apiBlob, apiFetch } from '@/lib/api';
+import { periodRange, runningMonth, shiftMonth, type PayFilterProps } from '@/lib/payFilter';
+import ModulePage from '@/components/ModulePage';
+import { outletTint } from '@/components/OutletCard';
+import { saveBlob } from '@/components/PayrollRowDialogs';
 import { getSessionUser } from '@/lib/auth';
 import Dialog from '@/components/Dialog';
 
 interface OutletOption {
   id: string;
   name: string;
+  payrollCutoffDay: number;
 }
 
 interface RecapRow {
@@ -62,8 +67,6 @@ interface SkipRow {
   manual: boolean;
 }
 
-// Di bawah ini ketepatan ditandai merah
-const ON_TIME_TARGET = 80;
 const pctOf = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 100);
 
 interface Recap {
@@ -77,258 +80,287 @@ interface Recap {
 
 // Sama dengan @Roles BreakRecapController: yang boleh mengubah
 const EDITORS = ['SUPER_ADMIN', 'HR_ADMIN'];
-const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const longDate = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 const dayFmt = new Intl.DateTimeFormat('id-ID', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const fmtDay = (ymd: string) => dayFmt.format(new Date(`${ymd}T00:00:00Z`));
 const todayWib = todayYmd;
 
-/** Rekap istirahat per cabang dan periode gaji; HR bisa mengubah dan menambah istirahat. */
-export default function BreakRecapModule({ fixed }: { /** Dibuka dari Kehadiran: outlet dan periode (YYYY-MM) mengikuti tabel itu */ fixed?: { outletId: string; month: string; employeeId?: string } }) {
-  const role = getSessionUser()?.role ?? '';
-  const canEdit = EDITORS.includes(role);
-  const now = new Date();
+/** Istirahat satu karyawan per tanggal selama satu periode gaji, lalu hitungan telat dan denda semua karyawan. */
+export default function BreakRecapModule({ filter, onFilter, employeeId, onEmployee }: PayFilterProps & { /** Kosong = karyawan pertama */ employeeId: string; onEmployee: (id: string) => void }) {
+  const canEdit = EDITORS.includes(getSessionUser()?.role ?? '');
   const [outlets, setOutlets] = useState<OutletOption[]>([]);
-  const [outletId, setOutletId] = useState(fixed?.outletId ?? '');
-  const [year, setYear] = useState(fixed ? Number(fixed.month.slice(0, 4)) : now.getFullYear());
-  const [month, setMonth] = useState(fixed ? Number(fixed.month.slice(5)) : now.getMonth() + 1);
   const [data, setData] = useState<Recap | null>(null);
   const [loading, setLoading] = useState(false);
+  const [pdf, setPdf] = useState<'one' | 'all' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<'days' | 'crew'>(fixed && !fixed.employeeId ? 'crew' : 'days');
-  const [crewFilter, setCrewFilter] = useState(fixed?.employeeId ?? 'ALL');
   const [editing, setEditing] = useState<RecapRow | 'new' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const top = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (fixed) return;
     apiFetch<OutletOption[]>('/outlets')
-      .then((list) => {
-        setOutlets(list);
-        setOutletId((c) => c || list[0]?.id || '');
-      })
+      .then(setOutlets)
       .catch((e) => setError((e as Error).message));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Selalu satu outlet, sama dengan tab Kehadiran
+  const outlet = outlets.find((o) => o.id === filter.outletId) ?? outlets[0];
+  const outletId = outlet?.id ?? '';
+  const cutoff = outlet?.payrollCutoffDay ?? 31;
+  const running = runningMonth(todayYmd(), cutoff);
+  const month = filter.month ?? running;
+  const months = Array.from({ length: 14 }, (_, i) => shiftMonth(running, -i));
+  if (!months.includes(month)) months.push(month);
+  const query = `outletId=${outletId}&year=${Number(month.slice(0, 4))}&month=${Number(month.slice(5))}`;
+  const latest = useRef(query);
+  latest.current = query;
 
   const load = useCallback(async () => {
     if (!outletId) return;
     setLoading(true);
     setError(null);
     try {
-      setData(await apiFetch<Recap>(`/break-recap?outletId=${outletId}&year=${year}&month=${month}`));
+      const recap = await apiFetch<Recap>(`/break-recap?${query}`);
+      if (latest.current === query) setData(recap);
     } catch (e) {
-      setError((e as Error).message);
+      if (latest.current === query) setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (latest.current === query) setLoading(false);
     }
-  }, [outletId, year, month]);
-
+  }, [outletId, query]);
   useEffect(() => {
+    setData(null);
+    setNotice(null);
     void load();
   }, [load]);
 
-  const rows = useMemo(() => (data?.rows ?? []).filter((r) => crewFilter === 'ALL' || r.employeeId === crewFilter), [data, crewFilter]);
-  const totals = useMemo(
-    () => (data?.summary ?? []).reduce((t, s) => ({ late: t.late + s.lateMinutes, charged: t.charged + s.charged, penalty: t.penalty + s.penalty }), { late: 0, charged: 0, penalty: 0 }),
-    [data],
-  );
-  const years = [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1];
+  const people = useMemo(() => [...(data?.summary ?? [])].sort((a, b) => a.fullName.localeCompare(b.fullName, 'id')), [data]);
+  const index = Math.max(0, people.findIndex((p) => p.employeeId === employeeId));
+  const person = people[index] as RecapSummary | undefined;
+  const mine = data?.rows.filter((r) => r.employeeId === person?.employeeId) ?? [];
+  const dates: string[] = [];
+  if (data) {
+    const last = data.period.end < todayYmd() ? data.period.end : todayYmd();
+    for (let t = Date.parse(data.period.start); t <= Date.parse(last); t += 86_400_000) dates.push(new Date(t).toISOString().slice(0, 10));
+  }
+  const minutesOf = (id: string) => (data?.rows ?? []).reduce((n, r) => n + (r.employeeId === id ? r.minutes : 0), 0);
+  const sum = (key: 'breaks' | 'onTime' | 'lateMinutes' | 'tolerated' | 'charged' | 'penalty') => people.reduce((n, p) => n + p[key], 0);
+  const fineOf = (r: RecapRow) => Math.round(r.charged * (data?.rules.penaltyPerMinute ?? 0));
+  const rangeText = (m: string) => {
+    const { start, end } = periodRange(m, cutoff);
+    return `${longDate.format(new Date(start))} sampai ${longDate.format(new Date(end))}`;
+  };
 
-  return (
-    <div className="space-y-4 text-sm">
-      <div className={`flex flex-wrap items-center gap-2 ${fixed ? '' : 'card p-4'}`}>
-        {!fixed && <>
-        <label className="sr-only" htmlFor="br-outlet">Cabang</label>
-        <select id="br-outlet" value={outletId} onChange={(e) => { setOutletId(e.target.value); setCrewFilter('ALL'); }} className="input w-auto font-medium">
+  async function download(who?: RecapSummary) {
+    setPdf(who ? 'one' : 'all');
+    setError(null);
+    try {
+      saveBlob(await apiBlob(`/break-recap/recap.pdf?${query}${who ? `&employeeId=${who.employeeId}` : ''}`), `Istirahat ${who?.fullName ?? outlet?.name ?? ''} ${month}.pdf`);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPdf(null);
+    }
+  }
+  const icon = (kind: 'one' | 'all') => (pdf === kind ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Download className="h-4 w-4" aria-hidden />);
+
+  const bar = (
+    <>
+      <div className="flex w-full gap-1 sm:w-auto">
+        <button type="button" onClick={() => onFilter({ month: shiftMonth(month, -1) })} className="btn btn-secondary px-2.5" aria-label="Periode sebelumnya">
+          <ChevronLeft className="h-4 w-4" aria-hidden />
+        </button>
+        <select aria-label="Rentang tanggal" value={month} onChange={(e) => onFilter({ month: e.target.value })} disabled={!outlet} className="input flex-1 font-medium sm:w-[22rem]">
+          {months.map((m) => (
+            <option key={m} value={m}>{rangeText(m)}</option>
+          ))}
+        </select>
+        <button type="button" onClick={() => onFilter({ month: shiftMonth(month, 1) })} disabled={month >= running} className="btn btn-secondary px-2.5" aria-label="Periode berikutnya">
+          <ChevronRight className="h-4 w-4" aria-hidden />
+        </button>
+      </div>
+      {outlets.length > 1 && (
+        <select aria-label="Outlet" value={outletId} onChange={(e) => onFilter({ outletId: e.target.value })} className="input font-medium sm:w-auto sm:min-w-[20rem]">
           {outlets.map((o) => (
             <option key={o.id} value={o.id}>{o.name}</option>
           ))}
         </select>
-        <label className="sr-only" htmlFor="br-month">Bulan</label>
-        <select id="br-month" value={month} onChange={(e) => setMonth(Number(e.target.value))} className="input w-auto">
-          {MONTHS.map((m, i) => (
-            <option key={m} value={i + 1}>{m}</option>
-          ))}
-        </select>
-        <label className="sr-only" htmlFor="br-year">Tahun</label>
-        <select id="br-year" value={year} onChange={(e) => setYear(Number(e.target.value))} className="input w-auto">
-          {years.map((y) => (
-            <option key={y} value={y}>{y}</option>
-          ))}
-        </select>
-        </>}
-        {data && (
-          <span className="text-slate-600">
-            Periode {fmtDay(data.period.start)} – {fmtDay(data.period.end)} · istirahat {data.outlet.breakLimitMins} menit · toleransi{' '}
-            {data.rules.dailyTolerance} menit/hari, {data.rules.monthlyTolerance} menit/periode
-          </span>
-        )}
+      )}
+      <div className="flex flex-wrap gap-2 sm:ml-auto">
+        <button type="button" onClick={() => download()} disabled={!person || !!pdf} className="btn btn-secondary">
+          {icon('all')} PDF semua karyawan
+        </button>
         {canEdit && (
-          <button type="button" onClick={() => setEditing('new')} disabled={!outletId} className="btn btn-secondary ml-auto">
+          <button type="button" onClick={() => setEditing('new')} disabled={!outletId} className="btn btn-primary">
             <Plus className="h-4 w-4" aria-hidden /> Tambah istirahat
           </button>
         )}
       </div>
+    </>
+  );
 
-      {notice && <p role="status" className="alert-success">{notice}</p>}
-      {error && <p role="alert" className="alert-error">{error}</p>}
-
-      {data && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          {[
-            ['Istirahat tercatat', String(data.rows.length)],
-            [
-              'Ketepatan cabang',
-              `${pctOf(data.summary.reduce((n, s) => n + s.onTime, 0), data.summary.reduce((n, s) => n + s.breaks, 0))}% tepat waktu`,
-            ],
-            ['Total terlambat kembali', `${totals.late} menit`],
-            ['Menit dipotong', `${totals.charged} menit`],
-            ['Total potongan', rupiah.format(totals.penalty)],
-          ].map(([label, value]) => (
-            <div key={label} className="card p-3">
-              <p className="text-xs text-slate-600">{label}</p>
-              <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900">{value}</p>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="segmented" role="group" aria-label="Tampilan">
-          <button type="button" aria-pressed={view === 'days'} onClick={() => setView('days')} className="segmented-item">Per hari</button>
-          <button type="button" aria-pressed={view === 'crew'} onClick={() => setView('crew')} className="segmented-item">Per kru</button>
-        </div>
-        {view === 'days' && data && data.summary.length > 0 && (
-          <>
-            <label className="sr-only" htmlFor="br-crew">Kru</label>
-            <select id="br-crew" value={crewFilter} onChange={(e) => setCrewFilter(e.target.value)} className="input w-auto">
-              <option value="ALL">Semua kru</option>
-              {[...data.summary].sort((a, b) => a.fullName.localeCompare(b.fullName, 'id')).map((s) => (
-                <option key={s.employeeId} value={s.employeeId}>{s.fullName}</option>
-              ))}
-            </select>
-          </>
-        )}
-      </div>
-
-      <div className="card overflow-hidden">
-        {loading && !data ? (
-          <p className="flex items-center justify-center gap-2 p-10 text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat rekap…
+  return (
+    <ModulePage
+      bar={bar}
+      tint={outlet && outletTint(outlet.name)}
+      title={outlet?.name ?? 'Istirahat'}
+      subtitle={data && `Batas istirahat ${data.outlet.breakLimitMins} menit. Toleransi ${data.rules.dailyTolerance} menit per hari, ${data.rules.monthlyTolerance} menit per periode.`}
+      total={['Denda istirahat', data ? rupiah.format(sum('penalty')) : '…']}
+      figures={[
+        ['Istirahat tercatat', data ? sum('breaks') : '…'],
+        ['Tepat waktu', data ? `${pctOf(sum('onTime'), sum('breaks'))}%` : '…'],
+        ['Telat kembali', data ? `${sum('lateMinutes')} mnt` : '…'],
+        ['Kena denda', data ? `${sum('charged')} mnt` : '…'],
+      ]}
+    >
+      {notice && <p role="status" className="px-4 pt-4 font-medium text-emerald-800 sm:px-8">{notice}</p>}
+      {error && <p role="alert" className="alert-error m-4 sm:mx-8">{error}</p>}
+      {!data ? (
+        loading && (
+          <p className="flex items-center justify-center gap-2 p-10 text-slate-600">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Memuat istirahat…
           </p>
-        ) : !data || (view === 'days' ? rows : data.rows).length === 0 ? (
-          <p className="p-10 text-center text-slate-600">Belum ada istirahat tercatat pada periode ini.</p>
-        ) : view === 'crew' ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] border-collapse text-left">
-              <thead>
-                <tr className="table-head">
-                  <th scope="col" className="px-4 py-3">Kru</th>
-                  <th scope="col" className="px-3 py-3 text-right">Istirahat</th>
-                  <th scope="col" className="px-3 py-3 text-right">Tepat waktu</th>
-                  <th scope="col" className="px-3 py-3 text-right">Rata-rata</th>
-                  <th scope="col" className="px-3 py-3 text-right">Terlambat</th>
-                  <th scope="col" className="px-3 py-3 text-right">Ditoleransi</th>
-                  <th scope="col" className="px-3 py-3 text-right">Dipotong</th>
-                  <th scope="col" className="px-3 py-3 text-right">Potongan</th>
-                  <th scope="col" className="px-3 py-3 text-right">Sisa toleransi</th>
-                  <th scope="col" className="px-4 py-3 text-right">Mulai otomatis</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 tabular-nums">
-                {data.summary.map((s) => (
-                  <tr key={s.employeeId}>
-                    <td className="px-4 py-3">
-                      <button type="button" onClick={() => { setCrewFilter(s.employeeId); setView('days'); }} className="text-left font-medium text-slate-900 hover:underline">
-                        {s.fullName}
-                      </button>
-                      <p className="text-xs text-slate-500">{s.position}</p>
-                    </td>
-                    <td className="px-3 py-3 text-right text-slate-700">{s.breaks}</td>
-                    <td className={`px-3 py-3 text-right ${pctOf(s.onTime, s.breaks) < ON_TIME_TARGET ? 'font-medium text-rose-700' : 'text-slate-700'}`}>
-                      {s.onTime} ({pctOf(s.onTime, s.breaks)}%)
-                    </td>
-                    <td className={`px-3 py-3 text-right ${s.avgMinutes > data.outlet.breakLimitMins ? 'text-rose-700' : 'text-slate-700'}`}>
-                      {s.avgMinutes}/{data.outlet.breakLimitMins} mnt
-                    </td>
-                    <td className="px-3 py-3 text-right text-slate-700">{s.lateMinutes} mnt</td>
-                    <td className="px-3 py-3 text-right text-slate-700">{s.tolerated} mnt</td>
-                    <td className={`px-3 py-3 text-right ${s.charged ? 'font-medium text-rose-700' : 'text-slate-500'}`}>{s.charged} mnt</td>
-                    <td className={`px-3 py-3 text-right ${s.penalty ? 'font-semibold text-rose-700' : 'text-slate-500'}`}>{s.penalty ? `−${rupiah.format(s.penalty)}` : '-'}</td>
-                    <td className={`px-3 py-3 text-right ${s.toleranceLeft === 0 && data.rules.monthlyTolerance > 0 ? 'font-medium text-rose-700' : 'text-slate-700'}`}>
-                      {s.toleranceLeft} dari {data.rules.monthlyTolerance} mnt
-                      {s.toleranceLeft === 0 && data.rules.monthlyTolerance > 0 && <span className="block text-xs font-normal">habis, telat berikutnya langsung didenda</span>}
-                    </td>
-                    <td className="px-4 py-3 text-right text-slate-700">{s.autoStarted || '-'}</td>
+        )
+      ) : !person ? (
+        <p className="p-10 text-center text-slate-600">Belum ada istirahat tercatat pada periode ini.</p>
+      ) : (
+        <>
+          <section ref={top} aria-labelledby="istirahat-karyawan" className="px-4 pt-6 sm:px-8">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h3 id="istirahat-karyawan" className="text-lg font-bold text-slate-900">Istirahat {person.fullName}</h3>
+                <p className="text-slate-600">{person.position}</p>
+              </div>
+              <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+                <div className="flex w-full gap-1 sm:w-auto">
+                  <button type="button" onClick={() => onEmployee(people[index - 1].employeeId)} disabled={index === 0} className="btn btn-secondary px-2.5" aria-label="Karyawan sebelumnya">
+                    <ChevronLeft className="h-4 w-4" aria-hidden />
+                  </button>
+                  <select aria-label="Karyawan" value={person.employeeId} onChange={(e) => onEmployee(e.target.value)} className="input flex-1 font-medium sm:w-72">
+                    {people.map((p) => (
+                      <option key={p.employeeId} value={p.employeeId}>{p.fullName}</option>
+                    ))}
+                  </select>
+                  <button type="button" onClick={() => onEmployee(people[index + 1].employeeId)} disabled={index === people.length - 1} className="btn btn-secondary px-2.5" aria-label="Karyawan berikutnya">
+                    <ChevronRight className="h-4 w-4" aria-hidden />
+                  </button>
+                </div>
+                <button type="button" onClick={() => download(person)} disabled={!!pdf} className="btn btn-secondary">
+                  {icon('one')} PDF karyawan ini
+                </button>
+              </div>
+            </div>
+            <div className="card mt-4 overflow-x-auto">
+              <table className="w-full min-w-[760px] border-collapse text-left">
+                <thead>
+                  <tr className="table-head">
+                    <th scope="col" className="px-4 py-3">Tanggal</th>
+                    <th scope="col" className="px-3 py-3">Mulai</th>
+                    <th scope="col" className="px-3 py-3">Selesai</th>
+                    <th scope="col" className="px-3 py-3 text-right">Durasi</th>
+                    <th scope="col" className="px-3 py-3 text-right">Telat kembali</th>
+                    <th scope="col" className="px-3 py-3 text-right">Denda</th>
+                    <th scope="col" className="px-3 py-3">Keterangan</th>
+                    {canEdit && <th scope="col" className="px-3 py-3"><span className="sr-only">Aksi</span></th>}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[880px] border-collapse text-left">
-              <thead>
-                <tr className="table-head">
-                  <th scope="col" className="px-4 py-3">Tanggal</th>
-                  <th scope="col" className="px-3 py-3">Kru</th>
-                  <th scope="col" className="px-3 py-3">Sesi</th>
-                  <th scope="col" className="px-3 py-3">Mulai</th>
-                  <th scope="col" className="px-3 py-3">Selesai</th>
-                  <th scope="col" className="px-3 py-3 text-right">Lama</th>
-                  <th scope="col" className="px-3 py-3 text-right">Terlambat</th>
-                  <th scope="col" className="px-3 py-3 text-right">Dipotong</th>
-                  <th scope="col" className="px-3 py-3">Keterangan</th>
-                  {canEdit && <th scope="col" className="px-3 py-3"><span className="sr-only">Aksi</span></th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 tabular-nums">
-                {rows.map((r) => (
-                  <tr key={r.breakId ?? `m-${r.employeeId}-${r.date}`} className="align-top">
-                    <td className="px-4 py-3 text-slate-800">{fmtDay(r.date)}</td>
-                    <td className="px-3 py-3">
-                      <p className="font-medium text-slate-900">{r.fullName}</p>
-                      <p className="text-xs text-slate-500">{r.position}</p>
-                    </td>
-                    <td className="px-3 py-3 text-slate-700">{r.session ?? '-'}</td>
-                    <td className="px-3 py-3 text-slate-800">{r.start}</td>
-                    <td className="px-3 py-3">
-                      {r.end ? (
-                        <span className="text-slate-800">{r.end}</span>
-                      ) : (
-                        <span className="text-amber-700">belum selesai{r.countedUntil ? ` (dihitung s.d. ${r.countedUntil})` : ''}</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-3 text-right text-slate-700">{r.minutes} mnt</td>
-                    <td className={`px-3 py-3 text-right ${r.lateMinutes ? 'text-amber-700' : 'text-slate-500'}`}>{r.lateMinutes ? `${r.lateMinutes} mnt` : '-'}</td>
-                    <td className={`px-3 py-3 text-right ${r.charged ? 'font-medium text-rose-700' : 'text-slate-500'}`}>
-                      {r.charged ? `${r.charged} mnt` : r.tolerated ? 'ditoleransi' : '-'}
-                    </td>
-                    <td className="px-3 py-3 text-xs text-slate-600">
-                      {[r.manual && 'isian manual', r.autoStarted && 'mulai otomatis', r.outsideRoster && 'di luar giliran'].filter(Boolean).join(' · ')}
-                      {r.edited && (
-                        <p className="text-slate-500">
-                          diubah {r.edited.by ?? ''}: {r.edited.note}
-                        </p>
-                      )}
-                    </td>
-                    {canEdit && (
-                      <td className="px-3 py-3 text-right">
-                        {r.breakId && <button type="button" onClick={() => setEditing(r)} className="btn btn-ghost h-8 w-8 p-0" aria-label={`Ubah istirahat ${r.fullName} ${fmtDay(r.date)}`} title="Ubah">
-                          <Pencil className="h-4 w-4" aria-hidden />
-                        </button>}
-                      </td>
-                    )}
+                </thead>
+                <tbody className="divide-y divide-slate-200 tabular-nums">
+                  {dates.map((date) => {
+                    const list = mine.filter((r) => r.date === date).sort((a, b) => a.start.localeCompare(b.start));
+                    if (!list.length) {
+                      return (
+                        <tr key={date} className="text-slate-600">
+                          <th scope="row" className="px-4 py-2 font-normal">{fmtDay(date)}</th>
+                          <td colSpan={canEdit ? 7 : 6} className="px-3 py-2">Tidak ada istirahat</td>
+                        </tr>
+                      );
+                    }
+                    return list.map((r, i) => (
+                      <tr key={r.breakId ?? `m-${date}`} className="text-slate-900">
+                        <th scope="row" className="px-4 py-2 font-medium">{i === 0 ? fmtDay(date) : <span className="sr-only">{fmtDay(date)}</span>}</th>
+                        <td className="px-3 py-2">{r.start}</td>
+                        <td className="px-3 py-2">{r.end ?? <span className="text-amber-800">belum selesai{r.countedUntil ? `, dihitung sampai ${r.countedUntil}` : ''}</span>}</td>
+                        <td className="px-3 py-2 text-right">{r.minutes} mnt</td>
+                        <td className={`px-3 py-2 text-right ${r.lateMinutes ? 'font-medium text-amber-800' : ''}`}>{r.lateMinutes ? `${r.lateMinutes} mnt` : '-'}</td>
+                        <td className={`px-3 py-2 text-right ${r.charged ? 'font-semibold text-rose-700' : ''}`}>{r.charged ? rupiah.format(fineOf(r)) : r.tolerated ? 'ditoleransi' : '-'}</td>
+                        <td className="px-3 py-2 text-xs text-slate-600">
+                          {[r.manual && 'isian manual', r.autoStarted && 'mulai otomatis', r.outsideRoster && 'di luar giliran', r.edited && `diubah ${r.edited.by ?? ''}: ${r.edited.note ?? ''}`].filter(Boolean).join(', ')}
+                        </td>
+                        {canEdit && (
+                          <td className="px-3 py-1 text-right">
+                            {r.breakId && (
+                              <button type="button" onClick={() => setEditing(r)} className="btn btn-ghost h-8 w-8 p-0" aria-label={`Ubah istirahat ${r.fullName} ${fmtDay(r.date)}`} title="Ubah">
+                                <Pencil className="h-4 w-4" aria-hidden />
+                              </button>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    ));
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section aria-labelledby="hitungan-istirahat" className="px-4 pt-8 sm:px-8">
+            <h3 id="hitungan-istirahat" className="text-lg font-bold text-slate-900">Hitungan telat dan denda</h3>
+            <p className="text-slate-600">
+              Telat kembali yang melewati toleransi didenda {rupiah.format(data.rules.penaltyPerMinute)} per menit. Klik nama untuk melihat tanggalnya.
+            </p>
+            <div className="card mt-4 overflow-x-auto">
+              <table className="w-full min-w-[860px] border-collapse text-left">
+                <thead>
+                  <tr className="table-head">
+                    <th scope="col" className="px-4 py-3">Karyawan</th>
+                    <th scope="col" className="px-3 py-3 text-right">Istirahat</th>
+                    <th scope="col" className="px-3 py-3 text-right">Total durasi</th>
+                    <th scope="col" className="px-3 py-3 text-right">Telat kembali</th>
+                    <th scope="col" className="px-3 py-3 text-right">Ditoleransi</th>
+                    <th scope="col" className="px-3 py-3 text-right">Sisa toleransi</th>
+                    <th scope="col" className="px-3 py-3 text-right">Kena denda</th>
+                    <th scope="col" className="px-4 py-3 text-right">Denda</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+                </thead>
+                <tbody className="divide-y divide-slate-200 tabular-nums text-slate-900">
+                  {people.map((p) => (
+                    <tr key={p.employeeId} className={p === person ? 'bg-slate-100' : 'hover:bg-slate-50'}>
+                      <th scope="row" className="px-4 py-2 font-normal">
+                        <button type="button" aria-current={p === person || undefined} onClick={() => { onEmployee(p.employeeId); top.current?.scrollIntoView({ block: 'start' }); }} className="text-left font-semibold underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900">
+                          {p.fullName}
+                        </button>
+                        <span className="block text-xs text-slate-600">{p.position}</span>
+                      </th>
+                      <td className="px-3 py-2 text-right">{p.breaks} kali</td>
+                      <td className="px-3 py-2 text-right">{minutesOf(p.employeeId)} mnt</td>
+                      <td className="px-3 py-2 text-right">{p.lateMinutes ? `${p.lateMinutes} mnt` : '-'}</td>
+                      <td className="px-3 py-2 text-right">{p.tolerated ? `${p.tolerated} mnt` : '-'}</td>
+                      <td className="px-3 py-2 text-right">{p.toleranceLeft} mnt</td>
+                      <td className={`px-3 py-2 text-right ${p.charged ? 'font-medium text-rose-700' : ''}`}>{p.charged ? `${p.charged} mnt` : '-'}</td>
+                      <td className={`px-4 py-2 text-right ${p.penalty ? 'font-semibold text-rose-700' : ''}`}>{p.penalty ? rupiah.format(p.penalty) : '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="border-t-2 border-ink font-bold tabular-nums text-slate-900">
+                  <tr>
+                    <th scope="row" className="px-4 py-3">Total</th>
+                    <td className="px-3 py-3 text-right">{sum('breaks')} kali</td>
+                    <td className="px-3 py-3 text-right">{data.rows.reduce((n, r) => n + r.minutes, 0)} mnt</td>
+                    <td className="px-3 py-3 text-right">{sum('lateMinutes')} mnt</td>
+                    <td className="px-3 py-3 text-right">{sum('tolerated')} mnt</td>
+                    <td />
+                    <td className="px-3 py-3 text-right">{sum('charged')} mnt</td>
+                    <td className="px-4 py-3 text-right">{rupiah.format(sum('penalty'))}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
       {data && (data.skips?.length ?? 0) > 0 && (
-        <section aria-labelledby="skip-recap" className="card overflow-hidden p-0">
+        <section aria-labelledby="skip-recap" className="card mx-4 mt-8 overflow-hidden p-0 sm:mx-8">
           <div className="border-b border-slate-200 px-4 py-3">
             <h2 id="skip-recap" className="font-semibold text-slate-900">Lembur tanpa istirahat</h2>
             <p className="text-xs text-slate-500">
@@ -371,8 +403,8 @@ export default function BreakRecapModule({ fixed }: { /** Dibuka dari Kehadiran:
         </section>
       )}
 
-      <p className="text-xs text-slate-500">
-        Terlambat = lama istirahat dikurangi durasi istirahat cabang. Istirahat yang belum ditekan selesai dihitung sampai kru pulang (atau jam tutup cabang).
+      <p className="px-4 py-6 text-xs text-slate-600 sm:px-8">
+        Telat kembali = lama istirahat dikurangi durasi istirahat cabang. Istirahat yang belum ditekan selesai dihitung sampai kru pulang (atau jam tutup cabang).
         Perubahan masuk ke gaji saat draf gaji dihitung ulang.
       </p>
 
@@ -388,7 +420,7 @@ export default function BreakRecapModule({ fixed }: { /** Dibuka dari Kehadiran:
           }}
         />
       )}
-    </div>
+    </ModulePage>
   );
 }
 

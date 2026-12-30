@@ -1066,6 +1066,8 @@ export default function AdminDashboard() {
   }, [hiddenModules, activeMenu, activeSubTab]);
   // Outlet dan bulan yang dipilih di Penggajian, dipakai bersama ketiga tabnya
   const [payFilter, setPayFilter] = useState<PayFilter>({ outletId: '', month: null });
+  // Karyawan yang dibuka di tab Istirahat; kosong = yang pertama
+  const [breakEmployee, setBreakEmployee] = useState('');
   const patchPayFilter = (patch: Partial<PayFilter>) => setPayFilter((f) => ({ ...f, ...patch }));
   const handleMenuChange = (menuId: MainMenuId, tab?: string | null) => {
     if (limited && !limited[menuId]) return;
@@ -1444,11 +1446,11 @@ export default function AdminDashboard() {
             (activeSubTab === 'daily-timesheet' ? (
               <DailyAttendanceModule filter={payFilter} onFilter={patchPayFilter} />
             ) : activeSubTab === 'attendance-month' ? (
-              <MonthlyAttendanceModule filter={payFilter} onFilter={patchPayFilter} onLeaveAdded={adminRequests.reload} />
+              <MonthlyAttendanceModule filter={payFilter} onFilter={patchPayFilter} onLeaveAdded={adminRequests.reload} onOpenBreaks={tabsOf('payroll').some((t) => t.id === 'break-recap') ? (id) => { setBreakEmployee(id); setActiveSubTab('break-recap'); } : undefined} />
             ) : activeSubTab === 'kasbon' ? (
               <KasbonModule store={adminRequests} filter={payFilter} onFilter={patchPayFilter} />
             ) : activeSubTab === 'break-recap' ? (
-              <BreakRecapModule />
+              <BreakRecapModule filter={payFilter} onFilter={patchPayFilter} employeeId={breakEmployee} onEmployee={setBreakEmployee} />
             ) : tabsOf('payroll').some((t) => t.id === 'payroll-calc') ? (
               <PayrollModule filter={payFilter} onFilter={patchPayFilter} />
             ) : null)}
